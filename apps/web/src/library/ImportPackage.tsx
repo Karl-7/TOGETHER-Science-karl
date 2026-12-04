@@ -1,44 +1,39 @@
-// Drag-and-drop .tgpkg import. @together/library's unpackExperiment does the checking; the manifest
-// is re-validated against the protocol before anything is installed.
+// Drag-and-drop .tgpkg import, plus experiments Studio saved in this browser. unpackExperiment does
+// the checking (via verifyPackage); nothing is installed from an archive that fails it.
 import { useState, type DragEvent } from 'react';
-import { ExperimentManifest } from '@together/protocol';
-import { getFn } from './data/optional';
 import { installPackage } from './data/catalog';
+import { repack, verifyPackage } from './data/packages';
+import { listStudioPublished } from './data/studio';
 
-interface Unpacked { manifest?: unknown; diagnostics?: unknown[] }
 type Result = { ok: true; title: string } | { ok: false; reasons: string[] };
 
-function describe(d: unknown): string {
-  if (typeof d === 'string') return d;
-  const o = d as { message?: string; code?: string; path?: string };
-  return [o.code, o.message, o.path && `(${o.path})`].filter(Boolean).join(' ') || JSON.stringify(d);
-}
-
-export function ImportPackage() {
+export function ImportPackage({ installedKeys, onInstalled }: { installedKeys: Set<string>; onInstalled?: (key: string) => void }) {
   const [over, setOver] = useState(false);
   const [result, setResult] = useState<Result>();
+  const studio = listStudioPublished().filter((m) => !installedKeys.has(`${m.id}@${m.version}`));
 
   async function handle(file: File) {
-    const unpack = await getFn<(b: Uint8Array) => Unpacked | Promise<Unpacked>>('library', 'unpackExperiment');
-    if (!unpack) return setResult({ ok: false, reasons: ['The package reader is not available in this build.'] });
     if (!file.name.endsWith('.tgpkg')) return setResult({ ok: false, reasons: [`${file.name} is not a .tgpkg package.`] });
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    let out: Unpacked;
+    const v = await verifyPackage(new Uint8Array(await file.arrayBuffer()));
+    if (!v.ok) return setResult({ ok: false, reasons: v.reasons });
+    const key = `${v.manifest.id}@${v.manifest.version}`;
+    await installPackage({ key, manifest: v.manifest, bytes: v.bytes, packageHash: v.packageHash, installedAt: new Date().toISOString(), fileName: file.name, source: 'file' });
+    setResult({ ok: true, title: `${v.manifest.title} ${v.manifest.version}` });
+    onInstalled?.(`installed:${key}`);
+  }
+
+  async function fromStudio(i: number) {
+    const m = studio[i]!;
     try {
-      out = await unpack(bytes);
-    } catch (err) {
-      return setResult({ ok: false, reasons: [err instanceof Error ? err.message : String(err)] });
+      const { bytes, packageHash } = await repack(m);
+      const key = `${m.id}@${m.version}`;
+      await installPackage({ key, manifest: m, bytes, packageHash, installedAt: new Date().toISOString(), fileName: `${m.id}-${m.version}.tgpkg`, source: 'studio' });
+      setResult({ ok: true, title: `${m.title} ${m.version}` });
+      onInstalled?.(`installed:${key}`);
+    } catch (e) {
+      const d = (e as { diagnostics?: { message: string }[] }).diagnostics;
+      setResult({ ok: false, reasons: d?.length ? d.map((x) => x.message) : [(e as Error).message] });
     }
-    const errors = (out.diagnostics ?? []).filter((d) => (d as { severity?: string }).severity !== 'warning' && (d as { severity?: string }).severity !== 'suggestion');
-    const parsed = ExperimentManifest.safeParse(out.manifest);
-    if (errors.length || !parsed.success) {
-      const reasons = errors.map(describe);
-      if (!parsed.success) reasons.push(...parsed.error.issues.slice(0, 5).map((i) => `${i.path.join('/') || 'manifest'}: ${i.message}`));
-      return setResult({ ok: false, reasons });
-    }
-    const m = parsed.data;
-    await installPackage({ key: `${m.id}@${m.version}`, manifest: m, bytes, installedAt: new Date().toISOString(), fileName: file.name });
-    setResult({ ok: true, title: `${m.title} ${m.version}` });
   }
 
   const onDrop = (e: DragEvent) => {
@@ -65,7 +60,20 @@ export function ImportPackage() {
           <input type="file" accept=".tgpkg" hidden onChange={(e) => e.target.files?.[0] && void handle(e.target.files[0])} />
         </label>
       </div>
-      {result?.ok && <p className="small" role="status">Installed {result.title} on this device.</p>}
+      {studio.length > 0 && (
+        <div>
+          <h3>Saved in Studio</h3>
+          <ul className="plain">
+            {studio.map((m, i) => (
+              <li key={`${m.id}@${m.version}`} className="row">
+                <span className="grow">{m.title} <span className="muted">{m.version}</span></span>
+                <button type="button" onClick={() => void fromStudio(i)}>Add</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {result?.ok && <p className="small" role="status">Installed {result.title}.</p>}
       {result && !result.ok && (
         <div className="small reject" role="alert">
           Not installed:

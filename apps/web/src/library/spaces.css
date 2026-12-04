@@ -107,3 +107,39 @@
 .projector .pq { font-size: clamp(2rem, 4.5vw, 4rem); font-weight: 600; line-height: 1.15; margin: 0 0 4vh; max-width: 24ch; }
 .projector ul { font-size: clamp(1.2rem, 2.2vw, 2rem); line-height: 1.5; }
 .projector .close { position: absolute; top: 16px; right: 16px; }
+
+/* Workspaces and distribution */
+.ws-bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; padding: 12px 14px; margin-bottom: 16px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); background: var(--bg-subtle, transparent); }
+.ws-note { margin: 0 0 4px auto; max-width: 46ch; }
+.split > .pane-side { max-height: calc(100vh - 32px); overflow-y: auto; }
+.grow { flex: 1 1 auto; min-width: 0; }
+.block { display: block; }
+.break { overflow-wrap: anywhere; margin: 2px 0 0; }
+.plain { list-style: none; margin: 0; padding: 0; }
+.catalog-list li { padding: 8px 0; border-top: 1px solid var(--sp-line); }
+.catalog-list li:first-child { border-top: 0; padding-top: 0; }
+.share-install { margin-bottom: 16px; border-color: var(--sp-accent); }
+.share-link { display: flex; gap: 8px; align-items: end; }
+.share-link input { width: 100%; font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.78rem; }
+.notice { border: 1px solid var(--sp-warn); border-radius: 8px; padding: 10px 12px; font-size: 0.9rem; }
+.notice-bad { border-color: var(--sp-bad); border-style: dashed; color: var(--sp-bad); }
+.compat { margin: 6px 0 0; }
+.compat-break { color: var(--sp-bad); }
+.compat-break::before { content: '× '; }
+.compat-keep { color: var(--sp-ok); }
+.compat-keep::before { content: '= '; }
+.why .tag { padding: 0 6px; font-size: 0.72rem; margin-right: 4px; }
+.pill.flag-update { color: var(--sp-warn); border-color: currentColor; }
+.pill.flag-bad { color: var(--sp-bad); border-color: currentColor; border-style: dashed; }
+.badge.v-withdrawn { color: var(--sp-bad); border-color: currentColor; border-style: dashed; }
+.badge.v-unverified { color: var(--sp-muted); border-style: dotted; }
+.sp a.badge { text-decoration: none; }
+.fork-panel { flex-basis: 100%; border: 1px solid var(--sp-line); border-radius: 8px; padding: 12px; }
+.edit-form { gap: 10px; }
+.edit-form label { display: flex; }
+.edit-form textarea, .edit-form input:not([type='number']) { width: 100%; }
+.chain { list-style: none; margin: 0; padding: 0; font-size: 0.88rem; }
+.chain li { position: relative; padding: 6px 0 6px 18px; }
+.chain li::before { content: ''; position: absolute; left: 4px; top: 12px; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--sp-muted); }
+.chain li + li::after { content: '↓'; position: absolute; left: 2px; top: -9px; font-size: 0.7rem; color: var(--sp-muted); }
+.chain li[aria-current='true']::before { background: var(--sp-accent); border-color: var(--sp-accent); }

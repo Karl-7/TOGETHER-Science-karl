@@ -1,9 +1,11 @@
-// Experiment catalog: the built library (/library/index.json), packages installed on this device,
+// Experiment catalog: the built library (/library/index.json), packages installed in the current workspace,
 // and, before the catalog is built, the experiment sources in the repo.
 import { useEffect, useState } from 'react';
 import { parse as parseYaml } from 'yaml';
 import { openDB } from 'idb';
 import { ExperimentManifest, LibraryEntry } from '@together/protocol';
+import { compareVersions } from '@together/library';
+import { currentWorkspace, useWorkspaces, workspaceDbName } from './workspaces';
 
 export type Origin = 'project' | 'installed';
 
@@ -14,6 +16,8 @@ export interface CatalogItem {
   origin: Origin;
   /** URL of the packed archive, when one exists. */
   packageUrl?: string;
+  /** The workspace record, for installed items. */
+  installed?: InstalledPackage;
 }
 
 const sources = import.meta.glob('../../../../../experiments/*/experiment.yaml', { query: '?raw', import: 'default' });
@@ -82,23 +86,43 @@ async function loadSources(): Promise<CatalogItem[]> {
   return out;
 }
 
-// ---- Installed packages (IndexedDB, memory fallback) ----------------------------------------
+// ---- Installed packages (one IndexedDB database per workspace, memory fallback) -------------
 
-export interface InstalledPackage { key: string; manifest: ExperimentManifest; bytes: Uint8Array; installedAt: string; fileName: string }
+/** How a package arrived in the workspace. */
+export type InstallSource = 'file' | 'catalog' | 'link' | 'fork' | 'version' | 'studio';
 
-const memory = new Map<string, InstalledPackage>();
-const db = () => openDB('together-library', 1, { upgrade: (d) => d.createObjectStore('installed', { keyPath: 'key' }) });
+export interface InstalledPackage {
+  key: string;
+  manifest: ExperimentManifest;
+  bytes: Uint8Array;
+  installedAt: string;
+  fileName: string;
+  source?: InstallSource;
+  packageHash?: string;
+  /** Workspace that published it to the shared catalog, when installed from there. */
+  publisher?: string;
+  /** Where a share link fetched it from. */
+  sourceUrl?: string;
+}
+
+const memory = new Map<string, Map<string, InstalledPackage>>();
+const mem = () => {
+  const id = currentWorkspace().id;
+  if (!memory.has(id)) memory.set(id, new Map());
+  return memory.get(id)!;
+};
+const db = () => openDB(workspaceDbName(currentWorkspace().id), 1, { upgrade: (d) => d.createObjectStore('installed', { keyPath: 'key' }) });
 
 export async function listInstalled(): Promise<InstalledPackage[]> {
   try {
     return (await (await db()).getAll('installed')) as InstalledPackage[];
   } catch {
-    return [...memory.values()];
+    return [...mem().values()];
   }
 }
 
 export async function installPackage(pkg: InstalledPackage): Promise<void> {
-  memory.set(pkg.key, pkg);
+  mem().set(pkg.key, pkg);
   try {
     await (await db()).put('installed', pkg);
   } catch {
@@ -108,7 +132,7 @@ export async function installPackage(pkg: InstalledPackage): Promise<void> {
 }
 
 export async function removeInstalled(key: string): Promise<void> {
-  memory.delete(key);
+  mem().delete(key);
   try {
     await (await db()).delete('installed', key);
   } catch {
@@ -116,6 +140,14 @@ export async function removeInstalled(key: string): Promise<void> {
   }
   invalidateCatalog();
 }
+
+/** A package installed in the current workspace, for spaces that open experiments by id. */
+export async function findInstalledManifest(id: string, version?: string): Promise<ExperimentManifest | undefined> {
+  const all = (await listInstalled()).filter((p) => p.manifest.id === id && (!version || p.manifest.version === version));
+  return all.sort((a, b) => compareVersions(b.manifest.version, a.manifest.version))[0]?.manifest;
+}
+
+useWorkspaces.subscribe((s, prev) => s.currentId !== prev.currentId && invalidateCatalog());
 
 // ---- Shared catalog hook --------------------------------------------------------------------
 
@@ -137,6 +169,7 @@ async function loadCatalog(): Promise<Catalog> {
     entry: entryFromManifest(p.manifest),
     manifest: p.manifest,
     origin: 'installed',
+    installed: p,
     packageUrl: URL.createObjectURL(new Blob([p.bytes as BlobPart], { type: 'application/octet-stream' })),
   }));
   return { items: [...project, ...installed], built: Boolean(built), loading: false };

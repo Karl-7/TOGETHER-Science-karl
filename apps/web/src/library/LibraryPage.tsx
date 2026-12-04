@@ -1,13 +1,20 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ValidationStatus, type Readiness } from '@together/protocol';
-import { useCatalog, removeInstalled, type CatalogItem } from './data/catalog';
+import { useCatalog, removeInstalled, type CatalogItem, type InstallSource } from './data/catalog';
+import { forkPackage } from './data/packages';
+import { newerThan, useShared, type PublishedPackage } from './data/shared';
+import { studioDraftUrl } from './data/studio';
+import { useCurrentWorkspace } from './data/workspaces';
 import { useInventory, useRegistry } from './data/inventory';
 import { useConnectedModule, useMyStation, useReadiness } from './data/useReadiness';
 import { extraApparatus, READINESS_LABEL, type Assessment, type StationKind } from './data/readiness';
 import { Empty, ReadinessPill, Space, ValidationBadge } from './ui';
 import { ImportPackage } from './ImportPackage';
 import { Lineage } from './Lineage';
+import { WorkspaceBar } from './Workspaces';
+import { ShareInstall, shareLink } from './ShareInstall';
+import { ForkHere, PublishControls, SharedCatalogList, VersionStatus } from './Distribution';
 
 const DURATIONS = [15, 30, 45, 60];
 
@@ -18,6 +25,8 @@ export default function LibraryPage() {
   const connected = useConnectedModule();
   const setStation = useInventory((s) => s.setStation);
   const readiness = useReadiness(catalog.items, station);
+  const shared = useShared();
+  const ws = useCurrentWorkspace();
 
   const [q, setQ] = useState('');
   const [family, setFamily] = useState('');
@@ -49,9 +58,14 @@ export default function LibraryPage() {
     return true;
   });
   const current = catalog.items.find((i) => i.key === selected);
+  const installed = catalog.items.filter((i) => i.origin === 'installed');
+  const installedKeys = useMemo(() => new Set(installed.map((i) => `${i.entry.id}@${i.entry.version}`)), [installed]);
+  const installedIds = useMemo(() => new Map(installed.map((i) => [i.entry.id, i.entry.version])), [installed]);
 
   return (
     <Space title="Library" wide>
+      <WorkspaceBar />
+      <ShareInstall installedKeys={installedKeys} onInstalled={setSelected} />
       <div className="filters">
         <label className="grow">
           Search questions
@@ -87,18 +101,22 @@ export default function LibraryPage() {
           )}
           {!catalog.loading && catalog.items.length > 0 && !visible.length && <Empty>No experiment matches these filters.</Empty>}
           {visible.map((item) => (
-            <EntryCard key={item.key} item={item} assessment={readiness.get(item.key)} selected={item.key === selected} onSelect={() => setSelected(item.key)} />
+            <EntryCard key={item.key} item={item} published={shared.packages} installedKeys={installedKeys} assessment={readiness.get(item.key)} selected={item.key === selected} onSelect={() => setSelected(item.key)} />
           ))}
         </div>
         <aside className="pane-side stack">
           {current ? (
-            <Preview item={current} items={catalog.items} assessment={readiness.get(current.key)} />
+            <Preview key={current.key} item={current} items={catalog.items} published={shared.packages} installedKeys={installedKeys} assessment={readiness.get(current.key)} onSelect={setSelected} />
           ) : (
             <div className="card muted small">Select an experiment to preview it.</div>
           )}
           <div className="card stack">
-            <h2>Import a package</h2>
-            <ImportPackage />
+            <h2>Shared catalog</h2>
+            <SharedCatalogList published={shared.packages} installedKeys={installedKeys} installedIds={installedIds} onSelect={setSelected} />
+          </div>
+          <div className="card stack">
+            <h2>Add to {ws.name}</h2>
+            <ImportPackage installedKeys={installedKeys} onInstalled={setSelected} />
           </div>
         </aside>
       </div>
@@ -118,11 +136,35 @@ function Select({ label, value, onChange, options, names }: { label: string; val
   );
 }
 
+const ORIGIN_TEXT: Record<InstallSource, string> = {
+  file: 'From file',
+  catalog: 'From catalog',
+  link: 'From link',
+  fork: 'Fork',
+  version: 'New version',
+  studio: 'From Studio',
+};
+
 function OriginTag({ item }: { item: CatalogItem }) {
-  return <span className="tag">{item.origin === 'project' ? 'Project example' : 'Installed from file'}</span>;
+  return <span className="tag">{item.origin === 'project' ? 'Project example' : ORIGIN_TEXT[item.installed?.source ?? 'file']}</span>;
 }
 
-function EntryCard({ item, assessment, selected, onSelect }: { item: CatalogItem; assessment?: Assessment; selected: boolean; onSelect: () => void }) {
+/** Update and withdrawal flags for an installed package. */
+function DistributionTags({ item, published, installedKeys }: { item: CatalogItem; published: PublishedPackage[]; installedKeys: Set<string> }) {
+  if (item.origin !== 'installed') return null;
+  const e = item.entry;
+  const latest = newerThan(published, e.id, e.version);
+  const newer = latest && !installedKeys.has(latest.key) ? latest : undefined;
+  const withdrawn = published.find((p) => p.key === `${e.id}@${e.version}`)?.withdrawn;
+  return (
+    <>
+      {withdrawn && <span className="pill flag-bad"><span aria-hidden="true">!</span> Withdrawn</span>}
+      {newer && <span className="pill flag-update"><span aria-hidden="true">↑</span> Update available: {newer.manifest.version}</span>}
+    </>
+  );
+}
+
+function EntryCard({ item, published, installedKeys, assessment, selected, onSelect }: { item: CatalogItem; published: PublishedPackage[]; installedKeys: Set<string>; assessment?: Assessment; selected: boolean; onSelect: () => void }) {
   const e = item.entry;
   return (
     <button className="card entry" aria-pressed={selected} onClick={onSelect}>
@@ -132,13 +174,20 @@ function EntryCard({ item, assessment, selected, onSelect }: { item: CatalogItem
         {assessment && <ReadinessPill readiness={assessment.readiness} />}
         <ValidationBadge entry={e} manifest={item.manifest} />
         <OriginTag item={item} />
+        {item.origin === 'installed' && <span className="tag">v{e.version}</span>}
+        <DistributionTags item={item} published={published} installedKeys={installedKeys} />
       </span>
       {assessment && assessment.readiness !== 'ready' && <ul className="why">{assessment.why.slice(0, 2).map((w, i) => <li key={i}>{w}</li>)}</ul>}
     </button>
   );
 }
 
-function Preview({ item, items, assessment }: { item: CatalogItem; items: CatalogItem[]; assessment?: Assessment }) {
+function Preview({ item, items, published, installedKeys, assessment, onSelect }: { item: CatalogItem; items: CatalogItem[]; published: PublishedPackage[]; installedKeys: Set<string>; assessment?: Assessment; onSelect: (key: string) => void }) {
+  const ws = useCurrentWorkspace();
+  const navigate = useNavigate();
+  const [copied, setCopied] = useState(false);
+  const linkSource = item.installed?.sourceUrl ?? (item.origin === 'project' ? item.packageUrl : undefined);
+  const link = linkSource ? shareLink(linkSource) : undefined;
   const e = item.entry;
   const m = item.manifest;
   const onHand = useInventory((s) => s.apparatus);
@@ -186,13 +235,40 @@ function Preview({ item, items, assessment }: { item: CatalogItem; items: Catalo
         </section>
       )}
       <div className="row">
-        <Link className="btn btn-primary" to={`/lab/${encodeURIComponent(e.id)}`}>Open in Lab</Link>
-        <Link className="btn" to={`/studio/${encodeURIComponent(e.id)}?fork=${encodeURIComponent(e.version)}`}>Fork in Studio</Link>
+        {item.origin === 'project' ? (
+          <Link className="btn btn-primary" to={`/lab/${encodeURIComponent(e.id)}`}>Open in Lab</Link>
+        ) : (
+          m && <button className="btn-primary" type="button" onClick={() => { studioDraftUrl(m); navigate(`/lab/${encodeURIComponent(e.id)}?draft=1`); }}>Open in Lab</button>
+        )}
+        {m && (
+          <button
+            type="button"
+            onClick={async () => {
+              const f = await forkPackage(m, item.installed?.bytes, ws.name, item.installed?.publisher, {});
+              navigate(studioDraftUrl(f.manifest));
+            }}
+          >
+            Fork in Studio
+          </button>
+        )}
+        <ForkHere item={item} onForked={onSelect} />
+        <Link className="btn" to={`/setup/${encodeURIComponent(e.id)}`}>Print setup card</Link>
         {item.packageUrl && <a className="btn" href={item.packageUrl} download={fileName}>Download</a>}
-        {item.origin === 'installed' && <button onClick={() => void removeInstalled(item.key.replace(/^installed:/, ''))}>Remove</button>}
+        {item.origin === 'installed' && <button type="button" onClick={() => void removeInstalled(item.key.replace(/^installed:/, ''))}>Remove</button>}
       </div>
+      {link && (
+        <div className="share-link">
+          <label className="grow">
+            Share link
+            <input readOnly value={link} onFocus={(ev) => ev.currentTarget.select()} />
+          </label>
+          <button type="button" onClick={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true), () => setCopied(false))}>{copied ? 'Copied' : 'Copy'}</button>
+        </div>
+      )}
+      <VersionStatus item={item} published={published} installedKeys={installedKeys} />
       <p className="small muted" style={{ margin: 0 }}>{e.authors.join(', ')} · {e.license}</p>
-      <Lineage item={item} items={items} />
+      <PublishControls item={item} published={published} onSelect={onSelect} />
+      <Lineage item={item} items={items} published={published} />
     </div>
   );
 }
