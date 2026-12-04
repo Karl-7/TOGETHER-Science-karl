@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.vercel/
+.env
+.env.local
+.env.*.local
+*.log
+.venv*/
+__pycache__/
+*.pyc
+firmware/**/build/
+firmware/**/.pio/
+apps/web/public/library/
+coverage/
+.DS_Store
+*.bin

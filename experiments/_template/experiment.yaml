@@ -1,0 +1,55 @@
+# Template used by `npm run exp:new`. Copy, rename the folder to the experiment id, and edit.
+schema: together.experiment/0.1
+id: family.short-name
+version: 0.1.0
+title: Short human title
+summary: One sentence a teacher understands.
+family: kinematics
+learning:
+  question: The question students investigate?
+  objective: What students should be able to do or explain afterwards.
+  mode: guided
+  prerequisites: []
+  curriculum: []
+  misconceptions: []
+apparatus:
+  objects: [Atech board with distance sensor, ruler]
+  requires:
+    - id: range
+      accepts: [tof.min_distance]
+      minRateHz: 5
+      why: Distance from the sensor to the nearest target.
+  setup:
+    - id: mount
+      text: Fix the board so the sensor window faces the target area.
+variables:
+  - id: distance
+    label: Distance to target
+    quantity: length
+    unit: mm
+    role: observed
+    source: { kind: channel, capability: tof.min_distance }
+acquisition:
+  trials: { conditions: [], repeats: 1 }
+  durationS: 10
+  minRateHz: 5
+analysis:
+  - id: summary
+    op: robust_summary
+    inputs: { signal: var:distance }
+models: []
+visualization:
+  scene: sensor-bench
+  bindings: []
+  plots:
+    - { id: raw, title: Distance over time, kind: timeseries, x: t, y: [var:distance] }
+learner:
+  prompts: []
+safety:
+  scope: Passive sensing of ordinary objects on a table.
+  supervision: teacher-present
+provenance:
+  authors: [Your name]
+  license: CC-BY-4.0
+status:
+  validation: draft

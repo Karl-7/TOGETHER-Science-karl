@@ -1,0 +1,32 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/protocol"
+    },
+    {
+      "path": "packages/units"
+    },
+    {
+      "path": "packages/operators"
+    },
+    {
+      "path": "packages/compiler"
+    },
+    {
+      "path": "packages/runtime"
+    },
+    {
+      "path": "packages/library"
+    },
+    {
+      "path": "packages/planner"
+    },
+    {
+      "path": "packages/scene"
+    },
+    {
+      "path": "packages/authoring"
+    }
+  ]
+}

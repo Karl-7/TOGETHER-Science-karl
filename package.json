@@ -1,0 +1,40 @@
+{
+  "name": "together-science",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A physical laboratory for every classroom: executable, portable experiments on modular instruments.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @together/web",
+    "build": "npm run build:experiments && npm run build -w @together/web",
+    "build:experiments": "node scripts/build-library.mjs",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "exp:new": "node scripts/exp-new.mjs",
+    "exp:validate": "node scripts/exp-validate.mjs",
+    "exp:pack": "node scripts/exp-pack.mjs",
+    "bridge": "python bridge/bridge.py"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "@vercel/node": "^36.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8",
+    "zod-to-json-schema": "^3.25.2"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "esbuild@0.21.5": true,
+    "esbuild@0.27.0": true
+  }
+}
