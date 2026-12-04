@@ -13,6 +13,7 @@
     "@together/protocol": "*",
     "@together/units": "*",
     "@together/operators": "*",
-    "@together/compiler": "*"
+    "@together/compiler": "*",
+    "idb": "^8.0.0"
   }
 }
