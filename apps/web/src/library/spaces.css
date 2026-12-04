@@ -1,0 +1,109 @@
+/* Library, Classroom, Kits and Evidence. Reads shared design tokens when present, with calm defaults. */
+.sp {
+  --sp-bg: var(--bg, #fff);
+  --sp-surface: var(--surface, #fff);
+  --sp-text: var(--ink, #1d1d1f);
+  --sp-muted: var(--ink-3, #6e6e73);
+  --sp-line: var(--line, #d9d9de);
+  --sp-accent: var(--signal, #0a5ad4);
+  --sp-ok: var(--ok, #1f7a3d);
+  --sp-warn: var(--warn, #9a5b00);
+  --sp-bad: var(--danger, #c0262d);
+  --sp-radius: var(--radius-md, 10px);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--content-max, 1120px);
+  margin: 0 auto;
+  padding: 28px var(--gutter, 16px) 64px;
+  color: var(--sp-text);
+  line-height: var(--leading-body, 1.5);
+}
+.sp *, .sp *::before, .sp *::after { box-sizing: border-box; }
+.sp-wide { max-width: 1280px; }
+.sp-head { margin-bottom: 20px; }
+.sp h1 { font-size: 1.6rem; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.01em; }
+.sp h2 { font-size: 1.05rem; font-weight: 600; margin: 0 0 10px; }
+.sp h3 { font-size: 0.95rem; font-weight: 600; margin: 0 0 6px; }
+.sp-lede { color: var(--sp-muted); margin: 0; max-width: 62ch; }
+.sp a { color: var(--sp-accent); }
+.sp button, .sp .btn {
+  font: inherit; font-size: 0.9rem; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--sp-line); background: var(--sp-surface); color: var(--sp-text); text-decoration: none;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.sp button:hover, .sp .btn:hover { border-color: var(--sp-accent); }
+.sp .btn-primary { background: var(--action-bg, #1d1d1f); color: var(--action-ink, #fff); border-color: var(--action-bg, #1d1d1f); }
+.sp .btn-primary:hover { background: var(--action-bg-hover, #3a3a3e); }
+.sp button:focus-visible, .sp .btn:focus-visible, .sp input:focus-visible, .sp select:focus-visible, .sp textarea:focus-visible {
+  outline: var(--focus-width, 2px) solid var(--focus, var(--sp-accent)); outline-offset: 2px;
+}
+.sp input, .sp select, .sp textarea {
+  font: inherit; font-size: 0.9rem; padding: 6px 8px; border-radius: 8px;
+  border: 1px solid var(--sp-line); background: var(--sp-surface); color: var(--sp-text); max-width: 100%;
+}
+.sp label { font-size: 0.85rem; color: var(--sp-muted); display: inline-flex; flex-direction: column; gap: 4px; }
+.sp label.check { flex-direction: row; align-items: center; gap: 6px; color: var(--sp-text); }
+.card { background: var(--sp-surface); border: 1px solid var(--sp-line); border-radius: var(--sp-radius); padding: 16px; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.muted { color: var(--sp-muted); }
+.small { font-size: 0.85rem; }
+.empty { color: var(--sp-muted); padding: 24px 0; }
+.mono { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.82rem; }
+
+.pill, .badge, .tag {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 0.78rem; line-height: 1.2;
+  padding: 3px 8px; border-radius: 999px; border: 1px solid var(--sp-line); white-space: nowrap;
+}
+.pill.r-ready { color: var(--sp-ok); border-color: currentColor; }
+.pill.r-needs-calibration, .pill.r-needs-apparatus, .pill.r-compatible-alternative { color: var(--sp-warn); border-color: currentColor; }
+.pill.r-missing-module, .pill.r-invalid { color: var(--sp-bad); border-color: currentColor; border-style: dashed; }
+.pill.r-rehearsal-only { color: var(--sp-muted); border-style: dotted; }
+.badge { color: var(--sp-muted); }
+.badge.v-hardware-tested, .badge.v-teacher-reviewed { color: var(--sp-ok); border-color: currentColor; }
+.tag { color: var(--sp-muted); border-style: dashed; }
+
+/* Two-pane layouts */
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 20px; align-items: start; }
+.split > .pane-side { position: sticky; top: 16px; }
+@media (max-width: 860px) { .split { grid-template-columns: 1fr; } .split > .pane-side { position: static; } }
+
+/* Library */
+.filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 16px; }
+.filters .grow { flex: 1 1 240px; }
+.filters .grow input { width: 100%; }
+.sp .entry { text-align: left; width: 100%; display: block; padding: 16px; }
+.entry > * { display: block; }
+.entry .meta { display: flex; }
+.entry[aria-pressed='true'] { border-color: var(--sp-accent); box-shadow: 0 0 0 1px var(--sp-accent); }
+.entry .q { font-size: 1rem; font-weight: 500; margin: 2px 0 8px; color: var(--sp-text); }
+.entry .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.why { margin: 6px 0 0; padding-left: 18px; font-size: 0.85rem; color: var(--sp-muted); }
+.drop { border: 1.5px dashed var(--sp-line); border-radius: var(--sp-radius); padding: 14px; text-align: center; color: var(--sp-muted); font-size: 0.9rem; }
+.drop.over { border-color: var(--sp-accent); color: var(--sp-text); }
+.reject { color: var(--sp-bad); }
+.lineage { list-style: none; padding: 0; margin: 0; font-size: 0.88rem; }
+.lineage li { padding: 6px 0; border-top: 1px solid var(--sp-line); }
+.lineage li:first-child { border-top: 0; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; }
+.sp table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+.sp th, .sp td { text-align: left; vertical-align: top; padding: 10px 10px; border-bottom: 1px solid var(--sp-line); }
+.sp th { font-weight: 600; color: var(--sp-muted); font-size: 0.8rem; }
+
+/* Kits */
+.map { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 760px) { .map { grid-template-columns: 1fr; } }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 0.82rem; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--sp-line); background: var(--sp-bg); }
+.module-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--sp-line); }
+.module-row:first-child { border-top: 0; }
+.sp .module-row .name { display: block; text-align: left; border: 0; background: none; padding: 0; color: var(--sp-text); }
+.sp .module-row .name[aria-pressed='true'] { color: var(--sp-accent); font-weight: 600; }
+
+/* Classroom projector */
+.projector { position: fixed; inset: 0; background: var(--sp-bg); color: var(--sp-text); z-index: 50; padding: 6vh 6vw; overflow: auto; }
+.projector .pq { font-size: clamp(2rem, 4.5vw, 4rem); font-weight: 600; line-height: 1.15; margin: 0 0 4vh; max-width: 24ch; }
+.projector ul { font-size: clamp(1.2rem, 2.2vw, 2rem); line-height: 1.5; }
+.projector .close { position: absolute; top: 16px; right: 16px; }
