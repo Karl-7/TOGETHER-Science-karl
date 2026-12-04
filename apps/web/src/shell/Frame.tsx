@@ -3,6 +3,8 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { Minimize2 } from 'lucide-react';
 import { Kbd } from '../design';
 import { usePresentation, useStation } from '../state';
+import { useT } from '../i18n';
+import { shellMessages } from './messages';
 import { TopBar } from './TopBar';
 // Tokens first so shell styles layer on top of the design system.
 import '../design/tokens.css';
@@ -20,6 +22,7 @@ export function Frame() {
   const setPresent = usePresentation((s) => s.setPresent);
   const startStation = useStation((s) => s.start);
   const { pathname } = useLocation();
+  const t = useT(shellMessages);
 
   useEffect(() => startStation(), [startStation]);
 
@@ -45,7 +48,7 @@ export function Frame() {
 
   return (
     <div className="shell" data-present={present || undefined}>
-      <a className="skip-link" href="#main-content">Skip to content</a>
+      <a className="skip-link" href="#main-content">{t('frame.skip')}</a>
       {!present && <TopBar />}
       <div id="main-content" className="shell-content" tabIndex={-1}>
         <Outlet />
@@ -53,7 +56,7 @@ export function Frame() {
       {present && (
         <button type="button" className="shell-exit-present" onClick={() => setPresent(false)}>
           <Minimize2 size={14} aria-hidden="true" />
-          Exit presentation <Kbd>P</Kbd>
+          {t('frame.exitPresent')} <Kbd>P</Kbd>
         </button>
       )}
     </div>

@@ -3,6 +3,8 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Frame } from './Frame';
 import { NotFound } from './NotFound';
+import { useT } from '../i18n';
+import { shellMessages } from './messages';
 
 const Home = lazy(() => import('./Home'));
 const Lab = lazy(() => import('../lab/LabPage'));
@@ -11,6 +13,11 @@ const Library = lazy(() => import('../library/LibraryPage'));
 const Classroom = lazy(() => import('../classroom/ClassroomPage'));
 const Kits = lazy(() => import('../kits/KitsPage'));
 const Evidence = lazy(() => import('../evidence/EvidencePage'));
+const Atlas = lazy(() => import('../atlas/AtlasPage'));
+const Compare = lazy(() => import('../compare/ComparePage'));
+const Sandbox = lazy(() => import('../virtual/SandboxPage'));
+const SetupCard = lazy(() => import('../print/SetupCardPage'));
+const Equations = lazy(() => import('../equations/EquationsPage'));
 
 export function App() {
   return (
@@ -24,6 +31,11 @@ export function App() {
           <Route path="/classroom" element={<Page><Classroom /></Page>} />
           <Route path="/kits" element={<Page><Kits /></Page>} />
           <Route path="/evidence" element={<Page><Evidence /></Page>} />
+          <Route path="/atlas" element={<Page><Atlas /></Page>} />
+          <Route path="/compare" element={<Page><Compare /></Page>} />
+          <Route path="/sandbox" element={<Page><Sandbox /></Page>} />
+          <Route path="/setup/:experimentId" element={<Page><SetupCard /></Page>} />
+          <Route path="/equations/:experimentId?" element={<Page><Equations /></Page>} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
@@ -33,5 +45,10 @@ export function App() {
 
 /** Per-page suspense so the frame stays put while a space loads. */
 function Page({ children }: { children: ReactNode }) {
-  return <Suspense fallback={<div className="shell-loading" aria-busy="true" aria-label="Loading" />}>{children}</Suspense>;
+  return <Suspense fallback={<Loading />}>{children}</Suspense>;
+}
+
+function Loading() {
+  const t = useT(shellMessages);
+  return <div className="shell-loading" aria-busy="true" aria-label={t('frame.loading')} />;
 }
