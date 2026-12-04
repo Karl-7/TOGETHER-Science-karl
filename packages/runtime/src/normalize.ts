@@ -13,10 +13,12 @@ export interface NormalizeStats {
   /** Non-sensor packets (boot, log, ...) that carry no observation. */
   ignored: number;
   unknownKeys: Record<string, number>;
+  /** Event keys whose wire unit differed from the registry channel unit (registry wins). */
+  unitMismatches: Record<string, { wire: string; registry: string; count: number }>;
 }
 
 export function createStats(): NormalizeStats {
-  return { lines: 0, packets: 0, samples: 0, malformed: 0, ignored: 0, unknownKeys: {} };
+  return { lines: 0, packets: 0, samples: 0, malformed: 0, ignored: 0, unknownKeys: {}, unitMismatches: {} };
 }
 
 export interface NormalizeContext {
@@ -157,7 +159,18 @@ export function normalizeAtechPacket(packet: unknown, ctx: NormalizeContext): Sa
   }
 
   const cap = match.capability;
-  const unit = typeof payload.unit === 'string' && payload.unit ? payload.unit : (cap?.quantity.unit ?? '1');
+  // The registry's channel unit is authoritative (e.g. wire "C" for an AHT20 is degC, not coulomb).
+  // The wire unit stays in `raw`; a mismatch is logged once per key and counted.
+  const wireUnit = typeof payload.unit === 'string' && payload.unit ? payload.unit : undefined;
+  const unit = cap?.quantity.unit ?? wireUnit ?? '1';
+  if (wireUnit !== undefined && cap && wireUnit !== cap.quantity.unit) {
+    const m = stats?.unitMismatches[key];
+    if (m) m.count++;
+    else {
+      if (stats) stats.unitMismatches[key] = { wire: wireUnit, registry: cap.quantity.unit, count: 1 };
+      ctx.log?.('warn', `Event "${key}" says unit "${wireUnit}"; using the registry unit "${cap.quantity.unit}" for ${match.channelId}.`);
+    }
+  }
   // Device time and frame counter (stream firmware) take precedence over host time and line order.
   const hasDeviceTime = typeof payload.t_ms === 'number' && Number.isFinite(payload.t_ms) && payload.t_ms >= 0;
   const t = hasDeviceTime ? (ctx.deviceClock ? ctx.deviceClock.toSeconds(payload.t_ms as number) : (payload.t_ms as number) / 1000) : ctx.t;
@@ -234,6 +247,10 @@ export class LineSplitter {
       }
       const line = (this.buf + piece).replace(/\r$/, '');
       this.buf = '';
+      if (line.length > this.maxLine) {
+        this.overflow++;
+        continue;
+      }
       if (line.length) out.push(line);
     }
     if (!this.dropping) {

@@ -86,9 +86,6 @@ export class RecordedAdapter extends BaseAdapter {
       }
     }
     this.fixture = fixture;
-    this.source = fixture?.source ?? 'physical-recorded';
-    const label = opts.label ?? (this.source === 'synthetic-fixture' ? 'Rehearsal: synthetic' : `Recording (${SOURCE_LABEL[this.source]})`);
-    this.profile = opts.profile ?? buildProfile({ stationId: this.stationId, label, transport: 'recorded' });
 
     type Timed = { t: number; seq?: number; packet?: unknown; sample?: Sample };
     const timed: Timed[] = [];
@@ -99,14 +96,24 @@ export class RecordedAdapter extends BaseAdapter {
         timed.push({ t: obj.host_t, packet: obj.packet, ...(typeof obj.seq === 'number' ? { seq: obj.seq } : {}) });
       } else if ('channelId' in obj) {
         const r = SampleSchema.safeParse(obj);
-        if (r.success) timed.push({ t: r.data.t, sample: { ...r.data, source: this.source } });
+        if (r.success) timed.push({ t: r.data.t, sample: r.data }); // keeps its own source label
         else this.stats.malformed++;
       } else if (readHeader(obj)) this.stats.ignored++;
       else if (obj.type !== undefined) this.untimed++;
       else this.stats.malformed++;
     }
+
+    // Station source: never weaker than any label in the file. Synthetic anywhere makes it a rehearsal.
+    const labels = new Set<SourceKind>(timed.flatMap((r) => (r.sample ? [r.sample.source] : [])));
+    if (fixture) labels.add(fixture.source);
+    const firstSample = timed.find((r) => r.sample)?.sample;
+    this.source = labels.has('synthetic-fixture') ? 'synthetic-fixture' : (fixture?.source ?? firstSample?.source ?? 'physical-recorded');
+    if (labels.size > 1) this.log('warn', `Recording mixes source labels (${[...labels].join(', ')}); each sample keeps its own.`);
+    const label = opts.label ?? (this.source === 'synthetic-fixture' ? 'Rehearsal: synthetic' : `Recording (${SOURCE_LABEL[this.source]})`);
+    this.profile = opts.profile ?? buildProfile({ stationId: this.stationId, label, transport: 'recorded' });
+
     let start = 0;
-    if (!fixture && opts.dropBacklog !== false && timed.length > 1 && timed[1]!.t === timed[0]!.t) {
+    if (!fixture && opts.dropBacklog !== false && timed.length > 1 && !timed[0]!.sample && timed[1]!.t === timed[0]!.t) {
       while (start < timed.length && timed[start]!.t === timed[0]!.t) start++;
       this.backlogDropped = start;
     }
