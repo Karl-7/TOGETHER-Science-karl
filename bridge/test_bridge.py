@@ -237,12 +237,44 @@ class CommandTest(unittest.TestCase):
         self.assertIsNotNone(b.validate_command({"type": "flash", "firmware": "x"}))
         self.assertIsNotNone(b.validate_command(["describe"]))
 
-    def test_origin(self):
+    def test_origin_exact_allowlist(self):
         self.assertTrue(b.origin_allowed(None, set()))
-        self.assertTrue(b.origin_allowed("http://localhost:5180", set()))
-        self.assertTrue(b.origin_allowed("http://127.0.0.1:5180", set()))
-        self.assertFalse(b.origin_allowed("https://example.com", set()))
+        for o in ("http://localhost:5180", "http://127.0.0.1:5180", "http://localhost:5181",
+                  "http://127.0.0.1:5181", "https://together-science.vercel.app"):
+            self.assertTrue(b.origin_allowed(o, set()), o)
+        for o in ("http://localhost:3000", "http://127.0.0.1:8080", "http://localhost", "https://localhost:5180",
+                  "http://together-science.vercel.app", "https://together-science.vercel.app.evil.com",
+                  "https://example.com", "null"):
+            self.assertFalse(b.origin_allowed(o, set()), o)
         self.assertTrue(b.origin_allowed("https://example.com", {"https://example.com"}))
+
+    def test_server_rejects_unlisted_origin(self):
+        from websockets.asyncio.client import connect
+        from websockets.exceptions import InvalidStatus
+
+        args = b.build_parser().parse_args(["--simulate", "--ws-port", "0", "--duration", "2",
+                                            "--allow-origin", "http://lab.example:9000/"])
+        args.source = "simulate"
+        bridge = b.Bridge(args, REGISTRY)
+
+        async def scenario():
+            task = asyncio.create_task(bridge.run())
+            while not hasattr(bridge, "ws_port"):
+                await asyncio.sleep(0.01)
+            url = f"ws://127.0.0.1:{bridge.ws_port}"
+            results = {}
+            for origin in ("http://localhost:3000", "http://localhost:5180", "http://lab.example:9000"):
+                try:
+                    async with connect(url, origin=origin) as ws:
+                        results[origin] = json.loads(await ws.recv())["type"]
+                except InvalidStatus as exc:
+                    results[origin] = exc.response.status_code
+            await task
+            return results
+
+        self.assertEqual(asyncio.run(scenario()), {"http://localhost:3000": 403,
+                                                   "http://localhost:5180": "hello",
+                                                   "http://lab.example:9000": "hello"})
 
 
 class EndToEndTest(unittest.TestCase):

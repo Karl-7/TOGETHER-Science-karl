@@ -5,8 +5,12 @@ newline-delimited JSON, turns every packet into protocol `Sample`s using the cap
 (`registry/modules/*.json`), and serves them to the app on **`ws://127.0.0.1:8787`** as
 `BridgeMessage` JSON (`packages/protocol`). The app answers with `BridgeCommand` JSON.
 
-It listens on 127.0.0.1 only, and browser pages are accepted only from `localhost` /
-`127.0.0.1` origins unless you name another with `--allow-origin`.
+It listens on 127.0.0.1 only. Browser pages are accepted only from an exact allowlist of
+origins: `http://localhost:5180`, `http://127.0.0.1:5180` (app dev server),
+`http://localhost:5181`, `http://127.0.0.1:5181` (app preview),
+`https://together-science.vercel.app`, plus any `--allow-origin` values. Pages on other origins,
+other localhost ports included, get HTTP 403. Local programs that send no `Origin` header (the
+tests, scripts) are accepted.
 
 ## Install
 
@@ -46,7 +50,7 @@ using Web Serial before starting the bridge on the same port.
 | `--record out.ndjson` | Write every packet received, one `{"host_t", "seq", "packet"}` per line. |
 | `--duration 60 --evidence out.json` | Stop after 60 s and write rate, jitter and gap statistics. |
 | `--analyze a.ndjson b.ndjson --evidence out.json` | No server: statistics of existing recordings. |
-| `--allow-origin https://host` | Allow one more browser origin. |
+| `--allow-origin https://host:port` | Allow one more browser origin, matched exactly (scheme, host, port). Repeatable. |
 | `--ws-port 8787`, `--batch-ms 50` | Server port, sample batching interval. |
 
 ## What the app receives

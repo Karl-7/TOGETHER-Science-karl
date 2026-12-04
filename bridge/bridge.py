@@ -835,18 +835,20 @@ class Client:
     dropped: int = 0
 
 
+DEFAULT_ALLOWED_ORIGINS = frozenset({
+    "http://localhost:5180", "http://127.0.0.1:5180",      # app dev server
+    "http://localhost:5181", "http://127.0.0.1:5181",      # app preview
+    "https://together-science.vercel.app",                 # hosted app
+})
+
+
 def origin_allowed(origin: Optional[str], extra: set[str]) -> bool:
-    """No Origin header (non-browser client), a localhost page, or an origin named on the
-    command line. Blocks other web pages from reading the board through the browser."""
+    """No Origin header (a non-browser local client), or an exact match in the allowlist
+    (DEFAULT_ALLOWED_ORIGINS plus --allow-origin). Any other web page, including one served
+    from another localhost port, cannot read the board through the browser."""
     if origin is None:
         return True
-    if origin in extra:
-        return True
-    try:
-        host = urllib.parse.urlsplit(origin).hostname
-    except ValueError:
-        return False
-    return host in ("localhost", "127.0.0.1", "::1")
+    return origin in DEFAULT_ALLOWED_ORIGINS or origin in extra
 
 
 def validate_command(msg: Any) -> Optional[str]:
@@ -899,7 +901,7 @@ class Bridge:
         self.record_t0: Optional[float] = None
         self.record_n = 0
         self.loop: Optional[asyncio.AbstractEventLoop] = None
-        self.allowed_origins = set(args.allow_origin or [])
+        self.allowed_origins = {o.rstrip("/") for o in (args.allow_origin or [])}
 
     # ---- thread -> loop ----------------------------------------------------------------
     def on_arrival(self, a: Arrival) -> None:
@@ -1226,7 +1228,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--firmware-version", default="0")
     p.add_argument("--module", action="append", metavar="MODULE[:INSTANCE[:PORTS]]",
                    help="declare a placed module, e.g. distance_sensor:distance:4 (repeatable)")
-    p.add_argument("--allow-origin", action="append", help="extra browser origin allowed to connect")
+    p.add_argument("--allow-origin", action="append", help="one more browser origin allowed to connect, exact scheme://host[:port] (repeatable)")
     p.add_argument("--batch-ms", type=float, default=50.0, help="samples batching interval")
     p.add_argument("--record", help="write every packet to this NDJSON file")
     p.add_argument("--duration", type=float, help="stop after this many seconds")
