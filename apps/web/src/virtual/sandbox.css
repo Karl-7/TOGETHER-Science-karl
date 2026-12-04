@@ -1,0 +1,99 @@
+/* Rehearsal Sandbox. Colours are design tokens; light and dark follow the app theme. */
+.sbx {
+  --sbx-side-w: 300px;
+  --sbx-on-strong: #ffffff;
+  display: grid;
+  grid-template-columns: var(--sbx-side-w) minmax(0, 1fr);
+  min-height: calc(100vh - var(--bar-height));
+  background: var(--bg);
+  color: var(--ink);
+}
+:root[data-theme='dark'] .sbx { --sbx-on-strong: #000000; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='contrast']) .sbx { --sbx-on-strong: #000000; }
+}
+
+.sbx-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-right: var(--border-width) solid var(--line);
+  overflow-y: auto;
+  max-height: calc(100vh - var(--bar-height));
+  position: sticky;
+  top: var(--bar-height);
+}
+.sbx-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.sbx-head h1 { margin: 0; font-size: var(--text-lg); letter-spacing: var(--tracking-tight); }
+.sbx-group { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-3); border-top: var(--border-width) solid var(--line); }
+.sbx-muted { color: var(--ink-3); font-size: var(--text-sm); margin: 0; }
+
+.sbx-add { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.sbx-objects { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.sbx-objects li { display: flex; align-items: center; gap: var(--space-1); border-radius: var(--radius-sm); }
+.sbx-objects li[data-selected='true'] { background: var(--signal-soft); }
+.sbx-objects__pick {
+  flex: 1; display: flex; align-items: center; gap: var(--space-2); min-height: 32px; padding: 0 var(--space-2);
+  border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; border-radius: var(--radius-sm);
+}
+.sbx-objects__pick .sbx-muted { margin-left: auto; font-variant-numeric: tabular-nums; }
+.sbx-objects__pick:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: 1px; }
+
+.sbx-slider { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-sm); }
+.sbx-slider__row { display: flex; justify-content: space-between; gap: var(--space-2); }
+.sbx-slider output { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sbx-slider input { width: 100%; accent-color: var(--ink); }
+.sbx-check { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
+
+.sbx-record { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.sbx-rec { font-size: var(--text-sm); color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; }
+.sbx-rec::before { content: ''; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--danger); }
+.sbx-download { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--ink); }
+
+.sbx-details { border-top: var(--border-width) solid var(--line); padding-top: var(--space-3); font-size: var(--text-sm); }
+.sbx-details summary { cursor: pointer; font-weight: 600; }
+.sbx-details ul { margin: var(--space-2) 0 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 6px; color: var(--ink-2); line-height: var(--leading-snug); }
+.sbx-details p { margin-top: var(--space-2); }
+
+.sbx-main { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--gutter) var(--space-5); min-width: 0; }
+.sbx-stage { position: relative; height: clamp(320px, 56vh, 640px); }
+.sbx-canvas { height: 100%; min-height: 0; }
+.sbx-stage__badge { position: absolute; top: var(--space-3); left: var(--space-3); }
+.sbx-stage__badge .ts-source { background: var(--surface); }
+.sbx-stage__hint { position: absolute; bottom: var(--space-2); left: var(--space-3); margin: 0; font-size: var(--text-xs); color: var(--ink-3); pointer-events: none; }
+
+.sbx-readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); align-items: start; }
+.sbx-panel { margin: 0; padding: var(--space-3); border: var(--border-width) solid var(--line); border-radius: var(--radius-md); background: var(--surface); min-width: 0; }
+.sbx-panel__head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); font-size: var(--text-sm); font-weight: 600; margin-bottom: var(--space-2); }
+.sbx-panel__head .sbx-muted { font-weight: 400; font-size: var(--text-xs); }
+.sbx-big { font-size: var(--text-lg); font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.sbx-heat__grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }
+.sbx-heat__cell {
+  height: 30px; display: grid; place-items: center; border-radius: 3px;
+  font-size: 10px; font-variant-numeric: tabular-nums; color: var(--ink-2);
+  background: color-mix(in oklab, var(--signal) var(--k, 0%), var(--surface));
+}
+.sbx-heat__cell[data-null='true'], .sbx-heat__swatch {
+  background: repeating-linear-gradient(135deg, transparent 0 3px, var(--line) 3px 4px);
+  color: var(--ink-3);
+}
+.sbx-heat__key { display: flex; align-items: center; gap: 6px; margin-top: var(--space-2); font-size: var(--text-xs); }
+.sbx-heat__swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: var(--border-width) solid var(--line); }
+
+.sbx-trace svg { width: 100%; height: 120px; display: block; overflow: visible; }
+.sbx-line { fill: none; stroke: var(--evidence-measured); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-dasharray: 6 3; }
+.sbx-axis { stroke: var(--line-strong); vector-effect: non-scaling-stroke; }
+.sbx-threshold { stroke: var(--ink-3); stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
+.sbx-trace__axis { display: flex; justify-content: space-between; font-size: var(--text-xs); margin-top: 4px; }
+
+.sbx-period dl { margin: 0; display: grid; gap: 2px; font-size: var(--text-sm); }
+.sbx-period dt { color: var(--ink-3); font-size: var(--text-xs); margin-top: var(--space-2); }
+.sbx-period dt:first-child { margin-top: 0; }
+.sbx-period dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 860px) {
+  .sbx { grid-template-columns: 1fr; }
+  .sbx-side { position: static; max-height: none; border-right: 0; border-bottom: var(--border-width) solid var(--line); }
+}
