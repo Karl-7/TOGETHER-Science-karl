@@ -45997,9 +45997,12 @@ var CompileContext = class {
     this.traceCache.set(variableId, t);
     return t;
   }
-  /** Channels at the root of a reference. */
+  /**
+   * Channels at the root of a reference. With a station, only channels it actually has (their measured
+   * rates are facts about this bench); without one, the registry descriptions.
+   */
   rootChannels(refStr) {
-    return [...this.traceRef(refStr).roots].filter((r) => r.startsWith("channel:")).map((r) => this.channel(r.slice("channel:".length))).filter((c) => !!c);
+    return [...this.traceRef(refStr).roots].filter((r) => r.startsWith("channel:")).map((r) => r.slice("channel:".length)).map((id) => this.station ? this.stationChannel(id) : this.registryChannel(id)?.channel).filter((c) => !!c);
   }
   /** All analysis nodes upstream of (and including) a reference, nearest first. */
   upstreamNodes(refStr, seen = /* @__PURE__ */ new Set()) {
@@ -46340,8 +46343,9 @@ function formatQuantity(v, u, opts = {}) {
 }
 
 // packages/compiler/src/dims.ts
-var ZERO = [0, 0, 0, 0, 0, 0, 0, 0];
-var d = (L = 0, T = 0, M = 0, Th = 0, I = 0, N = 0, J = 0, A = 0) => [L, T, M, Th, I, N, J, A];
+var ZERO = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+var d = (L = 0, T = 0, M = 0, Th = 0, I = 0, N = 0, J = 0, A = 0) => [L, T, M, Th, I, N, J, A, 0, 0, 0, 0];
+var named = (slot) => ZERO.map((_, i) => i === slot ? 1 : 0);
 var round = (x) => Math.round(x * 1e9) / 1e9;
 var mulDim = (a, b) => a.map((x, i) => round(x + b[i]));
 var divDim = (a, b) => a.map((x, i) => round(x - b[i]));
@@ -46386,17 +46390,17 @@ var BASE = {
   g0: { dim: d(1, -2), scale: 9.80665 },
   "1": { dim: ZERO, scale: 1 },
   "%": { dim: ZERO, scale: 0.01 },
-  "%RH": { dim: ZERO, scale: 0.01 },
-  ppm: { dim: ZERO, scale: 1e-6 },
-  ppb: { dim: ZERO, scale: 1e-9 },
-  count: { dim: ZERO, scale: 1 },
-  counts: { dim: ZERO, scale: 1 },
-  raw: { dim: ZERO, scale: 1 },
+  "%RH": { dim: named(8), scale: 0.01 },
+  ppm: { dim: named(9), scale: 1e-6 },
+  ppb: { dim: named(9), scale: 1e-9 },
+  count: { dim: named(10), scale: 1 },
+  counts: { dim: named(10), scale: 1 },
+  raw: { dim: named(10), scale: 1 },
   // Logarithmic levels: dimensionless ratios. Converting between them is not a scale factor.
-  dB: { dim: ZERO, scale: 1 },
-  dBFS: { dim: ZERO, scale: 1 },
-  dBSPL: { dim: ZERO, scale: 1 },
-  dBA: { dim: ZERO, scale: 1 }
+  dB: { dim: named(11), scale: 1 },
+  dBFS: { dim: named(11), scale: 1 },
+  dBSPL: { dim: named(11), scale: 1 },
+  dBA: { dim: named(11), scale: 1 }
 };
 var ALIASES2 = {
   "\xB0C": "degC",
@@ -46516,7 +46520,7 @@ function parseCompound(src) {
   if (i !== src.length) throw new UnitError2(`Cannot read unit "${src}"`);
   return r;
 }
-var SI = ["m", "s", "kg", "K", "A", "mol", "cd", "rad"];
+var SI = ["m", "s", "kg", "K", "A", "mol", "cd", "rad", "%RH", "ppm", "counts", "dB"];
 function formatDim(dim2) {
   const num2 = [];
   const den = [];
@@ -46540,10 +46544,10 @@ var KIND_DIM = {
   "angular-rate": d(0, -1, 0, 0, 0, 0, 0, 1),
   temperature: d(0, 0, 0, 1),
   "temperature-difference": d(0, 0, 0, 1),
-  "relative-humidity": ZERO,
-  concentration: ZERO,
+  "relative-humidity": named(8),
+  concentration: named(9),
   "acceleration-g": d(1, -2),
-  "signal-level": ZERO,
+  "signal-level": named(10),
   count: ZERO,
   dimensionless: ZERO,
   mass: d(0, 0, 1)
@@ -46586,6 +46590,9 @@ function knownUnit(u) {
 }
 function convertible(a, b) {
   if (typeof ext.sameDimension === "function") {
+    const ka = extParses(a);
+    const kb = extParses(b);
+    if (ka !== kb && (ka ? unitDim(b) : unitDim(a))) return false;
     try {
       const r = ext.sameDimension(a, b);
       if (typeof r === "boolean") return r;
@@ -46624,7 +46631,6 @@ function convertValue(v, from, to) {
   return (v * a.scale + a.offset - b.offset) / b.scale;
 }
 function kindAccepts(kind, unit) {
-  if (kind === "acceleration-g" && unit.trim() === "g") return true;
   if (typeof ext.unitMatchesKind === "function" && extParses(unit)) {
     try {
       if (kind === "temperature-difference" && isAffineUnit(unit)) return true;
@@ -46636,6 +46642,7 @@ function kindAccepts(kind, unit) {
   if (!kd) return true;
   const ud = unitDim(unit);
   if (!ud) return void 0;
+  if (kind === "signal-level" && dimEq(ud, named(11))) return true;
   return dimEq(kd, ud);
 }
 var KIND_UNIT = {
@@ -46650,438 +46657,12 @@ var KIND_UNIT = {
   "temperature-difference": "K",
   "relative-humidity": "%RH",
   concentration: "ppm",
-  "acceleration-g": "g",
-  "signal-level": "1",
+  "acceleration-g": "g0",
+  "signal-level": "counts",
   count: "1",
   dimensionless: "1",
   mass: "kg"
 };
-
-// packages/compiler/src/expression.ts
-var FUNCTIONS = ["sqrt", "sin", "cos", "tan", "exp", "log", "abs"];
-var CONSTANTS = /* @__PURE__ */ new Set(["pi"]);
-var MAX_LENGTH = 1e3;
-var MAX_DEPTH = 64;
-var ExpressionError = class extends Error {
-  constructor(message, pos) {
-    super(message);
-    this.pos = pos;
-  }
-  pos;
-};
-function tokenize3(src) {
-  if (src.length > MAX_LENGTH) throw new ExpressionError(`Expression is longer than ${MAX_LENGTH} characters`, 0);
-  const out = [];
-  let i = 0;
-  while (i < src.length) {
-    const c = src[i];
-    if (c === " " || c === "	" || c === "\n" || c === "\r") {
-      i++;
-      continue;
-    }
-    const num2 = /^(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?/.exec(src.slice(i));
-    if (num2) {
-      out.push({ k: "num", v: Number(num2[0]), pos: i });
-      i += num2[0].length;
-      continue;
-    }
-    const id = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i));
-    if (id) {
-      out.push({ k: "id", v: id[0], pos: i });
-      i += id[0].length;
-      continue;
-    }
-    if ("+-*/^()".includes(c)) {
-      out.push({ k: "op", v: c, pos: i });
-      i++;
-      continue;
-    }
-    if (c === "\xB7" || c === "\xD7") {
-      out.push({ k: "op", v: "*", pos: i });
-      i++;
-      continue;
-    }
-    throw new ExpressionError(`Unexpected character "${c}" at position ${i + 1}`, i);
-  }
-  out.push({ k: "end", pos: src.length });
-  return out;
-}
-function parseExpression(src) {
-  const toks = tokenize3(src);
-  let p = 0;
-  let depth = 0;
-  const peek = () => toks[p];
-  const isOp = (v) => {
-    const t = peek();
-    return t.k === "op" && t.v === v;
-  };
-  const enter = (pos) => {
-    if (++depth > MAX_DEPTH) throw new ExpressionError("Expression is nested too deeply", pos);
-  };
-  function expr() {
-    let left = term();
-    while (isOp("+") || isOp("-")) {
-      const t = toks[p++];
-      left = { type: "bin", op: t.v, left, right: term(), pos: t.pos };
-    }
-    return left;
-  }
-  function term() {
-    let left = unary();
-    while (isOp("*") || isOp("/")) {
-      const t = toks[p++];
-      left = { type: "bin", op: t.v, left, right: unary(), pos: t.pos };
-    }
-    return left;
-  }
-  function unary() {
-    const t = peek();
-    if (isOp("-") || isOp("+")) {
-      p++;
-      enter(t.pos);
-      const arg = unary();
-      depth--;
-      return t.k === "op" && t.v === "-" ? { type: "neg", arg, pos: t.pos } : arg;
-    }
-    return power();
-  }
-  function power() {
-    const base = primary();
-    if (isOp("^")) {
-      const t = toks[p++];
-      enter(t.pos);
-      const right = unary();
-      depth--;
-      return { type: "bin", op: "^", left: base, right, pos: t.pos };
-    }
-    return base;
-  }
-  function primary() {
-    const t = toks[p];
-    if (t.k === "num") {
-      p++;
-      return { type: "num", value: t.v, pos: t.pos };
-    }
-    if (t.k === "id") {
-      p++;
-      if (FUNCTIONS.includes(t.v)) {
-        if (!isOp("(")) throw new ExpressionError(`${t.v} needs brackets, e.g. ${t.v}(x)`, t.pos);
-        p++;
-        enter(t.pos);
-        const arg = expr();
-        depth--;
-        if (!isOp(")")) throw new ExpressionError(`Missing ")" after ${t.v}(`, peek().pos);
-        p++;
-        return { type: "call", fn: t.v, arg, pos: t.pos };
-      }
-      if (isOp("(")) throw new ExpressionError(`"${t.v}" is not an allowed function (use ${FUNCTIONS.join(", ")})`, t.pos);
-      if (CONSTANTS.has(t.v)) return { type: "const", name: "pi", pos: t.pos };
-      return { type: "sym", name: t.v, pos: t.pos };
-    }
-    if (t.k === "op" && t.v === "(") {
-      p++;
-      enter(t.pos);
-      const e = expr();
-      depth--;
-      if (!isOp(")")) throw new ExpressionError(`Missing ")" at position ${peek().pos + 1}`, peek().pos);
-      p++;
-      return e;
-    }
-    if (t.k === "end") throw new ExpressionError("Expression ends too early", t.pos);
-    throw new ExpressionError(`Unexpected "${t.k === "op" ? t.v : ""}" at position ${t.pos + 1}`, t.pos);
-  }
-  const tree = expr();
-  if (peek().k !== "end") throw new ExpressionError(`Unexpected text at position ${peek().pos + 1}`, peek().pos);
-  return tree;
-}
-function expressionSymbols(e) {
-  const tree = typeof e === "string" ? parseExpression(e) : e;
-  const out = [];
-  const walk3 = (n) => {
-    if (n.type === "sym") {
-      if (!out.includes(n.name)) out.push(n.name);
-    } else if (n.type === "neg" || n.type === "call") walk3(n.arg);
-    else if (n.type === "bin") {
-      walk3(n.left);
-      walk3(n.right);
-    }
-  };
-  walk3(tree);
-  return out;
-}
-var FN = {
-  sqrt: Math.sqrt,
-  sin: Math.sin,
-  cos: Math.cos,
-  tan: Math.tan,
-  exp: Math.exp,
-  log: Math.log,
-  abs: Math.abs
-};
-function evalTree(n, symbols) {
-  switch (n.type) {
-    case "num":
-      return n.value;
-    case "const":
-      return Math.PI;
-    case "sym": {
-      if (!Object.prototype.hasOwnProperty.call(symbols, n.name)) throw new ExpressionError(`No value for "${n.name}"`, n.pos);
-      const v = symbols[n.name];
-      if (typeof v !== "number") throw new ExpressionError(`"${n.name}" is not a number`, n.pos);
-      return v;
-    }
-    case "neg":
-      return -evalTree(n.arg, symbols);
-    case "call":
-      return FN[n.fn](evalTree(n.arg, symbols));
-    case "bin": {
-      const a = evalTree(n.left, symbols);
-      const b = evalTree(n.right, symbols);
-      switch (n.op) {
-        case "+":
-          return a + b;
-        case "-":
-          return a - b;
-        case "*":
-          return a * b;
-        case "/":
-          return a / b;
-        case "^":
-          return a ** b;
-      }
-    }
-  }
-}
-function evaluateExpression(expr, symbols) {
-  return evalTree(typeof expr === "string" ? parseExpression(expr) : expr, symbols);
-}
-function evaluateQuantity(expr, symbols, outputUnit) {
-  const si = {};
-  for (const [k, q] of Object.entries(symbols)) {
-    const u = parseUnitLocal(q.unit);
-    si[k] = q.value * u.scale + u.offset;
-  }
-  const v = evaluateExpression(expr, si);
-  const out = parseUnitLocal(outputUnit);
-  return (v - out.offset) / out.scale;
-}
-function checkExpressionDimensions(expr, symbolUnits) {
-  const tree = typeof expr === "string" ? parseExpression(expr) : expr;
-  const issues = [];
-  const name = (v) => v ? formatDim(v.dim) : "?";
-  const visit = (n) => {
-    switch (n.type) {
-      case "num":
-        return { dim: ZERO, value: n.value };
-      case "const":
-        return { dim: ZERO, value: Math.PI };
-      case "sym": {
-        const u = symbolUnits[n.name];
-        if (u === void 0) {
-          issues.push({ code: "EXPR_UNKNOWN_SYMBOL", message: `"${n.name}" is not a declared symbol`, pos: n.pos });
-          return void 0;
-        }
-        try {
-          const p = parseUnitLocal(u);
-          return { dim: p.dim, affine: p.offset !== 0 ? n.name : void 0 };
-        } catch {
-          issues.push({ code: "EXPR_UNIT_UNKNOWN", message: `Unit "${u}" of "${n.name}" is not recognised`, pos: n.pos });
-          return void 0;
-        }
-      }
-      case "neg": {
-        const a = visit(n.arg);
-        return a && { ...a, value: a.value === void 0 ? void 0 : -a.value };
-      }
-      case "call": {
-        const a = visit(n.arg);
-        if (a?.affine) affine2(a.affine, n.pos, `${n.fn}()`);
-        if (!a) return void 0;
-        const value = a.value === void 0 ? void 0 : FN[n.fn](a.value);
-        if (n.fn === "sqrt") return { dim: powDim(a.dim, 0.5), value };
-        if (n.fn === "abs") return { dim: a.dim, value, affine: a.affine };
-        if (!isDimensionless(a.dim)) {
-          issues.push({ code: "EXPR_FUNCTION_ARGUMENT", message: `${n.fn}() needs a plain number or angle, but its argument is in ${name(a)}`, pos: n.pos });
-        }
-        return { dim: ZERO, value };
-      }
-      case "bin": {
-        const a = visit(n.left);
-        const b = visit(n.right);
-        if (n.op === "+" || n.op === "-") {
-          if (a && b && !dimEqLoose(a.dim, b.dim)) {
-            issues.push({ code: "EXPR_DIMENSION_MISMATCH", message: `Cannot ${n.op === "+" ? "add" : "subtract"} ${name(a)} and ${name(b)}`, pos: n.pos });
-          }
-          const value2 = a?.value !== void 0 && b?.value !== void 0 ? n.op === "+" ? a.value + b.value : a.value - b.value : void 0;
-          if (n.op === "+" && a?.affine && b?.affine) affine2(a.affine, n.pos, "a sum");
-          const base = a ?? b;
-          return base && { dim: base.dim, value: value2, affine: n.op === "+" ? a?.affine ?? b?.affine : void 0 };
-        }
-        if (a?.affine) affine2(a.affine, n.pos, n.op === "^" ? "a power" : "a product or ratio");
-        if (b?.affine) affine2(b.affine, n.pos, n.op === "^" ? "a power" : "a product or ratio");
-        if (n.op === "^") {
-          if (b && !isDimensionless(b.dim)) issues.push({ code: "EXPR_EXPONENT", message: `An exponent must be a plain number, not ${name(b)}`, pos: n.pos });
-          if (!a) return void 0;
-          if (isDimensionless(a.dim)) return { dim: ZERO, value: a.value !== void 0 && b?.value !== void 0 ? a.value ** b.value : void 0 };
-          if (b?.value === void 0) {
-            issues.push({ code: "EXPR_EXPONENT", message: `${name(a)} can only be raised to a fixed number`, pos: n.pos });
-            return void 0;
-          }
-          return { dim: powDim(a.dim, b.value), value: a.value !== void 0 ? a.value ** b.value : void 0 };
-        }
-        if (!a || !b) return void 0;
-        const value = a.value !== void 0 && b.value !== void 0 ? n.op === "*" ? a.value * b.value : a.value / b.value : void 0;
-        return { dim: n.op === "*" ? mulDim(a.dim, b.dim) : divDim(a.dim, b.dim), value };
-      }
-    }
-  };
-  const reported = /* @__PURE__ */ new Set();
-  function affine2(sym, pos, where) {
-    if (reported.has(sym)) return;
-    reported.add(sym);
-    issues.push({ code: "AFFINE_TEMPERATURE", message: `"${sym}" is in degrees Celsius/Fahrenheit, which cannot be used in ${where}; use kelvin (K)`, pos });
-  }
-  const r = visit(tree);
-  return { dim: r?.dim, unit: r ? formatDim(r.dim) : void 0, issues };
-}
-
-// packages/compiler/src/hash.ts
-function canonicalJson(value) {
-  if (value === null) return "null";
-  if (typeof value === "number") return Number.isFinite(value) ? JSON.stringify(Object.is(value, -0) ? 0 : value) : "null";
-  if (typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map((v) => v === void 0 ? "null" : canonicalJson(v)).join(",")}]`;
-  if (typeof value === "object") {
-    const obj = value;
-    const keys = Object.keys(obj).filter((k) => obj[k] !== void 0).sort();
-    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`).join(",")}}`;
-  }
-  return "null";
-}
-function hashable(m, opts) {
-  if (opts?.includeStatus || !m || typeof m !== "object" || Array.isArray(m)) return m;
-  const { status: _status, ...rest } = m;
-  return rest;
-}
-function hashManifest(m, opts) {
-  return sha256Hex(new TextEncoder().encode(canonicalJson(hashable(m, opts))));
-}
-var K = new Uint32Array([
-  1116352408,
-  1899447441,
-  3049323471,
-  3921009573,
-  961987163,
-  1508970993,
-  2453635748,
-  2870763221,
-  3624381080,
-  310598401,
-  607225278,
-  1426881987,
-  1925078388,
-  2162078206,
-  2614888103,
-  3248222580,
-  3835390401,
-  4022224774,
-  264347078,
-  604807628,
-  770255983,
-  1249150122,
-  1555081692,
-  1996064986,
-  2554220882,
-  2821834349,
-  2952996808,
-  3210313671,
-  3336571891,
-  3584528711,
-  113926993,
-  338241895,
-  666307205,
-  773529912,
-  1294757372,
-  1396182291,
-  1695183700,
-  1986661051,
-  2177026350,
-  2456956037,
-  2730485921,
-  2820302411,
-  3259730800,
-  3345764771,
-  3516065817,
-  3600352804,
-  4094571909,
-  275423344,
-  430227734,
-  506948616,
-  659060556,
-  883997877,
-  958139571,
-  1322822218,
-  1537002063,
-  1747873779,
-  1955562222,
-  2024104815,
-  2227730452,
-  2361852424,
-  2428436474,
-  2756734187,
-  3204031479,
-  3329325298
-]);
-function sha256Hex(data) {
-  const len = data.length;
-  const blocks = Math.ceil((len + 9) / 64);
-  const buf = new Uint8Array(blocks * 64);
-  buf.set(data);
-  buf[len] = 128;
-  const view = new DataView(buf.buffer);
-  const bits = len * 8;
-  view.setUint32(buf.length - 8, Math.floor(bits / 4294967296));
-  view.setUint32(buf.length - 4, bits >>> 0);
-  const H = new Uint32Array([1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]);
-  const W = new Uint32Array(64);
-  const rotr = (x, n) => x >>> n | x << 32 - n;
-  for (let b = 0; b < blocks; b++) {
-    for (let t = 0; t < 16; t++) W[t] = view.getUint32(b * 64 + t * 4);
-    for (let t = 16; t < 64; t++) {
-      const w15 = W[t - 15];
-      const w2 = W[t - 2];
-      const s0 = rotr(w15, 7) ^ rotr(w15, 18) ^ w15 >>> 3;
-      const s1 = rotr(w2, 17) ^ rotr(w2, 19) ^ w2 >>> 10;
-      W[t] = W[t - 16] + s0 + W[t - 7] + s1 >>> 0;
-    }
-    let a = H[0], b2 = H[1], c = H[2], d2 = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
-    for (let t = 0; t < 64; t++) {
-      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
-      const ch = e & f ^ ~e & g;
-      const t1 = h + S1 + ch + K[t] + W[t] >>> 0;
-      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
-      const maj = a & b2 ^ a & c ^ b2 & c;
-      const t2 = S0 + maj >>> 0;
-      h = g;
-      g = f;
-      f = e;
-      e = d2 + t1 >>> 0;
-      d2 = c;
-      c = b2;
-      b2 = a;
-      a = t1 + t2 >>> 0;
-    }
-    H[0] = H[0] + a >>> 0;
-    H[1] = H[1] + b2 >>> 0;
-    H[2] = H[2] + c >>> 0;
-    H[3] = H[3] + d2 >>> 0;
-    H[4] = H[4] + e >>> 0;
-    H[5] = H[5] + f >>> 0;
-    H[6] = H[6] + g >>> 0;
-    H[7] = H[7] + h >>> 0;
-  }
-  return [...H].map((x) => x.toString(16).padStart(8, "0")).join("");
-}
 
 // packages/operators/src/types.ts
 var isNumArray = (x) => Array.isArray(x);
@@ -47150,6 +46731,10 @@ function diffs(xs) {
   return out;
 }
 var UNUSABLE = ["invalid", "out-of-range", "saturated"];
+function isUsable(s2, i) {
+  const q = s2.quality?.[i];
+  return Number.isFinite(s2.v[i]) && Number.isFinite(s2.t[i]) && !(q && q.some((f) => UNUSABLE.includes(f)));
+}
 function usableSamples(s2) {
   const t = [];
   const v = [];
@@ -47638,7 +47223,7 @@ var period_estimate = defineOp({
 });
 
 // packages/operators/src/expression.ts
-var FUNCTIONS2 = {
+var FUNCTIONS = {
   sqrt: Math.sqrt,
   sin: Math.sin,
   cos: Math.cos,
@@ -47649,12 +47234,12 @@ var FUNCTIONS2 = {
   log10: Math.log10,
   abs: Math.abs
 };
-var CONSTANTS2 = { pi: Math.PI, e: Math.E };
-var ExpressionError2 = class extends Error {
+var CONSTANTS = { pi: Math.PI, e: Math.E };
+var ExpressionError = class extends Error {
 };
-var MAX_LENGTH2 = 2e3;
-function tokenize4(src) {
-  if (src.length > MAX_LENGTH2) throw new ExpressionError2("Expression is too long.");
+var MAX_LENGTH = 2e3;
+function tokenize3(src) {
+  if (src.length > MAX_LENGTH) throw new ExpressionError("Expression is too long.");
   const out = [];
   let i = 0;
   while (i < src.length) {
@@ -47680,12 +47265,12 @@ function tokenize4(src) {
       i++;
       continue;
     }
-    throw new ExpressionError2(`Unexpected character "${c}" at position ${i}.`);
+    throw new ExpressionError(`Unexpected character "${c}" at position ${i}.`);
   }
   return out;
 }
-function parseExpression2(src) {
-  const toks = tokenize4(src);
+function parseExpression(src) {
+  const toks = tokenize3(src);
   let p = 0;
   let depth = 0;
   const peek = () => toks[p];
@@ -47694,11 +47279,11 @@ function parseExpression2(src) {
     return !!t && t.k === "op" && t.v === v;
   };
   const expect = (v) => {
-    if (!isOp(v)) throw new ExpressionError2(`Expected "${v}".`);
+    if (!isOp(v)) throw new ExpressionError(`Expected "${v}".`);
     p++;
   };
   function expr() {
-    if (++depth > 100) throw new ExpressionError2("Expression is nested too deeply.");
+    if (++depth > 100) throw new ExpressionError("Expression is nested too deeply.");
     let left = term();
     while (isOp("+") || isOp("-")) {
       const op = toks[p++].v;
@@ -47736,7 +47321,7 @@ function parseExpression2(src) {
   }
   function atom() {
     const t = peek();
-    if (!t) throw new ExpressionError2("Unexpected end of expression.");
+    if (!t) throw new ExpressionError("Unexpected end of expression.");
     if (t.k === "num") {
       p++;
       return { type: "num", value: t.v };
@@ -47744,7 +47329,7 @@ function parseExpression2(src) {
     if (t.k === "name") {
       p++;
       if (isOp("(")) {
-        if (!(t.v in FUNCTIONS2)) throw new ExpressionError2(`Unknown function "${t.v}".`);
+        if (!(t.v in FUNCTIONS)) throw new ExpressionError(`Unknown function "${t.v}".`);
         p++;
         const arg = expr();
         expect(")");
@@ -47758,18 +47343,18 @@ function parseExpression2(src) {
       expect(")");
       return e;
     }
-    throw new ExpressionError2(`Unexpected "${t.v}".`);
+    throw new ExpressionError(`Unexpected "${t.v}".`);
   }
-  if (toks.length === 0) throw new ExpressionError2("Empty expression.");
+  if (toks.length === 0) throw new ExpressionError("Empty expression.");
   const ast = expr();
-  if (p < toks.length) throw new ExpressionError2(`Unexpected "${toks[p].v}" after end of expression.`);
+  if (p < toks.length) throw new ExpressionError(`Unexpected "${toks[p].v}" after end of expression.`);
   return ast;
 }
-function expressionSymbols2(ast) {
+function expressionSymbols(ast) {
   const out = /* @__PURE__ */ new Set();
   const walk3 = (a) => {
     if (a.type === "sym") {
-      if (!(a.name in CONSTANTS2)) out.add(a.name);
+      if (!(a.name in CONSTANTS)) out.add(a.name);
     } else if (a.type === "neg" || a.type === "call") walk3(a.arg);
     else if (a.type === "bin") {
       walk3(a.left);
@@ -47785,13 +47370,13 @@ function evaluateAst(ast, symbols) {
       return ast.value;
     case "sym": {
       if (Object.prototype.hasOwnProperty.call(symbols, ast.name)) return symbols[ast.name];
-      if (ast.name in CONSTANTS2) return CONSTANTS2[ast.name];
-      throw new ExpressionError2(`No value for symbol "${ast.name}".`);
+      if (ast.name in CONSTANTS) return CONSTANTS[ast.name];
+      throw new ExpressionError(`No value for symbol "${ast.name}".`);
     }
     case "neg":
       return -evaluateAst(ast.arg, symbols);
     case "call":
-      return FUNCTIONS2[ast.fn](evaluateAst(ast.arg, symbols));
+      return FUNCTIONS[ast.fn](evaluateAst(ast.arg, symbols));
     case "bin": {
       const l = evaluateAst(ast.left, symbols);
       const r = evaluateAst(ast.right, symbols);
@@ -47820,28 +47405,29 @@ function toPairs(yIn, xIn) {
   let yUnit;
   const warnings = [];
   if (shape === "series") {
-    const { series, excluded } = usableSamples(yIn);
-    warnings.push(...excludedWarning(excluded));
+    const raw = yIn;
     if (xIn) {
       const xs = xIn;
-      const raw = yIn;
       if (xs.v.length !== raw.v.length) return refuse("MISALIGNED", `x has ${xs.v.length} samples but y has ${raw.v.length}.`);
       x = [];
       y = [];
+      let dropped = 0;
       raw.v.forEach((yv, i) => {
-        const xv = xs.v[i];
-        if (Number.isFinite(yv) && Number.isFinite(xv)) {
-          x.push(xv);
+        if (isUsable(raw, i) && isUsable(xs, i)) {
+          x.push(xs.v[i]);
           y.push(yv);
-        }
+        } else dropped++;
       });
+      if (dropped) warnings.push(`${dropped} x/y pair(s) excluded (x or y non-finite or flagged invalid/out-of-range/saturated).`);
       xUnit = xs.unit;
     } else {
+      const { series, excluded } = usableSamples(raw);
+      warnings.push(...excludedWarning(excluded));
       x = series.t;
       y = series.v;
       xUnit = "s";
     }
-    yUnit = series.unit;
+    yUnit = raw.unit;
   } else {
     const xy = shape === "aggregate" ? yIn.xy : yIn;
     if (!xy) return refuse("BAD_SHAPE", "This aggregate groups by more than one condition, so it has no single x axis to fit against.");
@@ -47947,7 +47533,7 @@ var model_eval = defineOp({
     const model = p.model;
     let ast;
     try {
-      ast = parseExpression2(model.expression);
+      ast = parseExpression(model.expression);
     } catch (e) {
       return refuse("EXPRESSION_ERROR", `Model "${model.id}": ${e.message}`);
     }
@@ -47955,7 +47541,7 @@ var model_eval = defineOp({
     const scalars = {};
     const arrays = {};
     let timeBase = null;
-    for (const sym of expressionSymbols2(ast)) {
+    for (const sym of expressionSymbols(ast)) {
       const spec = model.symbols[sym];
       if (p.sweep?.symbol === sym) continue;
       const input = inputs[sym];
@@ -48444,6 +48030,337 @@ function describeOperators() {
   }));
 }
 
+// packages/compiler/src/expression.ts
+var FUNCTIONS2 = ["sqrt", "sin", "cos", "tan", "exp", "log", "ln", "log10", "abs"];
+var CONSTANTS2 = Object.freeze({ pi: Math.PI, e: Math.E });
+var own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+var ExpressionError2 = class extends Error {
+  /** Character position when known, else -1. */
+  constructor(message, pos = -1) {
+    super(message);
+    this.pos = pos;
+  }
+  pos;
+};
+var opsParse = parseExpression;
+function fromOps(a) {
+  switch (a.type) {
+    case "num":
+      return { type: "num", value: a.value, pos: 0 };
+    case "sym":
+      return { type: "sym", name: a.name, pos: 0 };
+    case "neg":
+      return { type: "neg", arg: fromOps(a.arg), pos: 0 };
+    case "bin":
+      return { type: "bin", op: a.op, left: fromOps(a.left), right: fromOps(a.right), pos: 0 };
+    case "call":
+      if (!FUNCTIONS2.includes(a.fn)) throw new ExpressionError2(`Unknown function "${a.fn}"`);
+      return { type: "call", fn: a.fn, arg: fromOps(a.arg), pos: 0 };
+  }
+}
+function friendly(message) {
+  return message.replace(/\.$/, "").replace(/^Expected "(.)"$/, 'Missing "$1"').replace(/^Unexpected end of expression$/, "The expression ends too early (unexpected end of expression)");
+}
+function parseExpression2(src) {
+  if (typeof opsParse !== "function") throw new ExpressionError2("The expression parser is not available.");
+  try {
+    return fromOps(opsParse(src));
+  } catch (e) {
+    if (e instanceof ExpressionError2) throw e;
+    throw new ExpressionError2(e instanceof Error ? friendly(e.message) : String(e));
+  }
+}
+function expressionSymbols2(e, declared = {}) {
+  const tree = typeof e === "string" ? parseExpression2(e) : e;
+  const out = [];
+  const walk3 = (n) => {
+    if (n.type === "sym") {
+      if (!out.includes(n.name) && (own(declared, n.name) || !own(CONSTANTS2, n.name))) out.push(n.name);
+    } else if (n.type === "neg" || n.type === "call") walk3(n.arg);
+    else if (n.type === "bin") {
+      walk3(n.left);
+      walk3(n.right);
+    }
+  };
+  walk3(tree);
+  return out;
+}
+var FN = {
+  sqrt: Math.sqrt,
+  sin: Math.sin,
+  cos: Math.cos,
+  tan: Math.tan,
+  exp: Math.exp,
+  log: Math.log,
+  ln: Math.log,
+  log10: Math.log10,
+  abs: Math.abs
+};
+function evalTree(n, symbols) {
+  switch (n.type) {
+    case "num":
+      return n.value;
+    case "sym": {
+      if (own(symbols, n.name)) {
+        const v = symbols[n.name];
+        if (typeof v !== "number") throw new ExpressionError2(`"${n.name}" is not a number`);
+        return v;
+      }
+      if (own(CONSTANTS2, n.name)) return CONSTANTS2[n.name];
+      throw new ExpressionError2(`No value for "${n.name}"`);
+    }
+    case "neg":
+      return -evalTree(n.arg, symbols);
+    case "call":
+      return FN[n.fn](evalTree(n.arg, symbols));
+    case "bin": {
+      const a = evalTree(n.left, symbols);
+      const b = evalTree(n.right, symbols);
+      switch (n.op) {
+        case "+":
+          return a + b;
+        case "-":
+          return a - b;
+        case "*":
+          return a * b;
+        case "/":
+          return a / b;
+        case "^":
+          return a ** b;
+      }
+    }
+  }
+}
+function evaluateExpression(expr, symbols) {
+  return evalTree(typeof expr === "string" ? parseExpression2(expr) : expr, symbols);
+}
+function evaluateQuantity(expr, symbols, outputUnit) {
+  const si = {};
+  for (const [k, q] of Object.entries(symbols)) {
+    const u = parseUnitLocal(q.unit);
+    si[k] = q.value * u.scale + u.offset;
+  }
+  const v = evaluateExpression(expr, si);
+  const out = parseUnitLocal(outputUnit);
+  return (v - out.offset) / out.scale;
+}
+function checkExpressionDimensions(expr, symbolUnits) {
+  const tree = typeof expr === "string" ? parseExpression2(expr) : expr;
+  const issues = [];
+  const name = (v) => v ? formatDim(v.dim) : "?";
+  const visit = (n) => {
+    switch (n.type) {
+      case "num":
+        return { dim: ZERO, value: n.value };
+      case "sym": {
+        const u = own(symbolUnits, n.name) ? symbolUnits[n.name] : void 0;
+        if (u === void 0 && own(CONSTANTS2, n.name)) return { dim: ZERO, value: CONSTANTS2[n.name] };
+        if (u === void 0) {
+          issues.push({ code: "EXPR_UNKNOWN_SYMBOL", message: `"${n.name}" is not a declared symbol`, pos: n.pos });
+          return void 0;
+        }
+        try {
+          const p = parseUnitLocal(u);
+          return { dim: p.dim, affine: p.offset !== 0 ? n.name : void 0 };
+        } catch {
+          issues.push({ code: "EXPR_UNIT_UNKNOWN", message: `Unit "${u}" of "${n.name}" is not recognised`, pos: n.pos });
+          return void 0;
+        }
+      }
+      case "neg": {
+        const a = visit(n.arg);
+        return a && { ...a, value: a.value === void 0 ? void 0 : -a.value };
+      }
+      case "call": {
+        const a = visit(n.arg);
+        if (a?.affine) affine2(a.affine, n.pos, `${n.fn}()`);
+        if (!a) return void 0;
+        const value = a.value === void 0 ? void 0 : FN[n.fn](a.value);
+        if (n.fn === "sqrt") return { dim: powDim(a.dim, 0.5), value };
+        if (n.fn === "abs") return { dim: a.dim, value, affine: a.affine };
+        if (!isDimensionless(a.dim)) {
+          issues.push({ code: "EXPR_FUNCTION_ARGUMENT", message: `${n.fn}() needs a plain number or angle, but its argument is in ${name(a)}`, pos: n.pos });
+        }
+        return { dim: ZERO, value };
+      }
+      case "bin": {
+        const a = visit(n.left);
+        const b = visit(n.right);
+        if (n.op === "+" || n.op === "-") {
+          if (a && b && !dimEqLoose(a.dim, b.dim)) {
+            issues.push({ code: "EXPR_DIMENSION_MISMATCH", message: `Cannot ${n.op === "+" ? "add" : "subtract"} ${name(a)} and ${name(b)}`, pos: n.pos });
+          }
+          const value2 = a?.value !== void 0 && b?.value !== void 0 ? n.op === "+" ? a.value + b.value : a.value - b.value : void 0;
+          if (n.op === "+" && a?.affine && b?.affine) affine2(a.affine, n.pos, "a sum");
+          const base = a ?? b;
+          return base && { dim: base.dim, value: value2, affine: n.op === "+" ? a?.affine ?? b?.affine : void 0 };
+        }
+        if (a?.affine) affine2(a.affine, n.pos, n.op === "^" ? "a power" : "a product or ratio");
+        if (b?.affine) affine2(b.affine, n.pos, n.op === "^" ? "a power" : "a product or ratio");
+        if (n.op === "^") {
+          if (b && !isDimensionless(b.dim)) issues.push({ code: "EXPR_EXPONENT", message: `An exponent must be a plain number, not ${name(b)}`, pos: n.pos });
+          if (!a) return void 0;
+          if (isDimensionless(a.dim)) return { dim: ZERO, value: a.value !== void 0 && b?.value !== void 0 ? a.value ** b.value : void 0 };
+          if (b?.value === void 0) {
+            issues.push({ code: "EXPR_EXPONENT", message: `${name(a)} can only be raised to a fixed number`, pos: n.pos });
+            return void 0;
+          }
+          return { dim: powDim(a.dim, b.value), value: a.value !== void 0 ? a.value ** b.value : void 0 };
+        }
+        if (!a || !b) return void 0;
+        const value = a.value !== void 0 && b.value !== void 0 ? n.op === "*" ? a.value * b.value : a.value / b.value : void 0;
+        return { dim: n.op === "*" ? mulDim(a.dim, b.dim) : divDim(a.dim, b.dim), value };
+      }
+    }
+  };
+  const reported = /* @__PURE__ */ new Set();
+  function affine2(sym, pos, where) {
+    if (reported.has(sym)) return;
+    reported.add(sym);
+    issues.push({ code: "AFFINE_TEMPERATURE", message: `"${sym}" is in degrees Celsius/Fahrenheit, which cannot be used in ${where}; use kelvin (K)`, pos });
+  }
+  const r = visit(tree);
+  return { dim: r?.dim, unit: r ? formatDim(r.dim) : void 0, issues };
+}
+
+// packages/compiler/src/hash.ts
+function canonicalJson(value) {
+  if (value === null) return "null";
+  if (typeof value === "number") return Number.isFinite(value) ? JSON.stringify(Object.is(value, -0) ? 0 : value) : "null";
+  if (typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map((v) => v === void 0 ? "null" : canonicalJson(v)).join(",")}]`;
+  if (typeof value === "object") {
+    const obj = value;
+    const keys = Object.keys(obj).filter((k) => obj[k] !== void 0).sort();
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`).join(",")}}`;
+  }
+  return "null";
+}
+function hashable(m, opts) {
+  if (opts?.includeStatus || !m || typeof m !== "object" || Array.isArray(m)) return m;
+  const { status: _status, ...rest } = m;
+  return rest;
+}
+function hashManifest(m, opts) {
+  return sha256Hex(new TextEncoder().encode(canonicalJson(hashable(m, opts))));
+}
+var K = new Uint32Array([
+  1116352408,
+  1899447441,
+  3049323471,
+  3921009573,
+  961987163,
+  1508970993,
+  2453635748,
+  2870763221,
+  3624381080,
+  310598401,
+  607225278,
+  1426881987,
+  1925078388,
+  2162078206,
+  2614888103,
+  3248222580,
+  3835390401,
+  4022224774,
+  264347078,
+  604807628,
+  770255983,
+  1249150122,
+  1555081692,
+  1996064986,
+  2554220882,
+  2821834349,
+  2952996808,
+  3210313671,
+  3336571891,
+  3584528711,
+  113926993,
+  338241895,
+  666307205,
+  773529912,
+  1294757372,
+  1396182291,
+  1695183700,
+  1986661051,
+  2177026350,
+  2456956037,
+  2730485921,
+  2820302411,
+  3259730800,
+  3345764771,
+  3516065817,
+  3600352804,
+  4094571909,
+  275423344,
+  430227734,
+  506948616,
+  659060556,
+  883997877,
+  958139571,
+  1322822218,
+  1537002063,
+  1747873779,
+  1955562222,
+  2024104815,
+  2227730452,
+  2361852424,
+  2428436474,
+  2756734187,
+  3204031479,
+  3329325298
+]);
+function sha256Hex(data) {
+  const len = data.length;
+  const blocks = Math.ceil((len + 9) / 64);
+  const buf = new Uint8Array(blocks * 64);
+  buf.set(data);
+  buf[len] = 128;
+  const view = new DataView(buf.buffer);
+  const bits = len * 8;
+  view.setUint32(buf.length - 8, Math.floor(bits / 4294967296));
+  view.setUint32(buf.length - 4, bits >>> 0);
+  const H = new Uint32Array([1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]);
+  const W = new Uint32Array(64);
+  const rotr = (x, n) => x >>> n | x << 32 - n;
+  for (let b = 0; b < blocks; b++) {
+    for (let t = 0; t < 16; t++) W[t] = view.getUint32(b * 64 + t * 4);
+    for (let t = 16; t < 64; t++) {
+      const w15 = W[t - 15];
+      const w2 = W[t - 2];
+      const s0 = rotr(w15, 7) ^ rotr(w15, 18) ^ w15 >>> 3;
+      const s1 = rotr(w2, 17) ^ rotr(w2, 19) ^ w2 >>> 10;
+      W[t] = W[t - 16] + s0 + W[t - 7] + s1 >>> 0;
+    }
+    let a = H[0], b2 = H[1], c = H[2], d2 = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+    for (let t = 0; t < 64; t++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = e & f ^ ~e & g;
+      const t1 = h + S1 + ch + K[t] + W[t] >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = a & b2 ^ a & c ^ b2 & c;
+      const t2 = S0 + maj >>> 0;
+      h = g;
+      g = f;
+      f = e;
+      e = d2 + t1 >>> 0;
+      d2 = c;
+      c = b2;
+      b2 = a;
+      a = t1 + t2 >>> 0;
+    }
+    H[0] = H[0] + a >>> 0;
+    H[1] = H[1] + b2 >>> 0;
+    H[2] = H[2] + c >>> 0;
+    H[3] = H[3] + d2 >>> 0;
+    H[4] = H[4] + e >>> 0;
+    H[5] = H[5] + f >>> 0;
+    H[6] = H[6] + g >>> 0;
+    H[7] = H[7] + h >>> 0;
+  }
+  return [...H].map((x) => x.toString(16).padStart(8, "0")).join("");
+}
+
 // packages/compiler/src/ops.ts
 var any = (name, shapes = ["series"], optional = false) => ({ name, shapes, dimension: "any", optional });
 var same = (u, k = "signal") => u[k] ?? Object.values(u)[0] ?? "1";
@@ -48621,6 +48538,7 @@ var unobservableDimensions = {
 };
 var RE_ABS_SOUND_UNIT = /spl|^\s*db\s*\(?a\)?\s*$|^\s*[mµu]?pa\s*$/i;
 var RE_ABS_SOUND_TEXT = /sound pressure|\bspl\b|decibels? spl/i;
+var RE_DECIBEL = /^\s*db/i;
 var uncalibratedAbsolute = {
   id: "uncalibrated-absolute",
   code: "UNCALIBRATED_ABSOLUTE",
@@ -48628,16 +48546,19 @@ var uncalibratedAbsolute = {
   check(ctx) {
     const out = [];
     ctx.manifest.variables.forEach((v, i) => {
-      if (!RE_ABS_SOUND_UNIT.test(v.unit) && !RE_ABS_SOUND_TEXT.test(varText(v))) return;
+      const absolute = RE_ABS_SOUND_UNIT.test(v.unit) || RE_ABS_SOUND_TEXT.test(varText(v));
+      if (!absolute && !RE_DECIBEL.test(v.unit)) return;
       const chans = ctx.rootChannels(`var:${v.id}`);
       const signal = chans.filter((c) => c.quantity.kind === "signal-level");
       if (!signal.length || signal.some((c) => ctx.isCalibrated(c.id))) return;
       const ch = signal[0];
+      if (!absolute && ch.quantity.unit === v.unit) return;
+      const what = absolute ? `an absolute sound level (${v.unit})` : `a level in decibels (${v.unit}), which needs a reference level`;
       out.push(diag3(
         "error",
         "UNCALIBRATED_ABSOLUTE",
         `/variables/${i}`,
-        `"${v.label}" asks for an absolute sound level (${v.unit}), but ${describeChannel(ch)} is an uncalibrated relative level. Without a calibration it can only say louder or quieter.`,
+        `"${v.label}" asks for ${what}, but ${describeChannel(ch)} is an uncalibrated relative level. Without a calibration it can only say louder or quieter.`,
         [
           {
             label: "Measure relative signal level instead (louder/quieter, uncalibrated)",
@@ -48836,10 +48757,10 @@ var aliasing = {
         }
         if (!faster.length) remedies.push({ label: `Use a channel that samples faster than ${fmt(2 * f)} Hz (${fmt(5 * f)} Hz or more is safer); none is known for this quantity` });
         out.push(diag3(
-          "error",
+          ctx.station ? "error" : "pending-test",
           "SAMPLING_ALIAS",
           claim.path,
-          `${describeChannel(ch)} samples at ${fmt(fs5)} Hz, so it can only follow changes slower than ${fmt(nyq)} Hz. ${claim.why ? `${cap(claim.why)}; that` : `A ${fmt(f)} Hz signal`} ${looks} (aliasing).`,
+          `${ctx.station ? "" : "On its documented configuration, "}${describeChannel(ch)} samples at ${fmt(fs5)} Hz, so it can only follow changes slower than ${fmt(nyq)} Hz. ${claim.why ? `${cap(claim.why)}; that` : `A ${fmt(f)} Hz signal`} ${looks} (aliasing).`,
           remedies
         ));
       }
@@ -49552,9 +49473,9 @@ var TOF_LATTICE = {
       unit: "mm",
       shape: "scalar",
       frame: "sensor",
-      allowedEvidence: ["measured"],
+      allowedEvidence: ["measured", "derived"],
       nodes: ["target-plane"],
-      description: "Smallest valid zone distance, as reported by the board."
+      description: "Smallest valid zone distance: measured when reported by the board, derived when computed from the zone grid."
     }
   ],
   anchors: [
@@ -50058,6 +49979,9 @@ function sceneTarget(scene, target) {
 }
 var COMPILER_VERSION = "0.1.0";
 var SCENE_IDS = ["tof-lattice", "pendulum", "linear-track", "sensor-bench"];
+var KNOWN_VALUES = {
+  acceleration: { value: 9.82, unit: "m/s^2", note: "g in Sweden, 9.82 m/s^2" }
+};
 var MANUAL_INSTRUMENT = {
   length: "ruler",
   time: "stopwatch",
@@ -50212,6 +50136,14 @@ function checkStationChannels(ctx) {
         path4,
         `The sampling rate of ${describeChannel(ch)} is not known ${where}${need ? `; the experiment needs ${need} Hz` : ""}. A hardware test will measure it.`,
         [{ label: "Record a short test run to measure the real rate" }]
+      );
+    } else if (need > 0 && ch.rateHz < need && !ctx.station) {
+      ctx.add(
+        "pending-test",
+        "SAMPLING_RATE_LOW",
+        path4,
+        `Needs a faster firmware profile: "${req.id}" requires ${need} Hz, but ${describeChannel(ch)} gives ${ch.rateHz} Hz on its ${ch.evidence === "measured-on-configuration" ? "measured" : "documented"} stock configuration. A station test will confirm the real rate.`,
+        [{ label: "Run it on a station with streaming firmware and check the measured rate" }, { label: "Run it as a labelled rehearsal until then" }]
       );
     } else if (need > 0 && ch.rateHz < need) {
       const remedies = [];
@@ -50513,15 +50445,14 @@ function checkModels(ctx) {
     checkUnitForKind(ctx, [...base, "output", "unit"], m.output.quantity, m.output.unit, `Model output ${m.output.symbol}`);
     let tree;
     try {
-      tree = parseExpression(m.expression);
+      tree = parseExpression2(m.expression);
     } catch (e) {
-      const pos = e instanceof ExpressionError ? e.pos : 0;
       ctx.add(
         "error",
         "MODEL_EXPRESSION_INVALID",
         [...base, "expression"],
         `The model "${m.label}" cannot be read: ${e instanceof Error ? e.message : String(e)}.`,
-        pos >= 0 ? [{ label: `Check the expression near "${m.expression.slice(Math.max(0, pos - 4), pos + 4)}"` }] : []
+        [{ label: `Write it with numbers, symbols, + - * / ^, brackets, pi, e and ${FUNCTIONS2.join(", ")}, e.g. 2*pi*sqrt(L/g)` }]
       );
     }
     const symbolUnits = {};
@@ -50530,7 +50461,13 @@ function checkModels(ctx) {
       checkUnitForKind(ctx, [...sp, "unit"], sym.quantity, sym.unit, `Symbol ${name}`);
       symbolUnits[name] = sym.unit;
       if (sym.from === void 0 && sym.value === void 0) {
-        ctx.add("error", "MODEL_SYMBOL_UNBOUND", sp, `Symbol ${name} has no value and no source. Give it a value, or "from: var:<variable>".`);
+        const remedies = ctx.manifest.variables.filter((v) => v.quantity === sym.quantity).map((v) => ({ label: `Take ${name} from "${v.label}"`, patch: [{ op: "add", path: `/models/${i}/symbols/${name}/from`, value: `var:${v.id}` }] }));
+        const known = KNOWN_VALUES[sym.quantity];
+        if (known && convertible(known.unit, sym.unit)) {
+          remedies.push({ label: `Give ${name} a stated value (${known.note})`, patch: [{ op: "add", path: `/models/${i}/symbols/${name}/value`, value: Number(convertValue(known.value, known.unit, sym.unit).toPrecision(4)) }] });
+        }
+        remedies.push({ label: `To let students find ${name}, fit the data (power_fit or linear_fit) instead of evaluating the model` });
+        ctx.add("error", "MODEL_SYMBOL_UNBOUND", sp, `Symbol ${name} has no value and no source. Give it a value, or "from: var:<variable>".`, remedies);
       }
       if (sym.from !== void 0) {
         const ref = parseRef(sym.from);
@@ -50545,19 +50482,47 @@ function checkModels(ctx) {
       }
     }
     if (!tree) return;
-    for (const s2 of expressionSymbols(tree)) {
-      if (!(s2 in m.symbols)) {
-        ctx.add("error", "MODEL_SYMBOL_UNDECLARED", [...base, "symbols"], `The expression uses "${s2}", but it is not declared under symbols. Add it with its unit and where its value comes from.`);
-      }
+    for (const s2 of expressionSymbols2(tree, m.symbols)) {
+      if (Object.prototype.hasOwnProperty.call(m.symbols, s2)) continue;
+      const v = ctx.vars.get(s2)?.v;
+      ctx.add(
+        "error",
+        "MODEL_SYMBOL_UNDECLARED",
+        [...base, "symbols"],
+        `The expression uses "${s2}", but it is not declared under symbols. Add it with its unit and where its value comes from.`,
+        v ? [{ label: `Declare ${s2} from the variable "${v.label}"`, patch: [{ op: "add", path: `/models/${i}/symbols/${s2}`, value: { quantity: v.quantity, unit: v.unit, from: `var:${v.id}` } }] }] : [{ label: `Declare ${s2} under symbols with its quantity, unit and a value or source` }]
+      );
     }
     const r = checkExpressionDimensions(tree, symbolUnits);
     for (const issue of r.issues) {
       if (issue.code === "EXPR_UNKNOWN_SYMBOL" || issue.code === "EXPR_UNIT_UNKNOWN") continue;
-      ctx.add("error", issue.code === "AFFINE_TEMPERATURE" ? "AFFINE_TEMPERATURE" : "MODEL_DIMENSION", [...base, "expression"], `Model "${m.label}": ${issue.message}.`);
+      if (issue.code === "AFFINE_TEMPERATURE") {
+        const remedies = [];
+        for (const [name, sym] of Object.entries(m.symbols)) {
+          if (!isAffineUnit(sym.unit)) continue;
+          const patch = [{ op: "replace", path: `/models/${i}/symbols/${name}/unit`, value: "K" }];
+          if (sym.value !== void 0) patch.push({ op: "replace", path: `/models/${i}/symbols/${name}/value`, value: Number(convertValue(sym.value, sym.unit, "K").toFixed(2)) });
+          remedies.push({ label: `Use kelvin for ${name}`, patch });
+        }
+        remedies.push({ label: "Rewrite it with a temperature difference, e.g. T0 + dT with dT in K" });
+        ctx.add("error", "AFFINE_TEMPERATURE", [...base, "expression"], `Model "${m.label}": ${issue.message}.`, remedies);
+      } else {
+        ctx.add("error", "MODEL_DIMENSION", [...base, "expression"], `Model "${m.label}": ${issue.message}.`, [
+          { label: "Only add or subtract terms with the same unit, and give sin, cos, tan, exp and log plain numbers" },
+          { label: "Check each symbol's unit under symbols" }
+        ]);
+      }
     }
     const outDim = unitDim(m.output.unit);
     if (r.dim && outDim && !r.issues.length && !dimEqLoose(r.dim, outDim)) {
-      ctx.add("error", "MODEL_OUTPUT_UNIT", [...base, "output", "unit"], `The expression for "${m.label}" gives ${formatDim(r.dim)}, but its output is declared in ${m.output.unit}.`);
+      const si = formatDim(r.dim);
+      const kind = Object.keys(KIND_UNIT).find((k) => kindAccepts(k, si) === true && k !== "acceleration-g" && k !== "temperature-difference");
+      const patch = [{ op: "replace", path: `/models/${i}/output/unit`, value: si }];
+      if (kind && kind !== m.output.quantity) patch.push({ op: "replace", path: `/models/${i}/output/quantity`, value: kind });
+      ctx.add("error", "MODEL_OUTPUT_UNIT", [...base, "output", "unit"], `The expression for "${m.label}" gives ${si}, but its output is declared in ${m.output.unit}.`, [
+        { label: `Declare the output in ${si}${kind && kind !== m.output.quantity ? ` (${kind})` : ""}`, patch },
+        { label: `Check the expression: it should give ${m.output.unit}` }
+      ]);
     }
   });
 }
@@ -50595,8 +50560,17 @@ function checkVisualization(ctx) {
   if (!SCENE_IDS.includes(vis.scene)) {
     ctx.add("warning", "SCENE_UNKNOWN", "/visualization/scene", `"${vis.scene}" is not a known scene (${SCENE_IDS.join(", ")}).`, closest(vis.scene, SCENE_IDS, (s2) => [{ op: "replace", path: "/visualization/scene", value: s2 }]));
   }
+  const template = sceneApi.getTemplate?.(vis.scene);
+  let sceneChecks = [];
+  try {
+    if (template && sceneApi.validateBindings) sceneChecks = sceneApi.validateBindings(template, vis.bindings, { variables: ctx.manifest.variables });
+  } catch {
+    sceneChecks = [];
+  }
   vis.bindings.forEach((b, i) => {
     const base = ["visualization", "bindings", i];
+    const issues = sceneChecks[i]?.issues ?? [];
+    const has2 = (code) => issues.some((x) => x.code === code && x.severity === "error");
     const ref = parseRef(b.source);
     if (!ref) {
       ctx.add("error", "REF_INVALID", [...base, "source"], `"${b.source}" is not a reference. Write channel:<id>, var:<id>, node:<id> or model:<id>.`);
@@ -50615,18 +50589,56 @@ function checkVisualization(ctx) {
       const what = target.quantity === "other" ? target.unit : `a ${target.quantity} (${target.unit})`;
       ctx.add("error", "BINDING_UNIT_MISMATCH", [...base, "unit"], `"${target.label}" in the scene shows ${what}, but this binding gives ${b.unit}${u ? ` from ${b.source}` : ""}.`);
     }
-    const template = sceneApi.getTemplate?.(vis.scene);
     if (!target && template) {
       ctx.add(
-        "warning",
+        "error",
         "SCENE_TARGET_UNKNOWN",
         [...base, "target"],
         `The ${vis.scene} scene has no target "${b.target}"; this binding will not show.`,
         closest(b.target, template.targets.map((t) => t.id), (s2) => [{ op: "replace", path: `/visualization/bindings/${i}/target`, value: s2 }])
       );
     }
+    const evidencePatch = (e) => [{ op: "replace", path: `/visualization/bindings/${i}/evidence`, value: e }];
+    const sourceAllowed = sceneApi.allowedEvidenceForSource?.(b.source, { variables: ctx.manifest.variables }) ?? null;
+    if (target && has2("FRAME_MISMATCH") && target.frame) {
+      ctx.add(
+        "error",
+        "BINDING_FRAME_MISMATCH",
+        [...base, "frame"],
+        `"${target.label}" is drawn in the "${target.frame}" frame, but this binding says "${b.frame}".`,
+        [{ label: `Use the ${target.frame} frame (check the values really are in it)`, patch: [{ op: "replace", path: `/visualization/bindings/${i}/frame`, value: target.frame }] }]
+      );
+    }
+    if (target && has2("EVIDENCE_NOT_ALLOWED")) {
+      const ok2 = (target.allowedEvidence ?? []).filter((e) => !sourceAllowed || sourceAllowed.includes(e));
+      ctx.add(
+        "error",
+        "BINDING_EVIDENCE_NOT_ALLOWED",
+        [...base, "evidence"],
+        `"${target.label}" in the ${vis.scene} scene shows only ${(target.allowedEvidence ?? []).join(" or ")} values, not ${b.evidence}.`,
+        ok2.length ? ok2.map((e) => ({ label: `Label it ${e}`, patch: evidencePatch(e) })) : [{ label: "Bind this source to a different target or scene" }]
+      );
+    }
+    if (has2("DUPLICATE_TARGET")) {
+      ctx.add(
+        "error",
+        "BINDING_DUPLICATE_TARGET",
+        [...base, "target"],
+        `"${b.target}" is already driven by an earlier binding; a target shows one source.`,
+        [{ label: "Remove this binding", patch: [{ op: "remove", path: `/visualization/bindings/${i}` }] }]
+      );
+    }
     const expected = evidenceExpected(ctx, b.source);
-    if (b.evidence === "measured" && expected === "predicted") {
+    if (has2("EVIDENCE_SOURCE_CONFLICT") && !(b.evidence === "measured" && expected === "predicted")) {
+      const fix = expected && sourceAllowed?.includes(expected) ? expected : sourceAllowed?.[0];
+      ctx.add(
+        "error",
+        "EVIDENCE_MISLABEL",
+        [...base, "evidence"],
+        `"${b.target}" comes from ${b.source}, which can only be labelled ${(sourceAllowed ?? []).join(" or ")}, not ${b.evidence}.`,
+        fix ? [{ label: `Label it ${fix}`, patch: evidencePatch(fix) }] : []
+      );
+    } else if (b.evidence === "measured" && expected === "predicted") {
       ctx.add(
         "error",
         "EVIDENCE_MISLABEL",
@@ -52002,9 +52014,9 @@ function mergeUnion(s2, tag, enumMax) {
   const owners = [];
   for (const b of branches) {
     const kind = String(b.properties[tag].const);
-    const own = Object.keys(b.properties ?? {}).filter((k) => k !== tag);
-    owners.push(`"${kind}": ${own.length ? own.join(", ") : "no other fields"}`);
-    for (const k of own) properties[k] ??= { ...b.properties[k] };
+    const own2 = Object.keys(b.properties ?? {}).filter((k) => k !== tag);
+    owners.push(`"${kind}": ${own2.length ? own2.join(", ") : "no other fields"}`);
+    for (const k of own2) properties[k] ??= { ...b.properties[k] };
   }
   const merged = {
     type: "object",
