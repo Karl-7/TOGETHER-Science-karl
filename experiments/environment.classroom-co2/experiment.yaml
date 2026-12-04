@@ -1,0 +1,89 @@
+# DRAFT, untested: the CO2 module is documented but has not been tested on any station.
+schema: together.experiment/0.1
+id: environment.classroom-co2
+version: 0.1.0
+title: "Draft (untested): how fast does a classroom fill with CO₂?"
+summary: >-
+  Untested draft. Log carbon dioxide through an ordinary lesson, find how fast it rises with the class in the
+  room, and see what happens when the windows are opened.
+family: environment
+learning:
+  question: How fast does the CO₂ level rise in an occupied classroom, and how quickly does airing bring it down?
+  objective: >-
+    Measure a rate of rise in ppm per minute with a straight-line fit, relate it to the number of people and
+    the room, and compare readings with outdoor air as a reference.
+  mode: inquiry
+  ageBand: 12-19
+  durationMin: { value: 45, basis: estimated }
+  misconceptions:
+    - CO₂ is the same as "bad air" in general. (It is a useful indicator of how much exhaled air is building up, not of every pollutant.)
+apparatus:
+  objects:
+    - Atech board with the SCD40 air-quality module (documented, untested)
+    - Notebook to log the number of people and when windows and doors open
+  requires:
+    - id: co2
+      accepts: [co2.ppm]
+      minRateHz: 0.1
+      why: CO₂ concentration about every 5 s. Changes take minutes. Documented, never measured on a station.
+  setup:
+    - id: outdoor
+      text: At the start, take the board outdoors or to an open window for 5 minutes and note the reading. Outdoor air is about 420-450 ppm, which checks the sensor.
+    - id: place
+      text: Put the board at head height for seated students, away from windows, doors and people's faces (breathing on it gives spikes).
+variables:
+  - id: co2
+    label: CO₂ concentration
+    quantity: concentration
+    unit: ppm
+    role: observed
+    source: { kind: channel, capability: co2.ppm }
+  - id: people
+    label: Number of people in the room
+    quantity: count
+    unit: "1"
+    role: controlled
+    source: { kind: manual, instrument: head count }
+acquisition:
+  trials: { conditions: [], repeats: 1 }
+  durationS: 2700
+  minRateHz: 0.1
+analysis:
+  - id: quality
+    op: quality_classify
+    label: Flag gaps and implausible readings
+    inputs: { signal: var:co2 }
+    params: { range: [300, 5000] }
+  - id: closed_phase
+    op: window
+    label: Windows and door closed (minutes 5-25)
+    inputs: { signal: var:co2 }
+    params: { t0: 300, t1: 1500 }
+  - id: rise
+    op: linear_fit
+    label: Rate of rise while closed (ppm/s)
+    inputs: { y: node:closed_phase }
+  - id: over_1000
+    op: threshold_events
+    label: Times the level crosses 1000 ppm
+    inputs: { signal: var:co2 }
+    params: { level: 1000, direction: both }
+visualization:
+  scene: sensor-bench
+  plots:
+    - { id: raw, title: CO₂ over the lesson, kind: timeseries, x: t, y: [var:co2], overlays: [node:rise, node:over_1000] }
+learner:
+  prompts:
+    - How fast did CO₂ rise while the room was closed? Give it in ppm per minute.
+    - How long after opening the windows did it take to fall halfway back to the outdoor value?
+    - Would the rise be faster or slower with half the class? In a room twice as big?
+safety:
+  scope: Observing normal classroom air. Never reduce ventilation below what the room normally has to raise CO₂ on purpose.
+  supervision: teacher-present
+  stopConditions: [Anyone feels unwell or the room feels stuffy; open the windows.]
+provenance:
+  authors: [TOGETHER Science]
+  license: CC-BY-4.0
+  createdWith: hand-authored
+status:
+  validation: draft

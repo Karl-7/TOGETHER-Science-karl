@@ -1,0 +1,106 @@
+# DRAFT, untested: the IMU module is documented but has not been tested on any station.
+schema: together.experiment/0.1
+id: mechanics.tilt-angle
+version: 0.1.0
+title: "Draft (untested): does the tilt sensor agree with a ruler?"
+summary: >-
+  Untested draft. Raise one end of a ramp, read the angle from the motion sensor, and check it against the
+  rise and length of the ramp measured with a ruler.
+family: mechanics
+learning:
+  question: Does the motion sensor's tilt reading agree with the angle worked out from a ruler?
+  objective: >-
+    Relate an angle to the rise and length of a ramp (sin θ = h/s), compare an instrument's angle with a
+    geometric reference, and describe the disagreement across several angles.
+  mode: guided
+  ageBand: 13-19
+  durationMin: { value: 30, basis: estimated }
+  prerequisites: [Knows sine in a right-angled triangle, or can read the angle from a table.]
+  misconceptions:
+    - The sensor measures angle directly. (It measures acceleration from gravity and computes an angle from it.)
+apparatus:
+  objects:
+    - Atech board with the ICM-40608 motion sensor module (documented, untested)
+    - A rigid board about 0.5-1.0 m long as a ramp
+    - Books or blocks to raise one end
+    - Metre ruler
+  requires:
+    - id: pitch
+      accepts: [imu.pitch]
+      minRateHz: 1
+      why: Static tilt angle of the board. Documented, never measured on a station.
+  setup:
+    - id: fix
+      text: Tape the Atech board flat on the ramp with its long edge along the ramp.
+      check: With the ramp flat on the table the pitch reads close to 0°. Note the reading; it is the zero offset.
+    - id: raise
+      text: Raise one end. Measure the ramp length s between the two contact points and the rise h of the raised contact point above the table, both with the ruler.
+variables:
+  - id: pitch
+    label: Pitch angle from the motion sensor
+    quantity: angle
+    unit: deg
+    role: observed
+    source: { kind: channel, capability: imu.pitch }
+  - id: rise
+    label: Rise h of the raised end (ruler)
+    quantity: length
+    unit: m
+    role: independent
+    source: { kind: manual, instrument: ruler, resolution: 0.001 }
+  - id: ramp_length
+    label: Ramp length s between contact points (ruler)
+    quantity: length
+    unit: m
+    role: controlled
+    source: { kind: manual, instrument: ruler, resolution: 0.001 }
+acquisition:
+  trials:
+    conditions:
+      - variable: rise
+        values: [0.05, 0.10, 0.20, 0.30]
+        entered: manual
+    repeats: 2
+  durationS: 10
+  minRateHz: 1
+analysis:
+  - id: pitch_summary
+    op: robust_summary
+    label: Median pitch over the trial
+    inputs: { signal: var:pitch }
+  - id: predicted_rise
+    op: model_eval
+    label: Rise predicted from the sensor angle
+    inputs: { model: model:rise_from_angle, theta: var:pitch, s: var:ramp_length }
+  - id: predicted_rise_summary
+    op: robust_summary
+    inputs: { signal: node:predicted_rise }
+models:
+  - id: rise_from_angle
+    label: Rise of a straight ramp at angle θ
+    expression: s*sin(theta)
+    output: { symbol: h, quantity: length, unit: m }
+    symbols:
+      s: { quantity: length, unit: m, from: var:ramp_length }
+      theta: { quantity: angle, unit: rad, from: var:pitch }
+    assumptions:
+      - The ramp is straight and rigid; s is measured between its contact points.
+      - The sensor's axis is parallel to the ramp (a misaligned board adds a constant angle error).
+      - The table is level.
+visualization:
+  scene: sensor-bench
+  plots:
+    - { id: raw, title: Pitch over time, kind: timeseries, x: t, y: [var:pitch] }
+learner:
+  prompts:
+    - Compare the median pitch with the angle from sin θ = h/s. How big is the difference in degrees?
+    - Is the difference the same at every angle (an offset) or does it grow (a scale error)?
+safety:
+  scope: A board raised on books on a table.
+  supervision: teacher-present
+provenance:
+  authors: [TOGETHER Science]
+  license: CC-BY-4.0
+  createdWith: hand-authored
+status:
+  validation: draft

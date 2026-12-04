@@ -1,0 +1,242 @@
+# Hero package: the period of a simple pendulum, timed by a distance sensor that sees the bob pass.
+schema: together.experiment/0.1
+id: mechanics.pendulum-period
+version: 0.1.0
+title: How does length set a pendulum's period?
+summary: >-
+  Time a swinging pendulum with a distance sensor that sees the bob go past, change the string length,
+  and test the small-angle model T = 2π·√(L/g) against your own measurements and a stopwatch.
+family: mechanics
+learning:
+  question: How does the period of a pendulum depend on its length?
+  objective: >-
+    Measure the period of a pendulum at three or more lengths from the sensor's pass events, check each
+    against an independent stopwatch timing, compare with the small-angle model, and explain where the
+    model's assumptions stop holding.
+  mode: guided
+  ageBand: 13-19
+  durationMin: { value: 50, basis: estimated }
+  prerequisites:
+    - Can measure a length with a ruler to the nearest millimetre.
+    - Knows that a period is the time for one complete back-and-forth swing.
+  curriculum:
+    - framework: Skolverket kursplan Fysik, grundskolan (årskurs 7-9)
+      code: GRGRFYS01
+      version: syllabus service version 4, read 2026-12-04
+      sourceUrl: https://syllabuswebb.skolverket.se/subject/GRGRFYS01/4/pdf
+      note: >-
+        Fysikens metoder och arbetssätt: "Mätningar och mätinstrument och hur de kan kombineras för att mäta storheter" and "Systematiska undersökningar"; Fysiken och världsbilden: "De fysikaliska modellernas och teoriernas användbarhet, begränsningar, giltighet". Proposed mapping, not reviewed.
+      reviewed: false
+    - framework: Skolverket ämnesplan Fysik, gymnasieskolan (Gy25)
+      code: FYSK2000X
+      version: SKOLFS 2024:155
+      sourceUrl: https://syllabuswebb.skolverket.se/subject/FYSK/2/pdf
+      note: >-
+        Nivå 2, Krafter och rörelse: "Harmonisk svängning". Fysikens arbetsmetoder: "Beräkningar, regressionsanalys och analys av grafer. Storleksuppskattningar, enhetsanalys och mätnoggrannhet" and "Modellers och teoriers giltighet". Proposed mapping, not reviewed.
+      reviewed: false
+  misconceptions:
+    - A heavier bob swings faster. (In the model, mass does not appear.)
+    - A bigger swing takes longer. (For small amplitudes the period hardly changes; it grows slowly for large ones.)
+    - The period doubles when the length doubles. (The model predicts a factor of √2 ≈ 1.41.)
+    - Every dip on the range graph is one period. (With the sensor at the lowest point, the bob passes twice per period.)
+apparatus:
+  objects:
+    - Atech board with VL53L5CX distance sensor
+    - Retort stand with a rigid clamp, or a fixed hook, as the pivot
+    - Thin inextensible thread (about 1 m)
+    - Compact dense bob, about 30 mm across (e.g. a large steel nut or a ball of modelling clay)
+    - Flat backstop such as a book or board, 300-400 mm beyond the bob
+    - Block or stack of books to raise the sensor
+    - Metre ruler or tape measure (1 mm divisions)
+    - Stopwatch or phone timer
+    - Tape and a pen to mark the rest position
+  requires:
+    - id: range
+      accepts: [tof.min_distance]
+      minRateHz: 8
+      why: >-
+        The range drops while the bob is inside the sensor's field of view and returns to the backstop near
+        each turning point. With the recommended geometry each in-view and out-of-view stretch lasts about
+        0.28 s or more at L = 0.40 m, so about 8 Hz or more gives every stretch at least two samples.
+  setup:
+    - id: pivot
+      text: Clamp the thread at a rigid pivot so the knot or clamp point cannot slide or wobble.
+      check: Push the clamp gently; the pivot point must not move.
+    - id: length
+      text: >-
+        Set the length L from the pivot to the centre of the bob with the ruler. Record it in metres to the
+        nearest millimetre (e.g. 0.400 m). Measure to the centre of the bob, not to its top or bottom.
+      check: Two people read the ruler independently and agree within 2 mm.
+    - id: sensor
+      text: >-
+        Raise the sensor on a block or stack of books so it is level with the bob's lowest point, at least
+        200 mm above the table, facing horizontally across the swing plane, about 80 mm from the hanging bob,
+        so the bob at rest sits in the middle of the view. The view is a 45° cone: the table, the stand and
+        people must stay outside it, because the sensor reports the nearest object anywhere in that cone.
+      check: With the bob at rest the live range reads roughly 60-100 mm.
+    - id: backstop
+      text: >-
+        Put the backstop 300-400 mm behind the bob in line with the sensor, so that the sensor reads the
+        backstop (not "no target", and not the table) whenever the bob is out of view.
+      check: >-
+        Hold the bob aside by hand; the live range must read the backstop distance (300-400 mm), never 32767
+        and never a shorter value from the table or stand.
+    - id: amplitude
+      text: >-
+        Release the bob from rest at a horizontal displacement of about 75 mm (mark it on tape), so that it
+        leaves the sensor's view near both ends of every swing. Keep the same release distance for every
+        length. Swing in one plane, without twisting.
+      check: >-
+        On the live graph the range returns to the backstop distance at both ends of every swing for the
+        whole trial. For L = 0.40 m, 75 mm is about 11°; never go above about 15°.
+    - id: settle
+      text: Let two or three swings pass before pressing Record so that the start-up wobble has died away.
+variables:
+  - id: range
+    label: Distance from sensor to nearest target
+    quantity: length
+    unit: mm
+    role: observed
+    source: { kind: channel, capability: tof.min_distance }
+    description: Smallest valid distance across the sensor's zones. 32767 means no target in range.
+  - id: length
+    label: Pendulum length L (pivot to centre of bob)
+    quantity: length
+    unit: m
+    role: independent
+    source: { kind: manual, instrument: ruler, resolution: 0.001 }
+  - id: release
+    label: Release displacement (horizontal)
+    quantity: length
+    unit: mm
+    role: controlled
+    source: { kind: manual, instrument: ruler, resolution: 1 }
+  - id: t10_stopwatch
+    label: Stopwatch time for 10 periods
+    quantity: time
+    unit: s
+    role: observed
+    source: { kind: manual, instrument: stopwatch, resolution: 0.01 }
+    description: Independent reference. Start on a pass through the lowest point counting "zero", stop on "ten" in the same direction.
+  - id: period
+    label: Period from sensor passes
+    quantity: time
+    unit: s
+    role: dependent
+    source: { kind: derived, node: period }
+acquisition:
+  trials:
+    conditions:
+      - variable: length
+        values: [0.40, 0.60, 0.80]
+        entered: manual
+    repeats: 3
+  durationS: 20
+  minRateHz: 8
+  missingData: flag
+analysis:
+  - id: passes
+    op: threshold_events
+    label: Bob enters the view (range falls through 200 mm)
+    inputs: { signal: var:range }
+    params: { level: 200, direction: falling, hysteresis: 20 }
+  - id: period
+    op: period_estimate
+    label: Period from every second pass
+    inputs: { events: node:passes }
+    params: { select: falling, eventsPerCycle: 2, minCycles: 5 }
+  - id: model_period
+    op: model_eval
+    label: Small-angle model period
+    inputs: { model: model:small_angle, L: var:length }
+  - id: residual
+    op: residual
+    label: Measured minus model
+    inputs: { measured: node:period, predicted: node:model_period }
+  - id: by_length
+    op: trial_aggregate
+    label: Mean period per length (3 repeats)
+    inputs: { trials: node:period }
+    params: { by: [length] }
+  - id: power_law
+    op: power_fit
+    label: "Inquiry extension: fit T = a·L^b to the per-length means"
+    inputs: { y: node:by_length }
+models:
+  - id: small_angle
+    label: Simple pendulum, small-angle approximation
+    expression: 2*pi*sqrt(L/g)
+    output: { symbol: T, quantity: time, unit: s }
+    symbols:
+      L: { quantity: length, unit: m, from: var:length }
+      g: { quantity: acceleration, unit: m/s^2, value: 9.82 }
+    assumptions:
+      - Small amplitude (sin θ ≈ θ). At 11° the true period is about 0.2% longer than the model (factor 1 + θ0²/16).
+      - Rigid, fixed pivot; the support does not move or flex.
+      - Point-mass bob on a massless, inextensible thread.
+      - L is measured from the pivot to the bob's centre of mass.
+      - Air resistance and friction at the pivot are negligible over the measured cycles.
+      - g = 9.82 m/s^2, the local value in Sweden to 3 significant figures (it varies by about 0.5% worldwide).
+    validity: >-
+      Amplitude below about 10-15° and a bob small compared with L. For a bob of radius r the physical-pendulum
+      correction is about +r²/(5L²) relative; for r = 15 mm and L = 0.40 m that is below 0.03%.
+visualization:
+  scene: pendulum
+  bindings:
+    - { target: string.length, source: var:length, unit: m, evidence: measured }
+    - { target: bob.rangeFromSensor, source: var:range, unit: mm, evidence: measured }
+    - { target: trace, source: var:range, unit: mm, evidence: measured }
+  plots:
+    - id: raw
+      title: Range over time with detected passes
+      kind: timeseries
+      x: t
+      y: [var:range]
+      overlays: [node:passes]
+    - id: t_vs_l
+      title: Period against length, measured and model
+      kind: scatter
+      x: var:length
+      y: [node:period, var:t10_stopwatch]
+      overlays: [node:model_period]
+    - id: residuals
+      title: Measured minus model period
+      kind: bar
+      x: var:length
+      y: [node:residual]
+learner:
+  prediction:
+    prompt: If you make the pendulum four times longer, what happens to its period?
+    kind: choice
+    choices:
+      - It stays the same
+      - It doubles
+      - It becomes four times longer
+      - It becomes about 1.4 times longer
+  prompts:
+    - Look at the raw range graph. How many dips do you see in one full back-and-forth swing? Why?
+    - "Divide your stopwatch time by 10. Does it agree with the sensor period? By how much do they differ, in seconds and in percent?"
+    - Which is closer to the model, the sensor period or the stopwatch period? Is the difference larger than the spread of your three repeats?
+    - Plot T against L. Is the graph a straight line through the origin? What would you plot to make it straight?
+    - "Inquiry: fit T = a·L^b. Is b close to 0.5? What would b = 0.5 mean physically?"
+  hints:
+    - With the sensor at the lowest point the bob crosses the view once going left and once going right, so two passes make one period.
+    - Measure L to the centre of the bob. A 1 cm error in L at L = 0.40 m changes the model period by about 1.2%.
+    - If passes are missing on the raw graph, the bob may be too far from the sensor or swinging too fast through a narrow view. Move the sensor closer or reduce the amplitude a little.
+  conclusion: >-
+    For small swings the period grows with the square root of the length: a pendulum four times as long takes
+    twice as long per swing. Mass does not appear in the model.
+safety:
+  scope: A small bob on a thread swinging over a table. No high energies, heat, chemicals or mains power.
+  supervision: teacher-present
+  stopConditions:
+    - The clamp or stand wobbles or tips.
+    - The bob could hit a person, the sensor or a window when released.
+provenance:
+  authors: [TOGETHER Science]
+  license: CC-BY-4.0
+  createdWith: hand-authored
+  changelog:
+    - { version: 0.1.0, note: First version., scope: protocol }
+status:
+  validation: draft

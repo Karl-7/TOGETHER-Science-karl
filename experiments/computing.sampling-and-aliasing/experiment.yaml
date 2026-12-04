@@ -1,0 +1,195 @@
+# Sampling and aliasing with a real pendulum signal, resampled at lower and lower rates.
+schema: together.experiment/0.1
+id: computing.sampling-and-aliasing
+version: 0.1.0
+title: How slowly can you sample before the data lies?
+summary: >-
+  Record a swinging pendulum with the distance sensor, then resample the same data at 4, 2 and 1 samples per
+  second and watch the measured period and frequency go wrong in a predictable way.
+family: computing
+learning:
+  question: How fast must you sample a repeating signal to measure its frequency correctly?
+  objective: >-
+    Explain that a signal must be sampled more than twice per cycle of its fastest important component,
+    predict the alias frequency |f − k·fs| when it is not, and recognise that an aliased result can look
+    precise while being wrong.
+  mode: guided
+  ageBand: 15-19
+  durationMin: { value: 40, basis: estimated }
+  prerequisites:
+    - Has done, or watched, the pendulum period experiment.
+    - Knows frequency = 1 / period.
+  curriculum:
+    - framework: Skolverket kursplan Fysik, grundskolan (årskurs 7-9)
+      code: GRGRFYS01
+      version: syllabus service version 4, read 2026-12-04
+      sourceUrl: https://syllabuswebb.skolverket.se/subject/GRGRFYS01/4/pdf
+      note: >-
+        Fysikens metoder och arbetssätt: "Mätningar och mätinstrument och hur de kan kombineras för att mäta storheter". Proposed mapping, not reviewed.
+      reviewed: false
+    - framework: Skolverket ämnesplan Fysik, gymnasieskolan (Gy25)
+      code: FYSK2000X
+      version: SKOLFS 2024:155
+      sourceUrl: https://syllabuswebb.skolverket.se/subject/FYSK/2/pdf
+      note: >-
+        Nivå 2: "Harmonisk svängning" (the measured signal). Fysikens arbetsmetoder: "Bearbetning av data, värdering av metod och resultat". Proposed mapping, not reviewed.
+      reviewed: false
+  misconceptions:
+    - Fewer samples just make the answer less precise. (Below the Nyquist rate the answer is wrong, often with a small spread.)
+    - The pendulum's frequency is 1/T. (The range signal repeats at 2/T, because the bob passes the sensor twice per period.)
+apparatus:
+  objects:
+    - The pendulum set-up from mechanics.pendulum-period at L = 0.50 m
+    - Atech board with VL53L5CX distance sensor
+    - Metre ruler
+  requires:
+    - id: range
+      accepts: [tof.min_distance]
+      minRateHz: 8
+      why: The original recording must resolve every pass of the bob (see mechanics.pendulum-period); slower rates are then made in software.
+  setup:
+    - id: pendulum
+      text: Set up the pendulum exactly as in mechanics.pendulum-period, with L = 0.50 m from pivot to the centre of the bob.
+      check: On the live graph the range dips twice per full swing and returns to the backstop at both ends.
+    - id: record
+      text: Record one 40 s trial. All the lower sampling rates are made from this one recording, so every rate sees the same swing.
+variables:
+  - id: range
+    label: Distance from sensor to nearest target
+    quantity: length
+    unit: mm
+    role: observed
+    source: { kind: channel, capability: tof.min_distance }
+  - id: length
+    label: Pendulum length L (pivot to centre of bob)
+    quantity: length
+    unit: m
+    role: controlled
+    source: { kind: manual, instrument: ruler, resolution: 0.001 }
+  - id: period_full
+    label: Period at the full rate (about 9.5 Hz)
+    quantity: time
+    unit: s
+    role: dependent
+    source: { kind: derived, node: period_full }
+acquisition:
+  trials: { conditions: [], repeats: 1 }
+  durationS: 40
+  minRateHz: 8
+  missingData: flag
+analysis:
+  - id: uniform
+    op: resample_uniform
+    label: Full rate on an even time base (for the spectrum)
+    inputs: { signal: var:range }
+    params: { rateHz: 9.5 }
+  - id: rate_4
+    op: resample_uniform
+    label: Resampled at 4 Hz
+    inputs: { signal: var:range }
+    params: { rateHz: 4 }
+  - id: rate_2
+    op: resample_uniform
+    label: Resampled at 2 Hz
+    inputs: { signal: var:range }
+    params: { rateHz: 2 }
+  - id: rate_1
+    op: resample_uniform
+    label: Resampled at 1 Hz
+    inputs: { signal: var:range }
+    params: { rateHz: 1 }
+  - id: passes_full
+    op: threshold_events
+    inputs: { signal: var:range }
+    params: { level: 200, direction: falling, hysteresis: 20 }
+  - id: passes_4
+    op: threshold_events
+    inputs: { signal: node:rate_4 }
+    params: { level: 200, direction: falling, hysteresis: 20 }
+  - id: passes_2
+    op: threshold_events
+    inputs: { signal: node:rate_2 }
+    params: { level: 200, direction: falling, hysteresis: 20 }
+  - id: passes_1
+    op: threshold_events
+    inputs: { signal: node:rate_1 }
+    params: { level: 200, direction: falling, hysteresis: 20 }
+  - id: period_full
+    op: period_estimate
+    label: Period at the full rate (2 passes per period)
+    inputs: { events: node:passes_full }
+    params: { select: falling, eventsPerCycle: 2, minCycles: 5 }
+  - id: period_4
+    op: period_estimate
+    inputs: { events: node:passes_4 }
+    params: { select: falling, eventsPerCycle: 2, minCycles: 3 }
+  - id: period_2
+    op: period_estimate
+    inputs: { events: node:passes_2 }
+    params: { select: falling, eventsPerCycle: 2, minCycles: 3 }
+  - id: period_1
+    op: period_estimate
+    inputs: { events: node:passes_1 }
+    params: { select: falling, eventsPerCycle: 2, minCycles: 3 }
+  - id: spectrum_full
+    op: fft
+    label: Spectrum at 9.5 Hz
+    inputs: { signal: node:uniform }
+  - id: spectrum_2
+    op: fft
+    label: Spectrum at 2 Hz
+    inputs: { signal: node:rate_2 }
+  - id: spectrum_1
+    op: fft
+    label: Spectrum at 1 Hz
+    inputs: { signal: node:rate_1 }
+models:
+  - id: pass_frequency
+    label: Pass frequency of a small-angle pendulum seen at its lowest point
+    expression: 2/(2*pi*sqrt(L/g))
+    output: { symbol: f, quantity: frequency, unit: Hz }
+    symbols:
+      L: { quantity: length, unit: m, from: var:length }
+      g: { quantity: acceleration, unit: m/s^2, value: 9.82 }
+    assumptions:
+      - Two passes per period (sensor at the lowest point).
+      - Small-angle period T = 2π·√(L/g); see mechanics.pendulum-period for its assumptions.
+    validity: Amplitude below about 15°.
+visualization:
+  scene: pendulum
+  bindings:
+    - { target: string.length, source: var:length, unit: m, evidence: measured }
+    - { target: bob.rangeFromSensor, source: var:range, unit: mm, evidence: measured }
+  plots:
+    - { id: raw, title: Original recording, kind: timeseries, x: t, y: [var:range], overlays: [node:passes_full] }
+    - { id: slow, title: The same swing sampled at 4 Hz and 2 Hz and 1 Hz, kind: timeseries, x: t, y: [node:rate_4, node:rate_2, node:rate_1] }
+    - { id: spectra, title: Spectra at 9.5 Hz and 2 Hz and 1 Hz, kind: spectrum, x: node:spectrum_full, y: [node:spectrum_full, node:spectrum_2, node:spectrum_1] }
+learner:
+  prediction:
+    prompt: >-
+      The bob passes the sensor about 1.4 times per second. If you only take 2 samples per second, what
+      frequency do you think the spectrum will show?
+    kind: value
+    unit: Hz
+  prompts:
+    - At the full rate, what period and what spectrum peak do you get? Check that the peak is at 2/T, not 1/T.
+    - At 4 Hz, does the period change? Does its spread change?
+    - At 2 Hz, compare the peak with |f − fs| where f is the pass frequency and fs = 2 Hz.
+    - "At 2 Hz the period may come out with a small spread but the wrong value. Why is that more dangerous than a large spread?"
+    - What is the slowest rate that still gives the right answer here? Relate it to 2 × the pass frequency, and to how long the bob stays in view.
+  hints:
+    - The Nyquist rate is twice the highest frequency you need. Here the range signal repeats at the pass frequency, 2/T.
+    - Seeing every pass needs more than the Nyquist rate for the pass frequency, because each dip is short.
+  conclusion: >-
+    Sampling too slowly does not just blur a measurement: it turns a fast repetition into a false slow one at
+    |f − k·fs|. The minimum safe rate depends on the fastest feature you need, here the short dip of each pass.
+safety:
+  scope: A small bob on a thread swinging over a table.
+  supervision: teacher-present
+  stopConditions: [The clamp or stand wobbles or tips.]
+provenance:
+  authors: [TOGETHER Science]
+  license: CC-BY-4.0
+  createdWith: hand-authored
+status:
+  validation: draft

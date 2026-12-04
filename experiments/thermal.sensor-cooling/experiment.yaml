@@ -1,0 +1,89 @@
+# DRAFT, untested: the temperature module is documented but has not been tested on any station.
+schema: together.experiment/0.1
+id: thermal.sensor-cooling
+version: 0.1.0
+title: "Draft (untested): how does a warm sensor cool down?"
+summary: >-
+  Untested draft. Warm the temperature sensor gently in your hand, let go, and test whether it cools the way
+  Newton's law of cooling predicts: faster when it is warmer than the room.
+family: thermal
+learning:
+  question: Does the cooling rate depend on how much warmer the object is than its surroundings?
+  objective: >-
+    Plot cooling rate against temperature, recognise a straight line as the signature of Newton's law of
+    cooling, and read the time constant from its slope.
+  mode: inquiry
+  ageBand: 15-19
+  durationMin: { value: 30, basis: estimated }
+  misconceptions:
+    - Things cool at a steady rate. (The rate falls as the temperature approaches the room's.)
+    - The sensor shows the temperature of the hand instantly. (The sensor and board take time to warm and cool.)
+apparatus:
+  objects:
+    - Atech board with the AHT20 temperature and humidity module (documented, untested)
+    - A room thermometer for the air temperature (independent reference)
+  requires:
+    - id: temperature
+      accepts: [climate.temperature]
+      minRateHz: 0.2
+      why: Temperature of the sensor every few seconds. Cooling takes minutes. Documented, never measured on a station.
+  setup:
+    - id: room
+      text: Read the room thermometer near the board and write the air temperature down.
+    - id: warm
+      text: Hold the sensor module loosely in a closed hand for about 2 minutes, then put it down on a book away from the hand, out of drafts and direct sunlight, and do not touch it.
+variables:
+  - id: temperature
+    label: Sensor temperature
+    quantity: temperature
+    unit: degC
+    role: observed
+    source: { kind: channel, capability: climate.temperature }
+  - id: room_temperature
+    label: Air temperature (room thermometer)
+    quantity: temperature
+    unit: degC
+    role: controlled
+    source: { kind: manual, instrument: room thermometer, resolution: 0.1 }
+acquisition:
+  trials: { conditions: [], repeats: 1 }
+  durationS: 900
+  minRateHz: 0.2
+analysis:
+  - id: kelvin
+    op: unit_convert
+    label: Temperature in kelvin (so differences and rates are unambiguous)
+    inputs: { signal: var:temperature }
+    params: { to: K }
+  - id: smooth
+    op: moving_median
+    inputs: { signal: node:kelvin }
+    params: { size: 5 }
+  - id: rate
+    op: derivative
+    label: Cooling rate (K/s), noisy
+    inputs: { signal: node:smooth }
+    params: { smoothWindow: 5 }
+  - id: newton
+    op: linear_fit
+    label: "Cooling rate against temperature: slope = -1/τ, crosses zero at the surroundings' temperature"
+    inputs: { y: node:rate, x: node:smooth }
+visualization:
+  scene: sensor-bench
+  plots:
+    - { id: raw, title: Sensor temperature over time, kind: timeseries, x: t, y: [var:temperature] }
+    - { id: rate_vs_temp, title: Cooling rate against temperature, kind: scatter, x: node:smooth, y: [node:rate], overlays: [node:newton] }
+learner:
+  prompts:
+    - Is the temperature-time graph a straight line or a curve? What does that tell you about the cooling rate?
+    - Is the rate-temperature graph a straight line? Where does it cross zero, and how does that compare with the room thermometer?
+    - What time constant τ do you get from the slope?
+safety:
+  scope: Body heat only. No hot water, flames or heaters near the electronics.
+  supervision: teacher-present
+provenance:
+  authors: [TOGETHER Science]
+  license: CC-BY-4.0
+  createdWith: hand-authored
+status:
+  validation: draft

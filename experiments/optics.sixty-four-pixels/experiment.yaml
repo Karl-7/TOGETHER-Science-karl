@@ -1,0 +1,138 @@
+# The 64-pixel lab: what can an 8x8 depth sensor see, and what can it not?
+schema: together.experiment/0.1
+id: optics.sixty-four-pixels
+version: 0.1.0
+title: "The 64-pixel lab: what can a depth sensor see?"
+summary: >-
+  Look at the world through 64 depth pixels: check one zone against a ruler, hide a far object behind a near
+  one, and find the zones where the sensor honestly reports nothing.
+family: optics-sensing
+learning:
+  question: What does an 8x8 time-of-flight sensor actually measure, and where are its blind spots?
+  objective: >-
+    Explain that each of the 64 zones reports one distance to whatever fills that part of the view, compare a
+    zone reading with a ruler distance, describe how a near object occludes a far one, and recognise invalid
+    zones as missing data rather than as zero or far away.
+  mode: inquiry
+  ageBand: 13-19
+  durationMin: { value: 40, basis: estimated }
+  prerequisites:
+    - Knows that light travels at a finite speed (about 3·10^8 m/s).
+  curriculum:
+    - framework: Skolverket kursplan Fysik, grundskolan (årskurs 7-9)
+      code: GRGRFYS01
+      version: syllabus service version 4, read 2026-12-04
+      sourceUrl: https://syllabuswebb.skolverket.se/subject/GRGRFYS01/4/pdf
+      note: >-
+        Fysiken och vardagslivet: "Ljusets utbredning, reflektion och brytning i vardagliga sammanhang"; Fysikens metoder och arbetssätt: "Mätningar och mätinstrument". Proposed mapping, not reviewed.
+      reviewed: false
+  misconceptions:
+    - The sensor takes a photo. (It measures the travel time of its own infrared light, one distance per zone; there is no colour or brightness image.)
+    - "A blank zone means the object is very far away. (It means no reliable return: too far, too dark, too shiny at an angle, or nothing there.)"
+    - The sensor can see the object behind. (Each zone reports essentially one distance, normally the nearest surface that fills it.)
+apparatus:
+  objects:
+    - Atech board with VL53L5CX distance sensor running the zone-streaming firmware
+    - A wall or large flat board
+    - Two boxes of different sizes (e.g. a shoebox and a cereal box)
+    - Metre ruler or tape measure
+    - A dark cloth and a mirror or glossy sheet (for the blind-spot task)
+  requires:
+    - id: zones
+      accepts: [tof.zones]
+      minRateHz: 1
+      why: The 64 zone distances. The scenes are static, so even a slow frame rate is enough.
+  setup:
+    - id: mount
+      text: >-
+        Stand the board upright on a book so the sensor faces a wall horizontally, its window square to the wall.
+        Find out which side of the grid is up by moving a hand slowly across the top of the view.
+      check: Moving a hand over the top of the sensor changes the top row of the grid. If it changes the bottom row, note that the grid is flipped.
+    - id: wall
+      text: Measure the distance from the sensor window to the wall along the floor or table with the ruler.
+      check: Two readings of the ruler agree within 3 mm.
+variables:
+  - id: zones
+    label: Zone distances (8x8)
+    quantity: length
+    unit: mm
+    role: observed
+    source: { kind: channel, capability: tof.zones }
+    description: Row-major grid, zone = row*8 + col. Invalid zones are null and are never filled in.
+  - id: wall_distance
+    label: Sensor window to wall (ruler)
+    quantity: length
+    unit: mm
+    role: controlled
+    source: { kind: manual, instrument: ruler, resolution: 1 }
+  - id: near_distance
+    label: Sensor window to front of near box (ruler)
+    quantity: length
+    unit: mm
+    role: controlled
+    source: { kind: manual, instrument: ruler, resolution: 1 }
+  - id: centre_distance
+    label: Centre-zone distance
+    quantity: length
+    unit: mm
+    role: dependent
+    source: { kind: derived, node: centre_zone }
+acquisition:
+  trials: { conditions: [], repeats: 1 }
+  durationS: 10
+  minRateHz: 1
+  missingData: flag
+analysis:
+  - id: centre_zone
+    op: grid_select_zone
+    label: One zone near the centre of the view (row 3, column 3)
+    inputs: { grid: var:zones }
+    params: { zone: { row: 3, col: 3 } }
+  - id: centre_summary
+    op: robust_summary
+    label: Median and spread of the centre zone over the trial
+    inputs: { signal: node:centre_zone }
+  - id: nearest
+    op: grid_min
+    label: Nearest valid distance in any zone (what a single-number sensor would report)
+    inputs: { grid: var:zones }
+  - id: points
+    op: grid_to_points
+    label: Zones as points in space (45° field of view)
+    inputs: { grid: var:zones }
+    params: { fovDeg: 45, orientation: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 }, frame: sensor, frames: last }
+visualization:
+  scene: tof-lattice
+  bindings:
+    - { target: zones, source: var:zones, unit: mm, evidence: measured }
+    - { target: minDistance, source: node:nearest, unit: mm, evidence: derived }
+  plots:
+    - { id: grid, title: The 64 zones (blank = no valid reading), kind: heatmap, x: t, y: [var:zones] }
+    - { id: centre, title: Centre zone over time, kind: timeseries, x: t, y: [node:centre_zone, node:nearest] }
+learner:
+  prediction:
+    prompt: >-
+      A shoebox stands in front of a wall and covers the left half of the sensor's view. Sketch what the 8x8
+      grid will show.
+    kind: sketch
+  prompts:
+    - "Task 1, wall: compare the centre-zone median with your ruler distance. How big is the difference? Is it bigger than the spread?"
+    - Are the corner zones the same as the centre zone when the sensor faces a flat wall square-on? Suggest a reason for any difference.
+    - "Task 2, occlusion: put the near box in front of the wall. Which zones show the box, which show the wall? Can any zone see the wall behind the box?"
+    - What would a sensor that reports only the nearest distance (one number) tell you about this scene? What is lost?
+    - "Task 3, blind spots: aim part of the view at a dark cloth, a mirror held at an angle and an open doorway. Which zones go blank, and why?"
+  hints:
+    - The sensor sends out infrared light and times the echo. A surface that absorbs it, or reflects it away like a mirror, sends little back.
+    - Blank zones are shown blank on purpose. Treating them as zero or as 4 m would be inventing data.
+  conclusion: >-
+    A time-of-flight sensor gives one distance per zone to the surface filling that zone. Near objects hide far
+    ones, and where too little light returns the honest answer is "no reading".
+safety:
+  scope: Passive sensing of objects on a table. The sensor's infrared emitter is a Class 1 laser product, safe in normal use; do not stare into it from very close up with optical instruments.
+  supervision: teacher-present
+provenance:
+  authors: [TOGETHER Science]
+  license: CC-BY-4.0
+  createdWith: hand-authored
+status:
+  validation: draft

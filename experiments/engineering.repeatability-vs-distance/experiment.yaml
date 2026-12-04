@@ -1,0 +1,147 @@
+# How repeatable and how accurate is the distance sensor, and does that change with distance?
+schema: together.experiment/0.1
+id: engineering.repeatability-vs-distance
+version: 0.1.0
+title: How repeatable is the sensor at different distances?
+summary: >-
+  Hold a card still at ruler-marked distances from 100 mm to 1000 mm, take repeated readings, and find the
+  sensor's spread and its error against the ruler at each distance.
+family: engineering
+learning:
+  question: How does the sensor's repeatability and its error against a ruler change with distance?
+  objective: >-
+    Separate repeatability (spread of repeated readings) from accuracy (offset from a reference), summarise
+    readings robustly with median and MAD, and describe the sensor's offset and scale error with a straight-line
+    fit of reading against ruler distance.
+  mode: guided
+  ageBand: 14-19
+  durationMin: { value: 45, basis: estimated }
+  prerequisites:
+    - Can read a ruler or tape measure to the nearest millimetre.
+    - Knows mean and median.
+  curriculum:
+    - framework: Skolverket kursplan Fysik, grundskolan (årskurs 7-9)
+      code: GRGRFYS01
+      version: syllabus service version 4, read 2026-12-04
+      sourceUrl: https://syllabuswebb.skolverket.se/subject/GRGRFYS01/4/pdf
+      note: >-
+        Fysikens metoder och arbetssätt: "Mätningar och mätinstrument" and "Systematiska undersökningar. Formulering av enkla frågeställningar, planering, utförande och utvärdering". Proposed mapping, not reviewed.
+      reviewed: false
+    - framework: Skolverket ämnesplan Fysik, gymnasieskolan (Gy25)
+      code: FYSK1B00X
+      version: SKOLFS 2024:155
+      sourceUrl: https://syllabuswebb.skolverket.se/subject/FYSK/2/pdf
+      note: >-
+        Fysikens arbetsmetoder (all levels): "Bearbetning av data, värdering av metod och resultat" and "Storleksuppskattningar, enhetsanalys och mätnoggrannhet". Proposed mapping, not reviewed.
+      reviewed: false
+  misconceptions:
+    - A digital reading is exact because it shows whole millimetres. (Resolution is not accuracy.)
+    - Small spread means the reading is correct. (A sensor can be very repeatable and still consistently off.)
+    - Averaging fixes everything. (Averaging reduces random spread, not a constant offset.)
+apparatus:
+  objects:
+    - Atech board with VL53L5CX distance sensor
+    - Stiff matt white card, at least A4, on a stand or held by a clamp
+    - Tape measure or two metre rulers laid end to end
+    - Masking tape and pen for distance marks
+  requires:
+    - id: range
+      accepts: [tof.min_distance]
+      minRateHz: 2
+      why: Repeated static readings. About 9.5 Hz gives roughly 90 readings in a 10 s trial.
+  setup:
+    - id: zero
+      text: >-
+        Tape the tape measure to the table in a straight line from the sensor window. The zero of the scale must
+        be at the sensor window, not at the edge of the board.
+      check: Look from the side; the tape's zero lines up with the front face of the sensor window.
+    - id: marks
+      text: Mark 100, 200, 300, 500, 700 and 1000 mm on the table with tape.
+    - id: clear
+      text: >-
+        Tilt the sensor up about 25° so its view does not hit the table, and clear the 45° cone of hands, bags
+        and chair legs. Use a card large enough to fill the view at 1000 mm as far as possible (A3 or a board).
+      check: With no card, the live range reads more than 1200 mm or "no target".
+    - id: still
+      text: Stand the card square to the sensor at each mark and do not touch it while recording.
+variables:
+  - id: range
+    label: Sensor reading
+    quantity: length
+    unit: mm
+    role: observed
+    source: { kind: channel, capability: tof.min_distance }
+  - id: true_distance
+    label: Ruler distance from sensor window to card
+    quantity: length
+    unit: mm
+    role: independent
+    source: { kind: manual, instrument: tape measure, resolution: 1 }
+  - id: reading
+    label: Median sensor reading in the trial
+    quantity: length
+    unit: mm
+    role: dependent
+    source: { kind: derived, node: summary }
+acquisition:
+  trials:
+    conditions:
+      - variable: true_distance
+        values: [100, 200, 300, 500, 700, 1000]
+        entered: manual
+    repeats: 3
+  durationS: 10
+  minRateHz: 2
+  missingData: flag-and-exclude
+analysis:
+  - id: quality
+    op: quality_classify
+    label: Flag "no target" (32767), gaps and stuck values
+    inputs: { signal: var:range }
+    params: { sentinels: [32767], range: [0, 4000] }
+  - id: summary
+    op: robust_summary
+    label: Median, MAD and spread of the readings in each trial
+    inputs: { signal: node:quality }
+  - id: by_distance
+    op: trial_aggregate
+    label: Mean of the trial medians at each ruler distance
+    inputs: { trials: node:summary }
+    params: { by: [true_distance] }
+  - id: calibration_line
+    op: linear_fit
+    label: Reading against ruler distance (slope = scale, intercept = offset)
+    inputs: { y: node:by_distance }
+visualization:
+  scene: sensor-bench
+  bindings:
+    - { target: target.distance, source: var:range, unit: mm, evidence: measured }
+  plots:
+    - { id: raw, title: Readings during the trial, kind: timeseries, x: t, y: [var:range] }
+    - { id: reading_vs_true, title: Median reading against ruler distance, kind: scatter, x: var:true_distance, y: [node:by_distance], overlays: [node:calibration_line] }
+learner:
+  prediction:
+    prompt: Will the spread of readings be larger at 100 mm or at 1000 mm?
+    kind: choice
+    choices: [Larger at 100 mm, About the same, Larger at 1000 mm]
+  prompts:
+    - At each distance, what is the median reading and how big is the spread (MAD)?
+    - What is the error (median reading minus ruler distance) at each distance? Is it always the same sign?
+    - "From the fitted line: what is the offset (intercept) and the scale (slope)? A perfect sensor would have intercept 0 mm and slope 1."
+    - Which matters more at 1000 mm, the spread or the offset? And at 100 mm?
+    - How many "no target" readings were there, and at which distances?
+  hints:
+    - The median and MAD ignore a few wild readings; the mean and standard deviation do not.
+    - Your ruler reading has its own uncertainty, about ±1-2 mm plus any error in where the zero sits.
+  conclusion: >-
+    Repeatability and accuracy are different things. The spread of readings and the offset from the ruler can
+    both change with distance; a straight-line fit gives the sensor's offset and scale for this setup.
+safety:
+  scope: Passive sensing of a card on a table.
+  supervision: teacher-present
+provenance:
+  authors: [TOGETHER Science]
+  license: CC-BY-4.0
+  createdWith: hand-authored
+status:
+  validation: draft

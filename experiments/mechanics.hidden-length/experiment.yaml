@@ -1,0 +1,152 @@
+# Mystery mode: the pivot is hidden, so the length must be inferred from the period.
+schema: together.experiment/0.1
+id: mechanics.hidden-length
+version: 0.1.0
+title: Find the hidden length
+summary: >-
+  The top of a pendulum is hidden inside a box. Time its swing with the distance sensor, use the pendulum
+  model backwards to work out the hidden length, then open the box and check with a ruler.
+family: mechanics
+learning:
+  question: How long is a pendulum whose top you cannot see?
+  objective: >-
+    Use a measured period and the model T = 2π·√(L/g) in reverse to infer a length, carry the period's
+    uncertainty through to the length, and judge the prediction against a ruler measurement made afterwards.
+  mode: mystery
+  ageBand: 14-19
+  durationMin: { value: 30, basis: estimated }
+  prerequisites:
+    - Has done mechanics.pendulum-period, or knows the small-angle pendulum model.
+  curriculum:
+    - framework: Skolverket kursplan Fysik, grundskolan (årskurs 7-9)
+      code: GRGRFYS01
+      version: syllabus service version 4, read 2026-12-04
+      sourceUrl: https://syllabuswebb.skolverket.se/subject/GRGRFYS01/4/pdf
+      note: >-
+        Fysikens metoder och arbetssätt: "Sambandet mellan fysikaliska undersökningar och utvecklingen av begrepp, modeller och teorier". Proposed mapping, not reviewed.
+      reviewed: false
+    - framework: Skolverket ämnesplan Fysik, gymnasieskolan (Gy25)
+      code: FYSK2000X
+      version: SKOLFS 2024:155
+      sourceUrl: https://syllabuswebb.skolverket.se/subject/FYSK/2/pdf
+      note: >-
+        Nivå 2, Krafter och rörelse: "Harmonisk svängning". Fysikens arbetsmetoder: "Fysikaliska och matematiska modeller som beskrivning av verkligheten". Proposed mapping, not reviewed.
+      reviewed: false
+  misconceptions:
+    - The length you can see is the pendulum length. (Only the pivot-to-centre-of-bob length counts.)
+    - A 2% error in the period gives a 2% error in the length. (L depends on T², so it gives about 4%.)
+apparatus:
+  objects:
+    - Atech board with VL53L5CX distance sensor
+    - A box, curtain or ceiling tile that hides the pivot and the top of the thread
+    - Thin thread, compact dense bob about 30 mm across, rigid hidden pivot
+    - Backstop board and books to raise the sensor (as in mechanics.pendulum-period)
+    - Metre ruler or tape measure, for the reveal only
+  requires:
+    - id: range
+      accepts: [tof.min_distance]
+      minRateHz: 8
+      why: The range dips each time the bob passes; every pass must contain at least two samples (see mechanics.pendulum-period).
+  setup:
+    - id: hide
+      text: >-
+        Before the lesson the teacher hangs the pendulum from a rigid pivot hidden inside a box or above a
+        curtain, at a length between 0.40 m and 1.00 m, and writes the true length on a sealed card.
+    - id: sensor
+      text: >-
+        Place the sensor, raised at least 200 mm above the table, level with the bob's lowest point, about 80 mm
+        from it, with a backstop 300-400 mm behind the bob, exactly as in mechanics.pendulum-period.
+      check: Hold the bob aside; the live range reads the backstop distance.
+    - id: release
+      text: Release from rest about 75 mm to the side, in one plane, and let it settle for two or three swings.
+variables:
+  - id: range
+    label: Distance from sensor to nearest target
+    quantity: length
+    unit: mm
+    role: observed
+    source: { kind: channel, capability: tof.min_distance }
+  - id: period
+    label: Period from sensor passes
+    quantity: time
+    unit: s
+    role: dependent
+    source: { kind: derived, node: period }
+  - id: revealed_length
+    label: Length measured with a ruler after opening the box (pivot to centre of bob)
+    quantity: length
+    unit: m
+    role: observed
+    source: { kind: manual, instrument: ruler, resolution: 0.001 }
+acquisition:
+  trials: { conditions: [], repeats: 3 }
+  durationS: 30
+  minRateHz: 8
+  missingData: flag
+analysis:
+  - id: passes
+    op: threshold_events
+    label: Bob enters the view (range falls through 200 mm)
+    inputs: { signal: var:range }
+    params: { level: 200, direction: falling, hysteresis: 20 }
+  - id: period
+    op: period_estimate
+    label: Period from every second pass
+    inputs: { events: node:passes }
+    params: { select: falling, eventsPerCycle: 2, minCycles: 5 }
+  - id: inferred_length
+    op: model_eval
+    label: Length inferred from the period with the small-angle model
+    inputs: { model: model:length_from_period, T: node:period }
+  - id: check
+    op: residual
+    label: Ruler length minus inferred length (after the reveal)
+    inputs: { measured: var:revealed_length, predicted: node:inferred_length }
+models:
+  - id: length_from_period
+    label: Small-angle pendulum model solved for length
+    expression: g*T^2/(4*pi^2)
+    output: { symbol: L, quantity: length, unit: m }
+    symbols:
+      T: { quantity: time, unit: s, from: node:period }
+      g: { quantity: acceleration, unit: m/s^2, value: 9.82 }
+    assumptions:
+      - Small amplitude (75 mm release; at L = 0.40 m about 11°, period about 0.2% longer than the model, so L is inferred about 0.4% too long).
+      - Rigid, fixed pivot hidden in the box.
+      - Point-mass bob on a light, inextensible thread; L is pivot to the bob's centre of mass.
+      - g = 9.82 m/s^2.
+    validity: >-
+      Amplitude below about 15°. Relative uncertainty in L is about twice the relative uncertainty in T.
+visualization:
+  scene: pendulum
+  bindings:
+    - { target: bob.rangeFromSensor, source: var:range, unit: mm, evidence: measured }
+    - { target: trace, source: var:range, unit: mm, evidence: measured }
+  plots:
+    - { id: raw, title: Range over time with detected passes, kind: timeseries, x: t, y: [var:range], overlays: [node:passes] }
+learner:
+  prediction:
+    prompt: Before measuring anything, estimate the hidden length from what you can see.
+    kind: value
+    unit: m
+  prompts:
+    - What period do you measure, with its uncertainty?
+    - "Use L = g·T²/(4π²) to infer the length. What is the uncertainty in L? (Hint: about twice the percentage uncertainty in T.)"
+    - Write your inferred length and its uncertainty on the board before the box is opened.
+    - After the reveal, is the ruler length inside your uncertainty range? If not, which assumption might be to blame?
+  hints:
+    - Two dips on the graph make one period.
+    - If T has a 1% uncertainty, L has about 2%.
+  conclusion: >-
+    A model that predicts period from length can be turned round to measure a length you cannot reach. The
+    squared T doubles the percentage uncertainty.
+safety:
+  scope: A small bob on a thread swinging over a table, hung from a rigid support.
+  supervision: teacher-present
+  stopConditions: [The hidden support or box moves or wobbles.]
+provenance:
+  authors: [TOGETHER Science]
+  license: CC-BY-4.0
+  createdWith: hand-authored
+status:
+  validation: draft
