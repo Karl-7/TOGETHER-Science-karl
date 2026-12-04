@@ -1,0 +1,56 @@
+{
+  "id": "microphone",
+  "vendor": "Atech",
+  "name": "I2S MEMS Microphone (ICS-43434)",
+  "ports": 2,
+  "channels": [
+    {
+      "id": "mic.level",
+      "label": "Sound level (RMS)",
+      "quantity": {
+        "kind": "signal-level",
+        "unit": "1",
+        "semantics": "RMS of the latest audio chunk on a 0-32767 scale"
+      },
+      "shape": "scalar",
+      "range": [
+        0,
+        32767
+      ],
+      "rateHz": 4,
+      "cautions": [
+        "Uncalibrated RMS count, not dB SPL: compare levels on one station, never across stations.",
+        "Stock firmware sends it every 250 ms: far too slow to see a waveform or pitch."
+      ],
+      "calibrationRequired": false,
+      "evidence": "documented"
+    },
+    {
+      "id": "mic.samples",
+      "label": "Audio samples",
+      "quantity": {
+        "kind": "signal-level",
+        "unit": "1",
+        "semantics": "raw audio samples at 16 kHz"
+      },
+      "shape": "waveform",
+      "rateHz": 16000,
+      "cautions": [
+        "C++ API only (getSamples / onAudio); stock firmware sends no samples, so it needs a streaming profile.",
+        "16 kHz of text samples is a heavy USB stream; send short bursts or on-device features instead.",
+        "Uncalibrated amplitude."
+      ],
+      "calibrationRequired": false,
+      "evidence": "documented"
+    }
+  ],
+  "eventKeys": {
+    "mic.level": "<instance>_level"
+  },
+  "status": "documented-untested",
+  "notes": [
+    "Spans two adjacent ports, e.g. [1, 2] or [3, 4].",
+    "24-bit samples at 16 kHz on I2S_NUM_1.",
+    "Source: atech info microphone --json (atech 1.0.0a16), raw copy in registry/raw/info-microphone.json"
+  ]
+}

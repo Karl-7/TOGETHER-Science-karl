@@ -1,0 +1,44 @@
+{
+  "id": "soil_sensor",
+  "name": "Soil Moisture Sensor (two-prong probe, I2C)",
+  "category": "sensor",
+  "interface": "i2c",
+  "size": 1,
+  "description": "A two-prong soil probe on a 70 mm blade. A CH32V003 co-processor on the module measures the resistance between the prongs and reports it over I2C at 0x37; its status LED colours itself from the reading (red dry ... blue wet). A background task polls every 200 ms and caches the result, so the getters never block. Reports calibrated moisture 0-100 %, conductance, resistance and the raw value (HIGH = DRY). An I2C module, not an analog one: analogRead() on its port reads nothing useful. Single port: SDA on Line A, SCL on Line B. Driver copied from studio (firmware/esp32/modules/soil_moisture/soil_sensor); not yet tried on a board through the SDK.",
+  "caution": null,
+  "events": [
+    {
+      "key": "soil_sensor_moisture",
+      "type": "sensor",
+      "value_type": "float",
+      "description": "Calibrated moisture, 0 % (dry point) to 100 % (wet point). Every 2 s, from the first measurement on. Only meaningful after calibration."
+    },
+    {
+      "key": "soil_sensor_raw",
+      "type": "sensor",
+      "value_type": "int",
+      "description": "Raw oversampled reading, HIGH = DRY. The number calibration records. Every 2 s."
+    },
+    {
+      "key": "soil_sensor_calibration",
+      "type": "state",
+      "value_type": "json",
+      "description": "{\"dry\": raw, \"wet\": raw}: the calibration in use, sent after each calibrate action. It is lost at power-off: put it in setup() as setCalibration(dry, wet)."
+    }
+  ],
+  "actions": [
+    {
+      "key": "soil_sensor_calibrate_dry",
+      "value_type": "null",
+      "description": "Record the current reading as 0 %. Hold the probe in air first.",
+      "handled_by_firmware": true
+    },
+    {
+      "key": "soil_sensor_calibrate_wet",
+      "value_type": "null",
+      "description": "Record the current reading as 100 %. Put the prongs in water first.",
+      "handled_by_firmware": true
+    }
+  ],
+  "usage": "// Public API of SoilSensor \u2014 the instance is `soil_sensor`. begin() ran in setup()\n// and started a background poll (every 200 ms), so the getters return the latest\n// cached value instantly. With no code.loop the module already sends moisture + raw\n// every 2 s.\nif (soil_sensor.hasReading()) {                 // guard the first reads: no spurious 0 %\n  float pct = soil_sensor.readMoisture();       // 0 % dry .. 100 % wet (after calibration)\n  uint16_t raw = soil_sensor.readRaw();         // INVERTED: high = dry\n  float uS = soil_sensor.readConductance();     // microsiemens between the prongs\n  float ohm = soil_sensor.readResistance();     // saturates at RESISTANCE_MAX\n}\n// isDry(): the probe reads OPEN (in air, not touching soil). It does NOT mean\n// \"needs water\". isSaturated(): standing water or a short.\nbool open = soil_sensor.isDry();\nbool shorted = soil_sensor.isSaturated();\n\n// Calibration (lost at power-off). Record once (actions soil_sensor_calibrate_dry\n// / _wet, or calibrateDry() / calibrateWet() in code), then hard-code it in setup:\nsoil_sensor.setCalibration(dryRaw, wetRaw);     // the raws you recorded; ignored unless dry > wet\n\n// The module already smooths: do not filter again. For a probe left in soil for\n// months, measure less often (the probe is only energised while measuring):\nsoil_sensor.setSamplePeriod(1000);              // ms\nsoil_sensor.setSmoothing(2);                    // on the module: 0 (none) to 4 (heaviest)\n// The status LED already shows moisture. Override only for something else:\nsoil_sensor.setStatusColor(255, 0, 0);          // keeps it until setStatusAuto()\nsoil_sensor.setStatusAuto();\nsoil_sensor.setStatusOff();\nsoil_sensor.setStatusBrightness(40);"
+}

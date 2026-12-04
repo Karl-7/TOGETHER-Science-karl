@@ -1,0 +1,15 @@
+{
+  "id": "neopixel",
+  "vendor": "Atech",
+  "name": "NeoPixel 3x3 Grid",
+  "ports": 1,
+  "channels": [],
+  "eventKeys": {},
+  "status": "documented-untested",
+  "notes": [
+    "Output only. Actions: <instance>_fill {r,g,b}, <instance>_pixel {index,r,g,b}, <instance>_clear.",
+    "The bridge maps the allowlisted indicate states (ready, recording, done, off) onto <instance>_fill / <instance>_clear only when this module is on the station.",
+    "An ack does not prove the LEDs lit: output modules acknowledge even when unplugged.",
+    "Source: atech info neopixel --json (atech 1.0.0a16), raw copy in registry/raw/info-neopixel.json"
+  ]
+}

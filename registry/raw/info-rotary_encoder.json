@@ -1,0 +1,25 @@
+{
+  "id": "rotary_encoder",
+  "name": "Rotary Encoder Knob",
+  "category": "input",
+  "interface": "gpio",
+  "size": 2,
+  "description": "18-step quadrature rotary encoder with a push-button switch and a 12-LED NeoPixel indicator ring. Spans TWO adjacent ports \u2014 placement requires an adjacent pair like [1, 2] or [3, 4] on the 8-port board. Uses interrupts for missed-step-free decoding at any speed, plus a background FreeRTOS task that renders the ring indicator in ~1ms regardless of loop timing.",
+  "caution": null,
+  "events": [
+    {
+      "key": "rotary_encoder",
+      "type": "sensor",
+      "value_type": "int",
+      "description": "Cumulative knob position (acceleration applied). Emitted on every detent of rotation."
+    },
+    {
+      "key": "rotary_encoder_btn",
+      "type": "button",
+      "value_type": "int",
+      "description": "Emitted with value=1 each time the knob's push-button is pressed."
+    }
+  ],
+  "actions": [],
+  "usage": "// Public API of RotaryEncoder \u2014 the instance is `rotary_encoder`.\n// Position decoding is interrupt-driven and missed-step-free; call update()\n// each loop only for button edge detection.\nrotary_encoder.update();\n\nif (rotary_encoder.wasRotatedCW())  { /* CW edge since last call */ }\nif (rotary_encoder.wasRotatedCCW()) { /* CCW edge since last call */ }\nint32_t pos = rotary_encoder.getPosition();        // accelerated counter\nrotary_encoder.resetPosition();                    // zero it\nrotary_encoder.setAcceleration(true, 5);           // off, or multiplier 1..N\n\nif (rotary_encoder.wasPressed()) { /* button down edge */ }\n\n// Knob push: tap, double tap, triple tap, long press (interrupt-caught, so quick taps are not missed).\n// Once each, else GESTURE_NONE. A single TAP arrives 400 ms after release: for an instant\n// reaction use wasPressed(). Uses the same presses as wasPressed(): pick one per knob.\nAtechGesture g = rotary_encoder.getGesture();     // GESTURE_TAP / _DOUBLE_TAP / _TRIPLE_TAP / _LONG_PRESS\nif (g == GESTURE_DOUBLE_TAP) { /* ... */ }\nrotary_encoder.setGestureTiming(400, 700);       // multi-tap window, long-press time (ms)\nif (rotary_encoder.isPressed())  { /* polled level */ }\n\n// Taps on the knob's push: call getGesture() every loop, in one place. Each\n// gesture once, else GESTURE_NONE. A single TAP arrives 400 ms after release.\nAtechGesture g = rotary_encoder.getGesture();\nif (g == GESTURE_DOUBLE_TAP) { /* two quick pushes */ }\n// also GESTURE_TAP, GESTURE_TRIPLE_TAP, GESTURE_LONG_PRESS (700 ms, while held)\nrotary_encoder.setGestureTiming(400, 700);         // multi-tap window, long-press time (ms)\n\n// Optional indicator ring (12 NeoPixels). Position auto-follows the knob.\nrotary_encoder.setRingColor(255, 0, 0);            // ring colour\nrotary_encoder.setRingBrightness(80);              // 0..255 (Adafruit scale)\nrotary_encoder.enableRing(false);                  // turn ring off entirely\nrotary_encoder.setRingPosition(3.5);               // override knob coupling"
+}

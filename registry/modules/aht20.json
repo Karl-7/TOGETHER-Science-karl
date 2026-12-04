@@ -1,0 +1,58 @@
+{
+  "id": "aht20",
+  "vendor": "Atech",
+  "name": "AHT20 Temperature & Humidity Sensor",
+  "ports": 1,
+  "channels": [
+    {
+      "id": "climate.temperature",
+      "label": "Air temperature",
+      "quantity": {
+        "kind": "temperature",
+        "unit": "degC"
+      },
+      "shape": "scalar",
+      "range": [
+        -40,
+        125
+      ],
+      "rateHz": 0.5,
+      "cautions": [
+        "Wire unit is \"C\"; normalized to degC.",
+        "Reads the air at the module: a warm board, a hand or sunlight nearby shifts it; let it settle before recording.",
+        "Stock firmware sends a cached reading every 2 s."
+      ],
+      "calibrationRequired": false,
+      "evidence": "documented"
+    },
+    {
+      "id": "climate.humidity",
+      "label": "Relative humidity",
+      "quantity": {
+        "kind": "relative-humidity",
+        "unit": "%RH"
+      },
+      "shape": "scalar",
+      "range": [
+        0,
+        100
+      ],
+      "rateHz": 0.5,
+      "cautions": [
+        "Wire unit is \"%\"; normalized to %RH.",
+        "Relative humidity depends on temperature: compare readings at the same temperature."
+      ],
+      "calibrationRequired": false,
+      "evidence": "documented"
+    }
+  ],
+  "eventKeys": {
+    "climate.temperature": "<instance>_temperature",
+    "climate.humidity": "<instance>_humidity"
+  },
+  "status": "documented-untested",
+  "notes": [
+    "I2C 0x38; each measurement takes ~75 ms in a background task.",
+    "Source: atech info aht20 --json (atech 1.0.0a16), raw copy in registry/raw/info-aht20.json"
+  ]
+}

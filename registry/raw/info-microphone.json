@@ -1,0 +1,19 @@
+{
+  "id": "microphone",
+  "name": "I2S MEMS Microphone (ICS-43434)",
+  "category": "audio",
+  "interface": "gpio",
+  "size": 2,
+  "description": "I2S MEMS microphone (ICS-43434) for sound-level detection and audio capture. 24-bit samples at 16 kHz. Spans TWO adjacent ports \u2014 placement requires an adjacent pair like [1, 2] / [3, 4]. A background FreeRTOS task reads the I2S bus (on I2S_NUM_1, so it won't clash with the speaker on I2S_NUM_0) and caches the RMS/peak level, so the getters return instantly. Line A1 = LR select, Line B1 = WS, Line A2 = SCK, Line B2 = SD.",
+  "caution": null,
+  "events": [
+    {
+      "key": "microphone_level",
+      "type": "sensor",
+      "value_type": "int",
+      "description": "Current RMS sound level, 0-32767. Emitted every 250 ms."
+    }
+  ],
+  "actions": [],
+  "usage": "// Public API of Microphone \u2014 the instance is `microphone`.\n// begin() ran in setup() and started a background capture task, so the level\n// getters below return the latest cached value instantly (never block). If you\n// leave loop empty, the module already streams a `level` event every 250 ms.\n\n// --- sound level / detection ---\nint16_t level = microphone.getSoundLevel();          // RMS, 0..32767\nif (microphone.isSoundDetected(500)) { /* above threshold */ }\nint16_t peak = microphone.getPeakAmplitude();        // peak since last read (resets)\n\n// --- raw samples (max BUFFER_SAMPLES = 512 per call) ---\nint16_t buf[512];\nint n = microphone.getSamples(buf, 512);\n\n// --- record to a heap buffer (up to ~3 s at 16 kHz), then play back ---\nmicrophone.startRecording();\n// ... let time pass in your loop (non-blocking) ...\nmicrophone.stopRecording();\nconst int16_t* rec = microphone.getRecording();      // MUST be const\nint len = microphone.getRecordingLength();           // sample count\n// Pair with a speaker on another port for playback: spk.writeSamples(rec, len);\n\n// --- every sample, gap-free (getSamples() only snapshots the latest chunk) ---\n// The callback runs on the capture task (core 0): copy into a ring buffer and return,\n// never block or touch other modules from it. Define it in code.globals:\n//   static void onMic(const int16_t* samples, int count, void* ctx) { /* copy */ }\nmicrophone.onAudio(onMic, nullptr);                 // in setup(); nullptr stops it"
+}

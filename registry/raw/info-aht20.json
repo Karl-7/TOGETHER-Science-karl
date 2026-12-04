@@ -1,0 +1,25 @@
+{
+  "id": "aht20",
+  "name": "AHT20 Temperature & Humidity Sensor",
+  "category": "sensor",
+  "interface": "i2c",
+  "size": 1,
+  "description": "AHT20 integrated temperature + humidity sensor over I2C (address 0x38). Range -40 to +125 \u00b0C and 0-100 %RH. A background FreeRTOS task takes measurements (~75 ms each) and caches them, so the getters return instantly and never block your loop. Single port: SDA on Line A, SCL on Line B.",
+  "caution": null,
+  "events": [
+    {
+      "key": "aht20_temperature",
+      "type": "sensor",
+      "value_type": "float",
+      "description": "Temperature in degrees Celsius. Emitted every 2 s (cached reading)."
+    },
+    {
+      "key": "aht20_humidity",
+      "type": "sensor",
+      "value_type": "float",
+      "description": "Relative humidity in %RH. Emitted every 2 s (cached reading)."
+    }
+  ],
+  "actions": [],
+  "usage": "// Public API of AHT20 \u2014 the instance is `aht20`.\n// begin() ran in setup() and started a background measurement task, so the\n// getters below return the latest cached value instantly (no blocking).\n// If you leave loop empty, the module already streams temperature + humidity\n// events every 2 s for you \u2014 only add code here for custom behaviour.\nfloat c = aht20.readTemperature();        // degrees Celsius\nfloat f = c * 9.0f / 5.0f + 32.0f;                  // if you want Fahrenheit\nfloat rh = aht20.readHumidity();           // % relative humidity\nif (aht20.isConnected()) { /* sensor is responding on the bus */ }"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "distance_sensor",
+  "name": "Distance Sensor (VL53L5CX 8x8 ToF)",
+  "category": "distance",
+  "interface": "i2c",
+  "size": 1,
+  "description": "ST VL53L5CX multi-zone Time-of-Flight distance sensor. Ranges an 8x8 grid (64 zones) up to ~4000 mm. A background FreeRTOS task ranges at 15 Hz and caches the grid, so the getters return instantly and never block your loop. Single port: SDA on Line A, SCL on Line B. Uses the SparkFun VL53L5CX library on one of the chip's two hardware I2C controllers, which setup() starts on this port's pins: the project's first distance sensor gets `Wire`, the second `Wire1`. Each is alone on its bus, so both keep address 0x29. A project takes at most two distance sensors.",
+  "caution": null,
+  "events": [
+    {
+      "key": "distance_sensor_min_distance",
+      "type": "sensor",
+      "value_type": "int",
+      "description": "Closest object across all 64 zones, in mm. Returns the sentinel 32767 when nothing is in range (not 0 or -1). Emitted every 500 ms."
+    }
+  ],
+  "actions": [],
+  "usage": "// Public API of VL53L5CX_Sensor \u2014 the instance is `distance_sensor`.\n// begin() ran in setup() and started a 15 Hz background ranging task, so the\n// getters below return the latest cached values instantly (no blocking).\n// If you leave loop empty, the module already streams a min_distance event\n// every 500 ms \u2014 only add code here for custom behaviour.\n\n// --- summary readings (mm) across the whole 8x8 field ---\nint16_t nearest = distance_sensor.getMinDistance();   // 32767 == nothing in range\nint16_t far     = distance_sensor.getMaxDistance();\nif (distance_sensor.isReady()) { /* at least one grid has been captured */ }\nif (!distance_sensor_ok) { /* not plugged in, or begin() failed */ }\n\n// --- per-zone (0..63 == row*8 + col); -1 for an out-of-range zone index ---\nint16_t d = distance_sensor.getDistance(27);\nint16_t grid[64];\ndistance_sensor.getDistanceGrid(grid);                // copy the full 8x8 frame\n\n// RESPONSIVE PRESENCE (the common ask: \"do X when something is in front\"):\n// edge-trigger with hysteresis \u2014 fire once on entry, re-arm on exit. No cooldown.\n//   static bool present = false;\n//   int16_t md = distance_sensor.getMinDistance();\n//   if (!present && md < 300) { present = true;  /* entered: start action */ }\n//   else if (present && md > 400) { present = false; /* left:  stop action */ }"
+}

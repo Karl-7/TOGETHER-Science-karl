@@ -1,0 +1,31 @@
+{
+  "id": "scd40_air_quality",
+  "name": "SCD40 Air Quality Sensor (CO2)",
+  "category": "sensor",
+  "interface": "i2c",
+  "size": 1,
+  "description": "Sensirion SCD40 NDIR CO2 sensor over I2C (address 0x62) \u2014 true CO2 measurement (400-2000 ppm typical), with temperature and humidity returned as calibration byproducts. A background FreeRTOS task polls the sensor at its native 5 s cadence and caches the reading, so the getters return instantly and never block your loop. The first valid reading lands ~5 s after boot. Single port: SDA on Line A, SCL on Line B.",
+  "caution": null,
+  "events": [
+    {
+      "key": "scd40_air_quality_co2",
+      "type": "sensor",
+      "value_type": "int",
+      "description": "CO2 concentration in ppm. First emitted when the first measurement lands (~5 s after boot), never as a 0 placeholder before it; then whenever a measurement changes a reading, and after 10 s without a change."
+    },
+    {
+      "key": "scd40_air_quality_temperature",
+      "type": "sensor",
+      "value_type": "float",
+      "description": "Temperature in degrees Celsius. From the first measurement on, with the CO2 event."
+    },
+    {
+      "key": "scd40_air_quality_humidity",
+      "type": "sensor",
+      "value_type": "float",
+      "description": "Relative humidity in %RH. From the first measurement on, with the CO2 event."
+    }
+  ],
+  "actions": [],
+  "usage": "// Public API of SCD40 \u2014 the instance is `scd40_air_quality`.\n// begin() ran in setup() and started a background polling task, so the\n// getters below return the latest cached value instantly (no blocking).\n// If you leave loop empty, the module already streams co2 + temperature +\n// humidity events once the first measurement has landed \u2014 only\n// add code here for custom behaviour.\nuint16_t ppm = scd40_air_quality.readCO2();           // 0 until first reading\nfloat c      = scd40_air_quality.readTemperature();   // degrees Celsius\nfloat rh     = scd40_air_quality.readHumidity();      // % relative humidity\n\n// readCO2() returns 0 for the first ~5 s. Guard any UI with isReady():\nif (scd40_air_quality.isReady()) { /* a real measurement has landed */ }\nif (scd40_air_quality.isConnected()) { /* sensor is responding on the bus */ }\n\n// The sensor only updates every 5 s \u2014 polling faster just re-reads the\n// same cached value. Indoor CO2 reference:\n//   <800 ppm fresh | 800-1200 acceptable | >1500 poor | >2000 uncomfortable\n//\n// Edge-trigger with hysteresis so it fires once per crossing, not every loop:\n//   static bool stuffy = false;\n//   if (!stuffy && ppm > 1200) { stuffy = true;  /* crossed into poor air */ }\n//   else if (stuffy && ppm < 1000) { stuffy = false; /* recovered */ }"
+}

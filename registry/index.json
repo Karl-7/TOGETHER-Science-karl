@@ -1,0 +1,101 @@
+{
+  "schema": "together.registry/0.1",
+  "sdk": "atech 1.0.0a16",
+  "updated": "2026-12-04",
+  "instancePlaceholder": "<instance>",
+  "modules": [
+    {
+      "id": "distance_sensor",
+      "name": "Distance Sensor (VL53L5CX 8x8 ToF)",
+      "status": "tested",
+      "file": "modules/distance_sensor.json",
+      "channels": [
+        "tof.min_distance",
+        "tof.zones"
+      ]
+    },
+    {
+      "id": "icm40608",
+      "name": "6-Axis IMU (ICM-40608 / LSM6DSOX)",
+      "status": "documented-untested",
+      "file": "modules/icm40608.json",
+      "channels": [
+        "imu.tilt",
+        "imu.orientation",
+        "imu.shake",
+        "imu.accel",
+        "imu.gyro",
+        "imu.pitch",
+        "imu.roll",
+        "imu.die_temperature"
+      ]
+    },
+    {
+      "id": "aht20",
+      "name": "AHT20 Temperature & Humidity Sensor",
+      "status": "documented-untested",
+      "file": "modules/aht20.json",
+      "channels": [
+        "climate.temperature",
+        "climate.humidity"
+      ]
+    },
+    {
+      "id": "microphone",
+      "name": "I2S MEMS Microphone (ICS-43434)",
+      "status": "documented-untested",
+      "file": "modules/microphone.json",
+      "channels": [
+        "mic.level",
+        "mic.samples"
+      ]
+    },
+    {
+      "id": "scd40_air_quality",
+      "name": "SCD40 Air Quality Sensor (CO2)",
+      "status": "documented-untested",
+      "file": "modules/scd40_air_quality.json",
+      "channels": [
+        "co2.ppm",
+        "co2.temperature",
+        "co2.humidity"
+      ]
+    },
+    {
+      "id": "button",
+      "name": "Button",
+      "status": "documented-untested",
+      "file": "modules/button.json",
+      "channels": [
+        "button.pressed"
+      ]
+    },
+    {
+      "id": "neopixel",
+      "name": "NeoPixel 3x3 Grid",
+      "status": "documented-untested",
+      "file": "modules/neopixel.json",
+      "channels": []
+    },
+    {
+      "id": "rotary_encoder",
+      "name": "Rotary Encoder Knob",
+      "status": "documented-untested",
+      "file": "modules/rotary_encoder.json",
+      "channels": [
+        "knob.position",
+        "knob.pressed"
+      ]
+    },
+    {
+      "id": "soil_sensor",
+      "name": "Soil Moisture Sensor (two-prong probe, I2C)",
+      "status": "documented-untested",
+      "file": "modules/soil_sensor.json",
+      "channels": [
+        "soil.moisture",
+        "soil.raw"
+      ]
+    }
+  ]
+}

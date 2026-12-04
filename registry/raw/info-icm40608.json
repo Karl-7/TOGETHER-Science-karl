@@ -1,0 +1,31 @@
+{
+  "id": "icm40608",
+  "name": "6-Axis IMU (ICM-40608 / LSM6DSOX)",
+  "category": "sensor",
+  "interface": "i2c",
+  "size": 1,
+  "description": "6-axis inertial measurement unit: 3-axis accelerometer (\u00b12g), 3-axis gyroscope (\u00b1250\u00b0/s), and on-die temperature. The driver auto-detects which chip is present at boot (ICM-40608 at 0x68 or LSM6DSOX at 0x6A) \u2014 your code is identical either way. A background FreeRTOS task polls at 100 Hz and caches readings, so every getter returns instantly. Single port: SDA on Line A, SCL on Line B.",
+  "caution": null,
+  "events": [
+    {
+      "key": "icm40608_shake",
+      "type": "sensor",
+      "value_type": "int",
+      "description": "Emitted (value 1) on a shake/tap spike: total acceleration more than 0.8 g from 1 g, at most every 300 ms. setShakeThreshold() does not change it."
+    },
+    {
+      "key": "icm40608_tilt",
+      "type": "sensor",
+      "value_type": "float",
+      "description": "Total tilt from upright (0 = flat face-up, 180 = face-down). Emitted every 1 s."
+    },
+    {
+      "key": "icm40608_orientation",
+      "type": "sensor",
+      "value_type": "string",
+      "description": "Coarse 6-way pose: face_up / face_down / edge_right / edge_left / edge_front / edge_back / unknown. Emitted every 1 s."
+    }
+  ],
+  "actions": [],
+  "usage": "// Public API of ICM40608 \u2014 the instance is `icm40608`.\n// begin() ran in setup() and started a 100 Hz background task, so every getter\n// below returns the latest cached value instantly (never blocks). If you leave\n// loop empty, the module already streams shake + tilt + orientation events.\n\n// --- DERIVED HELPERS (prefer these \u2014 users want tilt/shake/\"which way up\") ---\nfloat tilt  = icm40608.getTiltAngle();     // 0 = flat face-up .. 180 = face-down\nfloat pitch = icm40608.getPitch();         // -90..+90 (nose up positive)\nfloat roll  = icm40608.getRoll();          // -180..+180 (left/right)\nconst char* pose = icm40608.getOrientationName();  // \"face_up\", \"edge_left\", ...\nif (icm40608.wasShaken()) { /* fires once per shake; reading clears it */ }\nicm40608.setShakeThreshold(1.4f);          // lower = more sensitive (default 1.8g)\n\n// --- RAW AXES (only when explicitly needed: custom fusion / logging) ---\nfloat ax = icm40608.readAccelX();          // g, \u00b12g   (Z \u2248 +1.0 at rest, flat)\nfloat gz = icm40608.readGyroZ();           // deg/s, \u00b1250\u00b0/s\n// If you read raw gyro, call once in setup() with the board still:\n//   icm40608.calibrateGyro();             // averages 100 samples, subtracts bias\nif (icm40608.isConnected()) { /* sensor is responding on the bus */ }"
+}

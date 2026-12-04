@@ -1,0 +1,46 @@
+{
+  "id": "rotary_encoder",
+  "vendor": "Atech",
+  "name": "Rotary Encoder Knob",
+  "ports": 2,
+  "channels": [
+    {
+      "id": "knob.position",
+      "label": "Knob position",
+      "quantity": {
+        "kind": "count",
+        "unit": "1",
+        "semantics": "cumulative detent count with acceleration applied"
+      },
+      "shape": "event",
+      "cautions": [
+        "Acceleration is on by default: fast turns add more than one count per detent, so counts are not angles."
+      ],
+      "calibrationRequired": false,
+      "evidence": "documented"
+    },
+    {
+      "id": "knob.pressed",
+      "label": "Knob press",
+      "quantity": {
+        "kind": "count",
+        "unit": "1",
+        "semantics": "value 1 on each push"
+      },
+      "shape": "event",
+      "calibrationRequired": false,
+      "evidence": "documented",
+      "cautions": []
+    }
+  ],
+  "eventKeys": {
+    "knob.position": "<instance>",
+    "knob.pressed": "<instance>_btn"
+  },
+  "status": "documented-untested",
+  "notes": [
+    "Spans two adjacent ports.",
+    "18 steps per turn; 12-LED ring.",
+    "Source: atech info rotary_encoder --json (atech 1.0.0a16), raw copy in registry/raw/info-rotary_encoder.json"
+  ]
+}

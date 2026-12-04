@@ -1,0 +1,19 @@
+{
+  "id": "button",
+  "name": "Button",
+  "category": "input",
+  "interface": "gpio",
+  "size": 1,
+  "description": "Single digital button input with edge detection. Active-low with internal pull-up. Emits a sensor event with value 1 on press and 0 on release.",
+  "caution": null,
+  "events": [
+    {
+      "key": "button",
+      "type": "button",
+      "value_type": "int",
+      "description": "1 on press edge, 0 on release edge"
+    }
+  ],
+  "actions": [],
+  "usage": "// Public API of ButtonModule \u2014 the instance is `button`.\n// Edge detection: wasPressed()/wasReleased() return true once per edge.\n// For polling: isPressed() returns the current state.\nif (button.wasPressed())  { /* button just went down */ }\nif (button.wasReleased()) { /* button just released  */ }\nbool down = button.isPressed();\n\n// Tap, double tap, triple tap, long press (interrupt-caught, so quick taps are not missed).\n// Once each, else GESTURE_NONE. A single TAP arrives 400 ms after release: for an instant\n// reaction use wasPressed(). Uses the same presses as wasPressed(): pick one per button.\nAtechGesture g = button.getGesture();     // GESTURE_TAP / _DOUBLE_TAP / _TRIPLE_TAP / _LONG_PRESS\nif (g == GESTURE_DOUBLE_TAP) { /* ... */ }\nbutton.setGestureTiming(400, 700);       // multi-tap window, long-press time (ms)\n\n// V2.0 buttons have an RGB light on Line B. On an older button these calls do nothing.\n// Each call shows at once (no show()).\nbutton.setColor(255, 0, 0);   // set and light it\nbutton.on();                  // last colour (white if never set)\nbutton.off();\nbool lit = button.isLit();\nbutton.setBrightness(30);     // capped at 51 (20%) by default\nbutton.setBrightnessCap(255); // only when a brighter light is wanted"
+}

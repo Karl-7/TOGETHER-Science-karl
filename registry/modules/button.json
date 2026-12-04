@@ -1,0 +1,31 @@
+{
+  "id": "button",
+  "vendor": "Atech",
+  "name": "Button",
+  "ports": 1,
+  "channels": [
+    {
+      "id": "button.pressed",
+      "label": "Button state change",
+      "quantity": {
+        "kind": "dimensionless",
+        "unit": "1",
+        "semantics": "1 on press edge, 0 on release edge"
+      },
+      "shape": "event",
+      "cautions": [
+        "Event timestamps are host receive times unless the firmware adds device time; allow tens of ms of USB latency when timing by hand."
+      ],
+      "calibrationRequired": false,
+      "evidence": "documented"
+    }
+  ],
+  "eventKeys": {
+    "button.pressed": "<instance>"
+  },
+  "status": "documented-untested",
+  "notes": [
+    "Event key is the bare instance name with event_type \"button\".",
+    "Source: atech info button --json (atech 1.0.0a16), raw copy in registry/raw/info-button.json"
+  ]
+}

@@ -1,0 +1,166 @@
+[
+  {
+    "id": "10port",
+    "name": "Atech 10-Port Double-Sided Medium Board",
+    "module_ports": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "uart_ports": [
+      4
+    ],
+    "reserved": [
+      "port_10"
+    ],
+    "adjacent_port_pairs": [
+      [
+        "port_1",
+        "port_2"
+      ],
+      [
+        "port_2",
+        "port_3"
+      ],
+      [
+        "port_4",
+        "port_5"
+      ],
+      [
+        "port_5",
+        "port_6"
+      ],
+      [
+        "port_7",
+        "port_8"
+      ]
+    ],
+    "notes": "Node Small Motherboard V1.0: 10 six-pin connectors on an ESP32-S3-WROOM-1, physically a 2-sided board. Port 10 is the USB-C jack (reserved). Per-port data-line GPIOs are taken straight from the schematic (verified against the netlist, not transcribed by hand). The board also has 14 on-board WS2812 status LEDs on a single data line (GPIO 42, net LED_Control). The 2-sided arrangement is confirmed: ports 1-6 sit on the front face and ports 7-10 on the back face. Double-width modules span two adjacent ports on the same face only \u2014 a module never bridges the front and back faces. The GPIO assignments per port are authoritative (from the schematic). Double-width modules fit [1,2], [2,3], [4,5], [5,6] and [7,8], and the pin assignment on each of the five is confirmed on hardware."
+  },
+  {
+    "id": "14port",
+    "name": "Atech 14-Port Board",
+    "module_ports": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      9,
+      10,
+      11,
+      13,
+      14
+    ],
+    "uart_ports": [
+      3,
+      4
+    ],
+    "reserved": [
+      "port_8",
+      "port_12"
+    ],
+    "adjacent_port_pairs": [
+      [
+        "port_1",
+        "port_2"
+      ],
+      [
+        "port_2",
+        "port_3"
+      ],
+      [
+        "port_3",
+        "port_4"
+      ],
+      [
+        "port_4",
+        "port_5"
+      ],
+      [
+        "port_5",
+        "port_6"
+      ],
+      [
+        "port_9",
+        "port_10"
+      ],
+      [
+        "port_10",
+        "port_11"
+      ],
+      [
+        "port_13",
+        "port_14"
+      ]
+    ],
+    "notes": "12 module slots in 3 columns: left (1-6), middle (just port_7), right (9-14). Top edge ports: 1, 7, 9. Bottom edge ports: 6, 14. Corners: top-left=port_1, top-right=port_9, bottom-left=port_6, bottom-right=port_14. Port_7 is isolated in the middle column with NO adjacent slots \u2014 ideal for a single central component (main display, primary sensor, IMU). For 4-wheeled vehicles, place motors at the four corner ports. Double-width modules (size=2) must use one adjacent pair: left side [1,2], [2,3], [3,4], [4,5], [5,6]; right side [9,10], [10,11], [13,14]. The Reset button at port_12 breaks adjacency between ports 11 and 13."
+  },
+  {
+    "id": "4port",
+    "name": "Atech 4-Port Tiny Double-Sided Board",
+    "module_ports": [
+      1,
+      2,
+      3
+    ],
+    "uart_ports": [
+      1,
+      2,
+      3
+    ],
+    "reserved": [
+      "port_4"
+    ],
+    "adjacent_port_pairs": [
+      [
+        "port_1",
+        "port_2"
+      ]
+    ],
+    "notes": "Two-sided stacked board, 20 x 40 mm, the smallest board. Top face: ports 1-2, modules stick out left. Underside: port 3 opens toward the top edge, USB-C (port 4) toward the bottom edge. At most one double module, on [1,2], plus one single on port 3, or three singles. A module on port 1 lies over the WiFi antenna and one on port 3 under it: prefer port 2 for screens and the light grid in WiFi projects. Analog only on port 2, and only with WiFi off (ADC2). 4 MB flash: default.csv partitions, so OTA uploads fit (images up to 1.25 MB)."
+  },
+  {
+    "id": "8port",
+    "name": "Atech 8-Port Double-Sided Square Small Board",
+    "module_ports": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "uart_ports": [
+      2,
+      7
+    ],
+    "reserved": [
+      "port_8"
+    ],
+    "adjacent_port_pairs": [
+      [
+        "port_1",
+        "port_2"
+      ],
+      [
+        "port_3",
+        "port_4"
+      ],
+      [
+        "port_5",
+        "port_6"
+      ]
+    ],
+    "notes": "Two-sided stacked board, 40 x 40 mm. Top face: ports 1-2 on the left (modules stick out left), ports 3-4 on the right (modules stick out right). Underside: ports 6 and 5 toward the top edge, USB-C (port 8) and port 7 toward the bottom edge. Double modules (size=2) fit [1,2], [3,4] or [5,6]. A module in port 1 partly covers the WiFi antenna. Port 6 is the best analog port. 4 MB flash: the image has no OTA slot (huge_app partitions)."
+  }
+]

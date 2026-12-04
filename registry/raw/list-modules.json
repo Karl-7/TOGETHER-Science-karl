@@ -1,0 +1,513 @@
+[
+  {
+    "id": "aht20",
+    "name": "AHT20 Temperature & Humidity Sensor",
+    "category": "sensor",
+    "interface": "i2c",
+    "size": 1,
+    "description": "AHT20 integrated temperature + humidity sensor over I2C (address 0x38). Range -40 to +125 \u00b0C and 0-100 %RH. A background FreeRTOS task takes measurements (~75 ms each) and caches them, so the getters return instantly and never block your loop. Single port: SDA on Line A, SCL on Line B.",
+    "caution": null,
+    "events": [
+      {
+        "key": "aht20_temperature",
+        "type": "sensor",
+        "value_type": "float",
+        "description": "Temperature in degrees Celsius. Emitted every 2 s (cached reading)."
+      },
+      {
+        "key": "aht20_humidity",
+        "type": "sensor",
+        "value_type": "float",
+        "description": "Relative humidity in %RH. Emitted every 2 s (cached reading)."
+      }
+    ],
+    "actions": []
+  },
+  {
+    "id": "button",
+    "name": "Button",
+    "category": "input",
+    "interface": "gpio",
+    "size": 1,
+    "description": "Single digital button input with edge detection. Active-low with internal pull-up. Emits a sensor event with value 1 on press and 0 on release.",
+    "caution": null,
+    "events": [
+      {
+        "key": "button",
+        "type": "button",
+        "value_type": "int",
+        "description": "1 on press edge, 0 on release edge"
+      }
+    ],
+    "actions": []
+  },
+  {
+    "id": "camera",
+    "name": "Camera (OV5640, JPEG over SPI)",
+    "category": "camera",
+    "interface": "gpio",
+    "size": 2,
+    "description": "An OV5640 camera with its own ESP32-S3 co-processor: the module drives the sensor and JPEG-encodes every frame on board, then hands the compressed bytes to this board over a 4-wire SPI link (10 MHz, board is master). A frame arrives as a finished JPEG: show it on a screen (atech::drawJpeg), save it to a microSD card, or send it to the laptop (the {{ instance }}_capture action). 160x120 up to 1280x720. 3.3 V only, ~250 mA while capturing. Spans TWO adjacent ports. Pin map: MISO on Line A1, MOSI on Line B1, SCLK on Line A2, CS on Line B2. Driver copied from studio (firmware/esp32/modules/camera); not yet tried on a board through the SDK. Studio does not offer it in its editor yet.",
+    "caution": null,
+    "events": [
+      {
+        "key": "camera_frame",
+        "type": "sensor",
+        "value_type": "string",
+        "description": "One JPEG frame, base64-encoded (decode with base64.b64decode). The event also carries \"bytes\", \"seq\", \"width\", \"height\" and \"capture_ms\". Sent in answer to camera_capture, and continuously while camera_stream is on."
+      },
+      {
+        "key": "camera_status",
+        "type": "state",
+        "value_type": "string",
+        "description": "\"no_module\" (nothing answers on the link), \"no_sensor\" (the module answers but its sensor did not start: almost always the camera's ribbon cable not seated), \"streaming\", \"idle\", \"frame_ready\", \"capturing\", \"error\". Sent when it changes."
+      }
+    ],
+    "actions": [
+      {
+        "key": "camera_capture",
+        "value_type": "null",
+        "description": "Capture one frame and send it as camera_frame. Blocks the loop ~60-120 ms at VGA, more for larger frames.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "camera_stream",
+        "value_type": "float",
+        "description": "Frames per second to send to the laptop, 0 = stop (max 15). Each frame still blocks the loop while it is captured and sent.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "camera_resolution",
+        "value_type": "string",
+        "description": "\"qqvga\" (160x120), \"qvga\" (320x240, the default), \"vga\" (640x480), \"svga\" (800x600), \"xga\" (1024x768) or \"hd\" (1280x720).",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "camera_quality",
+        "value_type": "int",
+        "description": "JPEG quality 0-63, LOWER is better (the sensor's scale, not a percentage). Default 12; below ~8 frames get large.",
+        "handled_by_firmware": true
+      }
+    ]
+  },
+  {
+    "id": "dc_motor",
+    "name": "DC Motor",
+    "category": "motor",
+    "interface": "gpio",
+    "size": 1,
+    "description": "H-bridge DC motor driver. Two GPIO lines drive a small DC motor with PWM speed and direction control. Accepts a single 'speed' action with value in -255..255 (negative reverses direction).",
+    "caution": null,
+    "events": [],
+    "actions": [
+      {
+        "key": "dc_motor_speed",
+        "value_type": "int",
+        "description": "Set motor speed in [-255, 255]; negative = reverse.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "dc_motor_stop",
+        "value_type": "null",
+        "description": "Coast to stop.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "dc_motor_brake",
+        "value_type": "null",
+        "description": "Active brake.",
+        "handled_by_firmware": true
+      }
+    ]
+  },
+  {
+    "id": "distance_sensor",
+    "name": "Distance Sensor (VL53L5CX 8x8 ToF)",
+    "category": "distance",
+    "interface": "i2c",
+    "size": 1,
+    "description": "ST VL53L5CX multi-zone Time-of-Flight distance sensor. Ranges an 8x8 grid (64 zones) up to ~4000 mm. A background FreeRTOS task ranges at 15 Hz and caches the grid, so the getters return instantly and never block your loop. Single port: SDA on Line A, SCL on Line B. Uses the SparkFun VL53L5CX library on one of the chip's two hardware I2C controllers, which setup() starts on this port's pins: the project's first distance sensor gets `Wire`, the second `Wire1`. Each is alone on its bus, so both keep address 0x29. A project takes at most two distance sensors.",
+    "caution": null,
+    "events": [
+      {
+        "key": "distance_sensor_min_distance",
+        "type": "sensor",
+        "value_type": "int",
+        "description": "Closest object across all 64 zones, in mm. Returns the sentinel 32767 when nothing is in range (not 0 or -1). Emitted every 500 ms."
+      }
+    ],
+    "actions": []
+  },
+  {
+    "id": "icm40608",
+    "name": "6-Axis IMU (ICM-40608 / LSM6DSOX)",
+    "category": "sensor",
+    "interface": "i2c",
+    "size": 1,
+    "description": "6-axis inertial measurement unit: 3-axis accelerometer (\u00b12g), 3-axis gyroscope (\u00b1250\u00b0/s), and on-die temperature. The driver auto-detects which chip is present at boot (ICM-40608 at 0x68 or LSM6DSOX at 0x6A) \u2014 your code is identical either way. A background FreeRTOS task polls at 100 Hz and caches readings, so every getter returns instantly. Single port: SDA on Line A, SCL on Line B.",
+    "caution": null,
+    "events": [
+      {
+        "key": "icm40608_shake",
+        "type": "sensor",
+        "value_type": "int",
+        "description": "Emitted (value 1) on a shake/tap spike: total acceleration more than 0.8 g from 1 g, at most every 300 ms. setShakeThreshold() does not change it."
+      },
+      {
+        "key": "icm40608_tilt",
+        "type": "sensor",
+        "value_type": "float",
+        "description": "Total tilt from upright (0 = flat face-up, 180 = face-down). Emitted every 1 s."
+      },
+      {
+        "key": "icm40608_orientation",
+        "type": "sensor",
+        "value_type": "string",
+        "description": "Coarse 6-way pose: face_up / face_down / edge_right / edge_left / edge_front / edge_back / unknown. Emitted every 1 s."
+      }
+    ],
+    "actions": []
+  },
+  {
+    "id": "micro_sd_card",
+    "name": "microSD Card (SPI)",
+    "category": "storage",
+    "interface": "gpio",
+    "size": 2,
+    "description": "Removable microSD storage, FAT16/FAT32 (exFAT is not supported: a 64 GB+ card from the factory is usually exFAT and will not mount until reformatted). For data logs, photos and camera clips (AviRecorder, avi_recorder.h), anything to read on a computer afterwards. Spans TWO adjacent ports. Pin map: CS on Line A1, SCLK on Line B1, MOSI on Line A2, MISO on Line B2. begin() also tries the pair the other way round (pinsWereReversed() says which mounted): studio measured this card reversed on a 14-port board at ports 3+4. Driver copied from studio (firmware/esp32/modules/storage/micro_sd_card); not yet tried on a board through the SDK.",
+    "caution": null,
+    "events": [
+      {
+        "key": "micro_sd_card_info",
+        "type": "state",
+        "value_type": "json",
+        "description": "Answer to micro_sd_card_info: {\"mounted\": bool, \"type\": \"SD\"|\"SDHC\"|\"MMC\"|\"UNKNOWN\"|\"NONE\", \"size\": bytes, \"used\": bytes, \"free\": bytes, \"reversed\": bool}."
+      },
+      {
+        "key": "micro_sd_card_list",
+        "type": "state",
+        "value_type": "json",
+        "description": "Answer to micro_sd_card_list: [{\"name\": \"log.csv\", \"size\": 8214}, {\"name\": \"img\", \"dir\": true}], at most 32."
+      },
+      {
+        "key": "micro_sd_card_file",
+        "type": "state",
+        "value_type": "string",
+        "description": "Answer to micro_sd_card_read: the whole file as text (files up to 16 KB)."
+      }
+    ],
+    "actions": [
+      {
+        "key": "micro_sd_card_info",
+        "value_type": "null",
+        "description": "Card type, capacity, used and free bytes. Answered with the micro_sd_card_info event.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "micro_sd_card_list",
+        "value_type": "string",
+        "description": "A directory, e.g. \"/\" (the default). Answered with the micro_sd_card_list event.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "micro_sd_card_read",
+        "value_type": "string",
+        "description": "A file path, e.g. \"/log.csv\". Answered with the micro_sd_card_file event; refused over 16 KB.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "micro_sd_card_write",
+        "value_type": "json",
+        "description": "Object {\"path\": \"/notes.txt\", \"text\": \"...\"} replaces the file. The whole action line is at most 4 KB.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "micro_sd_card_append",
+        "value_type": "json",
+        "description": "Object {\"path\": \"/log.csv\", \"line\": \"...\"} appends one line (a newline is added).",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "micro_sd_card_delete",
+        "value_type": "string",
+        "description": "A file path. Deletes the file.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "micro_sd_card_remount",
+        "value_type": "null",
+        "description": "Mount a card inserted after boot (or after a swap). Fails when none mounts.",
+        "handled_by_firmware": true
+      }
+    ]
+  },
+  {
+    "id": "microphone",
+    "name": "I2S MEMS Microphone (ICS-43434)",
+    "category": "audio",
+    "interface": "gpio",
+    "size": 2,
+    "description": "I2S MEMS microphone (ICS-43434) for sound-level detection and audio capture. 24-bit samples at 16 kHz. Spans TWO adjacent ports \u2014 placement requires an adjacent pair like [1, 2] / [3, 4]. A background FreeRTOS task reads the I2S bus (on I2S_NUM_1, so it won't clash with the speaker on I2S_NUM_0) and caches the RMS/peak level, so the getters return instantly. Line A1 = LR select, Line B1 = WS, Line A2 = SCK, Line B2 = SD.",
+    "caution": null,
+    "events": [
+      {
+        "key": "microphone_level",
+        "type": "sensor",
+        "value_type": "int",
+        "description": "Current RMS sound level, 0-32767. Emitted every 250 ms."
+      }
+    ],
+    "actions": []
+  },
+  {
+    "id": "neopixel",
+    "name": "NeoPixel 3x3 Grid",
+    "category": "led",
+    "interface": "gpio",
+    "size": 1,
+    "description": "3x3 grid of WS2812B / SK6812 LEDs. Drives both Line A (RGB) and Line B (RGBW) so the same driver works for both module revisions. Accepts a 'pixel' action ({index, r, g, b}) and a 'fill' action ({r, g, b}).",
+    "caution": null,
+    "events": [],
+    "actions": [
+      {
+        "key": "neopixel_fill",
+        "value_type": "json",
+        "description": "Object {\"r\": 0-255, \"g\": 0-255, \"b\": 0-255} sets every LED to that colour.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "neopixel_pixel",
+        "value_type": "json",
+        "description": "Object {\"index\": 0-8, \"r\": ..., \"g\": ..., \"b\": ...} sets one LED.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "neopixel_clear",
+        "value_type": "null",
+        "description": "Turn every LED off.",
+        "handled_by_firmware": true
+      }
+    ]
+  },
+  {
+    "id": "robot_arm",
+    "name": "SO-101 / SO-ARM100 6-Axis Robot Arm",
+    "category": "robotics",
+    "interface": "uart",
+    "size": 1,
+    "description": "6-axis robot-arm controller for the SO-101 / SO-ARM100 (Feetech STS3215 servos). Needs a UART port. Single port using half-duplex UART at 1 Mbps to drive 6 daisy-chained servos (IDs 1-6, position 0-4095 = one full turn: 4096 steps per 360\u00b0, center 2048). Supports per-joint and synchronized moves, position/temperature read-back, motion recording & playback, and 10 flash save-slots. TX on Line A, RX on Line B. **The module passes the board's high-voltage rail to the servos: the arm gets whatever supply is plugged into the power jack module (or comes from the USB-C PD power module), unregulated. The supply must match the arm (12 V or 5 V). See `caution`.**",
+    "caution": "The Robot Arm module passes the board's high-voltage rail (labelled 12 V) straight to the servos. That rail is fed by a power module (the power jack module, or the USB-C PD power module) and carries whatever that module is given: nothing regulates it, and the standard USB-C module does not feed it. So the supply must match the arm. SO-101 arms come in a 12 V and a 5 V version: use a 12 V supply for the 12 V arm and a 5 V supply for the 5 V arm. A 12 V supply on a 5 V arm damages the servos. Never plug more than 12 V into the jack. Check the voltage printed on the supply and which arm you have before you connect anything.",
+    "events": [
+      {
+        "key": "robot_arm_positions",
+        "type": "sensor",
+        "value_type": "json",
+        "description": "All 6 joint positions [p1..p6] (-1 = that joint did not answer), sent in answer to the robot_arm_read action."
+      }
+    ],
+    "actions": [
+      {
+        "key": "robot_arm_move_joint",
+        "value_type": "json",
+        "description": "Move one joint: {\"id\":1-6,\"position\":0-4095,\"timeMs\":ms}. timeMs is optional (0 = as fast as the servo goes). Fails if the servo does not answer.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "robot_arm_move_all",
+        "value_type": "json",
+        "description": "Move all 6 joints: {\"positions\":[p1..p6],\"timeMs\":ms} (0-4095 each). timeMs is optional (0 = as fast as the servos go). The move is broadcast: an ok means it was sent, not that the arm got there. Check with robot_arm_read.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "robot_arm_center_all",
+        "value_type": "int",
+        "description": "Center all joints to 2048 over the given time in ms (1000 if no value is given).",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "robot_arm_set_torque",
+        "value_type": "bool",
+        "description": "Enable (true) or disable (false) holding torque on all joints.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "robot_arm_play_slot",
+        "value_type": "int",
+        "description": "Load a saved recording from flash slot 0-9 and play it back.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "robot_arm_read",
+        "value_type": "null",
+        "description": "Read all 6 joints. Answers with the event robot_arm_positions = [p1..p6] (0-4095 each, -1 for a joint that did not answer), sent before the acknowledgement. Fails if no joint answers.",
+        "handled_by_firmware": true
+      }
+    ]
+  },
+  {
+    "id": "rotary_encoder",
+    "name": "Rotary Encoder Knob",
+    "category": "input",
+    "interface": "gpio",
+    "size": 2,
+    "description": "18-step quadrature rotary encoder with a push-button switch and a 12-LED NeoPixel indicator ring. Spans TWO adjacent ports \u2014 placement requires an adjacent pair like [1, 2] or [3, 4] on the 8-port board. Uses interrupts for missed-step-free decoding at any speed, plus a background FreeRTOS task that renders the ring indicator in ~1ms regardless of loop timing.",
+    "caution": null,
+    "events": [
+      {
+        "key": "rotary_encoder",
+        "type": "sensor",
+        "value_type": "int",
+        "description": "Cumulative knob position (acceleration applied). Emitted on every detent of rotation."
+      },
+      {
+        "key": "rotary_encoder_btn",
+        "type": "button",
+        "value_type": "int",
+        "description": "Emitted with value=1 each time the knob's push-button is pressed."
+      }
+    ],
+    "actions": []
+  },
+  {
+    "id": "scd40_air_quality",
+    "name": "SCD40 Air Quality Sensor (CO2)",
+    "category": "sensor",
+    "interface": "i2c",
+    "size": 1,
+    "description": "Sensirion SCD40 NDIR CO2 sensor over I2C (address 0x62) \u2014 true CO2 measurement (400-2000 ppm typical), with temperature and humidity returned as calibration byproducts. A background FreeRTOS task polls the sensor at its native 5 s cadence and caches the reading, so the getters return instantly and never block your loop. The first valid reading lands ~5 s after boot. Single port: SDA on Line A, SCL on Line B.",
+    "caution": null,
+    "events": [
+      {
+        "key": "scd40_air_quality_co2",
+        "type": "sensor",
+        "value_type": "int",
+        "description": "CO2 concentration in ppm. First emitted when the first measurement lands (~5 s after boot), never as a 0 placeholder before it; then whenever a measurement changes a reading, and after 10 s without a change."
+      },
+      {
+        "key": "scd40_air_quality_temperature",
+        "type": "sensor",
+        "value_type": "float",
+        "description": "Temperature in degrees Celsius. From the first measurement on, with the CO2 event."
+      },
+      {
+        "key": "scd40_air_quality_humidity",
+        "type": "sensor",
+        "value_type": "float",
+        "description": "Relative humidity in %RH. From the first measurement on, with the CO2 event."
+      }
+    ],
+    "actions": []
+  },
+  {
+    "id": "soil_sensor",
+    "name": "Soil Moisture Sensor (two-prong probe, I2C)",
+    "category": "sensor",
+    "interface": "i2c",
+    "size": 1,
+    "description": "A two-prong soil probe on a 70 mm blade. A CH32V003 co-processor on the module measures the resistance between the prongs and reports it over I2C at 0x37; its status LED colours itself from the reading (red dry ... blue wet). A background task polls every 200 ms and caches the result, so the getters never block. Reports calibrated moisture 0-100 %, conductance, resistance and the raw value (HIGH = DRY). An I2C module, not an analog one: analogRead() on its port reads nothing useful. Single port: SDA on Line A, SCL on Line B. Driver copied from studio (firmware/esp32/modules/soil_moisture/soil_sensor); not yet tried on a board through the SDK.",
+    "caution": null,
+    "events": [
+      {
+        "key": "soil_sensor_moisture",
+        "type": "sensor",
+        "value_type": "float",
+        "description": "Calibrated moisture, 0 % (dry point) to 100 % (wet point). Every 2 s, from the first measurement on. Only meaningful after calibration."
+      },
+      {
+        "key": "soil_sensor_raw",
+        "type": "sensor",
+        "value_type": "int",
+        "description": "Raw oversampled reading, HIGH = DRY. The number calibration records. Every 2 s."
+      },
+      {
+        "key": "soil_sensor_calibration",
+        "type": "state",
+        "value_type": "json",
+        "description": "{\"dry\": raw, \"wet\": raw}: the calibration in use, sent after each calibrate action. It is lost at power-off: put it in setup() as setCalibration(dry, wet)."
+      }
+    ],
+    "actions": [
+      {
+        "key": "soil_sensor_calibrate_dry",
+        "value_type": "null",
+        "description": "Record the current reading as 0 %. Hold the probe in air first.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "soil_sensor_calibrate_wet",
+        "value_type": "null",
+        "description": "Record the current reading as 100 %. Put the prongs in water first.",
+        "handled_by_firmware": true
+      }
+    ]
+  },
+  {
+    "id": "speaker",
+    "name": "I2S Speaker (MAX98357A)",
+    "category": "audio",
+    "interface": "gpio",
+    "size": 2,
+    "description": "3W Class-D I2S audio amplifier (MAX98357A) for tones, chords, and full melodies. Spans TWO adjacent ports \u2014 placement requires an adjacent pair like [1, 2] / [3, 4] (8-port) or [1, 2] \u2026 [13, 14] (14-port). Audio plays in a background FreeRTOS task on Core 0, so the main loop never blocks. The RTTTL parser lets you play ringtone-style melody strings with a single call.",
+    "caution": null,
+    "events": [],
+    "actions": [
+      {
+        "key": "speaker_play_rtttl",
+        "value_type": "string",
+        "description": "RTTTL melody string, e.g. \"tune:d=4,o=5,b=140:c,e,g,2c6\". Plays in the background.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "speaker_set_volume",
+        "value_type": "float",
+        "description": "Volume 0.0 (silent) to 1.0 (max). 0.3-0.5 is comfortable; 1.0 clips.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "speaker_stop",
+        "value_type": "null",
+        "description": "Stop any sound immediately.",
+        "handled_by_firmware": true
+      },
+      {
+        "key": "speaker_play_pcm",
+        "value_type": "string",
+        "description": "Base64-encoded 16-bit mono PCM at 16 kHz, at most ~3000 base64 characters per action (lines are capped at 4096). The host decodes an MP3/WAV, resamples to 16 kHz mono, and sends chunks. Blocks until the chunk has played.",
+        "handled_by_firmware": true
+      }
+    ]
+  },
+  {
+    "id": "st7735_tft",
+    "name": "ST7735 TFT Color Display (160x80)",
+    "category": "display",
+    "interface": "gpio",
+    "size": 2,
+    "description": "160x80 pixel colour TFT (ST7735 controller, SPI). Spans TWO adjacent ports. 65K colours (RGB565), text, shapes, and a flicker-free canvas buffer. Two drawing modes: canvas mode (default \u2014 clear/draw/display, best for dashboards) and direct mode (setDirectMode(true), best for games/animation). Pin map: DC on Line A1, CS on Line B1, MOSI on Line A2, SCLK on Line B2.",
+    "caution": null,
+    "events": [],
+    "actions": []
+  },
+  {
+    "id": "st7789_tft",
+    "name": "ST7789 TFT Color Display (320x240), the Big Screen",
+    "category": "display",
+    "interface": "gpio",
+    "size": 2,
+    "description": "2.0 inch 320x240 IPS colour TFT (ST7789 controller, SPI). Spans TWO adjacent ports. Same drawing API as the small screen (st7735_tft) with four times the pixels: canvas mode (default: clear/draw/display, flicker-free) and direct mode (setDirectMode(true), for small sprites over a still background). The panel overhangs the board edge; the backlight is always on (no brightness control). Pin map: DC on Line A1, CS on Line B1, MOSI on Line A2, SCLK on Line B2. Driver copied from studio (firmware/esp32/modules/display/st7789_tft); not yet tried on a board through the SDK.",
+    "caution": null,
+    "events": [],
+    "actions": []
+  },
+  {
+    "id": "stepper_motor",
+    "name": "Stepper Motor Driver (NEMA 17 / TMC2209)",
+    "category": "motor",
+    "interface": "gpio",
+    "size": 2,
+    "description": "Bipolar stepper motor (e.g. NEMA 17) driven by a TMC2209 in STEP/DIR mode. Spans TWO adjacent ports: STEP on Line A and DIR on Line B of the primary port, ENABLE on Line A of the secondary port. Requires an EXTERNAL motor supply (typically 12-24 V) wired to the driver board \u2014 the SDK can't detect a missing VMOT, the symptom is \"calls succeed but the motor doesn't move\". All motion calls are BLOCKING (they return once the pulses are issued).",
+    "caution": null,
+    "events": [],
+    "actions": []
+  }
+]

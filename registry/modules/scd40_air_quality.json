@@ -1,0 +1,74 @@
+{
+  "id": "scd40_air_quality",
+  "vendor": "Atech",
+  "name": "SCD40 Air Quality Sensor (CO2)",
+  "ports": 1,
+  "channels": [
+    {
+      "id": "co2.ppm",
+      "label": "CO2 concentration",
+      "quantity": {
+        "kind": "concentration",
+        "unit": "ppm",
+        "semantics": "carbon dioxide mole fraction measured by NDIR"
+      },
+      "shape": "scalar",
+      "range": [
+        400,
+        2000
+      ],
+      "rateHz": 0.2,
+      "cautions": [
+        "Updates every 5 s; events come on change and after 10 s without a change, so the event rate is not the measurement rate.",
+        "First reading lands ~5 s after boot; there is no 0 placeholder before it.",
+        "400-2000 ppm is the documented typical range, not a guaranteed accuracy band."
+      ],
+      "calibrationRequired": false,
+      "evidence": "documented"
+    },
+    {
+      "id": "co2.temperature",
+      "label": "SCD40 temperature",
+      "quantity": {
+        "kind": "temperature",
+        "unit": "degC"
+      },
+      "shape": "scalar",
+      "rateHz": 0.2,
+      "cautions": [
+        "Calibration byproduct of the CO2 sensor and warmed by it: not a substitute for an air thermometer."
+      ],
+      "calibrationRequired": false,
+      "evidence": "documented"
+    },
+    {
+      "id": "co2.humidity",
+      "label": "SCD40 relative humidity",
+      "quantity": {
+        "kind": "relative-humidity",
+        "unit": "%RH"
+      },
+      "shape": "scalar",
+      "range": [
+        0,
+        100
+      ],
+      "rateHz": 0.2,
+      "cautions": [
+        "Calibration byproduct of the CO2 sensor."
+      ],
+      "calibrationRequired": false,
+      "evidence": "documented"
+    }
+  ],
+  "eventKeys": {
+    "co2.ppm": "<instance>_co2",
+    "co2.temperature": "<instance>_temperature",
+    "co2.humidity": "<instance>_humidity"
+  },
+  "status": "documented-untested",
+  "notes": [
+    "I2C 0x62; background task polls at the sensor's 5 s cadence.",
+    "Source: atech info scd40_air_quality --json (atech 1.0.0a16), raw copy in registry/raw/info-scd40_air_quality.json"
+  ]
+}

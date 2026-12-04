@@ -1,0 +1,176 @@
+{
+  "id": "icm40608",
+  "vendor": "Atech",
+  "name": "6-Axis IMU (ICM-40608 / LSM6DSOX)",
+  "ports": 1,
+  "channels": [
+    {
+      "id": "imu.tilt",
+      "label": "Tilt from upright",
+      "quantity": {
+        "kind": "angle",
+        "unit": "deg",
+        "frame": "module",
+        "semantics": "total tilt from flat face-up (0) to face-down (180)"
+      },
+      "shape": "scalar",
+      "range": [
+        0,
+        180
+      ],
+      "rateHz": 1,
+      "cautions": [
+        "Computed from the accelerometer: only valid while the module is still or moving slowly.",
+        "Stock firmware sends it once per second."
+      ],
+      "calibrationRequired": false,
+      "evidence": "documented"
+    },
+    {
+      "id": "imu.orientation",
+      "label": "Coarse pose",
+      "quantity": {
+        "kind": "dimensionless",
+        "unit": "1",
+        "semantics": "face_up / face_down / edge_right / edge_left / edge_front / edge_back / unknown"
+      },
+      "shape": "event",
+      "rateHz": 1,
+      "cautions": [
+        "A label, not a measurement: use it for setup checks, not for analysis."
+      ],
+      "calibrationRequired": false,
+      "evidence": "documented"
+    },
+    {
+      "id": "imu.shake",
+      "label": "Shake / tap",
+      "quantity": {
+        "kind": "count",
+        "unit": "1",
+        "semantics": "value 1 when total acceleration departs more than 0.8 g from 1 g, at most every 300 ms"
+      },
+      "shape": "event",
+      "cautions": [
+        "Fixed 0.8 g threshold in stock firmware; setShakeThreshold() does not change this event."
+      ],
+      "calibrationRequired": false,
+      "evidence": "documented"
+    },
+    {
+      "id": "imu.accel",
+      "label": "Acceleration (x, y, z)",
+      "quantity": {
+        "kind": "acceleration-g",
+        "unit": "gn",
+        "frame": "module",
+        "semantics": "specific force per axis in standard gravities; Z is about +1 at rest, flat"
+      },
+      "shape": "vector3",
+      "range": [
+        -2,
+        2
+      ],
+      "rateHz": 100,
+      "cautions": [
+        "In g and includes gravity: a module at rest reads about 1 g, not 0.",
+        "Saturates at +/-2 g: impacts and fast swings clip.",
+        "Available from the C++ API (readAccelX/Y/Z) only; stock firmware sends no axis event, so it needs a streaming profile.",
+        "100 Hz is the driver's internal poll rate, not a measured USB rate."
+      ],
+      "calibrationRequired": false,
+      "evidence": "documented"
+    },
+    {
+      "id": "imu.gyro",
+      "label": "Angular rate (x, y, z)",
+      "quantity": {
+        "kind": "angular-rate",
+        "unit": "deg/s",
+        "frame": "module"
+      },
+      "shape": "vector3",
+      "range": [
+        -250,
+        250
+      ],
+      "rateHz": 100,
+      "cautions": [
+        "Bias drifts: call calibrateGyro() with the module still before recording.",
+        "Saturates at +/-250 deg/s.",
+        "C++ API only (readGyroX/Y/Z); needs a streaming profile."
+      ],
+      "calibrationRequired": false,
+      "evidence": "documented"
+    },
+    {
+      "id": "imu.pitch",
+      "label": "Pitch",
+      "quantity": {
+        "kind": "angle",
+        "unit": "deg",
+        "frame": "module"
+      },
+      "shape": "scalar",
+      "range": [
+        -90,
+        90
+      ],
+      "rateHz": 100,
+      "cautions": [
+        "Derived from gravity direction (atan2 of accelerometer axes): invalid under dynamic motion such as a swinging pendulum.",
+        "C++ API only (getPitch); needs a streaming profile."
+      ],
+      "calibrationRequired": false,
+      "evidence": "documented"
+    },
+    {
+      "id": "imu.roll",
+      "label": "Roll",
+      "quantity": {
+        "kind": "angle",
+        "unit": "deg",
+        "frame": "module"
+      },
+      "shape": "scalar",
+      "range": [
+        -180,
+        180
+      ],
+      "rateHz": 100,
+      "cautions": [
+        "Derived from gravity direction: invalid under dynamic motion.",
+        "C++ API only (getRoll); needs a streaming profile."
+      ],
+      "calibrationRequired": false,
+      "evidence": "documented"
+    },
+    {
+      "id": "imu.die_temperature",
+      "label": "IMU die temperature",
+      "quantity": {
+        "kind": "temperature",
+        "unit": "degC",
+        "semantics": "temperature of the IMU chip itself"
+      },
+      "shape": "scalar",
+      "cautions": [
+        "Die temperature is not room temperature: the chip and board warm it.",
+        "C++ API only (readTemperature); needs a streaming profile."
+      ],
+      "calibrationRequired": false,
+      "evidence": "documented"
+    }
+  ],
+  "eventKeys": {
+    "imu.tilt": "<instance>_tilt",
+    "imu.orientation": "<instance>_orientation",
+    "imu.shake": "<instance>_shake"
+  },
+  "status": "documented-untested",
+  "notes": [
+    "Driver auto-detects ICM-40608 (0x68) or LSM6DSOX (0x6A); background task polls at 100 Hz.",
+    "accel, gyro, pitch, roll and die temperature have no stock event key; a streaming profile must emit them before a station can offer them.",
+    "Source: atech info icm40608 --json (atech 1.0.0a16), raw copy in registry/raw/info-icm40608.json"
+  ]
+}

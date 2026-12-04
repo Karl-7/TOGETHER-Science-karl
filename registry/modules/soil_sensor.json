@@ -1,0 +1,54 @@
+{
+  "id": "soil_sensor",
+  "vendor": "Atech",
+  "name": "Soil Moisture Sensor (two-prong probe, I2C)",
+  "ports": 1,
+  "channels": [
+    {
+      "id": "soil.moisture",
+      "label": "Soil moisture",
+      "quantity": {
+        "kind": "dimensionless",
+        "unit": "%",
+        "semantics": "0 % at the recorded dry point to 100 % at the recorded wet point"
+      },
+      "shape": "scalar",
+      "range": [
+        0,
+        100
+      ],
+      "rateHz": 0.5,
+      "calibrationRequired": true,
+      "cautions": [
+        "Only meaningful after dry/wet calibration, and calibration is lost at power-off.",
+        "Not volumetric water content: a relative scale between two recorded points.",
+        "The SDK says this driver has not yet been tried on a board."
+      ],
+      "evidence": "documented"
+    },
+    {
+      "id": "soil.raw",
+      "label": "Soil probe raw reading",
+      "quantity": {
+        "kind": "count",
+        "unit": "1"
+      },
+      "shape": "scalar",
+      "rateHz": 0.5,
+      "cautions": [
+        "Inverted: higher means drier."
+      ],
+      "calibrationRequired": false,
+      "evidence": "documented"
+    }
+  ],
+  "eventKeys": {
+    "soil.moisture": "<instance>_moisture",
+    "soil.raw": "<instance>_raw"
+  },
+  "status": "documented-untested",
+  "notes": [
+    "Actions <instance>_calibrate_dry / <instance>_calibrate_wet.",
+    "Source: atech info soil_sensor --json (atech 1.0.0a16), raw copy in registry/raw/info-soil_sensor.json"
+  ]
+}
