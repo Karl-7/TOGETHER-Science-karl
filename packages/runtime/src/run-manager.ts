@@ -329,10 +329,11 @@ export class RunManager {
         }
       }
       if (tr.lastT !== undefined && tr.lastDomain === input.clockDomain && input.t < tr.lastT) quality = withFlag(quality, 'clock-regression');
-      if (!quality.includes('clock-regression') && !quality.includes('duplicate')) {
-        if (tr.lastT !== undefined && tr.expectedIntervalS && input.t - tr.lastT > 3 * tr.expectedIntervalS && tr.lastDomain === input.clockDomain) {
+      if (!quality.includes('duplicate')) {
+        if (!quality.includes('clock-regression') && tr.lastT !== undefined && tr.expectedIntervalS && input.t - tr.lastT > 3 * tr.expectedIntervalS && tr.lastDomain === input.clockDomain) {
           quality = withFlag(quality, 'gap-before');
         }
+        // A regression starts a new time baseline (e.g. a board restart), so later samples are not all flagged.
         tr.lastT = input.t;
         tr.lastDomain = input.clockDomain;
       }
