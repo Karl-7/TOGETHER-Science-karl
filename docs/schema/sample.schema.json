@@ -1,0 +1,149 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Sample",
+  "description": "One normalized observation, as emitted by every adapter and carried in bridge \"samples\" messages. Generated from packages/protocol (protocol 0.1.0) by scripts/gen-schema.mjs; do not edit by hand.",
+  "type": "object",
+  "properties": {
+    "runId": {
+      "type": "string"
+    },
+    "stationId": {
+      "type": "string"
+    },
+    "channelId": {
+      "type": "string"
+    },
+    "seq": {
+      "type": "integer"
+    },
+    "t": {
+      "type": "number"
+    },
+    "clockDomain": {
+      "type": "string",
+      "enum": [
+        "device-monotonic",
+        "host-monotonic",
+        "host-wall",
+        "fixture"
+      ]
+    },
+    "hostReceivedAt": {
+      "type": "number"
+    },
+    "value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "rows": {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            "cols": {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "required": [
+            "rows",
+            "cols",
+            "values"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "rateHz": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "samples": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": [
+            "rateHz",
+            "samples"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "boolean"
+        }
+      ]
+    },
+    "unit": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "physical-live",
+        "physical-recorded",
+        "synthetic-fixture",
+        "theoretical"
+      ]
+    },
+    "quality": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "invalid",
+          "out-of-range",
+          "saturated",
+          "stale",
+          "gap-before",
+          "duplicate",
+          "clock-regression",
+          "uncalibrated",
+          "interpolated-for-display"
+        ]
+      },
+      "default": [
+        "ok"
+      ]
+    },
+    "calibrationRef": {
+      "type": "string"
+    },
+    "raw": {}
+  },
+  "required": [
+    "stationId",
+    "channelId",
+    "t",
+    "clockDomain",
+    "value",
+    "unit",
+    "source"
+  ],
+  "additionalProperties": true
+}

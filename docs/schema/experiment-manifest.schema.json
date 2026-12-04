@@ -1,0 +1,919 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ExperimentManifest",
+  "description": "An experiment package manifest (experiments/<id>/experiment.yaml). YAML authors may omit fields that have defaults. Generated from packages/protocol (protocol 0.1.0) by scripts/gen-schema.mjs; do not edit by hand.",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "together.experiment/0.1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "title": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "family": {
+      "type": "string",
+      "enum": [
+        "mechanics",
+        "kinematics",
+        "optics-sensing",
+        "acoustics",
+        "thermal",
+        "environment",
+        "computing",
+        "engineering",
+        "other"
+      ]
+    },
+    "learning": {
+      "type": "object",
+      "properties": {
+        "question": {
+          "type": "string"
+        },
+        "objective": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "guided",
+            "inquiry",
+            "mystery",
+            "demonstration"
+          ]
+        },
+        "prerequisites": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "ageBand": {
+          "type": "string"
+        },
+        "durationMin": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "number"
+            },
+            "basis": {
+              "type": "string",
+              "enum": [
+                "estimated",
+                "tested"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "basis"
+          ],
+          "additionalProperties": true
+        },
+        "curriculum": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "framework": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "sourceUrl": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "reviewed": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "required": [
+              "framework",
+              "code",
+              "version",
+              "sourceUrl",
+              "note"
+            ],
+            "additionalProperties": true
+          },
+          "default": []
+        },
+        "misconceptions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      },
+      "required": [
+        "question",
+        "objective",
+        "mode"
+      ],
+      "additionalProperties": true
+    },
+    "apparatus": {
+      "type": "object",
+      "properties": {
+        "objects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "accepts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              "minRateHz": {
+                "type": "number"
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "accepts",
+              "why"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "setup": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "check": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "text"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": [
+        "objects",
+        "requires",
+        "setup"
+      ],
+      "additionalProperties": true
+    },
+    "variables": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "label": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "enum": [
+              "length",
+              "time",
+              "frequency",
+              "speed",
+              "acceleration",
+              "angle",
+              "angular-rate",
+              "temperature",
+              "temperature-difference",
+              "relative-humidity",
+              "concentration",
+              "acceleration-g",
+              "signal-level",
+              "count",
+              "dimensionless",
+              "mass",
+              "other"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "independent",
+              "dependent",
+              "controlled",
+              "observed"
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "channel"
+                  },
+                  "capability": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "capability"
+                ],
+                "additionalProperties": true
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "manual"
+                  },
+                  "instrument": {
+                    "type": "string"
+                  },
+                  "resolution": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "instrument"
+                ],
+                "additionalProperties": true
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "derived"
+                  },
+                  "node": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "node"
+                ],
+                "additionalProperties": true
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "model"
+                  },
+                  "model": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "model"
+                ],
+                "additionalProperties": true
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "condition"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": true
+              }
+            ]
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "quantity",
+          "unit",
+          "role",
+          "source"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "acquisition": {
+      "type": "object",
+      "properties": {
+        "trials": {
+          "type": "object",
+          "properties": {
+            "conditions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "variable": {
+                    "type": "string"
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "entered": {
+                    "type": "string",
+                    "enum": [
+                      "manual",
+                      "preset"
+                    ],
+                    "default": "manual"
+                  }
+                },
+                "required": [
+                  "variable"
+                ],
+                "additionalProperties": true
+              },
+              "default": []
+            },
+            "repeats": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "default": 1
+            }
+          },
+          "additionalProperties": true
+        },
+        "durationS": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "minRateHz": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "expectedFrequencyHz": {
+          "type": "object",
+          "properties": {
+            "min": {
+              "type": "number",
+              "minimum": 0
+            },
+            "max": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "max"
+          ],
+          "additionalProperties": true
+        },
+        "missingData": {
+          "type": "string",
+          "enum": [
+            "flag",
+            "flag-and-exclude"
+          ],
+          "default": "flag"
+        }
+      },
+      "required": [
+        "trials",
+        "durationS"
+      ],
+      "additionalProperties": true
+    },
+    "analysis": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "op": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {},
+            "default": {}
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "op",
+          "inputs"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "expression": {
+            "type": "string"
+          },
+          "output": {
+            "type": "object",
+            "properties": {
+              "symbol": {
+                "type": "string"
+              },
+              "quantity": {
+                "$ref": "#/properties/variables/items/properties/quantity"
+              },
+              "unit": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "symbol",
+              "quantity",
+              "unit"
+            ],
+            "additionalProperties": true
+          },
+          "symbols": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "quantity": {
+                  "$ref": "#/properties/variables/items/properties/quantity"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "quantity",
+                "unit"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "assumptions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "validity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "expression",
+          "output",
+          "symbols"
+        ],
+        "additionalProperties": true
+      },
+      "default": []
+    },
+    "visualization": {
+      "type": "object",
+      "properties": {
+        "scene": {
+          "type": "string"
+        },
+        "bindings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "target": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "unit": {
+                "type": "string"
+              },
+              "frame": {
+                "type": "string"
+              },
+              "evidence": {
+                "type": "string",
+                "enum": [
+                  "measured",
+                  "derived",
+                  "predicted",
+                  "illustrative"
+                ]
+              }
+            },
+            "required": [
+              "target",
+              "source",
+              "unit",
+              "evidence"
+            ],
+            "additionalProperties": true
+          },
+          "default": []
+        },
+        "plots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "timeseries",
+                  "scatter",
+                  "bar",
+                  "heatmap",
+                  "spectrum"
+                ]
+              },
+              "x": {
+                "type": "string"
+              },
+              "y": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "overlays": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "kind",
+              "x",
+              "y"
+            ],
+            "additionalProperties": true
+          },
+          "default": []
+        }
+      },
+      "required": [
+        "scene"
+      ],
+      "additionalProperties": true
+    },
+    "learner": {
+      "type": "object",
+      "properties": {
+        "prediction": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "choice",
+                "value",
+                "sketch"
+              ]
+            },
+            "choices": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "unit": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt",
+            "kind"
+          ],
+          "additionalProperties": true
+        },
+        "prompts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "operator",
+            "predictor",
+            "observer",
+            "analyst",
+            "explainer"
+          ]
+        },
+        "hints": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "conclusion": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "safety": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string"
+        },
+        "supervision": {
+          "type": "string",
+          "enum": [
+            "none",
+            "teacher-present",
+            "teacher-led"
+          ]
+        },
+        "stopConditions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      },
+      "required": [
+        "scope",
+        "supervision"
+      ],
+      "additionalProperties": true
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "authors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "license": {
+          "type": "string"
+        },
+        "parent": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "hash": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "version"
+          ],
+          "additionalProperties": true
+        },
+        "createdWith": {
+          "type": "string",
+          "enum": [
+            "hand-authored",
+            "studio",
+            "studio-ai-assisted"
+          ],
+          "default": "hand-authored"
+        },
+        "changelog": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "content",
+                  "protocol",
+                  "analysis",
+                  "visual"
+                ]
+              }
+            },
+            "required": [
+              "version",
+              "note",
+              "scope"
+            ],
+            "additionalProperties": true
+          },
+          "default": []
+        }
+      },
+      "required": [
+        "authors",
+        "license"
+      ],
+      "additionalProperties": true
+    },
+    "status": {
+      "type": "object",
+      "properties": {
+        "validation": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "schema-valid",
+            "compiled",
+            "rehearsal-tested",
+            "hardware-tested",
+            "teacher-reviewed",
+            "withdrawn"
+          ]
+        },
+        "hardwareTested": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "configurationHash": {
+                "type": "string"
+              },
+              "boardId": {
+                "type": "string"
+              },
+              "date": {
+                "type": "string"
+              },
+              "evidence": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "configurationHash",
+              "boardId",
+              "date",
+              "evidence"
+            ],
+            "additionalProperties": true
+          },
+          "default": []
+        },
+        "reviewedBy": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string"
+              },
+              "date": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "role",
+              "date",
+              "note"
+            ],
+            "additionalProperties": true
+          },
+          "default": []
+        }
+      },
+      "required": [
+        "validation"
+      ],
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "schema",
+    "id",
+    "version",
+    "title",
+    "summary",
+    "family",
+    "learning",
+    "apparatus",
+    "variables",
+    "acquisition",
+    "analysis",
+    "visualization",
+    "learner",
+    "safety",
+    "provenance",
+    "status"
+  ],
+  "additionalProperties": true
+}

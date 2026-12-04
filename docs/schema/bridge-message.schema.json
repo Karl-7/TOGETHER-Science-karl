@@ -1,0 +1,476 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "BridgeMessage",
+  "description": "A message from the local bridge to the app over ws://127.0.0.1:8787. Generated from packages/protocol (protocol 0.1.0) by scripts/gen-schema.mjs; do not edit by hand.",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "hello"
+        },
+        "bridgeVersion": {
+          "type": "string"
+        },
+        "protocol": {
+          "type": "string"
+        },
+        "station": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "stationId": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "boardId": {
+                  "type": "string"
+                },
+                "firmware": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "hash": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "version"
+                  ],
+                  "additionalProperties": true
+                },
+                "transport": {
+                  "type": "string",
+                  "enum": [
+                    "bridge-ws",
+                    "web-serial",
+                    "recorded",
+                    "synthetic"
+                  ]
+                },
+                "modules": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "moduleId": {
+                        "type": "string"
+                      },
+                      "instance": {
+                        "type": "string"
+                      },
+                      "ports": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "required": [
+                      "moduleId",
+                      "instance",
+                      "ports"
+                    ],
+                    "additionalProperties": true
+                  }
+                },
+                "channels": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "length",
+                              "time",
+                              "frequency",
+                              "speed",
+                              "acceleration",
+                              "angle",
+                              "angular-rate",
+                              "temperature",
+                              "temperature-difference",
+                              "relative-humidity",
+                              "concentration",
+                              "acceleration-g",
+                              "signal-level",
+                              "count",
+                              "dimensionless",
+                              "mass",
+                              "other"
+                            ]
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "frame": {
+                            "type": "string"
+                          },
+                          "semantics": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "unit"
+                        ],
+                        "additionalProperties": true
+                      },
+                      "shape": {
+                        "type": "string",
+                        "enum": [
+                          "scalar",
+                          "vector3",
+                          "grid",
+                          "waveform",
+                          "event"
+                        ]
+                      },
+                      "gridShape": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "items": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "integer"
+                          }
+                        ]
+                      },
+                      "range": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "items": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "number"
+                          }
+                        ]
+                      },
+                      "resolution": {
+                        "type": "number"
+                      },
+                      "rateHz": {
+                        "type": "number"
+                      },
+                      "calibrationRequired": {
+                        "type": "boolean",
+                        "default": false
+                      },
+                      "evidence": {
+                        "type": "string",
+                        "enum": [
+                          "documented",
+                          "measured-on-configuration",
+                          "unknown"
+                        ]
+                      },
+                      "cautions": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "default": []
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "label",
+                      "quantity",
+                      "shape",
+                      "evidence"
+                    ],
+                    "additionalProperties": true
+                  }
+                },
+                "calibrations": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "default": []
+                },
+                "configurationHash": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "stationId",
+                "label",
+                "boardId",
+                "firmware",
+                "transport",
+                "modules",
+                "channels",
+                "configurationHash"
+              ],
+              "additionalProperties": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "bridgeVersion",
+        "protocol",
+        "station"
+      ],
+      "additionalProperties": true
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "status"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "disconnected",
+            "permission-required",
+            "connected-unverified",
+            "configuration-mismatch",
+            "calibration-required",
+            "ready",
+            "recording",
+            "interrupted",
+            "recovering",
+            "completed"
+          ]
+        },
+        "detail": {
+          "type": "string"
+        },
+        "observedRateHz": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "state"
+      ],
+      "additionalProperties": true
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "samples"
+        },
+        "samples": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "runId": {
+                "type": "string"
+              },
+              "stationId": {
+                "type": "string"
+              },
+              "channelId": {
+                "type": "string"
+              },
+              "seq": {
+                "type": "integer"
+              },
+              "t": {
+                "type": "number"
+              },
+              "clockDomain": {
+                "type": "string",
+                "enum": [
+                  "device-monotonic",
+                  "host-monotonic",
+                  "host-wall",
+                  "fixture"
+                ]
+              },
+              "hostReceivedAt": {
+                "type": "number"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "rows": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0
+                      },
+                      "cols": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0
+                      },
+                      "values": {
+                        "type": "array",
+                        "items": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "rows",
+                      "cols",
+                      "values"
+                    ],
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "rateHz": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "samples": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      }
+                    },
+                    "required": [
+                      "rateHz",
+                      "samples"
+                    ],
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              },
+              "unit": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "physical-live",
+                  "physical-recorded",
+                  "synthetic-fixture",
+                  "theoretical"
+                ]
+              },
+              "quality": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "ok",
+                    "invalid",
+                    "out-of-range",
+                    "saturated",
+                    "stale",
+                    "gap-before",
+                    "duplicate",
+                    "clock-regression",
+                    "uncalibrated",
+                    "interpolated-for-display"
+                  ]
+                },
+                "default": [
+                  "ok"
+                ]
+              },
+              "calibrationRef": {
+                "type": "string"
+              },
+              "raw": {}
+            },
+            "required": [
+              "stationId",
+              "channelId",
+              "t",
+              "clockDomain",
+              "value",
+              "unit",
+              "source"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": [
+        "type",
+        "samples"
+      ],
+      "additionalProperties": true
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "log"
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "info",
+            "warn",
+            "error"
+          ]
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "level",
+        "message"
+      ],
+      "additionalProperties": true
+    }
+  ]
+}

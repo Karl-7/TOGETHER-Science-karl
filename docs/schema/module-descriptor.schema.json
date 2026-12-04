@@ -1,0 +1,182 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ModuleDescriptor",
+  "description": "One instrument module in the capability registry (registry/modules/<id>.json). Generated from packages/protocol (protocol 0.1.0) by scripts/gen-schema.mjs; do not edit by hand.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "vendor": {
+      "type": "string",
+      "default": "Atech"
+    },
+    "name": {
+      "type": "string"
+    },
+    "ports": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "default": 1
+    },
+    "channels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "length",
+                  "time",
+                  "frequency",
+                  "speed",
+                  "acceleration",
+                  "angle",
+                  "angular-rate",
+                  "temperature",
+                  "temperature-difference",
+                  "relative-humidity",
+                  "concentration",
+                  "acceleration-g",
+                  "signal-level",
+                  "count",
+                  "dimensionless",
+                  "mass",
+                  "other"
+                ]
+              },
+              "unit": {
+                "type": "string"
+              },
+              "frame": {
+                "type": "string"
+              },
+              "semantics": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "unit"
+            ],
+            "additionalProperties": true
+          },
+          "shape": {
+            "type": "string",
+            "enum": [
+              "scalar",
+              "vector3",
+              "grid",
+              "waveform",
+              "event"
+            ]
+          },
+          "gridShape": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ]
+          },
+          "range": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "resolution": {
+            "type": "number"
+          },
+          "rateHz": {
+            "type": "number"
+          },
+          "calibrationRequired": {
+            "type": "boolean",
+            "default": false
+          },
+          "evidence": {
+            "type": "string",
+            "enum": [
+              "documented",
+              "measured-on-configuration",
+              "unknown"
+            ]
+          },
+          "cautions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "quantity",
+          "shape",
+          "evidence"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "eventKeys": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {}
+    },
+    "docsUrl": {
+      "type": "string"
+    },
+    "modelUrl": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "tested",
+        "documented-untested",
+        "planned"
+      ]
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "channels",
+    "status"
+  ],
+  "additionalProperties": true
+}

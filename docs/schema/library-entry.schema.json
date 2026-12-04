@@ -1,0 +1,97 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LibraryEntry",
+  "description": "One row of the library catalog (library/index.json is an array of these). Generated from packages/protocol (protocol 0.1.0) by scripts/gen-schema.mjs; do not edit by hand.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "family": {
+      "type": "string"
+    },
+    "question": {
+      "type": "string"
+    },
+    "mode": {
+      "type": "string"
+    },
+    "durationMin": {
+      "type": "number"
+    },
+    "requires": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "validation": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "schema-valid",
+        "compiled",
+        "rehearsal-tested",
+        "hardware-tested",
+        "teacher-reviewed",
+        "withdrawn"
+      ]
+    },
+    "hardwareTested": {
+      "type": "boolean"
+    },
+    "authors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "license": {
+      "type": "string"
+    },
+    "parent": {
+      "type": "string"
+    },
+    "packageHash": {
+      "type": "string"
+    },
+    "href": {
+      "type": "string"
+    },
+    "sharing": {
+      "type": "string",
+      "enum": [
+        "public",
+        "school",
+        "private"
+      ],
+      "default": "public"
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "title",
+    "summary",
+    "family",
+    "question",
+    "mode",
+    "requires",
+    "validation",
+    "hardwareTested",
+    "authors",
+    "license",
+    "packageHash",
+    "href"
+  ],
+  "additionalProperties": true
+}

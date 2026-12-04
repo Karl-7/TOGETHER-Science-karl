@@ -1,0 +1,275 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RunRecord",
+  "description": "An append-only record of one run: experiment and station identity, trials, derived outputs and annotations. Generated from packages/protocol (protocol 0.1.0) by scripts/gen-schema.mjs; do not edit by hand.",
+  "type": "object",
+  "properties": {
+    "runId": {
+      "type": "string"
+    },
+    "experiment": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "manifestHash": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "manifestHash"
+      ],
+      "additionalProperties": true
+    },
+    "station": {
+      "type": "object",
+      "properties": {
+        "stationId": {
+          "type": "string"
+        },
+        "configurationHash": {
+          "type": "string"
+        },
+        "boardId": {
+          "type": "string"
+        },
+        "firmware": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stationId",
+        "configurationHash",
+        "boardId",
+        "firmware"
+      ],
+      "additionalProperties": true
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "physical-live",
+        "physical-recorded",
+        "synthetic-fixture",
+        "theoretical"
+      ]
+    },
+    "createdAt": {
+      "type": "string"
+    },
+    "calibrations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "trials": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer"
+          },
+          "conditions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "manual": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "number"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "instrument": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "value",
+                "unit",
+                "instrument"
+              ],
+              "additionalProperties": true
+            },
+            "default": {}
+          },
+          "prediction": {},
+          "startedAt": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "recording",
+              "completed",
+              "interrupted",
+              "excluded"
+            ]
+          },
+          "exclusionReason": {
+            "type": "string"
+          },
+          "sampleRange": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "index",
+          "conditions",
+          "startedAt",
+          "state"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "analysisVersion": {
+      "type": "string"
+    },
+    "derived": {
+      "type": "object",
+      "additionalProperties": {},
+      "default": {}
+    },
+    "quality": {
+      "type": "object",
+      "properties": {
+        "samples": {
+          "type": "integer"
+        },
+        "gaps": {
+          "type": "integer"
+        },
+        "invalid": {
+          "type": "integer"
+        },
+        "observedRateHz": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "samples",
+        "gaps",
+        "invalid"
+      ],
+      "additionalProperties": true
+    },
+    "annotations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "anchor": {
+            "type": "object",
+            "properties": {
+              "trialId": {
+                "type": "string"
+              },
+              "t0": {
+                "type": "number"
+              },
+              "t1": {
+                "type": "number"
+              },
+              "sceneNode": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": true
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "author",
+          "createdAt",
+          "anchor",
+          "text"
+        ],
+        "additionalProperties": true
+      },
+      "default": []
+    },
+    "revisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "note"
+        ],
+        "additionalProperties": true
+      },
+      "default": []
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "recording",
+        "completed",
+        "interrupted"
+      ]
+    }
+  },
+  "required": [
+    "runId",
+    "experiment",
+    "station",
+    "source",
+    "createdAt",
+    "trials",
+    "analysisVersion",
+    "state"
+  ],
+  "additionalProperties": true
+}
