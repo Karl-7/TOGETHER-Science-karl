@@ -2,11 +2,26 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="A physical laboratory for every classroom." />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Real experiments with real instruments in every classroom: predict, measure, compare with a model, and share the experiment as a package." />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>TOGETHER Science</title>
+    <script>
+      // Apply the saved theme and presentation mode before first paint (no flash).
+      (function () {
+        var d = document.documentElement;
+        try {
+          var t = localStorage.getItem('together.theme');
+          if (t === 'dark' || t === 'contrast') d.setAttribute('data-theme', t);
+          if (t === 'dark') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#000000');
+        } catch (e) {}
+        if (/[?&]present=(1|true)\b/.test(location.search)) d.setAttribute('data-present', '');
+      })();
+    </script>
   </head>
   <body>
+    <noscript>TOGETHER Science needs JavaScript to connect to classroom instruments.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

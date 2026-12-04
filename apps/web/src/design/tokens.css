@@ -1,2 +1,162 @@
-:root { color-scheme: light dark; }
-body { margin: 0; font-family: system-ui, sans-serif; }
+/*
+ * TOGETHER Science design tokens.
+ * Light is the default (bright classroom projectors). Dark and high contrast are opt-in via
+ * <html data-theme="dark|contrast">. One accent colour, --signal, is reserved for measured data.
+ */
+@import './base.css';
+@import './components.css';
+
+:root {
+  color-scheme: light;
+
+  /* Type: Inter when installed, otherwise the platform's UI face. No web font download. */
+  --font-sans: 'Inter', 'InterVariable', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI',
+    Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
+
+  /* Type scale (rem). Display sizes are fluid. */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.1875rem;
+  --text-xl: 1.5rem;
+  --text-2xl: clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem);
+  --text-display: clamp(2.25rem, 1.3rem + 3.4vw, 4rem);
+  --leading-tight: 1.08;
+  --leading-snug: 1.3;
+  --leading-body: 1.55;
+  --tracking-display: -0.025em;
+  --tracking-tight: -0.012em;
+
+  /* Spacing on a 4 px grid. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+  --space-9: 6rem;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  --bar-height: 52px;
+  --content-max: 1120px;
+  --gutter: clamp(1rem, 0.6rem + 2vw, 2rem);
+
+  /* Neutral surfaces and ink. */
+  --bg: #ffffff;
+  --bg-subtle: #f5f5f7;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --ink: #1d1d1f;
+  --ink-2: #48484d;
+  --ink-3: #6e6e73;
+  --line: #d9d9de;
+  --line-strong: #b4b4bb;
+  --bar-bg: rgb(255 255 255 / 0.82);
+  --overlay: rgb(0 0 0 / 0.32);
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.06), 0 1px 1px rgb(0 0 0 / 0.04);
+  --shadow-2: 0 10px 30px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.06);
+
+  /* Primary action is ink, not accent: colour stays meaningful for data. */
+  --action-bg: #1d1d1f;
+  --action-ink: #ffffff;
+  --action-bg-hover: #3a3a3e;
+
+  /* The measured signal. Also used for the focus ring so keyboard focus is unmistakable. */
+  --signal: #0a5ad4;
+  --signal-soft: rgb(10 90 212 / 0.1);
+  --focus: #0a5ad4;
+
+  /* Status (always paired with icon + text). */
+  --ok: #1f7a3d;
+  --warn: #9a5b00;
+  --danger: #c0262d;
+
+  /* Evidence line styles. Colour is secondary; line style and the text tag carry the meaning. */
+  --evidence-measured: var(--signal);
+  --evidence-derived: var(--ink-2);
+  --evidence-predicted: var(--ink);
+  --evidence-illustrative: var(--ink-3);
+  --evidence-measured-width: 2.5px;
+  --evidence-derived-width: 1.25px;
+  --evidence-predicted-width: 2px;
+  --evidence-illustrative-width: 2px;
+
+  --border-width: 1px;
+  --focus-width: 2px;
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-fast: 120ms;
+  --dur: 220ms;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #000000;
+  --bg-subtle: #111113;
+  --surface: #161618;
+  --surface-raised: #1d1d20;
+  --ink: #f5f5f7;
+  --ink-2: #c7c7cc;
+  --ink-3: #98989f;
+  --line: #2e2e33;
+  --line-strong: #48484e;
+  --bar-bg: rgb(0 0 0 / 0.72);
+  --overlay: rgb(0 0 0 / 0.6);
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.5);
+  --shadow-2: 0 12px 34px rgb(0 0 0 / 0.6);
+  --action-bg: #f5f5f7;
+  --action-ink: #000000;
+  --action-bg-hover: #d9d9de;
+  --signal: #5aa2ff;
+  --signal-soft: rgb(90 162 255 / 0.16);
+  --focus: #5aa2ff;
+  --ok: #4cc276;
+  --warn: #f0b350;
+  --danger: #ff6b6b;
+}
+
+/* High contrast: pure black on white, heavier strokes, underlined links, thicker focus. */
+:root[data-theme='contrast'] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-subtle: #ffffff;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --ink: #000000;
+  --ink-2: #000000;
+  --ink-3: #1a1a1a;
+  --line: #000000;
+  --line-strong: #000000;
+  --bar-bg: #ffffff;
+  --overlay: rgb(0 0 0 / 0.6);
+  --shadow-1: none;
+  --shadow-2: 0 0 0 2px #000000;
+  --action-bg: #000000;
+  --action-ink: #ffffff;
+  --action-bg-hover: #000000;
+  --signal: #0033cc;
+  --signal-soft: rgb(0 51 204 / 0.12);
+  --focus: #0033cc;
+  --ok: #005a1f;
+  --warn: #6b3f00;
+  --danger: #a00000;
+  --border-width: 2px;
+  --focus-width: 3px;
+  --evidence-measured-width: 3.5px;
+  --evidence-derived-width: 2px;
+  --evidence-predicted-width: 3px;
+  --evidence-illustrative-width: 3px;
+}
+
+/* Presentation mode: slightly larger type for projectors. */
+:root[data-present] {
+  font-size: 112.5%;
+  --content-max: 1280px;
+}
