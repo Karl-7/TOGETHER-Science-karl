@@ -15,6 +15,7 @@ export default defineConfig({
       '@together/planner': r('./packages/planner/src/index.ts'),
       '@together/scene': r('./packages/scene/src/index.ts'),
       '@together/discovery': r('./packages/discovery/src/index.ts'),
+      '@together/conformance': r('./packages/conformance/src/index.ts'),
       '@together/authoring': r('./packages/authoring/src/index.ts'),
     },
   },

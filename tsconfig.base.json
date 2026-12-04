@@ -49,6 +49,9 @@
       ],
       "@together/discovery": [
         "packages/discovery/src/index.ts"
+      ],
+      "@together/conformance": [
+        "packages/conformance/src/index.ts"
       ]
     }
   }

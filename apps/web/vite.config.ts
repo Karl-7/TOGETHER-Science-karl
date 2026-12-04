@@ -17,9 +17,14 @@ export default defineConfig({
       '@together/planner': r('../../packages/planner/src/index.ts'),
       '@together/scene': r('../../packages/scene/src/index.ts'),
       '@together/discovery': r('../../packages/discovery/src/index.ts'),
+      '@together/conformance': r('../../packages/conformance/src/index.ts'),
       '@together/authoring': r('../../packages/authoring/src/index.ts'),
     },
   },
-  server: { proxy: { '/api': 'http://localhost:5190' } },
+  server: {
+    proxy: { '/api': 'http://localhost:5190' },
+    // Screenshots and recordings are written here while the app runs; watching them crashes the watcher on Windows.
+    watch: { ignored: ['**/public/media/**', '**/docs/media/**', '**/evidence/**'] },
+  },
   build: { outDir: 'dist', sourcemap: true, chunkSizeWarningLimit: 2000 },
 });
