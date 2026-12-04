@@ -37,3 +37,18 @@ Without a key the site still works; authoring simply reports itself as unavailab
 ## Device-connected mode and the hosted site
 
 Run the bridge and the web app locally to use a board (`npm run bridge`, `npm run dev`). From the hosted https page, connecting to `ws://127.0.0.1:8787` or `http://127.0.0.1:8766` relies on browsers treating loopback addresses as secure contexts. Chromium-based browsers and Firefox allow this; Safari blocks it. The feed must also send CORS headers allowing the site's origin. This could not be exercised against a live deployment from here, so confirm it once on the real URL with the bridge running. Web Serial (USB) works directly from https in Chromium browsers with no bridge.
+
+## Authoring endpoint: limits and build
+
+`/api/author` drafts a manifest with a hosted model, then runs the compiler on the draft and returns its report with it. Safeguards, all set through the environment variables above:
+
+- `AUTHORING_OFF=1` switches it off; without `ANTHROPIC_API_KEY` it reports itself unavailable. Either way the Studio falls back to manual authoring.
+- `AUTHORING_DAILY_CAP_USD` (default 2) caps spend per server instance per UTC day, reserving each call's worst case before it starts. Serverless platforms can run several instances at once, so this is a safety net, not the real ceiling. **The real cap is the spend limit set on the API key at the provider.** Set that limit before adding the key.
+- Each client IP gets 10 drafts a minute and 60 a day (`AUTHORING_RATE_PER_MIN`, `AUTHORING_RATE_PER_DAY`). The IP is read from `x-vercel-forwarded-for`, which the Vercel edge sets and clients cannot supply.
+- Requests must be `application/json` (415 otherwise) and come from the site's own origin or one listed in `AUTHORING_ALLOWED_ORIGINS` (403 otherwise). Intents are capped at 1,000 characters. Only the teacher's intent, the station profile and the teacher's own base manifest are sent, with provenance and status removed first.
+
+The functions in `api/` import one bundled module, `api/_lib/handlers.mjs`, because the workspace packages are TypeScript that Node cannot load directly. Rebuild it after changing `packages/authoring`, `compiler`, `operators` or `protocol`:
+
+```
+node api/_build.mjs
+```

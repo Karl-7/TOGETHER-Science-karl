@@ -12,6 +12,9 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
     "@together/compiler": "*",
-    "@together/protocol": "*"
+    "@together/operators": "*",
+    "@together/protocol": "*",
+    "zod": "^3.23.8",
+    "zod-to-json-schema": "^3.25.2"
   }
 }
