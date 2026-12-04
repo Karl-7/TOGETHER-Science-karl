@@ -27,6 +27,23 @@ export const CHOICE_SOURCE: Record<ConnectChoice, SourceKind> = {
 
 export const BRIDGE_URL = 'ws://127.0.0.1:8787';
 
+/** Listen briefly to the bridge and return the source label on its first samples message. */
+export function probeBridgeSource(url: string, timeoutMs = 2500): Promise<SourceKind | undefined> {
+  return new Promise((resolve) => {
+    let ws: WebSocket;
+    try { ws = new WebSocket(url); } catch { resolve(undefined); return; }
+    const done = (v: SourceKind | undefined) => { clearTimeout(timer); try { ws.close(); } catch { /* closed */ } resolve(v); };
+    const timer = setTimeout(() => done(undefined), timeoutMs);
+    ws.onerror = () => done(undefined);
+    ws.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(String(e.data)) as { type?: string; samples?: { source?: SourceKind }[] };
+        if (msg.type === 'samples' && msg.samples?.[0]?.source) done(msg.samples[0].source);
+      } catch { /* not JSON */ }
+    };
+  });
+}
+
 /** Options for the synthetic sources: the pendulum length drives the rehearsal period. */
 export interface ConnectOptions { lengthM?: number; pendulum?: boolean; manifest?: unknown }
 
@@ -164,7 +181,10 @@ export async function createAdapter(choice: ConnectChoice, opts: ConnectOptions 
     case 'bridge': {
       const Bridge = ctor('BridgeAdapter');
       if (!Bridge) throw new Error('The local bridge connection is not available in this build yet.');
-      return { adapter: new Bridge(BRIDGE_URL), fromRuntime: true };
+      // The bridge adapter only accepts samples carrying the source it was built with, so read the label
+      // the bridge actually sends (e.g. synthetic-fixture under --simulate) instead of assuming live data.
+      const source = await probeBridgeSource(BRIDGE_URL);
+      return { adapter: new Bridge(BRIDGE_URL, source ? { source } : {}), fromRuntime: true };
     }
     case 'serial': {
       if (!webSerialAvailable()) throw new Error('This browser cannot open USB serial ports. Use Chrome or Edge, or the local bridge.');

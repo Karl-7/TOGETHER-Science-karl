@@ -1,20 +1,11 @@
 // The live phenomenon. Uses the shared <SceneView> renderer when it is present; otherwise a plain
-// measured-distance drawing fills the slot (SCENE SLOT: replaced automatically once ../scene exports SceneView).
-import { Component, lazy, Suspense, useMemo, type ComponentType, type ReactNode } from 'react';
-import type { ExperimentManifest, Sample } from '@together/protocol';
+// measured-distance drawing stands in while it loads or if WebGL is unavailable.
+import { Component, lazy, Suspense, useMemo, type ReactNode } from 'react';
+import type { ExperimentManifest, Sample, SourceKind } from '@together/protocol';
+import type { SceneExtras, TemplateId } from '../scene/types';
 import { resolveSceneState, sceneTemplate } from './integrations';
 
-type SceneViewType = ComponentType<{ template: string; state: unknown; bindings?: unknown; reducedMotion?: boolean; chrome?: boolean; className?: string }>;
-
-const SCENE_MODULES = import.meta.glob(['../scene/index.ts', '../scene/index.tsx', '../scene/SceneView.tsx']);
-const sceneKey = ['../scene/index.ts', '../scene/index.tsx', '../scene/SceneView.tsx'].find((k) => SCENE_MODULES[k]);
-const LazySceneView: SceneViewType | null = sceneKey
-  ? (lazy(async () => {
-      const mod = (await SCENE_MODULES[sceneKey]!()) as { SceneView?: SceneViewType };
-      if (!mod.SceneView) throw new Error('SceneView not exported yet');
-      return { default: mod.SceneView };
-    }) as unknown as SceneViewType)
-  : null;
+const LazySceneView = lazy(() => import('../scene/SceneView').then((m) => ({ default: m.SceneView })));
 
 class SceneBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -30,8 +21,8 @@ export interface SceneInputs {
   t?: number;
 }
 
-export function SceneStage({ manifest, inputs, latest, unit, reducedMotion }: {
-  manifest: ExperimentManifest; inputs: SceneInputs; latest: number | undefined; unit: string; reducedMotion: boolean;
+export function SceneStage({ manifest, inputs, extras, source, latest, unit, reducedMotion }: {
+  manifest: ExperimentManifest; inputs: SceneInputs; extras: SceneExtras; source: SourceKind; latest: number | undefined; unit: string; reducedMotion: boolean;
 }) {
   const templateId = manifest.visualization.scene;
   const template = useMemo(() => sceneTemplate(templateId), [templateId]);
@@ -54,12 +45,12 @@ export function SceneStage({ manifest, inputs, latest, unit, reducedMotion }: {
   }, [hasTemplate, template, inputs, manifest.visualization.bindings]);
 
   const fallback = <DistanceDrawing value={latest} unit={unit} />;
-  if (!LazySceneView || !hasTemplate || !state) return <div className="lab-scene">{fallback}</div>;
+  if (!hasTemplate || !state) return <div className="lab-scene">{fallback}</div>;
   return (
     <div className="lab-scene">
       <SceneBoundary fallback={fallback}>
         <Suspense fallback={fallback}>
-          <LazySceneView template={templateId} state={state} reducedMotion={reducedMotion} />
+          <LazySceneView template={templateId as TemplateId} state={state as never} source={source} extras={extras} reducedMotion={reducedMotion} />
         </Suspense>
       </SceneBoundary>
     </div>

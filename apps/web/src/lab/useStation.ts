@@ -59,7 +59,7 @@ export function useStation(): Station {
     try {
       const { adapter: a, fromRuntime: rt } = await createAdapter(next, opts);
       adapter.current = a;
-      if (a.source) setObserved(a.source);
+      if (a.source === 'synthetic-fixture') setObserved(a.source);
       setFromRuntime(rt);
       a.onStatus((s: StatusEvent) => {
         if (adapter.current !== a) return;
@@ -110,5 +110,5 @@ export function useStation(): Station {
     Promise.resolve().then(() => (recording ? a.start([], runId) : a.stop())).catch(() => { /* recording is tracked by the Lab */ });
   }, []);
 
-  return { choice, source: choice ? observed ?? CHOICE_SOURCE[choice] : null, state, detail, profile, rateHz, fromRuntime, samples, version, lastSampleAt, connect, disconnect, mark, adapter, capture };
+  return { choice, source: choice ? observed ?? (CHOICE_SOURCE[choice] === 'synthetic-fixture' ? 'synthetic-fixture' : null) : null, state, detail, profile, rateHz, fromRuntime, samples, version, lastSampleAt, connect, disconnect, mark, adapter, capture };
 }

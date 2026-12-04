@@ -1,16 +1,21 @@
 // The Lab: the live phenomenon on the main stage, a slim rail for question -> prediction -> conditions ->
 // record -> result, and Compare / Notebook views. Space records or stops; R starts a new trial.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import type { CompileReport, ExperimentManifest, Sample, Variable } from '@together/protocol';
+import type { SceneExtras } from '../scene/types';
+import { periodFromEvents, validPoints } from './analysis';
 import { SourceIndicator } from '../design';
 import { useStation as useSharedStation } from '../state';
-import { RehearsalAdapter, type ConnectChoice } from './adapters';
+import type { ConnectChoice } from './adapters';
+import { SceneDemoGate } from '../scene/SceneDemoGate';
+import { DemoRunner, type DemoControls } from './DemoRunner';
+import { HypothesisArenaSlot, LiveEquationSlot, PrintButtonSlot } from './embeds';
 import { ComparePanel } from './ComparePanel';
-import { compileFor, convert, knownExperimentIds, latestNumeric, loadExperiment, type LoadedExperiment } from './integrations';
+import { compileFor, convert, knownExperimentIds, latestNumeric, loadDraft, loadExperiment, type LoadedExperiment } from './integrations';
 import { NotebookPanel } from './NotebookPanel';
 import type { LabTrial, Note, Prediction } from './notebook';
-import { analyseTrial, channelFor, eventTimes, modelAt, primaryVariable } from './runAnalysis';
+import { analyseTrial, channelFor, comparisonSpec, eventTimes, liveEvents, modelAt, primaryVariable } from './runAnalysis';
 import { SceneStage, type SceneInputs } from './SceneStage';
 import { StationPanel } from './StationPanel';
 import { TracePlot, type Trace } from './TracePlot';
@@ -40,9 +45,17 @@ const store = {
 
 export default function LabPage() {
   const { experimentId } = useParams();
+  const [params] = useSearchParams();
   const id = experimentId ?? DEFAULT_EXPERIMENT;
+  const draft = params.get('draft') === '1';
+  const demo = params.get('demo') === '1';
   const [loaded, setLoaded] = useState<LoadedExperiment | null>(null);
-  useEffect(() => { let live = true; setLoaded(null); void loadExperiment(id).then((r) => live && setLoaded(r)); return () => { live = false; }; }, [id]);
+  useEffect(() => {
+    let live = true;
+    setLoaded(null);
+    void (draft ? Promise.resolve(loadDraft(id)) : loadExperiment(id)).then((r) => live && setLoaded(r));
+    return () => { live = false; };
+  }, [id, draft]);
 
   if (!loaded) return <main className="lab lab-loading" aria-busy="true"><p>Loading experiment…</p></main>;
   if (!loaded.manifest) {
@@ -55,10 +68,15 @@ export default function LabPage() {
       </main>
     );
   }
-  return <Lab key={loaded.manifest.id} manifest={loaded.manifest} />;
+  return (
+    <>
+      <Lab key={`${loaded.manifest.id}:${draft}:${demo}`} manifest={loaded.manifest} draft={draft} demo={demo} />
+      <SceneDemoGate />
+    </>
+  );
 }
 
-function Lab({ manifest }: { manifest: ExperimentManifest }) {
+function Lab({ manifest, draft, demo }: { manifest: ExperimentManifest; draft: boolean; demo: boolean }) {
   const station = useStation();
   const shared = useSharedStation();
   const reducedMotion = useReducedMotion();
@@ -86,23 +104,36 @@ function Lab({ manifest }: { manifest: ExperimentManifest }) {
   const [names, setNames] = useState('');
   const recordBtn = useRef<HTMLButtonElement>(null);
 
-  // Connect automatically only when a real instrument has been found; otherwise the student chooses.
+  // Drafts and the demo run only on rehearsal data. Otherwise connect automatically only when the bridge
+  // reports a real instrument; else the student chooses.
+  const rehearsalOnly = draft || demo;
   const autoTried = useRef(false);
-  useEffect(() => { const stop = shared.start?.(); return () => stop?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (rehearsalOnly) return; const stop = shared.start?.(); return () => stop?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (autoTried.current || station.choice) return;
+    if (rehearsalOnly) { autoTried.current = true; void connectTo('rehearsal'); return; }
     const link = shared.link as string;
-    if (link === 'bridge' || link === 'feed') { autoTried.current = true; void station.connect(link as ConnectChoice); }
-    else if (link === 'offline') autoTried.current = true;
-  }, [shared.link, station]);
+    if (link === 'bridge') { autoTried.current = true; void connectTo('bridge'); }
+    else if (link !== 'probing') autoTried.current = true;
+  }, [shared.link, station]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (station.choice && station.rateHz > 0) setStationOpen(false); }, [station.choice, station.rateHz > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const numeric = (vid: string) => { const n = Number(inputs[vid]); return inputs[vid]?.trim() && Number.isFinite(n) ? n : undefined; };
   const lengthVar = conditionVars.find((v) => v.quantity === 'length');
+  const lengthM = (() => { if (!lengthVar) return undefined; const L = numeric(lengthVar.id); return L !== undefined ? convert(L, lengthVar.unit, 'm') : undefined; })();
+  const pendulum = manifest.visualization.scene === 'pendulum';
+  function connectTo(choice: ConnectChoice) {
+    return station.connect(choice, { lengthM: lengthM ?? 0.4, pendulum, manifest });
+  }
+  // Synthetic stations take the pendulum length at construction: rebuild them when L changes (not mid-recording).
+  const builtFor = useRef<number | undefined>(undefined);
   useEffect(() => {
-    const a = station.adapter.current;
-    if (a instanceof RehearsalAdapter && lengthVar) { const L = numeric(lengthVar.id); const m = L !== undefined ? convert(L, lengthVar.unit, 'm') : undefined; if (m) a.setCondition(m); }
-  }); // runs each render; setCondition ignores unchanged values
+    if (station.choice !== 'rehearsal' && station.choice !== 'sandbox') { builtFor.current = undefined; return; }
+    if (builtFor.current === undefined) { builtFor.current = lengthM ?? 0.4; return; }
+    if (recording || lengthM === undefined || lengthM <= 0 || Math.abs(lengthM - builtFor.current) < 1e-9) return;
+    const id = setTimeout(() => { builtFor.current = lengthM; void connectTo(station.choice!); }, 450);
+    return () => clearTimeout(id);
+  }, [lengthM, station.choice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selected = trials.find((t) => t.id === selectedId) ?? null;
   const missingConditions = conditionVars.filter((v) => numeric(v.id) === undefined);
@@ -140,7 +171,7 @@ function Lab({ manifest }: { manifest: ExperimentManifest }) {
     }));
     const base: LabTrial = {
       id: recording.id, index: trials.length + 1, conditions, manual, prediction: prediction ?? undefined, startedAt: recording.startedAt,
-      endedAt: new Date().toISOString(), state: samples.length ? state : 'interrupted', source: station.source ?? 'synthetic-fixture',
+      endedAt: new Date().toISOString(), state: samples.length ? state : 'interrupted', source: samples[0]?.source ?? station.source ?? 'synthetic-fixture',
       station: station.profile ? { label: station.profile.label, transport: station.profile.transport, configurationHash: station.profile.configurationHash } : null,
       t0: samples[0]?.t ?? 0, samples, derived: {}, results: [], notes: [], analysisBy: 'lab', roles: assignment(trials.length + 1),
     };
@@ -233,6 +264,34 @@ function Lab({ manifest }: { manifest: ExperimentManifest }) {
     return { series, values, t: atT };
   }, [station.version, selected, recording, cursorT, inputs, trials]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Analysis results the scene draws beside the frame; renderers never compute these themselves.
+  const sceneExtras: SceneExtras = useMemo(() => {
+    const reviewing = selected && !recording;
+    const Lraw = lengthVar ? (reviewing ? selected.conditions[lengthVar.id] : numeric(lengthVar.id)) : undefined;
+    const predictedPeriodS = Lraw !== undefined ? modelAt(manifest, Lraw) ?? null : null;
+    const passNode = manifest.analysis.find((n) => n.op === 'threshold_events');
+    let passes: number[] = [];
+    let measuredPeriodS: number | null = null;
+    if (reviewing) {
+      passes = passNode ? eventTimes(selected.derived[passNode.id])?.times ?? [] : [];
+      const r = selected.results.find((x) => x.nodeId === comparisonSpec(manifest).yNode);
+      measuredPeriodS = r?.ok ? r.value ?? null : null;
+    } else {
+      const ev = liveEvents(manifest, live.filter((x) => x.t >= latestT - 10));
+      passes = ev?.times ?? [];
+      if (ev) { const p = periodFromEvents(ev.times, ev.perCycle, 2); measuredPeriodS = p.ok ? p.value ?? null : null; }
+    }
+    const src = reviewing ? selected.samples : live;
+    const tEnd = reviewing ? (cursorT !== null ? selected.t0 + cursorT : src.at(-1)?.t ?? 0) : latestT;
+    const recent = validPoints(src.filter((x) => x.t <= tEnd && x.t >= tEnd - 2));
+    const k = convert(1, unit, 'm');
+    return {
+      passes, passesEvidence: 'derived', measuredPeriodS, predictedPeriodS,
+      modelT0: passes[0] ?? (reviewing ? selected.t0 : undefined),
+      trailM: k === undefined ? undefined : recent.v.map((v) => v * k), trailEvidence: 'measured',
+    };
+  }, [station.version, selected, recording, cursorT, inputs]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const addNote = () => {
     if (!selected || !noteText.trim()) return;
     const note: Note = { id: `n-${Date.now()}`, text: noteText.trim(), author: assignment(selected.index)?.observer ?? 'group', createdAt: new Date().toISOString(), ...(noteRange ? { t0: noteRange[0], t1: noteRange[1] } : {}) };
@@ -253,6 +312,41 @@ function Lab({ manifest }: { manifest: ExperimentManifest }) {
   };
 
   const sourceNow = showing.source;
+  const { yNode, model: theory } = comparisonSpec(manifest);
+  const arenaTrials = trials.flatMap((t) => {
+    const x = lengthVar ? t.conditions[lengthVar.id] : undefined;
+    const r = t.results.find((res) => res.nodeId === yNode);
+    return t.state === 'completed' && x !== undefined && r?.ok && r.value !== undefined ? [{ id: t.id, x, y: r.value, sy: r.uncertainty }] : [];
+  });
+  /** Symbol values for the live equation: inputs from the trial's setup, output from its measured result. */
+  const equationValues = (t: LabTrial) => {
+    const out: Record<string, { value: number; unit: string; evidence: string; source: string }> = {};
+    if (!theory) return out;
+    for (const [name, sym] of Object.entries(theory.symbols)) {
+      const vid = sym.from?.startsWith('var:') ? sym.from.slice(4) : undefined;
+      const raw = vid ? t.conditions[vid] ?? t.manual[vid]?.value : undefined;
+      const unitFrom = manifest.variables.find((v) => v.id === vid)?.unit ?? sym.unit;
+      const v = raw !== undefined ? convert(raw, unitFrom, sym.unit) : sym.value;
+      if (v !== undefined) out[name] = { value: v, unit: sym.unit, evidence: raw !== undefined ? 'measured' : 'predicted', source: raw !== undefined ? `trial ${t.index}` : 'constant' };
+    }
+    const r = t.results.find((res) => res.nodeId === yNode);
+    if (r?.ok && r.value !== undefined) out[theory.output.symbol] = { value: r.value, unit: r.unit ?? theory.output.unit, evidence: 'derived', source: `trial ${t.index}` };
+    return out;
+  };
+  const demoControls: DemoControls = {
+    ready: () => station.choice !== null && station.rateHz > 0,
+    predict: () => {
+      if (!prompt) return;
+      const pick = prompt.choices?.find((c) => c.includes('1.4')) ?? prompt.choices?.[0] ?? '';
+      setPredDraft(pick);
+      setPrediction({ kind: prompt.kind, value: pick, unit: prompt.unit, committedAt: new Date().toISOString() });
+    },
+    setLength: (m) => { if (lengthVar) setInputs((c) => ({ ...c, [lengthVar.id]: String(convert(m, 'm', lengthVar.unit) ?? m) })); },
+    record: () => start(),
+    stop: () => stop(),
+    newTrial: () => newTrial(),
+    showCompare: () => setView('compare'),
+  };
   const latest = latestNumeric(showing.samples);
   const remaining = Math.max(0, manifest.acquisition.durationS - elapsed);
   const lastResult = recording ? null : selected;
@@ -262,11 +356,13 @@ function Lab({ manifest }: { manifest: ExperimentManifest }) {
       <header className="lab-top">
         <div className="lab-title">
           <h1>{manifest.title}</h1>
+          {draft && <p className="lab-draft">Draft from Studio · rehearsal only</p>}
         </div>
         <div className="lab-source">
+          {!draft && <PrintButtonSlot experimentId={manifest.id} />}
           {sourceNow
             ? <SourceIndicator source={sourceNow} detail={showing.label === 'Live' ? undefined : showing.label} />
-            : <span className="lab-nosource" role="status">No data source</span>}
+            : <span className="lab-nosource" role="status">{station.choice ? 'Waiting for data' : 'No data source'}</span>}
         </div>
       </header>
 
@@ -281,9 +377,10 @@ function Lab({ manifest }: { manifest: ExperimentManifest }) {
             {selected && !recording && view === 'live' && <button type="button" className="lab-link" onClick={() => setSelectedId(null)}>Back to live</button>}
           </div>
 
+          {demo && <DemoRunner controls={demoControls} />}
           {view === 'live' && (
             <>
-              <SceneStage manifest={manifest} inputs={sceneInputs} latest={latest} unit={unit} reducedMotion={reducedMotion} />
+              <SceneStage manifest={manifest} inputs={sceneInputs} extras={sceneExtras} source={sourceNow ?? 'synthetic-fixture'} latest={latest} unit={unit} reducedMotion={reducedMotion} />
               <TracePlot
                 title={recording ? 'Live recording' : selected ? `Trial ${selected.index} recording` : 'Live readings, last 20 seconds'}
                 traces={plotTraces}
@@ -296,7 +393,13 @@ function Lab({ manifest }: { manifest: ExperimentManifest }) {
               {selected && !recording && <p className="lab-hint">Drag on the graph to note a time range.</p>}
             </>
           )}
-          {view === 'compare' && <ComparePanel manifest={manifest} report={report} trials={trials} />}
+          {view === 'compare' && (
+            <>
+              <ComparePanel manifest={manifest} report={report} trials={trials} />
+              <HypothesisArenaSlot experiment={manifest} trials={arenaTrials} locked={!!recording}
+                onPick={(x: number) => { if (lengthVar) { setInputs((c) => ({ ...c, [lengthVar.id]: String(x) })); setView('live'); setSelectedId(null); } }} />
+            </>
+          )}
           {view === 'notebook' && (
             <NotebookPanel manifest={manifest} trials={trials} station={station.profile} explanation={explanation}
               onDeleteNote={(tid, nid) => setTrials((ts) => ts.map((t) => (t.id === tid ? { ...t, notes: t.notes.filter((n) => n.id !== nid) } : t)))} />
@@ -304,7 +407,8 @@ function Lab({ manifest }: { manifest: ExperimentManifest }) {
         </main>
 
         <aside className="lab-rail" aria-label="Investigation steps">
-          <StationPanel manifest={manifest} report={report} station={station} open={stationOpen} onToggle={setStationOpen} />
+          <StationPanel manifest={manifest} report={report} station={station} open={stationOpen} onToggle={setStationOpen}
+            onConnect={(c) => void connectTo(c)} only={rehearsalOnly ? ['rehearsal', 'sandbox'] : undefined} />
 
           <section className="lab-card" aria-labelledby="lab-q">
             <h2 id="lab-q" className="lab-h">Question</h2>
@@ -390,6 +494,9 @@ function Lab({ manifest }: { manifest: ExperimentManifest }) {
                 ))}
                 {lastResult.results.length === 0 && <li data-ok="false">No result could be calculated from this recording.</li>}
               </ul>
+              {lastResult.model && comparisonSpec(manifest).model && (
+                <LiveEquationSlot model={comparisonSpec(manifest).model} values={equationValues(lastResult)} />
+              )}
               {lastResult.model && <p className="lab-model">Theory {lastResult.model.value.toFixed(2)} {lastResult.model.unit}. {lastResult.model.verdict}</p>}
               {manualVars.filter((v) => v.quantity === 'time').map((v) => (
                 <label key={v.id} className="lab-field">

@@ -205,3 +205,18 @@ function modelComparison(manifest: ExperimentManifest, conditions: Record<string
   }
   return { label: model.label, value: theory, unit: model.output.unit, verdict };
 }
+
+/**
+ * Event times for the live view, from the manifest's own event-detection step applied to the live window
+ * (derived from measured data; used for the scene's pass marks before a trial is analysed).
+ */
+export function liveEvents(manifest: ExperimentManifest, samples: Sample[]): { times: number[]; perCycle: number } | undefined {
+  const node = manifest.analysis.find((n) => n.op === 'threshold_events');
+  if (!node) return undefined;
+  const { t, v } = validPoints(samples);
+  if (v.length < 3) return { times: [], perCycle: 1 };
+  const p = node.params as { level?: number; direction?: string; hysteresis?: number };
+  const consumer = manifest.analysis.find((n) => n.op === 'period_estimate' && Object.values(n.inputs).includes(`node:${node.id}`));
+  const perCycle = Number((consumer?.params as { eventsPerCycle?: number } | undefined)?.eventsPerCycle ?? 1);
+  return { times: thresholdEvents(t, v, Number(p.level ?? median(v)), p.direction === 'rising' ? 'rising' : 'falling', Number(p.hysteresis ?? 0)), perCycle };
+}

@@ -48,6 +48,17 @@ export async function loadExperiment(id: string): Promise<LoadedExperiment> {
   return { problems: [`No experiment called “${id}” was found.`], origin: 'none' };
 }
 
+/** A Studio draft saved in this browser: localStorage["together.draft.<id>"] = {manifest, savedAt}. */
+export function loadDraft(id: string): LoadedExperiment {
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(`together.draft.${id}`); } catch { /* storage unavailable */ }
+  if (!raw) return { problems: [`No draft of “${id}” is saved in this browser.`], origin: 'draft' };
+  try {
+    const rec = JSON.parse(raw) as { manifest?: unknown };
+    return rec.manifest ? parse(rec.manifest, 'draft') : { problems: ['The saved draft is empty.'], origin: 'draft' };
+  } catch { return { problems: ['The saved draft could not be read.'], origin: 'draft' }; }
+}
+
 export function knownExperimentIds(): string[] {
   return Object.keys(YAML_FILES).map((k) => k.split('/').at(-2)!).filter((id) => !id.startsWith('_'));
 }
