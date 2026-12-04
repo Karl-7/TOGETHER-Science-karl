@@ -1,0 +1,1271 @@
+#!/usr/bin/env python3
+"""TOGETHER Science local bridge.
+
+Reads an Atech board over USB serial (or a recorded NDJSON file, or a labelled synthetic rehearsal),
+normalizes every packet into protocol Samples using the capability registry, and
+serves them on ws://127.0.0.1:8787 as BridgeMessage JSON. Commands from the app
+are BridgeCommand JSON; only allowlisted `indicate` states ever reach the board.
+
+    python bridge/bridge.py --port COM4
+    python bridge/bridge.py --simulate
+    python bridge/bridge.py --source replay --file fixtures/recorded/<file>.ndjson
+
+See bridge/README.md for every option.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import hashlib
+import json
+import logging
+import math
+import random
+import statistics
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import deque
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+BRIDGE_VERSION = "0.1.0"
+PROTOCOL_VERSION = "0.1.0"
+DEFAULT_WS_PORT = 8787
+LOCAL_HOST = "127.0.0.1"
+REPO = Path(__file__).resolve().parent.parent
+DEFAULT_REGISTRY = REPO / "registry"
+
+OUT_OF_RANGE_MM = 32767
+VALID_TOF_STATUS = (5, 9)
+MAX_LINE_BYTES = 16384
+MAX_COMMAND_BYTES = 4096
+RATE_WINDOW_S = 5.0
+STALE_AFTER_S = 3.0
+
+log = logging.getLogger("bridge")
+
+
+def host_clock() -> float:
+    """Host monotonic seconds. perf_counter is monotonic and sub-microsecond on Windows,
+    where time.monotonic() only ticks every ~16 ms."""
+    return time.perf_counter()
+
+
+# ------------------------------------------------------------------------------------------
+# Registry and key resolution
+# ------------------------------------------------------------------------------------------
+
+INSTANCE = "<instance>"
+
+
+class Registry:
+    """ModuleDescriptor JSON files from registry/modules."""
+
+    def __init__(self, modules: dict[str, dict]):
+        self.modules = modules
+
+    @classmethod
+    def load(cls, root: Path) -> "Registry":
+        modules = {}
+        for f in sorted((root / "modules").glob("*.json")):
+            d = json.loads(f.read_text(encoding="utf-8"))
+            modules[d["id"]] = d
+        if not modules:
+            raise FileNotFoundError(f"no module descriptors in {root / 'modules'}")
+        return cls(modules)
+
+    def channel(self, module_id: str, channel_id: str) -> Optional[dict]:
+        for c in self.modules.get(module_id, {}).get("channels", []):
+            if c["id"] == channel_id:
+                return c
+        return None
+
+
+@dataclass
+class Resolved:
+    module_id: str
+    instance: str
+    channel_id: str
+
+
+class KeyResolver:
+    """Maps a firmware event key to (module, instance, channel).
+
+    Instances come from the boot report or the command line. Keys from instances
+    nobody declared are inferred from the registry templates (`<instance>_min_distance`),
+    using the packet's `source` to settle bare-instance keys such as a button's.
+    """
+
+    def __init__(self, registry: Registry):
+        self.registry = registry
+        self.instances: dict[str, str] = {}  # instance -> module id
+        self._exact: dict[str, Resolved] = {}
+
+    def declare(self, instance: str, module_id: str) -> bool:
+        if module_id not in self.registry.modules or self.instances.get(instance) == module_id:
+            return False
+        self.instances[instance] = module_id
+        for channel_id, template in self.registry.modules[module_id].get("eventKeys", {}).items():
+            self._exact[template.replace(INSTANCE, instance)] = Resolved(module_id, instance, channel_id)
+        return True
+
+    def resolve(self, key: str, source: Optional[str] = None) -> Optional[Resolved]:
+        hit = self._exact.get(key)
+        if hit and (source is None or source == hit.module_id):
+            return hit
+        best: Optional[tuple[int, str, str]] = None
+        for module_id, mod in self.registry.modules.items():
+            if source is not None and source != module_id:
+                continue
+            for channel_id, template in mod.get("eventKeys", {}).items():
+                if not template.startswith(INSTANCE):
+                    continue
+                suffix = template[len(INSTANCE):]
+                if suffix == "":
+                    if source != module_id:
+                        continue  # a bare key only resolves with its module named
+                    instance = key
+                elif key.endswith(suffix) and len(key) > len(suffix):
+                    instance = key[: -len(suffix)]
+                else:
+                    continue
+                if best is None or len(suffix) > best[0]:
+                    best = (len(suffix), module_id, instance)
+        if best is None:
+            return hit
+        _, module_id, instance = best
+        self.declare(instance, module_id)
+        return self._exact.get(key)
+
+
+# ------------------------------------------------------------------------------------------
+# NDJSON framing
+# ------------------------------------------------------------------------------------------
+
+
+class LineSplitter:
+    """Splits a byte stream into complete lines; keeps the partial tail for the next chunk.
+    A line longer than MAX_LINE_BYTES is dropped whole (counted in `overflows`)."""
+
+    def __init__(self, max_bytes: int = MAX_LINE_BYTES):
+        self.max_bytes = max_bytes
+        self._buf = bytearray()
+        self._discarding = False
+        self.overflows = 0
+
+    def feed(self, data: bytes) -> list[str]:
+        lines: list[str] = []
+        start = 0
+        while True:
+            nl = data.find(b"\n", start)
+            if nl < 0:
+                break
+            if self._discarding:
+                self._discarding = False
+            else:
+                self._buf += data[start:nl]
+                lines.append(self._buf.decode("utf-8", errors="replace").rstrip("\r"))
+            self._buf.clear()
+            start = nl + 1
+        if not self._discarding:
+            self._buf += data[start:]
+            if len(self._buf) > self.max_bytes:
+                self._buf.clear()
+                self._discarding = True
+                self.overflows += 1
+        return lines
+
+
+def parse_packet(line: str) -> Optional[dict]:
+    """One wire line -> packet dict, or None for anything that is not an Atech JSON packet."""
+    line = line.strip()
+    if not line.startswith("{"):
+        return None
+    try:
+        packet = json.loads(line)
+    except ValueError:
+        return None
+    if not isinstance(packet, dict) or packet.get("type") not in ("event", "boot", "ack"):
+        return None
+    if not isinstance(packet.get("payload"), dict):
+        return None
+    return packet
+
+
+# ------------------------------------------------------------------------------------------
+# Rates and normalization
+# ------------------------------------------------------------------------------------------
+
+
+class RateMeter:
+    """Events per second over the last RATE_WINDOW_S seconds of host receive time."""
+
+    def __init__(self, window_s: float = RATE_WINDOW_S):
+        self.window_s = window_s
+        self._t: dict[str, deque[float]] = {}
+
+    def add(self, channel: str, t: float) -> None:
+        q = self._t.setdefault(channel, deque())
+        q.append(t)
+        while q and t - q[0] > self.window_s:
+            q.popleft()
+
+    def rates(self, now: float) -> dict[str, float]:
+        out = {}
+        for ch, q in self._t.items():
+            while q and now - q[0] > self.window_s:
+                q.popleft()
+            if len(q) >= 2 and q[-1] > q[0]:
+                out[ch] = round((len(q) - 1) / (q[-1] - q[0]), 2)
+            else:
+                out[ch] = 0.0
+        return out
+
+
+@dataclass
+class Arrival:
+    """One packet as received: host monotonic time, host wall time (ms), source sequence."""
+    packet: dict
+    t_host: float
+    wall_ms: float
+    src_seq: Optional[int] = None
+    gap_before: bool = False
+
+
+class Normalizer:
+    def __init__(self, registry: Registry, resolver: KeyResolver, station_id: str, source_kind: str):
+        self.registry = registry
+        self.resolver = resolver
+        self.station_id = station_id
+        self.source_kind = source_kind
+        self.counters: dict[str, int] = {}
+        self.last_frame: dict[str, int] = {}
+        self.last_device_ms: dict[str, int] = {}
+        self.unknown_keys: set[str] = set()
+
+    def normalize(self, a: Arrival) -> list[dict]:
+        p = a.packet.get("payload", {})
+        if a.packet.get("type") != "event" or not isinstance(p.get("key"), str):
+            return []
+        hit = self.resolver.resolve(p["key"], p.get("source"))
+        if hit is None:
+            self.unknown_keys.add(p["key"])
+            return []
+        cap = self.registry.channel(hit.module_id, hit.channel_id)
+        if cap is None:
+            return []
+        quality: list[str] = []
+        value = p.get("value")
+        if cap["shape"] == "grid":
+            value, quality = self._grid(p, cap)
+        elif cap["id"] == "tof.min_distance" or cap["quantity"]["unit"] == "mm":
+            if isinstance(value, (int, float)) and value >= OUT_OF_RANGE_MM:
+                quality.append("out-of-range")
+        if value is None or (isinstance(value, dict) and cap["shape"] != "grid"):
+            return []
+
+        ch = cap["id"]
+        frame = p.get("frame")
+        if isinstance(frame, int):
+            seq = frame
+            prev = self.last_frame.get(ch)
+            if prev is not None:
+                if frame == prev:
+                    quality.append("duplicate")
+                elif frame > prev + 1:
+                    quality.append("gap-before")
+                elif frame < prev:
+                    quality.append("gap-before")  # the board restarted its frame counter
+            self.last_frame[ch] = frame
+        else:
+            seq = self.counters.get(ch, 0)
+            self.counters[ch] = seq + 1
+        if a.gap_before and "gap-before" not in quality:
+            quality.append("gap-before")
+
+        t_ms = p.get("t_ms")
+        if isinstance(t_ms, (int, float)):
+            t, domain = t_ms / 1000.0, "device-monotonic"
+            prev_ms = self.last_device_ms.get(ch)
+            if prev_ms is not None and t_ms < prev_ms:
+                quality.append("clock-regression")
+            self.last_device_ms[ch] = int(t_ms)
+        else:
+            t, domain = a.t_host, "host-monotonic"
+        if self.source_kind == "synthetic-fixture":
+            domain = "fixture"
+        if cap.get("calibrationRequired"):
+            quality.append("uncalibrated")
+
+        sample = {
+            "stationId": self.station_id,
+            "channelId": ch,
+            "seq": seq,
+            "t": round(t, 6),
+            "clockDomain": domain,
+            "hostReceivedAt": round(a.wall_ms, 1),
+            "value": value,
+            "unit": cap["quantity"]["unit"],
+            "source": self.source_kind,
+            "quality": quality or ["ok"],
+            "raw": p,
+        }
+        return [sample]
+
+    @staticmethod
+    def _grid(p: dict, cap: dict) -> tuple[Optional[dict], list[str]]:
+        vals = p.get("value")
+        if not isinstance(vals, list) or not vals:
+            return None, []
+        rows = p.get("rows")
+        cols = p.get("cols")
+        if not (isinstance(rows, int) and isinstance(cols, int) and rows * cols == len(vals)):
+            side = int(round(len(vals) ** 0.5))
+            if side * side != len(vals):
+                return None, []
+            rows = cols = side
+        status = p.get("status")
+        has_status = isinstance(status, list) and len(status) == len(vals)
+        out: list[Optional[float]] = []
+        for i, v in enumerate(vals):
+            ok = isinstance(v, (int, float)) and 0 < v < OUT_OF_RANGE_MM
+            if has_status and status[i] not in VALID_TOF_STATUS:
+                ok = False
+            out.append(v if ok else None)
+        quality = [] if any(v is not None for v in out) else ["out-of-range"]
+        return {"rows": rows, "cols": cols, "values": out}, quality
+
+
+# ------------------------------------------------------------------------------------------
+# Station profile
+# ------------------------------------------------------------------------------------------
+
+
+@dataclass
+class StationInfo:
+    station_id: str
+    label: str
+    board_id: str
+    firmware_name: str
+    firmware_version: str
+    ports: dict[str, list[int]] = field(default_factory=dict)  # instance -> ports
+    observed: set[str] = field(default_factory=set)  # channel ids seen
+    boot: Optional[dict] = None
+
+
+def build_profile(info: StationInfo, registry: Registry, resolver: KeyResolver,
+                  rates: dict[str, float], counts: dict[str, int]) -> Optional[dict]:
+    if not resolver.instances:
+        return None
+    modules = [{"moduleId": m, "instance": inst, "ports": info.ports.get(inst, [])}
+               for inst, m in sorted(resolver.instances.items())]
+    channels = []
+    for inst, m in sorted(resolver.instances.items()):
+        for cap in registry.modules[m]["channels"]:
+            if cap["id"] not in info.observed:
+                continue
+            c = json.loads(json.dumps(cap))
+            if counts.get(cap["id"], 0) >= 20 and rates.get(cap["id"]):
+                c["rateHz"] = rates[cap["id"]]
+                c["evidence"] = "measured-on-configuration"
+            channels.append(c)
+    identity = {
+        "boardId": info.board_id,
+        "firmware": [info.firmware_name, info.firmware_version],
+        "modules": modules,
+        "channels": sorted(c["id"] for c in channels),
+    }
+    config_hash = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return {
+        "stationId": info.station_id,
+        "label": info.label,
+        "boardId": info.board_id,
+        "firmware": {"name": info.firmware_name, "version": info.firmware_version},
+        "transport": "bridge-ws",
+        "modules": modules,
+        "channels": channels,
+        "calibrations": [],
+        "configurationHash": "sha256:" + config_hash,
+    }
+
+
+# ------------------------------------------------------------------------------------------
+# Sources (each runs in its own thread and calls back into the asyncio loop)
+# ------------------------------------------------------------------------------------------
+
+OnArrival = Callable[[Arrival], None]
+OnState = Callable[[str, str], None]
+
+
+class Source:
+    kind = "physical-live"
+    can_act = False
+
+    def __init__(self, on_arrival: OnArrival, on_state: OnState):
+        self.on_arrival = on_arrival
+        self.on_state = on_state
+        self.stop_event = threading.Event()
+        self.stats: dict[str, Any] = {"lines": 0, "packets": 0, "ignored_lines": 0}
+        self._thread: Optional[threading.Thread] = None
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self.run, name=type(self).__name__, daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self.stop_event.set()
+
+    def run(self) -> None:  # pragma: no cover - overridden
+        raise NotImplementedError
+
+    def send_action(self, key: str, value: Any, timeout: float = 2.0) -> dict:
+        raise RuntimeError("this source cannot send actions to the board")
+
+
+class SerialSource(Source):
+    """USB serial: newline-delimited JSON at 115200 baud. Reconnects when the port drops."""
+
+    can_act = True
+
+    def __init__(self, port: Optional[str], baud: int, on_arrival: OnArrival, on_state: OnState,
+                 retry_s: float = 2.0):
+        super().__init__(on_arrival, on_state)
+        self.port = port
+        self.baud = baud
+        self.retry_s = retry_s
+        self._ser = None
+        self._write_lock = threading.Lock()
+        self._acks: dict[str, tuple[threading.Event, list]] = {}
+        self.stats.update({"reconnects": 0, "overflows": 0})
+        from atech.runtime import encode_action  # the SDK's own action envelope
+        from atech.runtime.models import Action
+        self._encode = lambda key, value: encode_action(Action(key=key, value=value))
+
+    def _pick_port(self) -> Optional[str]:
+        if self.port:
+            return self.port
+        from atech.runtime import discover_ports
+        found = discover_ports()
+        return found[0].device if found else None
+
+    def _open(self, port: str):
+        import serial  # pyserial
+        if port.startswith(("loop://", "socket://", "rfc2217://")):
+            return serial.serial_for_url(port, baudrate=self.baud, timeout=0.05, write_timeout=1)
+        return serial.Serial(port, self.baud, timeout=0.05, write_timeout=1)
+
+    def run(self) -> None:
+        import serial
+        first = True
+        while not self.stop_event.is_set():
+            port = self._pick_port()
+            if not port:
+                self.on_state("disconnected", "no Atech board found on USB")
+                self.stop_event.wait(self.retry_s)
+                continue
+            try:
+                ser = self._open(port)
+            except (serial.SerialException, OSError) as exc:
+                text = str(exc)
+                held = "denied" in text.lower() or "busy" in text.lower() or "in use" in text.lower()
+                detail = f"{port} is held by another program" if held else f"cannot open {port}: {text}"
+                self.on_state("disconnected" if first else "recovering", detail)
+                self.stop_event.wait(self.retry_s)
+                continue
+            if not first:
+                self.stats["reconnects"] += 1
+            first = False
+            self._ser = ser
+            self.on_state("connected-unverified", f"{port} open, waiting for data")
+            splitter = LineSplitter()
+            gap = self.stats["reconnects"] > 0
+            try:
+                while not self.stop_event.is_set():
+                    data = ser.read(ser.in_waiting or 1)
+                    if not data:
+                        continue
+                    t_host, wall = host_clock(), time.time() * 1000.0
+                    for line in splitter.feed(data):
+                        self.stats["lines"] += 1
+                        packet = parse_packet(line)
+                        if packet is None:
+                            self.stats["ignored_lines"] += 1
+                            continue
+                        if packet["type"] == "ack":
+                            self._deliver_ack(packet["payload"])
+                            continue
+                        self.stats["packets"] += 1
+                        self.on_arrival(Arrival(packet, t_host, wall, None, gap))
+                        gap = False
+                    self.stats["overflows"] = splitter.overflows
+            except (serial.SerialException, OSError) as exc:
+                self.on_state("interrupted", f"{port} lost: {exc}")
+            finally:
+                self._ser = None
+                try:
+                    ser.close()
+                except Exception:
+                    pass
+            self.stop_event.wait(self.retry_s)
+
+    def _deliver_ack(self, payload: dict) -> None:
+        box = self._acks.get(str(payload.get("action")))
+        if box:
+            box[1].append(payload)
+            box[0].set()
+
+    def send_action(self, key: str, value: Any, timeout: float = 2.0) -> dict:
+        ser = self._ser
+        if ser is None:
+            raise RuntimeError("the board is not connected")
+        ev, got = threading.Event(), []
+        self._acks[key] = (ev, got)
+        try:
+            with self._write_lock:
+                ser.write(self._encode(key, value))
+            if not ev.wait(timeout):
+                raise RuntimeError(f"no acknowledgement for {key} within {timeout:g} s")
+            return got[0]
+        finally:
+            self._acks.pop(key, None)
+
+
+class HttpFeedSource(Source):
+    """The local feed at /events?after=N, which answers {"state", "events": [[seq, packet], ...]}.
+
+    The first answer is history and is skipped. Packets carry no device time, so each one is
+    stamped with the host time of the poll that returned it: timestamp resolution is the poll
+    interval. A jump in the feed's sequence numbers (history overflowed between polls, or the
+    feed restarted) marks the next sample gap-before.
+    """
+
+    def __init__(self, url: str, poll_s: float, on_arrival: OnArrival, on_state: OnState):
+        super().__init__(on_arrival, on_state)
+        self.url = url
+        self.poll_s = poll_s
+        self.cursor: Optional[int] = None
+        self.stats.update({"polls": 0, "empty_polls": 0, "poll_errors": 0, "seq_gaps": 0,
+                           "lost_events": 0, "skipped_history": 0, "poll_ms": []})
+
+    def _get(self) -> dict:
+        q = urllib.parse.urlencode({"after": self.cursor or 0})
+        sep = "&" if "?" in self.url else "?"
+        with urllib.request.urlopen(f"{self.url}{sep}{q}", timeout=2) as r:
+            return json.loads(r.read())
+
+    def handle_answer(self, data: dict, t_host: float, wall: float) -> None:
+        """Process one feed answer (separate from run() so it can be tested without HTTP)."""
+        events = [e for e in data.get("events", []) if isinstance(e, list) and len(e) == 2]
+        state = str(data.get("state", ""))
+        if self.cursor is None:
+            self.cursor = max((int(e[0]) for e in events), default=0)
+            self.stats["skipped_history"] = len(events)
+            self.on_state("connected-unverified", f"feed: {state}")
+            return
+        if not events:
+            self.stats["empty_polls"] += 1
+            if "unavailable" in state.lower():
+                self.on_state("interrupted", f"feed: {state}")
+            return
+        seqs = [int(e[0]) for e in events]
+        if max(seqs) <= self.cursor:  # the feed restarted and replayed its history
+            self.cursor = max(seqs)
+            self.stats["seq_gaps"] += 1
+            self.on_state("recovering", "feed restarted; history skipped")
+            return
+        gap = False
+        for seq, packet in sorted(events, key=lambda e: int(e[0])):
+            seq = int(seq)
+            if seq <= self.cursor:
+                continue
+            if seq > self.cursor + 1:
+                self.stats["seq_gaps"] += 1
+                self.stats["lost_events"] += seq - self.cursor - 1
+                gap = True
+            self.cursor = seq
+            self.stats["lines"] += 1
+            if not isinstance(packet, dict) or packet.get("type") not in ("event", "boot"):
+                self.stats["ignored_lines"] += 1
+                continue
+            self.stats["packets"] += 1
+            self.on_arrival(Arrival(packet, t_host, wall, seq, gap))
+            gap = False
+
+    def run(self) -> None:
+        down = False
+        while not self.stop_event.is_set():
+            t0 = host_clock()
+            try:
+                data = self._get()
+            except (urllib.error.URLError, OSError, ValueError) as exc:
+                self.stats["poll_errors"] += 1
+                if not down:
+                    self.on_state("interrupted" if self.cursor is not None else "disconnected",
+                                  f"feed unreachable: {exc}")
+                    down = True
+                self.stop_event.wait(1.0)
+                continue
+            t_host, wall = host_clock(), time.time() * 1000.0
+            if down:
+                down = False
+                self.on_state("recovering", "feed reachable again")
+            self.stats["polls"] += 1
+            pm = self.stats["poll_ms"]
+            if len(pm) < 100000:
+                pm.append((t_host - t0) * 1000.0)
+            self.handle_answer(data, t_host, wall)
+            self.stop_event.wait(max(0.0, self.poll_s - (host_clock() - t0)))
+
+
+class ReplaySource(Source):
+    """Replays a recorded NDJSON file ({"host_t", "seq", "packet"} per line) at recorded pace."""
+
+    kind = "physical-recorded"
+
+    def __init__(self, path: Path, loop_forever: bool, on_arrival: OnArrival, on_state: OnState):
+        super().__init__(on_arrival, on_state)
+        self.path = path
+        self.loop_forever = loop_forever
+
+    def run(self) -> None:
+        rows = []
+        for line in self.path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                rows.append(json.loads(line))
+        self.on_state("connected-unverified", f"replaying {self.path.name}")
+        while not self.stop_event.is_set():
+            start = host_clock()
+            t_first = rows[0].get("host_t", 0.0) if rows else 0.0
+            for row in rows:
+                delay = (row.get("host_t", 0.0) - t_first) - (host_clock() - start)
+                if delay > 0 and self.stop_event.wait(delay):
+                    return
+                packet = row.get("packet")
+                if isinstance(packet, dict):
+                    self.stats["packets"] += 1
+                    self.on_arrival(Arrival(packet, host_clock(), time.time() * 1000.0, row.get("seq")))
+            if not self.loop_forever:
+                self.on_state("completed", "replay finished")
+                return
+
+
+class SimulateSource(Source):
+    """Synthetic rehearsal data in the stream-tof wire format, labelled synthetic-fixture.
+
+    A flat target swings between ~150 and ~450 mm in front of the centre zones of an 8x8
+    grid, with a wall at ~1200 mm behind it and a ring of no-target edge zones. Every packet
+    carries "synthetic": true, and every Sample is source "synthetic-fixture" with the
+    "fixture" clock, so it can never be mistaken for a measurement.
+    """
+
+    kind = "synthetic-fixture"
+    INSTANCE = "tof"
+
+    def __init__(self, rate_hz: float, seed: int, on_arrival: OnArrival, on_state: OnState):
+        super().__init__(on_arrival, on_state)
+        self.rate_hz = rate_hz
+        self.rng = random.Random(seed)
+
+    def frame(self, n: int) -> tuple[list[int], list[int]]:
+        t = n / self.rate_hz
+        target = 300.0 + 150.0 * math.sin(2 * math.pi * t / 4.0)
+        dist, status = [], []
+        for r in range(8):
+            for c in range(8):
+                if r in (0, 7) and c in (0, 7):
+                    dist.append(0)
+                    status.append(255)
+                    continue
+                base = target if 2 <= r <= 5 and 2 <= c <= 5 else 1200.0
+                dist.append(max(1, int(round(base + self.rng.gauss(0.0, 4.0)))))
+                status.append(5)
+        return dist, status
+
+    def run(self) -> None:
+        self.on_state("connected-unverified", "Rehearsal: synthetic data, not a measurement")
+        period = 1.0 / self.rate_hz
+        start = host_clock()
+        n = 0
+        while not self.stop_event.is_set():
+            n += 1
+            dist, status = self.frame(n)
+            t_ms = int(round(n * period * 1000))
+            valid = [d for d, st in zip(dist, status) if st in VALID_TOF_STATUS and d > 0]
+            common = {"unit": "mm", "frame": n, "t_ms": t_ms, "source": "distance_sensor", "synthetic": True}
+            zones = {"type": "event", "payload": {"event_type": "sensor", "key": f"{self.INSTANCE}_zones",
+                                                  "value": dist, "status": status, "rows": 8, "cols": 8, **common}}
+            nearest = {"type": "event", "payload": {"event_type": "sensor", "key": f"{self.INSTANCE}_min_distance",
+                                                    "value": min(valid) if valid else OUT_OF_RANGE_MM, **common}}
+            for packet in (zones, nearest):
+                self.stats["packets"] += 1
+                self.on_arrival(Arrival(packet, host_clock(), time.time() * 1000.0, n))
+            if self.stop_event.wait(max(0.0, start + n * period - host_clock())):
+                return
+
+
+# ------------------------------------------------------------------------------------------
+# Indicate: the only commands that may reach the board
+# ------------------------------------------------------------------------------------------
+
+INDICATE_COLOURS: dict[str, Optional[dict]] = {
+    "ready": {"r": 0, "g": 40, "b": 0},
+    "recording": {"r": 60, "g": 0, "b": 0},
+    "done": {"r": 0, "g": 0, "b": 60},
+    "off": None,
+}
+INDICATOR_MODULES = ("neopixel",)
+
+
+def indicate_action(state: str, instances: dict[str, str]) -> Optional[tuple[str, Any]]:
+    """Allowlisted mapping from an indicate state to one board action, or None if not possible."""
+    if state not in INDICATE_COLOURS:
+        return None
+    inst = next((i for i, m in sorted(instances.items()) if m in INDICATOR_MODULES), None)
+    if inst is None:
+        return None
+    colour = INDICATE_COLOURS[state]
+    return (f"{inst}_clear", "") if colour is None else (f"{inst}_fill", colour)
+
+
+# ------------------------------------------------------------------------------------------
+# Evidence statistics
+# ------------------------------------------------------------------------------------------
+
+
+def percentiles(xs: list[float], ps=(1, 5, 25, 50, 75, 95, 99)) -> dict[str, float]:
+    if not xs:
+        return {}
+    s = sorted(xs)
+    out = {}
+    for p in ps:
+        k = (len(s) - 1) * p / 100.0
+        lo, hi = int(k), min(int(k) + 1, len(s) - 1)
+        out[f"p{p}"] = round(s[lo] + (s[hi] - s[lo]) * (k - lo), 3)
+    out["max"] = round(s[-1], 3)
+    out["min"] = round(s[0], 3)
+    return out
+
+
+def interval_stats(times_s: list[float], gap_factor: float = 2.5) -> dict[str, Any]:
+    if len(times_s) < 2:
+        return {"n": len(times_s)}
+    dt = [(b - a) * 1000.0 for a, b in zip(times_s, times_s[1:])]
+    span = times_s[-1] - times_s[0]
+    period = span * 1000.0 / (len(times_s) - 1)  # mean period: robust when packets arrive in bursts
+    gaps = [d for d in dt if period > 0 and d > gap_factor * period]
+    return {
+        "n": len(times_s),
+        "span_s": round(span, 3),
+        "rate_hz": round((len(times_s) - 1) / span, 3) if span > 0 else None,
+        "interval_ms": {**percentiles(dt), "mean": round(statistics.fmean(dt), 3),
+                        "stdev": round(statistics.pstdev(dt), 3)},
+        "gaps": {"rule": f"interval > {gap_factor} x mean period ({round(gap_factor * period, 1)} ms)",
+                 "count": len(gaps), "longest_ms": round(max(gaps), 1) if gaps else 0.0},
+    }
+
+
+class Evidence:
+    """Collects arrival times per channel and per packet variant for the evidence file."""
+
+    def __init__(self):
+        self.t0 = host_clock()
+        self.by_channel: dict[str, list[float]] = {}
+        self.device_ms: dict[str, list[float]] = {}
+        self.by_variant: dict[str, list[float]] = {}
+        self.values: dict[str, list[float]] = {}
+        self.quality: dict[str, dict[str, int]] = {}
+
+    @staticmethod
+    def variant(packet: dict) -> str:
+        p = packet.get("payload", {})
+        extras = sorted(k for k in p if k not in ("event_type", "key", "value"))
+        return f"{p.get('key')}[{','.join(extras)}]"
+
+    def add(self, a: Arrival, samples: list[dict]) -> None:
+        self.by_variant.setdefault(self.variant(a.packet), []).append(a.t_host)
+        for s in samples:
+            ch = s["channelId"]
+            self.by_channel.setdefault(ch, []).append(a.t_host)
+            if s["clockDomain"] == "device-monotonic":
+                self.device_ms.setdefault(ch, []).append(s["t"])
+            q = self.quality.setdefault(ch, {})
+            for f in s["quality"]:
+                q[f] = q.get(f, 0) + 1
+            if isinstance(s["value"], (int, float)) and "out-of-range" not in s["quality"]:
+                self.values.setdefault(ch, []).append(float(s["value"]))
+
+    def report(self, meta: dict, source_stats: dict) -> dict:
+        channels = {}
+        for ch, ts in self.by_channel.items():
+            entry = {"host_arrival": interval_stats(ts), "quality": self.quality.get(ch, {})}
+            if ch in self.device_ms:
+                entry["device_clock"] = interval_stats(self.device_ms[ch])
+            vals = self.values.get(ch)
+            if vals:
+                entry["values"] = {"n": len(vals), **percentiles(vals, (5, 50, 95))}
+            channels[ch] = entry
+        stats = dict(source_stats)
+        pm = stats.pop("poll_ms", None)
+        if pm:
+            stats["poll_round_trip_ms"] = percentiles(pm, (50, 95, 99))
+        return {
+            **meta,
+            "channels": channels,
+            "packet_variants": {k: interval_stats(v) for k, v in sorted(self.by_variant.items())},
+            "source_stats": stats,
+        }
+
+
+# ------------------------------------------------------------------------------------------
+# The bridge: asyncio core, WebSocket server
+# ------------------------------------------------------------------------------------------
+
+
+@dataclass(eq=False)
+class Client:
+    ws: Any
+    queue: asyncio.Queue
+    run_id: Optional[str] = None
+    channels: Optional[set[str]] = None
+    dropped: int = 0
+
+
+def origin_allowed(origin: Optional[str], extra: set[str]) -> bool:
+    """No Origin header (non-browser client), a localhost page, or an origin named on the
+    command line. Blocks other web pages from reading the board through the browser."""
+    if origin is None:
+        return True
+    if origin in extra:
+        return True
+    try:
+        host = urllib.parse.urlsplit(origin).hostname
+    except ValueError:
+        return False
+    return host in ("localhost", "127.0.0.1", "::1")
+
+
+def validate_command(msg: Any) -> Optional[str]:
+    """Returns an error text, or None when the command matches BridgeCommand."""
+    if not isinstance(msg, dict):
+        return "command must be a JSON object"
+    t = msg.get("type")
+    if t == "describe":
+        return None
+    if t == "start":
+        if not isinstance(msg.get("runId"), str) or not msg["runId"]:
+            return "start needs runId"
+        ch = msg.get("channels")
+        if not isinstance(ch, list) or not all(isinstance(c, str) for c in ch):
+            return "start needs channels (list of channel ids)"
+        return None
+    if t == "stop":
+        return None if isinstance(msg.get("runId"), str) else "stop needs runId"
+    if t == "indicate":
+        return None if msg.get("state") in INDICATE_COLOURS else "indicate state must be ready, recording, done or off"
+    return f"unknown command type {t!r}"
+
+
+class Bridge:
+    def __init__(self, args: argparse.Namespace, registry: Registry):
+        self.args = args
+        self.registry = registry
+        self.resolver = KeyResolver(registry)
+        self.info = StationInfo(args.station_id, args.label, args.board, args.firmware_name, args.firmware_version)
+        for spec in args.module or []:
+            parts = spec.split(":")
+            module_id, instance = parts[0], parts[1] if len(parts) > 1 else parts[0]
+            ports = [int(x) for x in parts[2].split(",")] if len(parts) > 2 and parts[2] else []
+            if module_id not in registry.modules:
+                raise SystemExit(f"--module {spec}: {module_id!r} is not in the registry")
+            self.resolver.declare(instance, module_id)
+            self.info.ports[instance] = ports
+        self.source: Optional[Source] = None
+        self.normalizer: Optional[Normalizer] = None
+        self.rates = RateMeter()
+        self.counts: dict[str, int] = {}
+        self.clients: set[Client] = set()
+        self.pending: list[dict] = []
+        self.state = "disconnected"
+        self.detail = "starting"
+        self.last_data: Optional[float] = None
+        self.profile: Optional[dict] = None
+        self.evidence = Evidence()
+        self.record_file = None
+        self.record_t0: Optional[float] = None
+        self.record_n = 0
+        self.loop: Optional[asyncio.AbstractEventLoop] = None
+        self.allowed_origins = set(args.allow_origin or [])
+
+    # ---- thread -> loop ----------------------------------------------------------------
+    def on_arrival(self, a: Arrival) -> None:
+        assert self.loop is not None
+        self.loop.call_soon_threadsafe(self._arrival, a)
+
+    def on_state(self, state: str, detail: str) -> None:
+        assert self.loop is not None
+        self.loop.call_soon_threadsafe(self._set_state, state, detail)
+
+    # ---- loop side -----------------------------------------------------------------------
+    def _arrival(self, a: Arrival) -> None:
+        assert self.normalizer is not None
+        if self.record_file is not None:
+            if self.record_t0 is None:
+                self.record_t0 = a.t_host
+            self.record_n += 1
+            row = {"host_t": round(a.t_host - self.record_t0, 4),
+                   "seq": a.src_seq if a.src_seq is not None else self.record_n, "packet": a.packet}
+            self.record_file.write(json.dumps(row, separators=(", ", ": ")) + "\n")
+        if a.packet.get("type") == "boot":
+            self._boot(a.packet.get("payload", {}))
+            return
+        before = (set(self.resolver.instances.items()), set(self.info.observed))
+        samples = self.normalizer.normalize(a)
+        self.evidence.add(a, samples)
+        for s in samples:
+            ch = s["channelId"]
+            self.info.observed.add(ch)
+            self.rates.add(ch, a.t_host)
+            self.counts[ch] = self.counts.get(ch, 0) + 1
+        if samples:
+            self.last_data = a.t_host
+            self.pending.extend(samples)
+            if self.state not in ("ready", "recording"):
+                synthetic = self.normalizer.source_kind == "synthetic-fixture"
+                self._set_state("ready", "Rehearsal: synthetic data, not a measurement" if synthetic else "data flowing")
+        if (set(self.resolver.instances.items()), set(self.info.observed)) != before:
+            self._refresh_profile(announce=True)
+
+    def _boot(self, payload: dict) -> None:
+        self.info.boot = payload
+        changed = False
+        for m in payload.get("modules", []) or []:
+            if isinstance(m, dict) and m.get("instance") and m.get("module"):
+                changed |= self.resolver.declare(str(m["instance"]), str(m["module"]))
+                if m.get("ok") is False:
+                    self._broadcast({"type": "log", "level": "warn",
+                                     "message": f"board reports module {m['instance']} ({m['module']}) not ok"})
+        self._broadcast({"type": "log", "level": "info",
+                         "message": f"board booted (reset reason {payload.get('reset_reason', '?')})"})
+        if changed:
+            self._refresh_profile(announce=True)
+
+    def _refresh_profile(self, announce: bool) -> None:
+        self.profile = build_profile(self.info, self.registry, self.resolver,
+                                     self.rates.rates(host_clock()), self.counts)
+        if announce:
+            self._broadcast(self._hello())
+
+    def _hello(self) -> dict:
+        return {"type": "hello", "bridgeVersion": BRIDGE_VERSION, "protocol": PROTOCOL_VERSION,
+                "station": self.profile}
+
+    def _status(self, client: Optional[Client] = None) -> dict:
+        state = self.state
+        if client is not None and client.run_id and state == "ready":
+            state = "recording"
+        return {"type": "status", "state": state, "detail": self.detail,
+                "observedRateHz": self.rates.rates(host_clock())}
+
+    def _set_state(self, state: str, detail: str) -> None:
+        if (state, detail) == (self.state, self.detail):
+            return
+        self.state, self.detail = state, detail
+        log.info("state %s: %s", state, detail)
+        for c in list(self.clients):
+            self._send(c, self._status(c))
+
+    def _send(self, c: Client, msg: dict) -> None:
+        try:
+            c.queue.put_nowait(json.dumps(msg, separators=(",", ":")))
+        except asyncio.QueueFull:
+            c.dropped += 1
+
+    def _broadcast(self, msg: dict) -> None:
+        for c in list(self.clients):
+            self._send(c, msg)
+
+    async def _flush_loop(self) -> None:
+        while True:
+            await asyncio.sleep(self.args.batch_ms / 1000.0)
+            if not self.pending:
+                continue
+            batch, self.pending = self.pending, []
+            for c in list(self.clients):
+                sel = [s for s in batch if c.channels is None or s["channelId"] in c.channels]
+                if c.run_id:
+                    sel = [{**s, "runId": c.run_id} for s in sel]
+                if sel:
+                    self._send(c, {"type": "samples", "samples": sel})
+
+    async def _status_loop(self) -> None:
+        last_profile_rates = 0.0
+        while True:
+            await asyncio.sleep(1.0)
+            now = host_clock()
+            if self.last_data is not None and now - self.last_data > STALE_AFTER_S and self.state in ("ready", "recording"):
+                self._set_state("interrupted", f"no data for {now - self.last_data:.0f} s")
+            if now - last_profile_rates > 10.0 and self.info.observed:
+                last_profile_rates = now
+                self._refresh_profile(announce=False)
+            for c in list(self.clients):
+                self._send(c, self._status(c))
+                if c.dropped:
+                    self._send(c, {"type": "log", "level": "warn",
+                                   "message": f"{c.dropped} messages dropped: client is reading too slowly"})
+                    c.dropped = 0
+
+    async def _writer(self, c: Client) -> None:
+        while True:
+            text = await c.queue.get()
+            await c.ws.send(text)
+
+    async def handler(self, ws) -> None:
+        c = Client(ws, asyncio.Queue(maxsize=1000))
+        self.clients.add(c)
+        writer = asyncio.create_task(self._writer(c))
+        self._send(c, self._hello())
+        self._send(c, self._status(c))
+        try:
+            async for raw in ws:
+                await self._command(c, raw)
+        except Exception as exc:  # connection closed or broken
+            log.debug("client ended: %s", exc)
+        finally:
+            self.clients.discard(c)
+            writer.cancel()
+
+    async def _command(self, c: Client, raw: Any) -> None:
+        if isinstance(raw, bytes) or len(raw) > MAX_COMMAND_BYTES:
+            self._send(c, {"type": "log", "level": "error", "message": "commands are JSON text up to 4 KB"})
+            return
+        try:
+            msg = json.loads(raw)
+        except ValueError:
+            self._send(c, {"type": "log", "level": "error", "message": "command is not valid JSON"})
+            return
+        err = validate_command(msg)
+        if err:
+            self._send(c, {"type": "log", "level": "error", "message": err})
+            return
+        t = msg["type"]
+        if t == "describe":
+            self._refresh_profile(announce=False)
+            self._send(c, self._hello())
+            self._send(c, self._status(c))
+        elif t == "start":
+            c.run_id = msg["runId"]
+            c.channels = set(msg["channels"]) or None
+            unknown = sorted((c.channels or set()) - self.info.observed)
+            if unknown:
+                self._send(c, {"type": "log", "level": "warn",
+                               "message": f"no data yet on {', '.join(unknown)}"})
+            self._send(c, self._status(c))
+        elif t == "stop":
+            if msg["runId"] != c.run_id:
+                self._send(c, {"type": "log", "level": "warn", "message": f"run {msg['runId']} is not active"})
+                return
+            c.run_id, c.channels = None, None
+            self._send(c, self._status(c))
+        elif t == "indicate":
+            await self._indicate(c, msg["state"])
+
+    async def _indicate(self, c: Client, state: str) -> None:
+        action = indicate_action(state, self.resolver.instances)
+        if action is None:
+            self._send(c, {"type": "log", "level": "info",
+                           "message": "indicate ignored: no light module on this station"})
+            return
+        if self.source is None or not self.source.can_act:
+            self._send(c, {"type": "log", "level": "info",
+                           "message": "indicate ignored: this source cannot send to the board"})
+            return
+        key, value = action
+        try:
+            ack = await asyncio.to_thread(self.source.send_action, key, value)
+        except Exception as exc:
+            self._send(c, {"type": "log", "level": "warn", "message": f"indicate {state}: {exc}"})
+            return
+        ok = bool(ack.get("ok"))
+        self._send(c, {"type": "log", "level": "info" if ok else "warn",
+                       "message": f"indicate {state}: board {'acknowledged' if ok else 'refused: ' + str(ack.get('error'))}"})
+
+    # ---- run -----------------------------------------------------------------------------
+    def make_source(self) -> Source:
+        a = self.args
+        if a.source == "serial":
+            return SerialSource(a.port, a.baud, self.on_arrival, self.on_state)
+        if a.source == "http-feed":
+            return HttpFeedSource(a.url, a.poll_ms / 1000.0, self.on_arrival, self.on_state)
+        if a.source == "replay":
+            if not a.file:
+                raise SystemExit("--source replay needs --file")
+            return ReplaySource(Path(a.file), a.loop, self.on_arrival, self.on_state)
+        if a.source == "simulate":
+            return SimulateSource(a.sim_rate, a.seed, self.on_arrival, self.on_state)
+        raise SystemExit(f"unknown source {a.source}")
+
+    async def run(self) -> int:
+        from websockets.asyncio.server import serve
+
+        self.loop = asyncio.get_running_loop()
+        self.source = self.make_source()
+        self.normalizer = Normalizer(self.registry, self.resolver, self.args.station_id, self.source.kind)
+        if self.args.record:
+            Path(self.args.record).parent.mkdir(parents=True, exist_ok=True)
+            self.record_file = open(self.args.record, "w", encoding="utf-8", newline="\n")
+        if self.resolver.instances:
+            self._refresh_profile(announce=False)
+
+        def check_origin(connection, request):
+            if not origin_allowed(request.headers.get("Origin"), self.allowed_origins):
+                return connection.respond(403, "origin not allowed\n")
+            return None
+
+        started = time.time()
+        async with serve(self.handler, LOCAL_HOST, self.args.ws_port, process_request=check_origin,
+                         max_size=MAX_COMMAND_BYTES * 4, ping_interval=20) as server:
+            self.ws_port = server.sockets[0].getsockname()[1] if server.sockets else self.args.ws_port
+            log.info("serving ws://%s:%d (source: %s)", LOCAL_HOST, self.ws_port, self.args.source)
+            self.source.start()
+            tasks = [asyncio.create_task(self._flush_loop()), asyncio.create_task(self._status_loop())]
+            try:
+                if self.args.duration:
+                    await asyncio.sleep(self.args.duration)
+                else:
+                    await asyncio.Future()
+            finally:
+                self.source.stop()
+                for t in tasks:
+                    t.cancel()
+                if self.record_file:
+                    self.record_file.close()
+        if self.args.evidence:
+            self.write_evidence(started)
+        return 0
+
+    def write_evidence(self, started_wall: float) -> None:
+        a = self.args
+        meta = {
+            "kind": "together.evidence/feed-rate",
+            "date": time.strftime("%Y-%m-%d", time.localtime(started_wall)),
+            "started_at": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(started_wall)),
+            "duration_s": a.duration,
+            "source": {"type": a.source, "port": a.port if a.source == "serial" else None},
+            "station": {"board": a.board, "modules": sorted(f"{m}:{i}" for i, m in self.resolver.instances.items()),
+                        "firmware": f"{a.firmware_name}@{a.firmware_version}"},
+            "clock": "host perf_counter (monotonic) at the moment each chunk was read",
+            "bridge": BRIDGE_VERSION,
+            "unknown_keys": sorted(self.normalizer.unknown_keys) if self.normalizer else [],
+        }
+        report = self.evidence.report(meta, self.source.stats if self.source else {})
+        Path(a.evidence).parent.mkdir(parents=True, exist_ok=True)
+        Path(a.evidence).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        log.info("evidence written to %s", a.evidence)
+
+
+def analyze_recordings(files: list[Path], registry: Registry, args: argparse.Namespace) -> dict:
+    """Rate, jitter and gap statistics of recorded NDJSON files ({"host_t", "seq", "packet"})."""
+    out: dict[str, Any] = {"kind": "together.evidence/recorded-rate", "bridge": BRIDGE_VERSION,
+                           "station": {"board": args.board, "modules": args.module or [],
+                                       "firmware": f"{args.firmware_name}@{args.firmware_version}"},
+                           "clock": "host_t: host receive time in seconds, as written by the recorder",
+                           "recordings": {}}
+    for f in files:
+        resolver = KeyResolver(registry)
+        norm = Normalizer(registry, resolver, args.station_id, "physical-recorded")
+        ev = Evidence()
+        seqs: list[int] = []
+        for line in f.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            packet = row.get("packet")
+            if not isinstance(packet, dict):
+                continue
+            if isinstance(row.get("seq"), int):
+                seqs.append(row["seq"])
+            a = Arrival(packet, float(row.get("host_t", 0.0)), 0.0, row.get("seq"))
+            ev.add(a, norm.normalize(a))
+        rep = ev.report({}, {})
+        rep.pop("source_stats", None)
+        missing = sum(b - a - 1 for a, b in zip(seqs, seqs[1:]) if b > a + 1)
+        rep["sequence"] = {"first": seqs[0] if seqs else None, "last": seqs[-1] if seqs else None,
+                           "missing": missing, "rule": "recorder sequence numbers; a jump means packets lost before recording"}
+        rep["unknown_keys"] = sorted(norm.unknown_keys)
+        out["recordings"][str(f.as_posix())] = rep
+    return out
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(description="TOGETHER Science local bridge: Atech board -> ws://127.0.0.1:8787")
+    p.add_argument("--source", choices=["serial", "replay", "simulate", "http-feed"], default="serial",
+                   metavar="{serial,replay,simulate}",
+                   help="serial (default): the board on USB; replay: a recorded NDJSON file; simulate: synthetic rehearsal")
+    p.add_argument("--port", help="serial port, e.g. COM5 (default: first Atech board found)")
+    p.add_argument("--baud", type=int, default=115200)
+    p.add_argument("--simulate", action="store_true",
+                   help="same as --source simulate: labelled synthetic-fixture samples, no hardware")
+    p.add_argument("--sim-rate", type=float, default=15.0, help="frames per second in --simulate")
+    p.add_argument("--seed", type=int, default=1, help="noise seed for --simulate")
+    p.add_argument("--file", help="NDJSON recording for --source replay")
+    p.add_argument("--loop", action="store_true", help="replay the file forever")
+    # development only: poll an HTTP endpoint that answers {"events": [[seq, packet], ...]}
+    p.add_argument("--url", default="http://127.0.0.1:8766/events", help=argparse.SUPPRESS)
+    p.add_argument("--poll-ms", type=float, default=20.0, help=argparse.SUPPRESS)
+    p.add_argument("--ws-port", type=int, default=DEFAULT_WS_PORT)
+    p.add_argument("--registry", default=str(DEFAULT_REGISTRY))
+    p.add_argument("--station-id", default="station-1")
+    p.add_argument("--label", default="Atech 10-port station")
+    p.add_argument("--board", default="10port", help="board id from `atech list-boards`")
+    p.add_argument("--firmware-name", default="unidentified")
+    p.add_argument("--firmware-version", default="0")
+    p.add_argument("--module", action="append", metavar="MODULE[:INSTANCE[:PORTS]]",
+                   help="declare a placed module, e.g. distance_sensor:distance:4 (repeatable)")
+    p.add_argument("--allow-origin", action="append", help="extra browser origin allowed to connect")
+    p.add_argument("--batch-ms", type=float, default=50.0, help="samples batching interval")
+    p.add_argument("--record", help="write every packet to this NDJSON file")
+    p.add_argument("--duration", type=float, help="stop after this many seconds")
+    p.add_argument("--evidence", help="with --duration or --analyze: write rate/jitter statistics to this JSON file")
+    p.add_argument("--analyze", nargs="+", metavar="NDJSON",
+                   help="no server: compute rate/jitter statistics from recordings and exit")
+    p.add_argument("-v", "--verbose", action="store_true")
+    return p
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    args = build_parser().parse_args(argv)
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s", stream=sys.stderr)
+    if args.simulate:
+        args.source = "simulate"
+    if args.source == "simulate":
+        if args.label == build_parser().get_default("label"):
+            args.label = "Rehearsal station (synthetic data)"
+        if args.firmware_name == "unidentified":
+            args.firmware_name, args.firmware_version = "rehearsal-simulator", BRIDGE_VERSION
+        if not args.module:
+            args.module = [f"distance_sensor:{SimulateSource.INSTANCE}:4"]
+    registry = Registry.load(Path(args.registry))
+    if args.analyze:
+        if not args.evidence:
+            raise SystemExit("--analyze needs --evidence <out.json>")
+        report = analyze_recordings([Path(f) for f in args.analyze], registry, args)
+        Path(args.evidence).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.evidence).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        log.info("evidence written to %s", args.evidence)
+        return 0
+    if args.evidence and not args.duration:
+        raise SystemExit("--evidence needs --duration")
+    try:
+        return asyncio.run(Bridge(args, registry).run())
+    except KeyboardInterrupt:
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
