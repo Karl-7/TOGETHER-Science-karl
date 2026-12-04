@@ -1,0 +1,183 @@
+{
+  "schema": "together.claims/0.1",
+  "updated": "2026-12-04",
+  "statusVocabulary": ["live-tested", "software-tested", "recorded-real", "simulated", "proposed", "blocked"],
+  "rule": "software-tested only when a referee test in tests/referee that was run passes; results in evidence/referee/vitest-results.json (224 passed / 12 failed of 236).",
+  "claims": [
+    {
+      "claim": "period_estimate recovers a known period from jittered events and from a noisy sine via zero_crossings, with SE = sd/sqrt(cycles)",
+      "status": "software-tested",
+      "evidence": "tests/referee/operators.test.ts",
+      "method": "Hand-built events (T=1.37 s, ±20 ms jitter) and 25 Hz noisy sine; expected mean and SE computed independently",
+      "limitations": "Synthetic signals only; not checked on the real hero recording (none exists for a swinging pendulum)"
+    },
+    {
+      "claim": "period_estimate refuses fewer than 3 cycles and cannot be configured below 3",
+      "status": "software-tested",
+      "evidence": "tests/referee/operators.test.ts",
+      "method": "2-cycle event set -> TOO_FEW_CYCLES; minCycles 1 -> BAD_PARAMS; flat signal -> no period",
+      "limitations": ""
+    },
+    {
+      "claim": "linear_fit equals ordinary least squares (slope, intercept, standard errors, r²)",
+      "status": "software-tested",
+      "evidence": "tests/referee/operators.test.ts",
+      "method": "20 random data sets against a raw-sums closed form written in the test",
+      "limitations": "With an x series, flagged (out-of-range) y samples are NOT excluded: packages/operators/src/ops/fits.ts:32 (failing test)"
+    },
+    {
+      "claim": "fft finds a known tone and its amplitude, shows aliasing, and refuses non-uniform or flagged series",
+      "status": "software-tested",
+      "evidence": "tests/referee/operators.test.ts",
+      "method": "On-bin 2.5 Hz/A=3, off-bin 2.37 Hz, 13 Hz at fs 20 Hz folds to 7 Hz, 40% jitter refused",
+      "limitations": ""
+    },
+    {
+      "claim": "derivative is exact for quadratics on non-uniform grids and warns about noise",
+      "status": "software-tested",
+      "evidence": "tests/referee/operators.test.ts",
+      "method": "3t²-2t+1 on irregular t; cubic central-difference error h²; degC rate -> delta_degC/s; duplicated t refused",
+      "limitations": ""
+    },
+    {
+      "claim": "Units: absolute temperature conversions, affine misuse rejected, ppm != %RH, g0 != gram",
+      "status": "software-tested",
+      "evidence": "tests/referee/units.test.ts",
+      "method": "Textbook constants (298.15 K, -40 crossover, 9.80665 m/s²); compound degC units throw",
+      "limitations": "The compiler's own unit layer accepts 'g' as acceleration (packages/compiler/src/dims.ts:311,331) and treats dB/counts/ppm/%RH/ppb as interchangeable when @together/units does not know a unit (dims.ts:74-88)"
+    },
+    {
+      "claim": "Every registry channel unit is understood by @together/units and matches its quantity kind",
+      "status": "software-tested",
+      "evidence": "tests/referee/units.test.ts",
+      "method": "Iterates registry/modules/*.json",
+      "limitations": "Passed only after the registry owner fixed imu.accel 'gn' and mic.level '1' during this pass"
+    },
+    {
+      "claim": "The compiler refuses the five invalid teacher requests in docs/science/invalid-requests.md",
+      "status": "software-tested",
+      "evidence": "tests/referee/compiler.test.ts",
+      "method": "Each case applied as a patch to the hero manifest; asserts error code and readiness invalid",
+      "limitations": "Cases 3 and 5 give a message but no structured remedy"
+    },
+    {
+      "claim": "The compiler refuses 3-D velocity from one range channel, dB SPL from an uncalibrated mic, aliasing, die temperature as room temperature, a missing capability, and model dimension errors, with remedies",
+      "status": "software-tested",
+      "evidence": "tests/referee/compiler.test.ts",
+      "method": "Independent manifests against stations built from registry/modules",
+      "limitations": "Plain 'dB' (label 'Loudness') from mic.level compiles silently (repairs.ts:126); model-dimension errors have no structured remedy"
+    },
+    {
+      "claim": "The hero package compiles ready against a real-capability station",
+      "status": "software-tested",
+      "evidence": "tests/referee/compiler.test.ts",
+      "method": "Station = registry tof.min_distance at 30 Hz, the rate of the recorded dev-board configuration (fixtures/recorded/2026-12-04-distance-min-devboard-15s.ndjson, 31.4 Hz recomputed by the referee)",
+      "limitations": "On stock firmware (registry: 2 Hz) the hero is correctly refused (needs 8 Hz). The stream-tof profile rate is documented, not measured. Without a station the hero is 'invalid', not 'rehearsal-only'"
+    },
+    {
+      "claim": "No stale success: removing or slowing a capability changes readiness",
+      "status": "software-tested",
+      "evidence": "tests/referee/compiler.test.ts",
+      "method": "Same manifest and station object mutated in place, then recompiled",
+      "limitations": "A removed capability gives 'invalid' (registry-rate fallback, packages/compiler/src/context.ts:94) instead of 'missing-module'"
+    },
+    {
+      "claim": "Package unpack rejects traversal, absolute paths, code files, scripts in markdown, checksum tampering, oversized files, unsupported schema/format, symlinks, executables",
+      "status": "software-tested",
+      "evidence": "tests/referee/library.test.ts",
+      "method": "22 hostile archives, each one attack on a genuine hero package with metadata rebuilt via node:crypto",
+      "limitations": "Inline event handlers in markdown (<img onerror>) are accepted (packages/library/src/format.ts:147). No authenticity: anyone can rebuild valid metadata"
+    },
+    {
+      "claim": "A fork never inherits the hardware-tested badge",
+      "status": "software-tested",
+      "evidence": "tests/referee/library.test.ts",
+      "method": "forkManifest in id and version modes; toLibraryEntry.hardwareTested false",
+      "limitations": "The badge is self-declared (catalog.ts:25): a fork made by copying the folder, or any imported package, can still claim it"
+    },
+    {
+      "claim": "Runtime flags malformed lines, partial lines, duplicate seq, clock regression and 32767 without fabricating data",
+      "status": "software-tested",
+      "evidence": "tests/referee/runtime.test.ts",
+      "method": "parseLine, normalizeAtechPacket, LineSplitter, RunManager.ingest with crafted inputs",
+      "limitations": "LineSplitter keeps an over-long line that arrives in a single chunk (normalize.ts:228)"
+    },
+    {
+      "claim": "An interruption mid-trial keeps samples and adds no fabricated fill",
+      "status": "software-tested",
+      "evidence": "tests/referee/runtime.test.ts",
+      "method": "RunManager: ready -> trial -> 5 samples -> interrupted -> reconnect; timestamps compared exactly; executeAnalysis output checked",
+      "limitations": "Simulated status events; not tested by pulling a real cable"
+    },
+    {
+      "claim": "Synthetic samples are always labelled synthetic-fixture",
+      "status": "software-tested",
+      "evidence": "tests/referee/runtime.test.ts",
+      "method": "generateSynthetic for all four kinds; SyntheticAdapter; RunManager refuses mixing; synthetic package fixture through RecordedAdapter",
+      "limitations": "RecordedAdapter relabels normalized Sample lines as physical-recorded (packages/runtime/src/adapters/recorded.ts:102) - failing test"
+    },
+    {
+      "claim": "The recorded fixture replays as physical-recorded with its original values and timing",
+      "status": "recorded-real",
+      "evidence": "fixtures/recorded/2026-12-04-distance-min-static.ndjson; tests/referee/runtime.test.ts",
+      "method": "Values and host_t compared with an independent parse of the file; fake-clock playback order",
+      "limitations": "Only 39 timed events (2.00 Hz, stock 500 ms); the first 150 lines are the feed's history buffer and are dropped. Static target, no motion"
+    },
+    {
+      "claim": "Distance sensor min-distance rate on stock firmware is 2 Hz",
+      "status": "recorded-real",
+      "evidence": "fixtures/recorded/2026-12-04-distance-min-static.ndjson",
+      "method": "Referee recount: 39 timed events over 18.96 s, median interval 521 ms",
+      "limitations": "evidence/hardware/2026-12-04-feed-rate.json still states 9.638 Hz for this file because it counts the backlog"
+    },
+    {
+      "claim": "Distance sensor min-distance rate with the fast-loop tester firmware is about 31 Hz",
+      "status": "recorded-real",
+      "evidence": "fixtures/recorded/2026-12-04-distance-min-devboard-15s.ndjson",
+      "method": "Referee recount: 469 events over 14.92 s, median interval 30 ms, no seq gaps",
+      "limitations": "Window covered (values 1-2 mm); not the stream-tof profile"
+    },
+    {
+      "claim": "stream-tof firmware delivers 8x8 zones at 15 Hz",
+      "status": "proposed",
+      "evidence": "registry/modules/distance_sensor.json; evidence/firmware/",
+      "method": "Driver documentation and a firmware build log",
+      "limitations": "Not measured on hardware"
+    },
+    {
+      "claim": "planKits returns an optimal kit plan on small instances, and its schedule is feasible",
+      "status": "software-tested",
+      "evidence": "tests/referee/planner.test.ts",
+      "method": "60 random instances against an independent exhaustive carousel solver; per-session pool feasibility and once-per-group checks",
+      "limitations": "Exact mode only; greedy mode untested"
+    },
+    {
+      "claim": "Unknown module prices are never summed into a total",
+      "status": "software-tested",
+      "evidence": "tests/referee/planner.test.ts",
+      "method": "null price -> total null, status unknown, known sum only; a budget blocks unknown-priced purchases",
+      "limitations": ""
+    },
+    {
+      "claim": "Scene gaps stay gaps and predictions cannot bind as measured",
+      "status": "software-tested",
+      "evidence": "tests/referee/scene.test.ts",
+      "method": "resolveFrame over a 2 s data gap (with and without interpolation), 32767, missing source; model:/node:/model-var:/function sources labelled measured",
+      "limitations": "resolveFrame validates without variable context, so a var: bound to a model variable is only caught when validateBinding gets variables"
+    },
+    {
+      "claim": "Every shipped package's scene bindings validate against its scene template",
+      "status": "blocked",
+      "evidence": "tests/referee/scene.test.ts",
+      "method": "validateBindings for all 10 packages with their variables",
+      "limitations": "optics.sixty-four-pixels: minDistance <- node:nearest (derived) is rejected because the target allows only measured (packages/scene/src/templates/tofLattice.ts:49)"
+    },
+    {
+      "claim": "The hero package runs live on the board on COM4",
+      "status": "blocked",
+      "evidence": "",
+      "method": "",
+      "limitations": "Stock firmware gives 2 Hz but the hero needs 8 Hz; COM4 is held by another process; no live-tested run seen by the referee"
+    }
+  ]
+}

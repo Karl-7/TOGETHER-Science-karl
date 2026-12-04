@@ -1,0 +1,157 @@
+# Test fixture: an invalid request (3D velocity from one range channel) the compiler must refuse.
+# Speed as the slope of distance against time, checked against paper marks and a stopwatch.
+schema: together.experiment/0.1
+id: kinematics.car-velocity-3d
+version: 0.1.0
+title: Measure the 3D velocity of the car with the distance sensor
+summary: >-
+  Push a card slowly along a marked line away from the distance sensor, find its speed as the slope of
+  distance against time, and check it with paper marks and a stopwatch.
+family: kinematics
+learning:
+  question: How can you tell from a distance-time graph whether something moves at a constant speed, and how fast?
+  objective: >-
+    Read speed as the slope of a distance-time graph, state it with a standard error, explain why a slope fitted
+    over many samples is more trustworthy than a sample-to-sample derivative, and compare with an independent
+    marks-and-stopwatch measurement.
+  mode: guided
+  ageBand: 12-16
+  durationMin: { value: 35, basis: estimated }
+  prerequisites:
+    - Knows that speed = distance / time.
+  curriculum:
+    - framework: Skolverket kursplan Fysik, grundskolan (årskurs 7-9)
+      code: GRGRFYS01
+      version: syllabus service version 4, read 2026-12-04
+      sourceUrl: https://syllabuswebb.skolverket.se/subject/GRGRFYS01/4/pdf
+      note: >-
+        Fysiken och vardagslivet: "Krafter, rörelser och rörelseförändringar i vardagliga situationer"; Fysikens metoder och arbetssätt: "Mätningar och mätinstrument … till exempel fart". Proposed mapping, not reviewed.
+      reviewed: false
+    - framework: Skolverket ämnesplan Fysik, gymnasieskolan (Gy25)
+      code: FYSK1B00X
+      version: SKOLFS 2024:155
+      sourceUrl: https://syllabuswebb.skolverket.se/subject/FYSK/2/pdf
+      note: >-
+        Nivå 1b (also 1a1, FYSK1A10X), Krafter och rörelse: "Likformig och likformigt accelererad rätlinjig rörelse". Fysikens arbetsmetoder: "regressionsanalys och analys av grafer". Proposed mapping, not reviewed.
+      reviewed: false
+  misconceptions:
+    - A steep graph means the object is far away. (Steepness is speed, not position.)
+    - The jagged derivative curve shows the hand speeding up and slowing down. (Much of the jaggedness is sensor noise amplified by differencing.)
+apparatus:
+  objects:
+    - Atech board with VL53L5CX distance sensor
+    - Stiff card or book, at least A5 size, held upright as the target
+    - Sheet of paper or tape with marks every 100 mm from 200 mm to 700 mm
+    - Metre ruler
+    - Stopwatch or phone timer
+  requires:
+    - id: range
+      accepts: [tof.min_distance]
+      minRateHz: 5
+      why: Distance to the card over time. At 50 mm/s, 5 samples per second gives a sample every 10 mm of travel.
+  setup:
+    - id: track
+      text: >-
+        Tape the marked paper to the table in a straight line pointing away from the sensor. The 0 mark is the
+        sensor window; draw marks at 200, 300, 400, 500, 600 and 700 mm, measured with the ruler.
+    - id: clear
+      text: >-
+        Tilt the sensor up by about 25° (a wedge or eraser under its back edge) so the lower edge of its 45°
+        view runs parallel to the table instead of hitting it. The sensor reports the nearest object anywhere
+        in that cone, so keep hands, arms and other objects out of it; hold the card from above or behind.
+      check: With no card in place the live range reads more than 800 mm or "no target".
+    - id: target
+      text: Stand the card upright across the line at the 200 mm mark, face towards the sensor.
+      check: The live range reads within about 20 mm of 200 mm.
+    - id: pace
+      text: >-
+        Practise moving the card one mark (100 mm) every two seconds, counting aloud, which is 50 mm/s.
+        Hold still for 2 s after pressing Record, then move steadily to the 700 mm mark, then hold still.
+variables:
+  - id: range
+    label: Distance from sensor to card
+    quantity: length
+    unit: mm
+    role: observed
+    source: { kind: channel, capability: tof.min_distance }
+  - id: ref_distance
+    label: Distance between the first and last mark passed (ruler)
+    quantity: length
+    unit: mm
+    role: observed
+    source: { kind: manual, instrument: ruler, resolution: 1 }
+  - id: ref_time
+    label: Stopwatch time between the first and last mark
+    quantity: time
+    unit: s
+    role: observed
+    source: { kind: manual, instrument: stopwatch, resolution: 0.01 }
+  - id: speed
+    label: 3D velocity of the car
+    quantity: speed
+    unit: mm/s
+    role: dependent
+    source: { kind: derived, node: fit }
+acquisition:
+  trials: { conditions: [], repeats: 3 }
+  durationS: 16
+  minRateHz: 5
+  missingData: flag
+analysis:
+  - id: moving
+    op: window
+    label: Middle of the motion (3-11 s), away from start and stop
+    inputs: { signal: var:range }
+    params: { t0: 3, t1: 11 }
+  - id: fit
+    op: linear_fit
+    label: Straight line through distance against time; slope = speed
+    inputs: { y: node:moving }
+  - id: velocity
+    op: derivative
+    label: Sample-to-sample rate of change (noisy)
+    inputs: { signal: node:moving }
+    params: { smoothWindow: 5 }
+visualization:
+  scene: linear-track
+  bindings:
+    - { target: target.position, source: var:range, unit: mm, evidence: measured }
+    - { target: velocity, source: node:velocity, unit: mm/s, evidence: derived }
+  plots:
+    - id: raw
+      title: Distance over time
+      kind: timeseries
+      x: t
+      y: [var:range]
+      overlays: [node:fit]
+    - id: rate
+      title: "Rate of change (derivative): noisy by nature"
+      kind: timeseries
+      x: t
+      y: [node:velocity]
+learner:
+  prediction:
+    prompt: If the card moves at a constant speed, what shape will the distance-time graph have?
+    kind: choice
+    choices: [A horizontal line, A straight sloping line, A curve getting steeper, A curve getting flatter]
+  prompts:
+    - Where on the graph was the card standing still? Where was it moving?
+    - What is the slope of the fitted line, with its uncertainty? What does the slope mean physically?
+    - "Work out your reference speed: ref_distance / ref_time. Does it agree with the slope?"
+    - Why is the derivative curve so jagged when your hand felt steady? What would happen with a faster sampling rate and the same noise?
+    - Look at the residuals of the fit. Do they wander in one direction (changing speed) or scatter randomly (noise)?
+  hints:
+    - The slope is in mm/s. Divide by 1000 for m/s.
+    - The derivative divides a small change in distance by a small time step. A few millimetres of noise over 0.1 s is several tens of mm/s.
+  conclusion: >-
+    Constant speed gives a straight distance-time graph and its slope is the speed. Fitting a line over many samples
+    averages out noise; differencing neighbouring samples amplifies it.
+safety:
+  scope: Moving a card by hand along a table.
+  supervision: teacher-present
+provenance:
+  authors: [Test Teacher]
+  license: CC-BY-4.0
+  createdWith: studio
+status:
+  validation: draft
