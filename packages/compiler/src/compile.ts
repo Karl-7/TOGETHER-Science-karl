@@ -6,18 +6,24 @@
  * the sampling is fast enough, and what a teacher must do before running it.
  */
 import type {
-  CompileReport, CompilerDiagnostic, ExperimentManifest, ModuleDescriptor, Readiness, Remedy, StationProfile,
+  CompileReport, CompilerDiagnostic, ExperimentManifest, ModuleDescriptor, QuantityKind, Readiness, Remedy, StationProfile,
 } from '@together/protocol';
 import { CompileContext, describeChannel, parseRef, type ValueInfo } from './context';
-import { KIND_UNIT, convertible, dimEqLoose, formatDim, isAffineUnit, kindAccepts, knownUnit, unitDim } from './dims';
-import { checkExpressionDimensions, expressionSymbols, ExpressionError, parseExpression } from './expression';
+import { KIND_UNIT, convertValue, convertible, dimEqLoose, formatDim, isAffineUnit, kindAccepts, knownUnit, unitDim } from './dims';
+import { checkExpressionDimensions, expressionSymbols, FUNCTIONS, parseExpression } from './expression';
 import { hashManifest } from './hash';
 import { closestOperator, getOperator, isKindRule, levenshtein, shapeAccepts } from './ops';
 import { REPAIRS } from './repairs';
 import * as scenePkg from '@together/scene';
 
-interface SceneTarget { id: string; aliases: string[]; label: string; quantity: string; unit: string }
-const sceneApi = scenePkg as unknown as { getTemplate?: (id: string) => { targets: SceneTarget[] } | undefined };
+interface SceneTarget { id: string; aliases: string[]; label: string; quantity: string; unit: string; frame?: string | null; allowedEvidence?: string[] }
+interface SceneIssue { severity: 'error' | 'warning'; code: string; message: string }
+interface SceneTemplateLike { id: string; targets: SceneTarget[] }
+const sceneApi = scenePkg as unknown as {
+  getTemplate?: (id: string) => SceneTemplateLike | undefined;
+  validateBindings?: (t: SceneTemplateLike, b: unknown[], ctx: { variables?: unknown[] }) => { ok: boolean; issues: SceneIssue[] }[];
+  allowedEvidenceForSource?: (source: string, ctx: { variables?: unknown[] }) => string[] | null;
+};
 function sceneTarget(scene: string, target: string): SceneTarget | undefined {
   try {
     return sceneApi.getTemplate?.(scene)?.targets.find((t) => t.id === target || t.aliases.includes(target));
@@ -35,6 +41,11 @@ export interface CompileOptions {
   /** Clock for `compiledAt` (tests). */
   now?: () => Date;
 }
+
+/** Stated values a teacher may choose for an open symbol. */
+const KNOWN_VALUES: Partial<Record<QuantityKind, { value: number; unit: string; note: string }>> = {
+  acceleration: { value: 9.82, unit: 'm/s^2', note: 'g in Sweden, 9.82 m/s^2' },
+};
 
 const MANUAL_INSTRUMENT: Record<string, string> = {
   length: 'ruler', time: 'stopwatch', temperature: 'thermometer', mass: 'balance', angle: 'protractor',
@@ -197,6 +208,11 @@ function checkStationChannels(ctx: CompileContext) {
       ctx.add('pending-test', 'RATE_UNVERIFIED', path,
         `The sampling rate of ${describeChannel(ch)} is not known ${where}${need ? `; the experiment needs ${need} Hz` : ''}. A hardware test will measure it.`,
         [{ label: 'Record a short test run to measure the real rate' }]);
+    } else if (need > 0 && ch.rateHz < need && !ctx.station) {
+      // A documented configuration is a fact about firmware, not a fault in the experiment.
+      ctx.add('pending-test', 'SAMPLING_RATE_LOW', path,
+        `Needs a faster firmware profile: "${req.id}" requires ${need} Hz, but ${describeChannel(ch)} gives ${ch.rateHz} Hz on its ${ch.evidence === 'measured-on-configuration' ? 'measured' : 'documented'} stock configuration. A station test will confirm the real rate.`,
+        [{ label: 'Run it on a station with streaming firmware and check the measured rate' }, { label: 'Run it as a labelled rehearsal until then' }]);
     } else if (need > 0 && ch.rateHz < need) {
       const remedies: Remedy[] = [];
       for (const alt of ctx.allChannels()) {
@@ -462,9 +478,8 @@ function checkModels(ctx: CompileContext) {
     try {
       tree = parseExpression(m.expression);
     } catch (e) {
-      const pos = e instanceof ExpressionError ? e.pos : 0;
       ctx.add('error', 'MODEL_EXPRESSION_INVALID', [...base, 'expression'], `The model "${m.label}" cannot be read: ${e instanceof Error ? e.message : String(e)}.`,
-        pos >= 0 ? [{ label: `Check the expression near "${m.expression.slice(Math.max(0, pos - 4), pos + 4)}"` }] : []);
+        [{ label: `Write it with numbers, symbols, + - * / ^, brackets, pi, e and ${FUNCTIONS.join(', ')}, e.g. 2*pi*sqrt(L/g)` }]);
     }
     const symbolUnits: Record<string, string> = {};
     for (const [name, sym] of Object.entries(m.symbols)) {
@@ -472,7 +487,15 @@ function checkModels(ctx: CompileContext) {
       checkUnitForKind(ctx, [...sp, 'unit'], sym.quantity, sym.unit, `Symbol ${name}`);
       symbolUnits[name] = sym.unit;
       if (sym.from === undefined && sym.value === undefined) {
-        ctx.add('error', 'MODEL_SYMBOL_UNBOUND', sp, `Symbol ${name} has no value and no source. Give it a value, or "from: var:<variable>".`);
+        const remedies: Remedy[] = ctx.manifest.variables
+          .filter((v) => v.quantity === sym.quantity)
+          .map((v) => ({ label: `Take ${name} from "${v.label}"`, patch: [{ op: 'add' as const, path: `/models/${i}/symbols/${name}/from`, value: `var:${v.id}` }] }));
+        const known = KNOWN_VALUES[sym.quantity];
+        if (known && convertible(known.unit, sym.unit)) {
+          remedies.push({ label: `Give ${name} a stated value (${known.note})`, patch: [{ op: 'add', path: `/models/${i}/symbols/${name}/value`, value: Number(convertValue(known.value, known.unit, sym.unit).toPrecision(4)) }] });
+        }
+        remedies.push({ label: `To let students find ${name}, fit the data (power_fit or linear_fit) instead of evaluating the model` });
+        ctx.add('error', 'MODEL_SYMBOL_UNBOUND', sp, `Symbol ${name} has no value and no source. Give it a value, or "from: var:<variable>".`, remedies);
       }
       if (sym.from !== undefined) {
         const ref = parseRef(sym.from);
@@ -487,19 +510,43 @@ function checkModels(ctx: CompileContext) {
       }
     }
     if (!tree) return;
-    for (const s of expressionSymbols(tree)) {
-      if (!(s in m.symbols)) {
-        ctx.add('error', 'MODEL_SYMBOL_UNDECLARED', [...base, 'symbols'], `The expression uses "${s}", but it is not declared under symbols. Add it with its unit and where its value comes from.`);
-      }
+    for (const s of expressionSymbols(tree, m.symbols)) {
+      if (Object.prototype.hasOwnProperty.call(m.symbols, s)) continue;
+      const v = ctx.vars.get(s)?.v;
+      ctx.add('error', 'MODEL_SYMBOL_UNDECLARED', [...base, 'symbols'], `The expression uses "${s}", but it is not declared under symbols. Add it with its unit and where its value comes from.`,
+        v ? [{ label: `Declare ${s} from the variable "${v.label}"`, patch: [{ op: 'add', path: `/models/${i}/symbols/${s}`, value: { quantity: v.quantity, unit: v.unit, from: `var:${v.id}` } }] }]
+          : [{ label: `Declare ${s} under symbols with its quantity, unit and a value or source` }]);
     }
     const r = checkExpressionDimensions(tree, symbolUnits);
     for (const issue of r.issues) {
       if (issue.code === 'EXPR_UNKNOWN_SYMBOL' || issue.code === 'EXPR_UNIT_UNKNOWN') continue; // reported above
-      ctx.add('error', issue.code === 'AFFINE_TEMPERATURE' ? 'AFFINE_TEMPERATURE' : 'MODEL_DIMENSION', [...base, 'expression'], `Model "${m.label}": ${issue.message}.`);
+      if (issue.code === 'AFFINE_TEMPERATURE') {
+        const remedies: Remedy[] = [];
+        for (const [name, sym] of Object.entries(m.symbols)) {
+          if (!isAffineUnit(sym.unit)) continue;
+          const patch: NonNullable<Remedy['patch']> = [{ op: 'replace', path: `/models/${i}/symbols/${name}/unit`, value: 'K' }];
+          if (sym.value !== undefined) patch.push({ op: 'replace', path: `/models/${i}/symbols/${name}/value`, value: Number(convertValue(sym.value, sym.unit, 'K').toFixed(2)) });
+          remedies.push({ label: `Use kelvin for ${name}`, patch });
+        }
+        remedies.push({ label: 'Rewrite it with a temperature difference, e.g. T0 + dT with dT in K' });
+        ctx.add('error', 'AFFINE_TEMPERATURE', [...base, 'expression'], `Model "${m.label}": ${issue.message}.`, remedies);
+      } else {
+        ctx.add('error', 'MODEL_DIMENSION', [...base, 'expression'], `Model "${m.label}": ${issue.message}.`, [
+          { label: 'Only add or subtract terms with the same unit, and give sin, cos, tan, exp and log plain numbers' },
+          { label: 'Check each symbol\'s unit under symbols' },
+        ]);
+      }
     }
     const outDim = unitDim(m.output.unit);
     if (r.dim && outDim && !r.issues.length && !dimEqLoose(r.dim, outDim)) {
-      ctx.add('error', 'MODEL_OUTPUT_UNIT', [...base, 'output', 'unit'], `The expression for "${m.label}" gives ${formatDim(r.dim)}, but its output is declared in ${m.output.unit}.`);
+      const si = formatDim(r.dim);
+      const kind = (Object.keys(KIND_UNIT) as QuantityKind[]).find((k) => kindAccepts(k, si) === true && k !== 'acceleration-g' && k !== 'temperature-difference');
+      const patch: NonNullable<Remedy['patch']> = [{ op: 'replace', path: `/models/${i}/output/unit`, value: si }];
+      if (kind && kind !== m.output.quantity) patch.push({ op: 'replace', path: `/models/${i}/output/quantity`, value: kind });
+      ctx.add('error', 'MODEL_OUTPUT_UNIT', [...base, 'output', 'unit'], `The expression for "${m.label}" gives ${si}, but its output is declared in ${m.output.unit}.`, [
+        { label: `Declare the output in ${si}${kind && kind !== m.output.quantity ? ` (${kind})` : ''}`, patch },
+        { label: `Check the expression: it should give ${m.output.unit}` },
+      ]);
     }
   });
 }
@@ -541,8 +588,17 @@ function checkVisualization(ctx: CompileContext) {
   if (!SCENE_IDS.includes(vis.scene)) {
     ctx.add('warning', 'SCENE_UNKNOWN', '/visualization/scene', `"${vis.scene}" is not a known scene (${SCENE_IDS.join(', ')}).`, closest(vis.scene, SCENE_IDS, (s) => [{ op: 'replace', path: '/visualization/scene', value: s }]));
   }
+  const template = sceneApi.getTemplate?.(vis.scene);
+  let sceneChecks: { issues: SceneIssue[] }[] = [];
+  try {
+    if (template && sceneApi.validateBindings) sceneChecks = sceneApi.validateBindings(template, vis.bindings, { variables: ctx.manifest.variables });
+  } catch {
+    sceneChecks = [];
+  }
   vis.bindings.forEach((b, i) => {
     const base = ['visualization', 'bindings', i];
+    const issues = sceneChecks[i]?.issues ?? [];
+    const has = (code: string) => issues.some((x) => x.code === code && x.severity === 'error');
     const ref = parseRef(b.source);
     if (!ref) { ctx.add('error', 'REF_INVALID', [...base, 'source'], `"${b.source}" is not a reference. Write channel:<id>, var:<id>, node:<id> or model:<id>.`); return; }
     if (!ctx.refExists(ref)) { ctx.add('error', 'REF_UNRESOLVED', [...base, 'source'], `Scene binding "${b.target}" uses ${b.source}, which does not exist.`); return; }
@@ -555,13 +611,31 @@ function checkVisualization(ctx: CompileContext) {
       const what = target.quantity === 'other' ? target.unit : `a ${target.quantity} (${target.unit})`;
       ctx.add('error', 'BINDING_UNIT_MISMATCH', [...base, 'unit'], `"${target.label}" in the scene shows ${what}, but this binding gives ${b.unit}${u ? ` from ${b.source}` : ''}.`);
     }
-    const template = sceneApi.getTemplate?.(vis.scene);
     if (!target && template) {
-      ctx.add('warning', 'SCENE_TARGET_UNKNOWN', [...base, 'target'], `The ${vis.scene} scene has no target "${b.target}"; this binding will not show.`,
+      ctx.add('error', 'SCENE_TARGET_UNKNOWN', [...base, 'target'], `The ${vis.scene} scene has no target "${b.target}"; this binding will not show.`,
         closest(b.target, template.targets.map((t) => t.id), (s) => [{ op: 'replace', path: `/visualization/bindings/${i}/target`, value: s }]));
     }
+    const evidencePatch = (e: string) => [{ op: 'replace' as const, path: `/visualization/bindings/${i}/evidence`, value: e }];
+    const sourceAllowed = sceneApi.allowedEvidenceForSource?.(b.source, { variables: ctx.manifest.variables }) ?? null;
+    if (target && has('FRAME_MISMATCH') && target.frame) {
+      ctx.add('error', 'BINDING_FRAME_MISMATCH', [...base, 'frame'], `"${target.label}" is drawn in the "${target.frame}" frame, but this binding says "${b.frame}".`,
+        [{ label: `Use the ${target.frame} frame (check the values really are in it)`, patch: [{ op: 'replace', path: `/visualization/bindings/${i}/frame`, value: target.frame }] }]);
+    }
+    if (target && has('EVIDENCE_NOT_ALLOWED')) {
+      const ok = (target.allowedEvidence ?? []).filter((e) => !sourceAllowed || sourceAllowed.includes(e));
+      ctx.add('error', 'BINDING_EVIDENCE_NOT_ALLOWED', [...base, 'evidence'], `"${target.label}" in the ${vis.scene} scene shows only ${(target.allowedEvidence ?? []).join(' or ')} values, not ${b.evidence}.`,
+        ok.length ? ok.map((e) => ({ label: `Label it ${e}`, patch: evidencePatch(e) })) : [{ label: 'Bind this source to a different target or scene' }]);
+    }
+    if (has('DUPLICATE_TARGET')) {
+      ctx.add('error', 'BINDING_DUPLICATE_TARGET', [...base, 'target'], `"${b.target}" is already driven by an earlier binding; a target shows one source.`,
+        [{ label: 'Remove this binding', patch: [{ op: 'remove', path: `/visualization/bindings/${i}` }] }]);
+    }
     const expected = evidenceExpected(ctx, b.source);
-    if (b.evidence === 'measured' && expected === 'predicted') {
+    if (has('EVIDENCE_SOURCE_CONFLICT') && !(b.evidence === 'measured' && expected === 'predicted')) {
+      const fix = expected && sourceAllowed?.includes(expected) ? expected : sourceAllowed?.[0];
+      ctx.add('error', 'EVIDENCE_MISLABEL', [...base, 'evidence'], `"${b.target}" comes from ${b.source}, which can only be labelled ${(sourceAllowed ?? []).join(' or ')}, not ${b.evidence}.`,
+        fix ? [{ label: `Label it ${fix}`, patch: evidencePatch(fix) }] : []);
+    } else if (b.evidence === 'measured' && expected === 'predicted') {
       ctx.add('error', 'EVIDENCE_MISLABEL', [...base, 'evidence'], `"${b.target}" shows a model prediction labelled as measured. Predictions must be labelled predicted.`,
         [{ label: 'Label it predicted', patch: [{ op: 'replace', path: `/visualization/bindings/${i}/evidence`, value: 'predicted' }] }]);
     } else if (b.evidence === 'measured' && expected === 'derived') {

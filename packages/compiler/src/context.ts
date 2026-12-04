@@ -260,11 +260,15 @@ export class CompileContext {
     return t;
   }
 
-  /** Channels at the root of a reference. */
+  /**
+   * Channels at the root of a reference. With a station, only channels it actually has (their measured
+   * rates are facts about this bench); without one, the registry descriptions.
+   */
   rootChannels(refStr: string): ChannelCapability[] {
     return [...this.traceRef(refStr).roots]
       .filter((r) => r.startsWith('channel:'))
-      .map((r) => this.channel(r.slice('channel:'.length)))
+      .map((r) => r.slice('channel:'.length))
+      .map((id) => (this.station ? this.stationChannel(id) : this.registryChannel(id)?.channel))
       .filter((c): c is ChannelCapability => !!c);
   }
 

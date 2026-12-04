@@ -276,7 +276,7 @@ describe('visualization and safety', () => {
   it('refuses to label a model prediction as measured', () => {
     const m = manifest((raw) => {
       raw.models = [{ id: 'flat', label: 'Flat', expression: 'x0', output: { symbol: 'x', quantity: 'length', unit: 'mm' }, symbols: { x0: { quantity: 'length', unit: 'mm', value: 300 } } }];
-      raw.visualization.bindings.push({ target: 'cart.position', source: 'model:flat', unit: 'mm', evidence: 'measured' });
+      raw.visualization.bindings.push({ target: 'position', source: 'model:flat', unit: 'mm', evidence: 'measured' });
     });
     const d = find(compile(m, { station: station(), registry: REGISTRY }), 'EVIDENCE_MISLABEL')!;
     expect(d.severity).toBe('error');

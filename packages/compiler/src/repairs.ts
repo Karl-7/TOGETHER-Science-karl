@@ -125,6 +125,8 @@ const unobservableDimensions: RepairRule = {
 
 const RE_ABS_SOUND_UNIT = /spl|^\s*db\s*\(?a\)?\s*$|^\s*[mµu]?pa\s*$/i;
 const RE_ABS_SOUND_TEXT = /sound pressure|\bspl\b|decibels? spl/i;
+/** Any decibel unit: a level against a reference, which an uncalibrated RMS reading does not have. */
+const RE_DECIBEL = /^\s*db/i;
 
 const uncalibratedAbsolute: RepairRule = {
   id: 'uncalibrated-absolute',
@@ -133,13 +135,16 @@ const uncalibratedAbsolute: RepairRule = {
   check(ctx) {
     const out: CompilerDiagnostic[] = [];
     ctx.manifest.variables.forEach((v, i) => {
-      if (!RE_ABS_SOUND_UNIT.test(v.unit) && !RE_ABS_SOUND_TEXT.test(varText(v))) return;
+      const absolute = RE_ABS_SOUND_UNIT.test(v.unit) || RE_ABS_SOUND_TEXT.test(varText(v));
+      if (!absolute && !RE_DECIBEL.test(v.unit)) return;
       const chans = ctx.rootChannels(`var:${v.id}`);
       const signal = chans.filter((c) => c.quantity.kind === 'signal-level');
       if (!signal.length || signal.some((c) => ctx.isCalibrated(c.id))) return;
       const ch = signal[0]!;
+      if (!absolute && ch.quantity.unit === v.unit) return; // the channel itself reports this level
+      const what = absolute ? `an absolute sound level (${v.unit})` : `a level in decibels (${v.unit}), which needs a reference level`;
       out.push(diag('error', 'UNCALIBRATED_ABSOLUTE', `/variables/${i}`,
-        `"${v.label}" asks for an absolute sound level (${v.unit}), but ${describeChannel(ch)} is an uncalibrated relative level. Without a calibration it can only say louder or quieter.`, [
+        `"${v.label}" asks for ${what}, but ${describeChannel(ch)} is an uncalibrated relative level. Without a calibration it can only say louder or quieter.`, [
           {
             label: 'Measure relative signal level instead (louder/quieter, uncalibrated)',
             patch: [
@@ -343,8 +348,9 @@ const aliasing: RepairRule = {
           });
         }
         if (!faster.length) remedies.push({ label: `Use a channel that samples faster than ${fmt(2 * f)} Hz (${fmt(5 * f)} Hz or more is safer); none is known for this quantity` });
-        out.push(diag('error', 'SAMPLING_ALIAS', claim.path,
-          `${describeChannel(ch)} samples at ${fmt(fs)} Hz, so it can only follow changes slower than ${fmt(nyq)} Hz. ${claim.why ? `${cap(claim.why)}; that` : `A ${fmt(f)} Hz signal`} ${looks} (aliasing).`, remedies));
+        // Without a station the rate is a documented configuration: a test decides, not the manifest.
+        out.push(diag(ctx.station ? 'error' : 'pending-test', 'SAMPLING_ALIAS', claim.path,
+          `${ctx.station ? '' : 'On its documented configuration, '}${describeChannel(ch)} samples at ${fmt(fs)} Hz, so it can only follow changes slower than ${fmt(nyq)} Hz. ${claim.why ? `${cap(claim.why)}; that` : `A ${fmt(f)} Hz signal`} ${looks} (aliasing).`, remedies));
       }
       const rate = declaredRate(ctx, claim.channels);
       if (rate && rate.value < 2 * claim.hz) {

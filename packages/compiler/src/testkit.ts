@@ -78,7 +78,7 @@ export function manifest(patch?: Patch): ExperimentManifest {
     ],
     visualization: {
       scene: 'linear-track',
-      bindings: [{ target: 'cart.position', source: 'var:distance', unit: 'mm', evidence: 'measured' }],
+      bindings: [{ target: 'position', source: 'var:distance', unit: 'mm', evidence: 'measured' }],
       plots: [{ id: 'xt', title: 'Distance over time', kind: 'timeseries', x: 't', y: ['var:distance'] }],
     },
     learner: {},

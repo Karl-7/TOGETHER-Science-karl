@@ -1,14 +1,18 @@
 /**
- * Safe model expressions: a small recursive-descent parser and interpreter. No eval, no Function.
+ * Safe model expressions. There is one grammar for the whole product: parsing is delegated to
+ * @together/operators (the interpreter the runtime uses), and this module adds evaluation with units and
+ * dimension checking on the same tree. No eval, no Function, no property access.
  *
- * Grammar
+ * Grammar (from @together/operators)
  *   expr    := term (("+" | "-") term)*
  *   term    := unary (("*" | "/") unary)*
  *   unary   := ("+" | "-") unary | power
- *   power   := primary ("^" unary)?          right-associative; -2^2 = -(2^2)
- *   primary := number | "pi" | symbol | func "(" expr ")" | "(" expr ")"
- *   func    := sqrt | sin | cos | tan | exp | log | abs      (log is the natural logarithm)
+ *   power   := atom ("^" unary)?             right-associative; -2^2 = -(2^2)
+ *   atom    := number | name | func "(" expr ")" | "(" expr ")"
+ *   func    := sqrt | sin | cos | tan | exp | log | ln | log10 | abs   (log and ln are natural)
+ *   Constants pi and e, unless the model declares a symbol of that name.
  */
+import * as ops from '@together/operators';
 import {
   type Dim, ZERO, divDim, dimEqLoose, formatDim, isDimensionless, mulDim, parseUnitLocal, powDim, UnitError,
 } from './dims';
@@ -16,135 +20,69 @@ import {
 export type ExprNode =
   | { type: 'num'; value: number; pos: number }
   | { type: 'sym'; name: string; pos: number }
-  | { type: 'const'; name: 'pi'; pos: number }
   | { type: 'neg'; arg: ExprNode; pos: number }
   | { type: 'bin'; op: '+' | '-' | '*' | '/' | '^'; left: ExprNode; right: ExprNode; pos: number }
   | { type: 'call'; fn: FnName; arg: ExprNode; pos: number };
 
-export const FUNCTIONS = ['sqrt', 'sin', 'cos', 'tan', 'exp', 'log', 'abs'] as const;
+export const FUNCTIONS = ['sqrt', 'sin', 'cos', 'tan', 'exp', 'log', 'ln', 'log10', 'abs'] as const;
 export type FnName = (typeof FUNCTIONS)[number];
-const CONSTANTS = new Set(['pi']);
-
-const MAX_LENGTH = 1000;
-const MAX_DEPTH = 64;
+export const CONSTANTS: Readonly<Record<string, number>> = Object.freeze({ pi: Math.PI, e: Math.E });
+const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 
 export class ExpressionError extends Error {
-  constructor(message: string, public readonly pos: number) {
+  /** Character position when known, else -1. */
+  constructor(message: string, public readonly pos: number = -1) {
     super(message);
   }
 }
 
-type Tok = { k: 'num'; v: number; pos: number } | { k: 'id'; v: string; pos: number } | { k: 'op'; v: string; pos: number } | { k: 'end'; pos: number };
+type OpsAst =
+  | { type: 'num'; value: number }
+  | { type: 'sym'; name: string }
+  | { type: 'neg'; arg: OpsAst }
+  | { type: 'bin'; op: '+' | '-' | '*' | '/' | '^'; left: OpsAst; right: OpsAst }
+  | { type: 'call'; fn: string; arg: OpsAst };
 
-function tokenize(src: string): Tok[] {
-  if (src.length > MAX_LENGTH) throw new ExpressionError(`Expression is longer than ${MAX_LENGTH} characters`, 0);
-  const out: Tok[] = [];
-  let i = 0;
-  while (i < src.length) {
-    const c = src[i]!;
-    if (c === ' ' || c === '\t' || c === '\n' || c === '\r') { i++; continue; }
-    const num = /^(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?/.exec(src.slice(i));
-    if (num) { out.push({ k: 'num', v: Number(num[0]), pos: i }); i += num[0].length; continue; }
-    const id = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i));
-    if (id) { out.push({ k: 'id', v: id[0], pos: i }); i += id[0].length; continue; }
-    if ('+-*/^()'.includes(c)) { out.push({ k: 'op', v: c, pos: i }); i++; continue; }
-    if (c === '·' || c === '×') { out.push({ k: 'op', v: '*', pos: i }); i++; continue; }
-    throw new ExpressionError(`Unexpected character "${c}" at position ${i + 1}`, i);
+const opsParse = (ops as unknown as { parseExpression?: (src: string) => OpsAst }).parseExpression;
+
+/** Parsed nodes carry pos 0 (the shared parser keeps no positions); -1 stays free for callers' synthetic nodes. */
+function fromOps(a: OpsAst): ExprNode {
+  switch (a.type) {
+    case 'num': return { type: 'num', value: a.value, pos: 0 };
+    case 'sym': return { type: 'sym', name: a.name, pos: 0 };
+    case 'neg': return { type: 'neg', arg: fromOps(a.arg), pos: 0 };
+    case 'bin': return { type: 'bin', op: a.op, left: fromOps(a.left), right: fromOps(a.right), pos: 0 };
+    case 'call':
+      if (!(FUNCTIONS as readonly string[]).includes(a.fn)) throw new ExpressionError(`Unknown function "${a.fn}"`);
+      return { type: 'call', fn: a.fn as FnName, arg: fromOps(a.arg), pos: 0 };
   }
-  out.push({ k: 'end', pos: src.length });
-  return out;
 }
 
-/** Parse an expression into a tree. Throws ExpressionError with a position. */
+/** Teacher-facing wording for the shared parser's messages. */
+function friendly(message: string): string {
+  return message
+    .replace(/\.$/, '')
+    .replace(/^Expected "(.)"$/, 'Missing "$1"')
+    .replace(/^Unexpected end of expression$/, 'The expression ends too early (unexpected end of expression)');
+}
+
+/** Parse an expression into a tree. Throws ExpressionError. */
 export function parseExpression(src: string): ExprNode {
-  const toks = tokenize(src);
-  let p = 0;
-  let depth = 0;
-  const peek = () => toks[p]!;
-  const isOp = (v: string) => { const t = peek(); return t.k === 'op' && t.v === v; };
-  const enter = (pos: number) => { if (++depth > MAX_DEPTH) throw new ExpressionError('Expression is nested too deeply', pos); };
-
-  function expr(): ExprNode {
-    let left = term();
-    while (isOp('+') || isOp('-')) {
-      const t = toks[p++]! as { v: '+' | '-'; pos: number };
-      left = { type: 'bin', op: t.v, left, right: term(), pos: t.pos };
-    }
-    return left;
+  if (typeof opsParse !== 'function') throw new ExpressionError('The expression parser is not available.');
+  try {
+    return fromOps(opsParse(src));
+  } catch (e) {
+    if (e instanceof ExpressionError) throw e;
+    throw new ExpressionError(e instanceof Error ? friendly(e.message) : String(e));
   }
-  function term(): ExprNode {
-    let left = unary();
-    while (isOp('*') || isOp('/')) {
-      const t = toks[p++]! as { v: '*' | '/'; pos: number };
-      left = { type: 'bin', op: t.v, left, right: unary(), pos: t.pos };
-    }
-    return left;
-  }
-  function unary(): ExprNode {
-    const t = peek();
-    if (isOp('-') || isOp('+')) {
-      p++;
-      enter(t.pos);
-      const arg = unary();
-      depth--;
-      return t.k === 'op' && t.v === '-' ? { type: 'neg', arg, pos: t.pos } : arg;
-    }
-    return power();
-  }
-  function power(): ExprNode {
-    const base = primary();
-    if (isOp('^')) {
-      const t = toks[p++]!;
-      enter(t.pos);
-      const right = unary();
-      depth--;
-      return { type: 'bin', op: '^', left: base, right, pos: t.pos };
-    }
-    return base;
-  }
-  function primary(): ExprNode {
-    const t = toks[p]!;
-    if (t.k === 'num') { p++; return { type: 'num', value: t.v, pos: t.pos }; }
-    if (t.k === 'id') {
-      p++;
-      if ((FUNCTIONS as readonly string[]).includes(t.v)) {
-        if (!isOp('(')) throw new ExpressionError(`${t.v} needs brackets, e.g. ${t.v}(x)`, t.pos);
-        p++;
-        enter(t.pos);
-        const arg = expr();
-        depth--;
-        if (!isOp(')')) throw new ExpressionError(`Missing ")" after ${t.v}(`, peek().pos);
-        p++;
-        return { type: 'call', fn: t.v as FnName, arg, pos: t.pos };
-      }
-      if (isOp('(')) throw new ExpressionError(`"${t.v}" is not an allowed function (use ${FUNCTIONS.join(', ')})`, t.pos);
-      if (CONSTANTS.has(t.v)) return { type: 'const', name: 'pi', pos: t.pos };
-      return { type: 'sym', name: t.v, pos: t.pos };
-    }
-    if (t.k === 'op' && t.v === '(') {
-      p++;
-      enter(t.pos);
-      const e = expr();
-      depth--;
-      if (!isOp(')')) throw new ExpressionError(`Missing ")" at position ${peek().pos + 1}`, peek().pos);
-      p++;
-      return e;
-    }
-    if (t.k === 'end') throw new ExpressionError('Expression ends too early', t.pos);
-    throw new ExpressionError(`Unexpected "${t.k === 'op' ? t.v : ''}" at position ${t.pos + 1}`, t.pos);
-  }
-
-  const tree = expr();
-  if (peek().k !== 'end') throw new ExpressionError(`Unexpected text at position ${peek().pos + 1}`, peek().pos);
-  return tree;
 }
 
-/** Symbols used by an expression (excluding constants), in first-use order. */
-export function expressionSymbols(e: ExprNode | string): string[] {
+/** Symbols used by an expression, excluding the constants pi and e unless declared in `declared`. */
+export function expressionSymbols(e: ExprNode | string, declared: Record<string, unknown> = {}): string[] {
   const tree = typeof e === 'string' ? parseExpression(e) : e;
   const out: string[] = [];
   const walk = (n: ExprNode): void => {
-    if (n.type === 'sym') { if (!out.includes(n.name)) out.push(n.name); }
+    if (n.type === 'sym') { if (!out.includes(n.name) && (own(declared, n.name) || !own(CONSTANTS, n.name))) out.push(n.name); }
     else if (n.type === 'neg' || n.type === 'call') walk(n.arg);
     else if (n.type === 'bin') { walk(n.left); walk(n.right); }
   };
@@ -153,18 +91,20 @@ export function expressionSymbols(e: ExprNode | string): string[] {
 }
 
 const FN: Record<FnName, (x: number) => number> = {
-  sqrt: Math.sqrt, sin: Math.sin, cos: Math.cos, tan: Math.tan, exp: Math.exp, log: Math.log, abs: Math.abs,
+  sqrt: Math.sqrt, sin: Math.sin, cos: Math.cos, tan: Math.tan, exp: Math.exp, log: Math.log, ln: Math.log, log10: Math.log10, abs: Math.abs,
 };
 
 function evalTree(n: ExprNode, symbols: Record<string, number>): number {
   switch (n.type) {
     case 'num': return n.value;
-    case 'const': return Math.PI;
     case 'sym': {
-      if (!Object.prototype.hasOwnProperty.call(symbols, n.name)) throw new ExpressionError(`No value for "${n.name}"`, n.pos);
-      const v = symbols[n.name];
-      if (typeof v !== 'number') throw new ExpressionError(`"${n.name}" is not a number`, n.pos);
-      return v;
+      if (own(symbols, n.name)) {
+        const v = symbols[n.name];
+        if (typeof v !== 'number') throw new ExpressionError(`"${n.name}" is not a number`);
+        return v;
+      }
+      if (own(CONSTANTS, n.name)) return CONSTANTS[n.name]!;
+      throw new ExpressionError(`No value for "${n.name}"`);
     }
     case 'neg': return -evalTree(n.arg, symbols);
     case 'call': return FN[n.fn](evalTree(n.arg, symbols));
@@ -238,9 +178,9 @@ export function checkExpressionDimensions(expr: string | ExprNode, symbolUnits: 
   const visit = (n: ExprNode): DimVal => {
     switch (n.type) {
       case 'num': return { dim: ZERO, value: n.value };
-      case 'const': return { dim: ZERO, value: Math.PI };
       case 'sym': {
-        const u = symbolUnits[n.name];
+        const u = own(symbolUnits, n.name) ? symbolUnits[n.name] : undefined;
+        if (u === undefined && own(CONSTANTS, n.name)) return { dim: ZERO, value: CONSTANTS[n.name] };
         if (u === undefined) { issues.push({ code: 'EXPR_UNKNOWN_SYMBOL', message: `"${n.name}" is not a declared symbol`, pos: n.pos }); return undefined; }
         try {
           const p = parseUnitLocal(u);

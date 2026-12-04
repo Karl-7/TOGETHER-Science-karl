@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { evaluate as opsEvaluate, parseExpression as opsParse } from '@together/operators';
 import { checkExpressionDimensions, evaluateExpression, evaluateQuantity, ExpressionError, expressionSymbols, parseExpression } from './expression';
 
 describe('evaluateExpression', () => {
@@ -22,16 +23,39 @@ describe('evaluateExpression', () => {
 
   it('rejects anything outside the grammar', () => {
     expect(() => parseExpression('alert(1)')).toThrow(ExpressionError);
+    expect(() => parseExpression('toString(1)')).toThrow(ExpressionError);
     expect(() => parseExpression('constructor.constructor')).toThrow(ExpressionError);
     expect(() => parseExpression('x; y')).toThrow(/Unexpected character/);
     expect(() => parseExpression('(1 + 2')).toThrow(/Missing "\)"/);
-    expect(() => parseExpression('sqrt 4')).toThrow(/needs brackets/);
-    expect(() => parseExpression('1 +')).toThrow(/ends too early/);
+    expect(() => parseExpression('1 +')).toThrow(/end of expression/);
     expect(() => parseExpression('('.repeat(200) + '1' + ')'.repeat(200))).toThrow(/nested too deeply/);
+  });
+
+  it('uses the same grammar as the runtime interpreter (@together/operators)', () => {
+    const accept = ['2*pi*sqrt(L/g)', 'ln(x) + log10(x) + log(x)', 'e^2', '-2^2', '2^-1', '.5e1', 'abs(-x) * (x - 1)', ' x\t+\n1 '];
+    const reject = ['2·x', '2×x', 'x; y', 'sqrt 4', 'f(x)', '1 +', '', 'a.b', 'x[0]', '"s"', '2 ** 3'];
+    const syms = { x: 2.5, L: 0.4, g: 9.82 };
+    for (const src of accept) {
+      expect(() => opsParse(src), src).not.toThrow();
+      expect(evaluateExpression(src, syms), src).toBeCloseTo(opsEvaluate(src, syms), 12);
+    }
+    for (const src of reject) {
+      expect(() => opsParse(src), src).toThrow();
+      expect(() => parseExpression(src), src).toThrow(ExpressionError);
+    }
+  });
+
+  it('constants pi and e give way to declared symbols of the same name', () => {
+    expect(evaluateExpression('e', {})).toBeCloseTo(Math.E, 15);
+    expect(evaluateExpression('e', { e: 0.5 })).toBe(0.5);
+    expect(expressionSymbols('e*x + pi')).toEqual(['x']);
+    expect(expressionSymbols('e*x', { e: {} })).toEqual(['e', 'x']);
+    expect(checkExpressionDimensions('exp(-t/tau) * e', { t: 's', tau: 's' }).issues).toEqual([]);
   });
 
   it('never reads inherited properties as symbols', () => {
     expect(() => evaluateExpression('toString', {})).toThrow(/No value/);
+    expect(() => evaluateExpression('constructor', {})).toThrow(/No value/);
     expect(() => evaluateExpression('x', {})).toThrow(/No value for "x"/);
   });
 

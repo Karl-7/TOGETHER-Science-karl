@@ -3,16 +3,19 @@
  *
  * Unit strings are checked through @together/units when it offers the call; the compiler keeps a small
  * local parser for the dimension arithmetic it needs (products, quotients, powers in expressions and
- * operator output units). Dimensions: L T M Θ I N J + angle.
+ * operator output units). Dimensions: L T M Θ I N J + angle, plus named dimensionless kinds (rh, conc,
+ * signal, level) mirroring @together/units, so %RH, ppm, counts and dB never interchange.
  */
 import type { QuantityKind } from '@together/protocol';
 import * as unitsPkg from '@together/units';
 
-export const DIM_NAMES = ['L', 'T', 'M', 'Θ', 'I', 'N', 'J', 'angle'] as const;
-export type Dim = [number, number, number, number, number, number, number, number];
+export const DIM_NAMES = ['L', 'T', 'M', 'Θ', 'I', 'N', 'J', 'angle', 'rh', 'conc', 'signal', 'level'] as const;
+export type Dim = [number, number, number, number, number, number, number, number, number, number, number, number];
 
-export const ZERO: Dim = [0, 0, 0, 0, 0, 0, 0, 0];
-const d = (L = 0, T = 0, M = 0, Th = 0, I = 0, N = 0, J = 0, A = 0): Dim => [L, T, M, Th, I, N, J, A];
+export const ZERO: Dim = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const d = (L = 0, T = 0, M = 0, Th = 0, I = 0, N = 0, J = 0, A = 0): Dim => [L, T, M, Th, I, N, J, A, 0, 0, 0, 0];
+/** A named dimensionless kind: 8 rh, 9 conc, 10 signal, 11 level (logarithmic). */
+const named = (slot: 8 | 9 | 10 | 11): Dim => ZERO.map((_, i) => (i === slot ? 1 : 0)) as Dim;
 
 export interface ParsedUnit {
   dim: Dim;
@@ -74,17 +77,17 @@ const BASE: Record<string, BaseUnit> = {
   g0: { dim: d(1, -2), scale: 9.80665 },
   '1': { dim: ZERO, scale: 1 },
   '%': { dim: ZERO, scale: 0.01 },
-  '%RH': { dim: ZERO, scale: 0.01 },
-  ppm: { dim: ZERO, scale: 1e-6 },
-  ppb: { dim: ZERO, scale: 1e-9 },
-  count: { dim: ZERO, scale: 1 },
-  counts: { dim: ZERO, scale: 1 },
-  raw: { dim: ZERO, scale: 1 },
+  '%RH': { dim: named(8), scale: 0.01 },
+  ppm: { dim: named(9), scale: 1e-6 },
+  ppb: { dim: named(9), scale: 1e-9 },
+  count: { dim: named(10), scale: 1 },
+  counts: { dim: named(10), scale: 1 },
+  raw: { dim: named(10), scale: 1 },
   // Logarithmic levels: dimensionless ratios. Converting between them is not a scale factor.
-  dB: { dim: ZERO, scale: 1 },
-  dBFS: { dim: ZERO, scale: 1 },
-  dBSPL: { dim: ZERO, scale: 1 },
-  dBA: { dim: ZERO, scale: 1 },
+  dB: { dim: named(11), scale: 1 },
+  dBFS: { dim: named(11), scale: 1 },
+  dBSPL: { dim: named(11), scale: 1 },
+  dBA: { dim: named(11), scale: 1 },
 };
 
 const ALIASES: Record<string, string> = {
@@ -179,7 +182,7 @@ function parseCompound(src: string): ParsedUnit {
   return r;
 }
 
-const SI = ['m', 's', 'kg', 'K', 'A', 'mol', 'cd', 'rad'];
+const SI = ['m', 's', 'kg', 'K', 'A', 'mol', 'cd', 'rad', '%RH', 'ppm', 'counts', 'dB'];
 /** Human form of a dimension in SI base units, e.g. [1,-2,...] -> "m/s^2". */
 export function formatDim(dim: Dim): string {
   const num: string[] = [];
@@ -198,7 +201,7 @@ export function formatDim(dim: Dim): string {
 const KIND_DIM: Partial<Record<QuantityKind, Dim>> = {
   length: d(1), time: d(0, 1), frequency: d(0, -1), speed: d(1, -1), acceleration: d(1, -2), angle: d(0, 0, 0, 0, 0, 0, 0, 1),
   'angular-rate': d(0, -1, 0, 0, 0, 0, 0, 1), temperature: d(0, 0, 0, 1), 'temperature-difference': d(0, 0, 0, 1),
-  'relative-humidity': ZERO, concentration: ZERO, 'acceleration-g': d(1, -2), 'signal-level': ZERO, count: ZERO,
+  'relative-humidity': named(8), concentration: named(9), 'acceleration-g': d(1, -2), 'signal-level': named(10), count: ZERO,
   dimensionless: ZERO, mass: d(0, 0, 1),
 };
 
@@ -263,6 +266,10 @@ export function knownUnit(u: string): boolean {
 /** True when a value in `a` can be converted to `b` (same dimension, angle strict). */
 export function convertible(a: string, b: string): boolean {
   if (typeof ext.sameDimension === 'function') {
+    const ka = extParses(a);
+    const kb = extParses(b);
+    // A unit the shared package knows never converts to one it does not (e.g. counts -> dB).
+    if (ka !== kb && (ka ? unitDim(b) : unitDim(a))) return false;
     try {
       const r = ext.sameDimension(a, b);
       if (typeof r === 'boolean') return r;
@@ -308,7 +315,6 @@ export function convertValue(v: number, from: string, to: string): number {
 
 /** Does `unit` express quantity `kind`? Unknown units return undefined (reported separately). */
 export function kindAccepts(kind: QuantityKind, unit: string): boolean | undefined {
-  if (kind === 'acceleration-g' && unit.trim() === 'g') return true;
   if (typeof ext.unitMatchesKind === 'function' && extParses(unit)) {
     try {
       // Affine temperature differences are reported separately (AFFINE_TEMPERATURE).
@@ -322,12 +328,14 @@ export function kindAccepts(kind: QuantityKind, unit: string): boolean | undefin
   if (!kd) return true;
   const ud = unitDim(unit);
   if (!ud) return undefined;
+  // A relative level in dB is still a signal level.
+  if (kind === 'signal-level' && dimEq(ud, named(11))) return true;
   return dimEq(kd, ud);
 }
 
 /** A typical unit for a kind, used in remedies. */
 export const KIND_UNIT: Partial<Record<QuantityKind, string>> = {
   length: 'm', time: 's', frequency: 'Hz', speed: 'm/s', acceleration: 'm/s^2', angle: 'deg', 'angular-rate': 'deg/s',
-  temperature: 'degC', 'temperature-difference': 'K', 'relative-humidity': '%RH', concentration: 'ppm', 'acceleration-g': 'g',
-  'signal-level': '1', count: '1', dimensionless: '1', mass: 'kg',
+  temperature: 'degC', 'temperature-difference': 'K', 'relative-humidity': '%RH', concentration: 'ppm', 'acceleration-g': 'g0',
+  'signal-level': 'counts', count: '1', dimensionless: '1', mass: 'kg',
 };
