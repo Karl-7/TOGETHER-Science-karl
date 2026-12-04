@@ -148,6 +148,9 @@ const ACTIVE_CONTENT: { re: RegExp; what: string }[] = [
   { re: /<\s*script\b/i, what: 'a <script> tag' },
   { re: /<\s*(iframe|object|embed)\b/i, what: 'an embedded frame or object' },
   { re: /javascript\s*:/i, what: 'a javascript: link' },
+  { re: /vbscript\s*:|data\s*:\s*text\/html/i, what: 'a script or HTML data link' },
+  // Raw HTML with an event handler, including <img/onerror=...> and unquoted forms.
+  { re: /<[a-z][^>]*[\s/"']on[a-z]+\s*=/i, what: 'an HTML event handler (onerror=, onload=...)' },
 ];
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });

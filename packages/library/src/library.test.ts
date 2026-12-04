@@ -3,7 +3,7 @@ import { zipSync, type Zippable } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { hashManifest } from '@together/compiler';
 import {
-  LIMITS, MAX_RATIO, PackageError, buildIndex, readManifest, svgProblem, bumpVersion, checkFiles, describePath, diffManifests, forkManifest,
+  LIMITS, MAX_RATIO, PackageError, buildIndex, buildIndexReport, readManifest, svgProblem, bumpVersion, checkFiles, describePath, diffManifests, forkManifest,
   packExperiment, sha256Hex, toBytes, unpackExperiment,
 } from './index.js';
 import { MANIFEST_YAML, PNG, forge, manifestObject, packageFiles } from './test-helpers.js';
@@ -424,5 +424,68 @@ describe('yaml aliases', () => {
     const r = readManifest(toBytes({ 'experiment.yaml': bomb }));
     expect(r.manifest).toBeUndefined();
     expect(Date.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe('raw HTML in markdown', () => {
+  it.each([
+    '<img src=x onerror="alert(1)">',
+    '<img/src=x/onerror=alert(1)>',
+    '<p ONMOUSEOVER = "x">hi</p>',
+    '<a href="data:text/html,<b>x</b>">x</a>',
+  ])('rejects %s', async (html) => {
+    const err = await packExperiment({ ...packageFiles(), 'content/teacher-notes.md': `# Notes\n${html}\n` }).catch((e: unknown) => e);
+    expect((err as PackageError).diagnostics.map((d) => d.code)).toContain('EMBEDDED_SCRIPT');
+  });
+
+  it('allows ordinary prose that mentions the words', async () => {
+    await expect(packExperiment({ ...packageFiles(), 'content/teacher-notes.md': '# Notes\nTurn the sensor on = ready. Use <kbd>Space</kbd> to start.\n' })).resolves.toBeTruthy();
+  });
+});
+
+describe('hardware-tested badge must be backed', () => {
+  const claim = (evidence: string) => [{ configurationHash: 'cfg', boardId: 'b', date: '2026-12-04', evidence }];
+  const entry = (m: ReturnType<typeof manifestObject>, files?: Record<string, Uint8Array>) => ({ manifest: m, packageHash: 'h', href: 'x', ...(files ? { files } : {}) });
+
+  it('needs every evidence file in the package or the repo evidence folder', () => {
+    const m = manifestObject();
+    m.status.hardwareTested = claim('fixtures/recorded/static.ndjson');
+    expect(buildIndex([entry(m, toBytes(packageFiles()))])[0]!.hardwareTested).toBe(true);
+
+    m.status.hardwareTested = claim('evidence/hardware/run.json');
+    const report = buildIndexReport([entry(m, toBytes(packageFiles()))], { repoEvidenceExists: () => false });
+    expect(report.entries[0]!.hardwareTested).toBe(false);
+    expect(report.warnings.map((w) => w.code)).toEqual(['BADGE_NOT_SHOWN']);
+    expect(buildIndex([entry(m, toBytes(packageFiles()))], { repoEvidenceExists: (p) => p === 'evidence/hardware/run.json' })[0]!.hardwareTested).toBe(true);
+  });
+
+  it('drops the badge of a folder-copied fork that kept its parent claims', async () => {
+    const parent = manifestObject();
+    parent.status.hardwareTested = claim('evidence/hardware/run.json');
+    const copy = manifestObject();
+    copy.id = 'kinematics.distance-basics-copy';
+    copy.status.hardwareTested = claim('evidence/hardware/run.json');
+    const ok = { repoEvidenceExists: () => true };
+
+    copy.provenance.parent = { id: parent.id, version: parent.version };
+    let r = buildIndexReport([entry(parent), entry(copy)], ok);
+    expect(r.entries.find((e) => e.id === copy.id)!.hardwareTested).toBe(false);
+    expect(r.entries.find((e) => e.id === parent.id)!.hardwareTested).toBe(true);
+
+    copy.provenance.parent = { id: parent.id, version: parent.version, hash: hashManifest(parent) };
+    r = buildIndexReport([entry(parent), entry(copy)], ok);
+    expect(r.entries.find((e) => e.id === copy.id)!.hardwareTested).toBe(false);
+    expect(r.warnings[0]!.message).toMatch(/copied/);
+
+    copy.provenance.parent = { id: parent.id, version: parent.version, hash: 'not-the-parent' };
+    expect(buildIndex([entry(parent), entry(copy)], ok).find((e) => e.id === copy.id)!.hardwareTested).toBe(false);
+  });
+
+  it('keeps the badge of a fork that was tested on its own, with a matching parent hash', async () => {
+    const parent = manifestObject();
+    const fork = await forkManifest(parent, 'Ek');
+    fork.status.hardwareTested = [{ configurationHash: 'cfg-2', boardId: 'b2', date: '2026-12-05', evidence: 'evidence/hardware/fork.json' }];
+    const index = buildIndex([entry(parent), entry(fork)], { repoEvidenceExists: () => true });
+    expect(index.find((e) => e.id === fork.id)!.hardwareTested).toBe(true);
   });
 });
