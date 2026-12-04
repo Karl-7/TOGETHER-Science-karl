@@ -7,7 +7,7 @@ import { join, relative, sep } from 'node:path';
 import { compile } from '@together/compiler';
 import { ModuleDescriptor, type CompileReport, type CompilerDiagnostic, type ExperimentManifest } from '@together/protocol';
 import { readManifest } from './archive.js';
-import { checkFiles, diag, type PackageFiles } from './format.js';
+import { checkFiles, diag, emptyFiles, type PackageFiles } from './format.js';
 import { formatDiagnostic, sortDiagnostics } from './explain.js';
 
 export interface DirReadResult {
@@ -17,7 +17,7 @@ export interface DirReadResult {
 
 /** Reads every file under an experiment folder. Hidden files are skipped; symlinks are reported, never followed. */
 export async function readExperimentDir(dir: string): Promise<DirReadResult> {
-  const files: PackageFiles = {};
+  const files = emptyFiles();
   const diagnostics: CompilerDiagnostic[] = [];
   const walk = async (current: string): Promise<void> => {
     for (const entry of await readdir(current, { withFileTypes: true })) {

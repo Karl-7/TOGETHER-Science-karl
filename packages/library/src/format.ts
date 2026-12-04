@@ -72,6 +72,17 @@ const extensionOf = (path: string): string => {
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
 };
 
+const RESERVED_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** An empty file map with no prototype, so names like "__proto__" are ordinary keys. */
+export const emptyFiles = (): PackageFiles => Object.create(null) as PackageFiles;
+
+/** Size limit for a path's kind; unknown paths get the smallest limit (they are rejected later anyway). */
+export function sizeLimitFor(path: string): number {
+  const kind = classifyPath(path);
+  return kind ? SIZE_LIMIT[kind] : LIMITS.manifest;
+}
+
 /** Rejects absolute paths, traversal, backslashes, hidden segments and odd characters. Returns a reason or null. */
 export function unsafePathReason(path: string): string | null {
   if (path.length === 0) return 'empty file name';
@@ -84,6 +95,7 @@ export function unsafePathReason(path: string): string | null {
     if (seg === '..') return 'path leaves the package folder ("..")';
     if (seg === '' || seg === '.') return 'empty or "." path segment';
     if (seg.startsWith('.')) return 'hidden file or folder';
+    if (RESERVED_SEGMENTS.has(seg)) return `"${seg}" is a reserved name`;
     if (!/^[\p{L}\p{N}._ -]+$/u.test(seg)) return `unsupported characters in "${seg}"`;
   }
   return null;
@@ -183,8 +195,9 @@ export function checkFile(path: string, bytes: Uint8Array): CompilerDiagnostic[]
         out.push(diag('error', 'EMBEDDED_SCRIPT', path, `"${path}" contains ${what}. Packages may not run code.`, 'Remove the script or link.'));
       }
     }
-    if (ext === 'svg' && /\son[a-z]+\s*=/i.test(text)) {
-      out.push(diag('error', 'EMBEDDED_SCRIPT', path, `"${path}" has event-handler attributes (onload=, onclick=...).`, 'Export the image without interactivity.'));
+    if (ext === 'svg') {
+      const problem = svgProblem(text);
+      if (problem) out.push(diag('error', 'UNSAFE_SVG', path, `"${path}" cannot be used: ${problem}.`, 'Export a plain drawing (shapes, paths, text, gradients) without links, scripts, styles with url() or embedded content.'));
     }
   } else {
     const matches = ASSET_SIGNATURE[ext];
@@ -235,7 +248,79 @@ export function formatBytes(n: number): string {
 
 export function toBytes(files: PackageFilesInput): PackageFiles {
   const enc = new TextEncoder();
-  const out: PackageFiles = {};
+  const out = emptyFiles();
   for (const [path, value] of Object.entries(files)) out[path] = typeof value === 'string' ? enc.encode(value) : value;
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// SVG: an allowlist, not a blacklist. Only plain drawing elements, no links, no event handlers,
+// no style url(), no DOCTYPE/entities. Anything the scanner cannot read is rejected.
+// ---------------------------------------------------------------------------------------------
+
+export const SVG_ELEMENTS: ReadonlySet<string> = new Set([
+  'svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan',
+  'defs', 'linearGradient', 'radialGradient', 'stop',
+]);
+
+const NAMED_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+
+/** Decodes XML character references; returns null for anything else (custom entities need a DOCTYPE). */
+function decodeEntities(value: string): string | null {
+  let bad = false;
+  const out = value.replace(/&([^;\s&]*);?/g, (_m, ref: string) => {
+    const lower = ref.toLowerCase();
+    let cp: number | undefined;
+    if (/^#x[0-9a-f]+$/.test(lower)) cp = parseInt(lower.slice(2), 16);
+    else if (/^#[0-9]+$/.test(lower)) cp = parseInt(lower.slice(1), 10);
+    else if (ref in NAMED_ENTITIES) return NAMED_ENTITIES[ref]!;
+    if (cp === undefined || cp > 0x10ffff) { bad = true; return ''; }
+    return String.fromCodePoint(cp);
+  });
+  return bad ? null : out;
+}
+
+const SVG_TAG = /<(\/?)([A-Za-z][\w:.-]*)((?:\s+[A-Za-z_:][\w:.-]*\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*\/?>/y;
+const SVG_ATTR = /([A-Za-z_:][\w:.-]*)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/g;
+
+function attributeProblem(name: string, raw: string): string | null {
+  const lname = name.toLowerCase();
+  if (lname.startsWith('on')) return `event handler attribute "${name}"`;
+  if (lname === 'href' || lname.endsWith(':href') || lname === 'xml:base') return `link attribute "${name}"`;
+  const value = decodeEntities(raw);
+  if (value === null) return `unknown entity in "${name}"`;
+  // eslint-disable-next-line no-control-regex
+  const compact = value.replace(/[\s\u0000-\u001f]+/g, '').toLowerCase();
+  if (compact.includes('script:')) return `script link in "${name}"`;
+  if (lname === 'style' && /url\(|@import|expression\(/.test(compact)) return 'style with url(), @import or expression()';
+  for (const m of compact.matchAll(/url\(['"]?([^)'"]*)/g)) {
+    if (!m[1]!.startsWith('#')) return `"${name}" refers to something outside the drawing`;
+  }
+  return null;
+}
+
+/** Returns why an SVG is unsafe, or null if it only contains allowlisted drawing markup. */
+export function svgProblem(text: string): string | null {
+  const s = text.replace(/^\uFEFF/, '').replace(/^\s*<\?xml\s[^?<>]*\?>/, '').replace(/<!--[\s\S]*?-->/g, '');
+  if (/<[!?]/.test(s)) return 'DOCTYPE, CDATA or processing instructions';
+  let i = 0;
+  let sawSvg = false;
+  for (;;) {
+    const lt = s.indexOf('<', i);
+    if (lt < 0) break;
+    SVG_TAG.lastIndex = lt;
+    const m = SVG_TAG.exec(s);
+    if (!m) return `unreadable markup near "${s.slice(lt, lt + 24)}"`;
+    const [, closing, name, attrs] = m;
+    if (!SVG_ELEMENTS.has(name!)) return `<${name}> is not an allowed SVG element`;
+    if (!closing) {
+      if (name === 'svg') sawSvg = true;
+      for (const a of attrs!.matchAll(SVG_ATTR)) {
+        const problem = attributeProblem(a[1]!, a[2] ?? a[3] ?? '');
+        if (problem) return problem;
+      }
+    }
+    i = SVG_TAG.lastIndex;
+  }
+  return sawSvg ? null : 'no <svg> root element';
 }

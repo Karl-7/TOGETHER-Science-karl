@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
+import { zipSync, type Zippable } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { hashManifest } from '@together/compiler';
 import {
-  LIMITS, PackageError, buildIndex, bumpVersion, checkFiles, describePath, diffManifests, forkManifest,
+  LIMITS, MAX_RATIO, PackageError, buildIndex, readManifest, svgProblem, bumpVersion, checkFiles, describePath, diffManifests, forkManifest,
   packExperiment, sha256Hex, toBytes, unpackExperiment,
 } from './index.js';
 import { MANIFEST_YAML, PNG, forge, manifestObject, packageFiles } from './test-helpers.js';
@@ -118,7 +119,7 @@ describe('unpack rejects', () => {
   it('embedded <script> and script-bearing SVG', async () => {
     const { archive } = await packed();
     await rejects(forge(archive, (f) => { f['content/teacher-notes.md'] = enc('# Notes\n<SCRIPT src="x"></script>\n'); }), 'EMBEDDED_SCRIPT');
-    await rejects(forge(archive, (f) => { f['assets/diagram.svg'] = enc('<svg onload="fetch(1)"></svg>'); }), 'EMBEDDED_SCRIPT');
+    await rejects(forge(archive, (f) => { f['assets/diagram.svg'] = enc('<svg onload="fetch(1)"></svg>'); }), 'UNSAFE_SVG');
   });
 
   it('checksum mismatch after tampering', async () => {
@@ -303,5 +304,125 @@ describe('describePath', () => {
     expect(describePath(m, '/analysis/0/inputs/signal')).toBe("analysis step 'summary' > inputs > signal");
     expect(describePath(m, '/apparatus/setup/1/text')).toBe("apparatus > setup step 'target' > text");
     expect(describePath(m, 'content/x.md')).toBe('content/x.md');
+  });
+});
+
+/** Rewrites the declared uncompressed size of `name` in the zip central directory. */
+function patchDeclaredSize(archive: Uint8Array, name: string, size: number): Uint8Array {
+  const out = archive.slice();
+  const dv = new DataView(out.buffer);
+  const want = new TextEncoder().encode(name);
+  for (let p = 0; p + 46 < out.length; p++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) continue;
+    const len = dv.getUint16(p + 28, true);
+    if (len === want.length && want.every((b, i) => out[p + 46 + i] === b)) {
+      dv.setUint32(p + 24, size, true);
+      return out;
+    }
+  }
+  throw new Error(`no central entry for ${name}`);
+}
+
+describe('decompression bombs', () => {
+  const rejected = async (archive: Uint8Array, code: string) => {
+    const u = await unpackExperiment(archive);
+    expect(u.ok).toBe(false);
+    expect(Object.keys(u.files)).toEqual([]);
+    expect(codes(u)).toContain(code);
+  };
+
+  it('rejects a small archive that expands enormously, before inflating it', async () => {
+    const { archive } = await packed();
+    const bomb = forge(archive, (f) => { f['fixtures/recorded/bomb.csv'] = new Uint8Array(LIMITS.fixture - 1); });
+    expect(bomb.length).toBeLessThan(LIMITS.fixture / MAX_RATIO);
+    await rejected(bomb, 'COMPRESSION_BOMB');
+  });
+
+  it('checks each declared size against its kind limit before inflating', async () => {
+    const { archive } = await packed();
+    await rejected(forge(archive, (f) => { f['content/notes.md'] = new Uint8Array(LIMITS.content + 1).fill(0x61); }), 'FILE_TOO_LARGE');
+  });
+
+  it('never inflates past the declared size: an understated entry is cut off and fails its checksum', async () => {
+    const { archive } = await packed();
+    await rejected(patchDeclaredSize(archive, 'README.md', 5), 'CHECKSUM_MISMATCH');
+  });
+
+  it('still packs and unpacks large, very compressible real files', async () => {
+    const csv = 't,distance_mm\n' + '0.0,200\n'.repeat(40_000);
+    const p = await packExperiment({ ...packageFiles(), 'fixtures/recorded/long.csv': csv });
+    const u = await unpackExperiment(p.archive);
+    expect(u.ok).toBe(true);
+    expect(new TextDecoder().decode(u.files['fixtures/recorded/long.csv'])).toBe(csv);
+  });
+});
+
+describe('svg allowlist', () => {
+  const good = '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><!-- ok --><defs>' +
+    '<linearGradient id="g"><stop offset="0" stop-color="#fff"/></linearGradient></defs>' +
+    '<g><rect width="10" height="10" fill="url(#g)"/><path d="M0 0L10 10"/><text x="1" y="5">L &amp; T<tspan>2</tspan></text></g></svg>';
+
+  it('accepts plain drawings with local gradient references', () => {
+    expect(svgProblem(good)).toBeNull();
+  });
+
+  it.each([
+    ['slash-separated handler', '<svg/onload=alert(1)>'],
+    ['mixed-case handler', '<svg onLoad = "alert(1)"></svg>'],
+    ['entity-encoded javascript link', '<svg><a href="jav&#x61;script:alert(1)"><text>x</text></a></svg>'],
+    ['foreignObject', '<svg><foreignObject><div/></foreignObject></svg>'],
+    ['use href', '<svg><use href="#x"/></svg>'],
+    ['xlink:href on an allowed element', '<svg><rect xlink:href="http://x"/></svg>'],
+    ['style url()', '<svg><g style="fill:u&#114;l(http://evil/x)"/></svg>'],
+    ['external url() reference', '<svg><rect fill="url(https://evil/x.svg#g)"/></svg>'],
+    ['doctype with entities', '<!DOCTYPE svg [<!ENTITY x "y">]><svg>&x;</svg>'],
+    ['CDATA', '<svg><text><![CDATA[<script>]]></text></svg>'],
+    ['unknown entity', '<svg><rect fill="&evil;"/></svg>'],
+    ['script element', '<svg><script>alert(1)</script></svg>'],
+    ['image element', '<svg><image href="x.png"/></svg>'],
+    ['not an svg', '<g></g>'],
+  ])('rejects %s', (_name, svg) => {
+    expect(svgProblem(svg)).not.toBeNull();
+  });
+
+  it('is enforced on packed assets', async () => {
+    const err = await packExperiment({ ...packageFiles(), 'assets/d.svg': '<svg><use href="#a"/></svg>' }).catch((e: unknown) => e);
+    expect((err as PackageError).diagnostics.map((d) => d.code)).toContain('UNSAFE_SVG');
+    await expect(packExperiment({ ...packageFiles(), 'assets/d.svg': good })).resolves.toBeTruthy();
+  });
+});
+
+describe('prototype-safe file maps', () => {
+  it('sees a "__proto__" entry in an archive and rejects it', async () => {
+    const { archive } = await packed();
+    // fflate cannot zip a "__proto__" key, so zip a same-length placeholder and rename it in the headers.
+    const { unzipSync } = await import('fflate');
+    const zippable: Zippable = { ...unzipSync(archive), XXproto__: enc('# hidden\n') };
+    const bytes = zipSync(zippable);
+    const from = enc('XXproto__');
+    for (let i = 0; i + from.length <= bytes.length; i++) {
+      if (from.every((b, j) => bytes[i + j] === b)) bytes.set(enc('__proto__'), i);
+    }
+    const u = await unpackExperiment(bytes);
+    expect(u.ok).toBe(false);
+    expect(codes(u)).toContain('UNSAFE_PATH');
+  });
+
+  it('keeps "__proto__" as an ordinary key when reading files', () => {
+    const files = toBytes({ ...packageFiles(), ['__proto__']: '# hidden\n' });
+    expect(Object.keys(files)).toContain('__proto__');
+    expect(codes({ diagnostics: checkFiles(files) })).toContain('UNSAFE_PATH');
+  });
+});
+
+describe('yaml aliases', () => {
+  it('refuses alias bombs in experiment.yaml without expanding them', () => {
+    const lines = ['a0: &a0 [x, x, x, x, x, x, x, x, x, x]'];
+    for (let i = 1; i < 12; i++) lines.push(`a${i}: &a${i} [${Array(10).fill(`*a${i - 1}`).join(', ')}]`);
+    const bomb = 'schema: together.experiment/0.1\n' + lines.join('\n') + '\n';
+    const started = Date.now();
+    const r = readManifest(toBytes({ 'experiment.yaml': bomb }));
+    expect(r.manifest).toBeUndefined();
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 });

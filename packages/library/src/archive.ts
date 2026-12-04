@@ -4,12 +4,12 @@
  * nothing: names, entry types, sizes, file types, checksums and schema version are all checked
  * before any file is handed back.
  */
-import { unzipSync, zipSync, type Zippable } from 'fflate';
+import { deflateSync, inflateSync, zipSync, type Zippable } from 'fflate';
 import { parse as parseYaml } from 'yaml';
 import { hashManifest, parseManifest } from '@together/compiler';
 import type { CompilerDiagnostic, ExperimentManifest } from '@together/protocol';
 import {
-  LIMITS, MANIFEST_FILE, META_FILE, PACKAGE_FORMAT, PACKAGE_FORMAT_VERSION, SUPPORTED_FORMAT_VERSIONS,
+  LIMITS, MANIFEST_FILE, emptyFiles, sizeLimitFor, META_FILE, PACKAGE_FORMAT, PACKAGE_FORMAT_VERSION, SUPPORTED_FORMAT_VERSIONS,
   SUPPORTED_SCHEMAS, checkFiles, classifyPath, diag, fixtureLabel, formatBytes, hasErrors, toBytes, unsafePathReason,
   type FileKind, type FixtureLabel, type PackageFiles, type PackageFilesInput,
 } from './format.js';
@@ -63,6 +63,16 @@ export class PackageError extends Error {
 /** Fixed zip timestamp so the same files always produce the same archive bytes (apart from packedAt). */
 const ZIP_MTIME = new Date(2000, 0, 1);
 const STORED_EXTENSIONS = /\.(png|jpe?g|webp|gif|glb)$/i;
+/** Entries larger than this must not expand more than MAX_RATIO times: real files never do, bombs always do. */
+export const RATIO_CHECK_MIN_BYTES = 64 * 1024;
+export const MAX_RATIO = 100;
+
+/** Compression level for a file: stored when already compressed, or when deflate would exceed MAX_RATIO. */
+function levelFor(path: string, bytes: Uint8Array): 0 | 6 {
+  if (STORED_EXTENSIONS.test(path)) return 0;
+  if (bytes.length > RATIO_CHECK_MIN_BYTES && bytes.length > MAX_RATIO * deflateSync(bytes, { level: 6 }).length) return 0;
+  return 6;
+}
 
 export function computePackageHash(entries: readonly { path: string; sha256: string }[]): string {
   const lines = [...entries].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)).map((e) => `${e.path}\0${e.sha256}\n`);
@@ -73,7 +83,7 @@ export function computePackageHash(entries: readonly { path: string; sha256: str
 function schemaCheck(yamlText: string): CompilerDiagnostic | null {
   let schema: unknown;
   try {
-    schema = (parseYaml(yamlText) as { schema?: unknown } | null)?.schema;
+    schema = (parseYaml(yamlText, { maxAliasCount: 50 }) as { schema?: unknown } | null)?.schema;
   } catch {
     return null; // syntax errors are reported by parseManifest
   }
@@ -128,7 +138,7 @@ export async function packExperiment(
     [META_FILE]: [new TextEncoder().encode(JSON.stringify(meta, null, 2) + '\n'), { mtime: ZIP_MTIME }],
   };
   for (const { path } of entries) {
-    zippable[path] = [files[path]!, { mtime: ZIP_MTIME, level: STORED_EXTENSIONS.test(path) ? 0 : 6 }];
+    zippable[path] = [files[path]!, { mtime: ZIP_MTIME, level: levelFor(path, files[path]!) }];
   }
   return { archive: zipSync(zippable), hash: meta.packageHash, manifestHash, manifest, meta, diagnostics };
 }
@@ -139,8 +149,10 @@ interface CentralEntry {
   isSymlink: boolean;
   isExecutable: boolean;
   encrypted: boolean;
+  method: number;
   compressedSize: number;
   size: number;
+  localOffset: number;
 }
 
 /** Reads the zip central directory. fflate does not expose entry attributes, which we need to spot symlinks. */
@@ -161,12 +173,14 @@ function readCentralDirectory(bytes: Uint8Array): CentralEntry[] | string {
     if (p + 46 > bytes.length || dv.getUint32(p, true) !== 0x02014b50) return 'corrupt zip directory';
     const madeByOs = dv.getUint8(p + 5);
     const flags = dv.getUint16(p + 8, true);
+    const method = dv.getUint16(p + 10, true);
     const compressedSize = dv.getUint32(p + 20, true);
     const size = dv.getUint32(p + 24, true);
     const nameLen = dv.getUint16(p + 28, true);
     const extraLen = dv.getUint16(p + 30, true);
     const commentLen = dv.getUint16(p + 32, true);
     const external = dv.getUint32(p + 38, true);
+    const localOffset = dv.getUint32(p + 42, true);
     const name = decoder.decode(bytes.subarray(p + 46, p + 46 + nameLen));
     const unixMode = madeByOs === 3 ? external >>> 16 : 0;
     const fileType = unixMode & 0o170000;
@@ -176,15 +190,39 @@ function readCentralDirectory(bytes: Uint8Array): CentralEntry[] | string {
       isSymlink: fileType === 0o120000,
       isExecutable: fileType !== 0o040000 && (unixMode & 0o111) !== 0,
       encrypted: (flags & 1) !== 0,
+      method,
       compressedSize,
       size,
+      localOffset,
     });
     p += 46 + nameLen + extraLen + commentLen;
   }
   return entries;
 }
 
-const reject = (diagnostics: CompilerDiagnostic[]): UnpackResult => ({ ok: false, files: {}, diagnostics });
+/**
+ * Inflates one entry into a buffer of exactly its declared size, which was checked against the
+ * limits beforehand. A stream that claims less than it holds is cut off here and then fails its checksum.
+ */
+function extractEntry(bytes: Uint8Array, e: CentralEntry): Uint8Array | string {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const lh = e.localOffset;
+  if (lh + 30 > bytes.length || dv.getUint32(lh, true) !== 0x04034b50) return 'corrupt local header';
+  const start = lh + 30 + dv.getUint16(lh + 26, true) + dv.getUint16(lh + 28, true);
+  const end = start + e.compressedSize;
+  if (end > bytes.length) return 'entry runs past the end of the archive';
+  const data = bytes.subarray(start, end);
+  if (e.method === 0) return e.compressedSize === e.size ? data.slice() : 'stored entry size mismatch';
+  if (e.method !== 8) return `unsupported compression method ${e.method}`;
+  try {
+    const out = inflateSync(data, { out: new Uint8Array(e.size) });
+    return out.length === e.size ? out : 'entry is shorter than declared';
+  } catch (err) {
+    return (err as Error).message;
+  }
+}
+
+const reject = (diagnostics: CompilerDiagnostic[]): UnpackResult => ({ ok: false, files: emptyFiles(), diagnostics });
 
 /** Opens a `.tgpkg` archive and verifies it completely. Nothing is returned unless every check passes. */
 export async function unpackExperiment(bytes: Uint8Array): Promise<UnpackResult> {
@@ -212,6 +250,12 @@ export async function unpackExperiment(bytes: Uint8Array): Promise<UnpackResult>
     else if (e.isDirectory) continue;
     else if (e.isExecutable) diagnostics.push(diag('error', 'EXECUTABLE_CONTENT', e.name, `"${e.name}" is marked as executable. Packages may not contain programs.`));
     if (e.encrypted) diagnostics.push(diag('error', 'ENCRYPTED_ENTRY', e.name, `"${e.name}" is encrypted and cannot be checked.`));
+    const limit = e.name === META_FILE ? LIMITS.meta : sizeLimitFor(e.name);
+    if (e.size > limit) {
+      diagnostics.push(diag('error', 'FILE_TOO_LARGE', e.name, `"${e.name}" expands to ${formatBytes(e.size)}; the limit for this kind of file is ${formatBytes(limit)}.`));
+    } else if (e.size > RATIO_CHECK_MIN_BYTES && e.size > MAX_RATIO * e.compressedSize) {
+      diagnostics.push(diag('error', 'COMPRESSION_BOMB', e.name, `"${e.name}" expands ${Math.round(e.size / Math.max(1, e.compressedSize))} times; packages never compress more than ${MAX_RATIO} times.`));
+    }
     if (seen.has(e.name)) diagnostics.push(diag('error', 'DUPLICATE_ENTRY', e.name, `"${e.name}" appears twice in the archive.`));
     seen.add(e.name);
     declaredTotal += e.size;
@@ -221,12 +265,13 @@ export async function unpackExperiment(bytes: Uint8Array): Promise<UnpackResult>
   }
   if (hasErrors(diagnostics)) return reject(diagnostics);
 
-  // 2. Decompress regular files only.
-  let raw: PackageFiles;
-  try {
-    raw = unzipSync(bytes, { filter: (f) => !f.name.endsWith('/') });
-  } catch (err) {
-    return reject([diag('error', 'NOT_A_PACKAGE', '', `The archive is damaged: ${(err as Error).message}.`)]);
+  // 2. Decompress regular files only, each bounded by its checked declared size.
+  const raw = emptyFiles();
+  for (const e of central) {
+    if (e.isDirectory) continue;
+    const data = extractEntry(bytes, e);
+    if (typeof data === 'string') return reject([diag('error', 'NOT_A_PACKAGE', e.name, `The archive is damaged at "${e.name}": ${data}.`)]);
+    raw[e.name] = data;
   }
 
   // 3. Package metadata and format version.
@@ -249,9 +294,9 @@ export async function unpackExperiment(bytes: Uint8Array): Promise<UnpackResult>
   diagnostics.push(...checkFiles(raw, { allowMeta: true }));
 
   // 5. Checksums: every file listed, every listed file present and unchanged.
-  const files: PackageFiles = {};
+  const files = emptyFiles();
   for (const [path, data] of Object.entries(raw)) if (path !== META_FILE) files[path] = data;
-  const listed = new Map(meta.files.map((f) => [f.path, f]));
+  const listed = new Map<string, PackageFileEntry>(meta.files.map((f) => [f.path, f]));
   for (const [path, data] of Object.entries(files)) {
     const entry = listed.get(path);
     if (!entry) diagnostics.push(diag('error', 'UNLISTED_FILE', path, `"${path}" is in the archive but not in ${META_FILE}; it may have been added after packing.`));
