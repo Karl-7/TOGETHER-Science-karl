@@ -13,6 +13,21 @@ export type SyntheticSpec =
   | (Common & { kind: 'oscillation'; centerMm?: number; amplitudeMm?: number; periodS?: number; /** Exponential amplitude decay time. */ dampingS?: number })
   | (Common & { kind: 'linear'; startMm?: number; speedMmPerS?: number; endMm?: number })
   | (Common & {
+      /**
+       * A pendulum bob swinging through the view of a sensor at its lowest point: the range reads the bob
+       * (sensorMm) while |x| < viewHalfWidthMm and the backstop otherwise, so there are two dips per period.
+       * The period is set by periodS, or by lengthM and g through the small-angle relation.
+       */
+      kind: 'pendulum-pass';
+      lengthM?: number;
+      g?: number;
+      periodS?: number;
+      amplitudeMm?: number;
+      viewHalfWidthMm?: number;
+      sensorMm?: number;
+      backstopMm?: number;
+    })
+  | (Common & {
       kind: 'depth-scene';
       backgroundMm?: number;
       /** A round target over the grid; its distance oscillates when periodS is set. */
@@ -64,6 +79,11 @@ export function generateSynthetic(spec: SyntheticSpec, fromK: number, toK: numbe
       const amp = (spec.amplitudeMm ?? 100) * (spec.dampingS ? Math.exp(-t / spec.dampingS) : 1);
       const v = (spec.centerMm ?? 300) + amp * Math.sin((2 * Math.PI * t) / (spec.periodS ?? 1.6));
       out.push({ ...base, channelId: 'tof.min_distance', value: clampMm(v + n()) });
+    } else if (spec.kind === 'pendulum-pass') {
+      const period = spec.periodS ?? 2 * Math.PI * Math.sqrt((spec.lengthM ?? 0.4) / (spec.g ?? 9.82));
+      const x = (spec.amplitudeMm ?? 75) * Math.cos((2 * Math.PI * t) / period);
+      const inView = Math.abs(x) < (spec.viewHalfWidthMm ?? 30);
+      out.push({ ...base, channelId: 'tof.min_distance', value: clampMm((inView ? (spec.sensorMm ?? 80) : (spec.backstopMm ?? 350)) + n()) });
     } else if (spec.kind === 'linear') {
       const start = spec.startMm ?? 150;
       const end = spec.endMm ?? 800;

@@ -1,4 +1,4 @@
-import { Sample as SampleSchema, type Sample, type StationProfile } from '@together/protocol';
+import { SOURCE_LABEL, Sample as SampleSchema, type Sample, type SourceKind, type StationProfile } from '@together/protocol';
 import { normalizeAtechPacket, parseLine } from '../normalize';
 import { buildKeyMapping, type KeyMapping } from '../registry';
 import { BaseAdapter, buildProfile, type BaseOptions } from './base';
@@ -17,6 +17,29 @@ export interface RecordedOptions extends BaseOptions {
   label?: string;
 }
 
+/** Metadata from a `fixture-header` packet (first line of generated rehearsal files). */
+export interface FixtureHeader {
+  source: SourceKind;
+  label?: string;
+  generator?: string;
+  channel?: string;
+  model?: string;
+  params?: Record<string, unknown>;
+  /** Values the generator used, for checking analysis against ground truth. */
+  truth?: Record<string, unknown>;
+  timing?: string;
+  [key: string]: unknown;
+}
+
+function readHeader(obj: Record<string, unknown>): FixtureHeader | undefined {
+  const packet = (obj.packet ?? obj) as { type?: unknown; payload?: unknown };
+  if (packet?.type !== 'fixture-header') return undefined;
+  const payload = (packet.payload && typeof packet.payload === 'object' ? packet.payload : {}) as Record<string, unknown>;
+  // A generated fixture is rehearsal data unless it explicitly says it is a physical recording.
+  const source: SourceKind = payload.source === 'physical-recorded' ? 'physical-recorded' : 'synthetic-fixture';
+  return { ...payload, source } as FixtureHeader;
+}
+
 interface Frame {
   t: number;
   samples: Sample[];
@@ -26,11 +49,14 @@ interface Frame {
  * Replays an NDJSON recording with its original timing. Accepted lines:
  * `{"host_t": s, "seq": n, "packet": {...wire packet...}}` (capture of the local feed) or a full
  * normalized Sample. Untimed bare packets cannot be replayed honestly and are counted, not guessed.
- * Every sample is labelled `physical-recorded`.
+ * Samples are labelled `physical-recorded`, or `synthetic-fixture` when the file starts with a
+ * synthetic `fixture-header` (its metadata is on `fixture`).
  */
 export class RecordedAdapter extends BaseAdapter {
   readonly kind = 'recorded' as const;
-  readonly source = 'physical-recorded' as const;
+  readonly source: SourceKind;
+  /** Header of a generated fixture file, if present. */
+  readonly fixture: FixtureHeader | undefined;
   private readonly frames: Frame[] = [];
   private readonly profile: StationProfile;
   private readonly speed: number;
@@ -47,11 +73,26 @@ export class RecordedAdapter extends BaseAdapter {
     super(opts);
     this.speed = opts.speed && opts.speed > 0 ? opts.speed : 1;
     const mapping = opts.mapping ?? buildKeyMapping();
-    this.profile = opts.profile ?? buildProfile({ stationId: this.stationId, label: opts.label ?? 'Recording', transport: 'recorded' });
+    const lines = ndjson.split(/\r?\n/);
+    let fixture: FixtureHeader | undefined;
+    const firstIdx = lines.findIndex((l) => l.trim().length > 0);
+    if (firstIdx >= 0) {
+      const first = parseLine(lines[firstIdx]!);
+      fixture = first ? readHeader(first) : undefined;
+      if (fixture) {
+        lines.splice(firstIdx, 1);
+        this.stats.lines++;
+        this.stats.ignored++;
+      }
+    }
+    this.fixture = fixture;
+    this.source = fixture?.source ?? 'physical-recorded';
+    const label = opts.label ?? (this.source === 'synthetic-fixture' ? 'Rehearsal: synthetic' : `Recording (${SOURCE_LABEL[this.source]})`);
+    this.profile = opts.profile ?? buildProfile({ stationId: this.stationId, label, transport: 'recorded' });
 
     type Timed = { t: number; seq?: number; packet?: unknown; sample?: Sample };
     const timed: Timed[] = [];
-    for (const line of ndjson.split(/\r?\n/)) {
+    for (const line of lines) {
       const obj = parseLine(line, this.stats);
       if (!obj) continue;
       if (typeof obj.host_t === 'number' && 'packet' in obj) {
@@ -60,11 +101,12 @@ export class RecordedAdapter extends BaseAdapter {
         const r = SampleSchema.safeParse(obj);
         if (r.success) timed.push({ t: r.data.t, sample: { ...r.data, source: this.source } });
         else this.stats.malformed++;
-      } else if (obj.type !== undefined) this.untimed++;
+      } else if (readHeader(obj)) this.stats.ignored++;
+      else if (obj.type !== undefined) this.untimed++;
       else this.stats.malformed++;
     }
     let start = 0;
-    if (opts.dropBacklog !== false && timed.length > 1 && timed[1]!.t === timed[0]!.t) {
+    if (!fixture && opts.dropBacklog !== false && timed.length > 1 && timed[1]!.t === timed[0]!.t) {
       while (start < timed.length && timed[start]!.t === timed[0]!.t) start++;
       this.backlogDropped = start;
     }
@@ -72,8 +114,8 @@ export class RecordedAdapter extends BaseAdapter {
       const samples = row.sample
         ? [row.sample]
         : normalizeAtechPacket(row.packet, {
-            stationId: this.stationId, source: this.source, t: row.t, clockDomain: 'host-monotonic',
-            ...(row.seq !== undefined ? { seq: row.seq } : {}), mapping, stats: this.stats, log: this.log,
+            stationId: this.stationId, source: this.source, t: row.t, clockDomain: this.source === 'synthetic-fixture' ? 'fixture' : 'host-monotonic',
+            ...(row.seq !== undefined ? { seq: row.seq } : {}), mapping, stats: this.stats, log: this.log, deviceClock: this.deviceClock,
           });
       if (!samples.length) continue;
       const last = this.frames[this.frames.length - 1];

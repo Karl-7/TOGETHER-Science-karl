@@ -224,7 +224,7 @@ describe('BridgeAdapter', () => {
     const a = new BridgeAdapter('ws://x', { WebSocketImpl: FakeWS, now: () => Date.now() });
     const { samples } = collect(a);
     const p = a.connect();
-    const station = new HttpFeedAdapter().describe();
+    const station = new SyntheticAdapter({ kind: 'linear' }).describe();
     FakeWS.last.recv({ type: 'hello', bridgeVersion: '0.1', protocol: '0.1.0', station });
     await p;
     expect(a.status.state).toBe('ready');

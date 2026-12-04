@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { compile, parseManifest } from '@together/compiler';
 import type { Trial } from '@together/protocol';
-import { executeAnalysis, generateSynthetic } from '../src';
+import { buildProfile, DEFAULT_MODULES, executeAnalysis, generateSynthetic } from '../src';
 import { manifest, report } from './helpers';
 
 const PENDULUM_MODEL = {
@@ -73,5 +76,43 @@ describe('executeAnalysis', () => {
     expect(r.derived.crossings!.warnings.join(' ')).toMatch(/10 invalid or out-of-range/);
     expect(r.derived.bogus!.refusal?.code).toBe('UNKNOWN_OPERATOR');
     expect(Math.abs((r.derived.period!.value as { value: number }).value - 1)).toBeLessThan(0.03);
+  });
+
+  it('runs the pendulum package: per-trial period, aggregate T vs L, and the model comparison', () => {
+    const yaml = readFileSync(fileURLToPath(new URL('../../../experiments/mechanics.pendulum-period/experiment.yaml', import.meta.url)), 'utf8');
+    const { manifest: m, diagnostics } = parseManifest(yaml);
+    expect(m, JSON.stringify(diagnostics)).toBeDefined();
+    const station = buildProfile({ stationId: 'rehearsal', label: 'Rehearsal', transport: 'synthetic', channels: DEFAULT_MODULES[0]!.channels.map((c) => ({ ...c, rateHz: 15 })) });
+    const rep = compile(m!, { station, registry: DEFAULT_MODULES });
+    expect(rep.plan).toEqual(expect.arrayContaining(['passes', 'period', 'model_period', 'residual', 'by_length', 'power_law']));
+
+    const lengths = [0.3, 0.5, 0.8];
+    const n = 20 * 30; // 20 s at 30 Hz per trial
+    const samples = lengths.flatMap((L, i) => generateSynthetic({ kind: 'pendulum-pass', lengthM: L, rateHz: 30, noiseMm: 2, seed: i + 1 }, 0, n));
+    const trials = lengths.map((L, i) => ({
+      ...trial(`t${i + 1}`, i + 1, [i * n, (i + 1) * n] as [number, number], L),
+      conditions: {},
+      manual: { length: { value: L, unit: 'm', instrument: 'ruler' } },
+    }));
+    const r = executeAnalysis(m!, rep, samples, trials);
+    const T = (L: number) => 2 * Math.PI * Math.sqrt(L / 9.82);
+
+    lengths.forEach((L, i) => {
+      const measured = r.derived.period!.byTrial![`t${i + 1}`] as { value: number };
+      const model = r.derived.model_period!.byTrial![`t${i + 1}`] as { value: number };
+      expect(Math.abs(measured.value - T(L))).toBeLessThan(0.01);
+      expect(model.value).toBeCloseTo(T(L), 6);
+      expect(Math.abs((r.derived.residual!.byTrial![`t${i + 1}`] as { value: number }).value)).toBeLessThan(0.01);
+    });
+    const agg = r.derived.by_length!;
+    expect(agg.scope).toBe('across-trials');
+    expect(agg.refusal).toBeUndefined();
+    const groups = (agg.value as { groups: { conditions: { length: number }; mean: number }[] }).groups;
+    expect(groups.map((g) => g.conditions.length).sort()).toEqual(lengths);
+    groups.forEach((g) => expect(Math.abs(g.mean - T(g.conditions.length))).toBeLessThan(0.01));
+    expect(r.evidence).toMatchObject({ period: 'derived', model_period: 'predicted', residual: 'derived', by_length: 'derived' });
+    expect(r.derived.power_law!.scope).toBe('across-trials');
+    expect(r.derived.power_law!.refusal).toBeUndefined();
+    expect(Math.abs((r.derived.power_law!.value as { exponent: { value: number } }).exponent.value - 0.5)).toBeLessThan(0.02);
   });
 });

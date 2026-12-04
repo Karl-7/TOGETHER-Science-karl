@@ -1,5 +1,5 @@
 import type { ChannelCapability, Sample, SourceKind, StationProfile } from '@together/protocol';
-import { createStats, type Logger, type NormalizeStats } from '../normalize';
+import { createStats, DeviceClock, type Logger, type NormalizeStats } from '../normalize';
 import { DEFAULT_DISTANCE_SENSOR } from '../registry';
 import { StaleDetector, StationMachine, type StationEvent, type StationStatus } from '../station';
 
@@ -66,7 +66,7 @@ export interface ProfileInput {
 export function buildProfile(p: ProfileInput): StationProfile {
   const body = {
     boardId: p.boardId ?? '10port',
-    firmware: p.firmware ?? { name: 'atech-tester', version: 'unknown' },
+    firmware: p.firmware ?? { name: 'atech', version: 'unknown' },
     modules: p.modules ?? [{ moduleId: 'distance_sensor', instance: 'distance', ports: [4] }],
     channels: p.channels ?? DEFAULT_DISTANCE_SENSOR.channels.filter((c) => c.id === 'tof.min_distance'),
     calibrations: p.calibrations ?? [],
@@ -85,6 +85,8 @@ export abstract class BaseAdapter implements Adapter {
   abstract readonly kind: AdapterKind;
   abstract readonly source: SourceKind;
   readonly stats: NormalizeStats = createStats();
+  /** Unwraps device millis for this station (stream firmware `t_ms`). */
+  protected readonly deviceClock = new DeviceClock();
   protected readonly machine = new StationMachine();
   protected readonly now: () => number;
   protected readonly log: Logger;

@@ -31,6 +31,8 @@ export interface NormalizeContext {
   mapping?: KeyMapping;
   stats?: NormalizeStats;
   log?: Logger;
+  /** Unwraps device `t_ms`; pass one per station. Without it t_ms is used unwrapped. */
+  deviceClock?: DeviceClock;
 }
 
 let defaultMapping: KeyMapping | undefined;
@@ -53,19 +55,51 @@ export function parseLine(line: string, stats?: NormalizeStats): Record<string, 
   return undefined;
 }
 
-function isInvalidZone(v: unknown): boolean {
-  return typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v >= TOF_OUT_OF_RANGE;
+/** VL53L5CX target status values that mean a valid range (5 = valid, 9 = valid with large pulse). */
+export const VALID_ZONE_STATUS = new Set([5, 9]);
+
+function isInvalidZone(v: unknown, status?: unknown): boolean {
+  if (status !== undefined && !(typeof status === 'number' && VALID_ZONE_STATUS.has(status))) return true;
+  return typeof v !== 'number' || !Number.isFinite(v) || v <= 0 || v >= TOF_OUT_OF_RANGE;
+}
+
+const MILLIS_WRAP = 2 ** 32;
+
+/**
+ * Turns a device `millis()` counter into monotonic seconds, unwrapping the 32-bit rollover
+ * (about 49.7 days). A large backwards jump is a wrap; a small one is kept as-is so that a board
+ * restart or a real regression stays visible (the run manager flags it).
+ */
+export class DeviceClock {
+  private last: number | undefined;
+  private offset = 0;
+  wraps = 0;
+
+  toSeconds(tMs: number): number {
+    if (this.last !== undefined && tMs < this.last && this.last - tMs > MILLIS_WRAP / 2) {
+      this.offset += MILLIS_WRAP;
+      this.wraps++;
+    }
+    this.last = tMs;
+    return (tMs + this.offset) / 1000;
+  }
 }
 
 /** Accepts a flat row-major array (64 -> 8x8) or {rows, cols, values}. Invalid zones become null. */
-export function toGrid(value: unknown): GridValue | undefined {
+export function toGrid(value: unknown, status?: unknown, shape?: { rows?: unknown; cols?: unknown }): GridValue | undefined {
   let rows: number;
   let cols: number;
   let values: unknown[];
   if (Array.isArray(value)) {
-    const side = Math.round(Math.sqrt(value.length));
-    if (side < 1 || side * side !== value.length) return undefined;
-    rows = cols = side;
+    if (typeof shape?.rows === 'number' && typeof shape?.cols === 'number') {
+      if (!Number.isInteger(shape.rows) || !Number.isInteger(shape.cols) || shape.rows * shape.cols !== value.length || shape.rows < 1) return undefined;
+      rows = shape.rows;
+      cols = shape.cols;
+    } else {
+      const side = Math.round(Math.sqrt(value.length));
+      if (side < 1 || side * side !== value.length) return undefined;
+      rows = cols = side;
+    }
     values = value;
   } else if (value && typeof value === 'object') {
     const g = value as { rows?: unknown; cols?: unknown; values?: unknown };
@@ -76,7 +110,9 @@ export function toGrid(value: unknown): GridValue | undefined {
     cols = g.cols;
     values = g.values;
   } else return undefined;
-  return { rows, cols, values: values.map((v) => (isInvalidZone(v) ? null : (v as number))) };
+  const st = Array.isArray(status) && status.length === values.length ? status : undefined;
+  if (status !== undefined && !st) return undefined;
+  return { rows, cols, values: values.map((v, i) => (isInvalidZone(v, st?.[i]) ? null : (v as number))) };
 }
 
 /**
@@ -96,7 +132,10 @@ export function normalizeAtechPacket(packet: unknown, ctx: NormalizeContext): Sa
     if (stats) stats.ignored++;
     return [];
   }
-  const payload = p.payload as { event_type?: unknown; key?: unknown; value?: unknown; unit?: unknown; source?: unknown } | undefined;
+  const payload = p.payload as {
+    event_type?: unknown; key?: unknown; value?: unknown; unit?: unknown; source?: unknown;
+    t_ms?: unknown; frame?: unknown; status?: unknown; rows?: unknown; cols?: unknown;
+  } | undefined;
   if (!payload || typeof payload !== 'object' || typeof payload.key !== 'string') {
     if (stats) stats.malformed++;
     return [];
@@ -119,23 +158,28 @@ export function normalizeAtechPacket(packet: unknown, ctx: NormalizeContext): Sa
 
   const cap = match.capability;
   const unit = typeof payload.unit === 'string' && payload.unit ? payload.unit : (cap?.quantity.unit ?? '1');
+  // Device time and frame counter (stream firmware) take precedence over host time and line order.
+  const hasDeviceTime = typeof payload.t_ms === 'number' && Number.isFinite(payload.t_ms) && payload.t_ms >= 0;
+  const t = hasDeviceTime ? (ctx.deviceClock ? ctx.deviceClock.toSeconds(payload.t_ms as number) : (payload.t_ms as number) / 1000) : ctx.t;
+  const frame = typeof payload.frame === 'number' && Number.isInteger(payload.frame) ? payload.frame : undefined;
+  const seq = frame ?? ctx.seq;
   const base = {
     stationId: ctx.stationId,
     channelId: match.channelId,
-    t: ctx.t,
-    clockDomain: ctx.clockDomain,
+    t,
+    clockDomain: hasDeviceTime ? ('device-monotonic' as const) : ctx.clockDomain,
     unit,
     source: ctx.source,
     raw: packet,
     ...(ctx.runId !== undefined ? { runId: ctx.runId } : {}),
-    ...(ctx.seq !== undefined ? { seq: ctx.seq } : {}),
+    ...(seq !== undefined ? { seq } : {}),
     ...(ctx.hostReceivedAt !== undefined ? { hostReceivedAt: ctx.hostReceivedAt } : {}),
   };
 
   const isGrid = cap?.shape === 'grid' || (cap === undefined && (Array.isArray(payload.value) || (typeof payload.value === 'object' && payload.value !== null)));
   let sample: Sample;
   if (isGrid) {
-    const grid = toGrid(payload.value);
+    const grid = toGrid(payload.value, payload.status, payload);
     if (!grid) {
       if (stats) stats.malformed++;
       ctx.log?.('warn', `Malformed grid for "${key}"; skipped.`);

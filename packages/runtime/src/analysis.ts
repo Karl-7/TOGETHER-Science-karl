@@ -1,5 +1,5 @@
 import type { AnalysisNode, CompileReport, EvidenceClass, ExperimentManifest, GridValue, QualityFlag, Sample, Trial } from '@together/protocol';
-import { runOperator } from '@together/operators';
+import { OPERATORS, runOperator } from '@together/operators';
 
 /** Structural mirror of the operator result (kept local so the runtime only depends on `runOperator`). */
 interface OpResult {
@@ -43,6 +43,12 @@ const NOT_DATA: QualityFlag[] = ['duplicate', 'clock-regression'];
 const UNUSABLE: QualityFlag[] = ['invalid', 'out-of-range', 'stale'];
 
 type Ref = { kind: 'channel' | 'var' | 'node' | 'model'; id: string };
+
+/** True when the operator's input only takes a trial set (one value per trial), e.g. trial_aggregate.trials. */
+function expectsTrialSet(op: string, input: string): boolean {
+  const spec = OPERATORS[op]?.inputs.find((i) => i.name === input);
+  return !!spec && spec.shapes.includes('trials') && !spec.shapes.some((s) => s === 'series' || s === 'scalar');
+}
 
 function parseRef(ref: string): Ref | undefined {
   const m = /^(channel|var|node|model):(.+)$/.exec(ref);
@@ -134,16 +140,26 @@ export function executeAnalysis(
   }
   const focusId = opts.focusTrialId && scopes.some((s) => s.id === opts.focusTrialId) ? opts.focusTrialId : scopes[scopes.length - 1]?.id;
 
-  // Classify nodes: across-trials if trial_aggregate or downstream of one.
+  // Classify nodes: across-trials if an input takes a trial set, or downstream of such a node.
   const across = new Set<string>();
   for (const id of order) {
     const n = nodes.get(id)!;
-    const upstreamAcross = Object.values(n.inputs).some((r) => {
+    const isAcross = Object.entries(n.inputs).some(([name, r]) => {
       const p = parseRef(r);
-      return p?.kind === 'node' && across.has(p.id);
+      return (p?.kind === 'node' && across.has(p.id)) || expectsTrialSet(n.op, name);
     });
-    if (n.op === 'trial_aggregate' || upstreamAcross) across.add(id);
+    if (isAcross) across.add(id);
   }
+
+  /** Condition values of a trial; conditions entered by hand may live in the trial's manual entries. */
+  const conditionsOf = (trial: Trial | undefined): Record<string, number> => {
+    const out: Record<string, number> = { ...(trial?.conditions ?? {}) };
+    for (const c of manifest.acquisition.trials.conditions) {
+      const m = trial?.manual[c.variable];
+      if (out[c.variable] === undefined && m) out[c.variable] = m.value;
+    }
+    return out;
+  };
 
   // Evidence classes.
   const evidence: Record<string, EvidenceClass> = {};
@@ -189,13 +205,12 @@ export function executeAnalysis(
         const v = variables.get(ref.id);
         if (!v) return undefined;
         switch (v.source.kind) {
-          case 'condition': {
-            const x = scope.trial?.conditions[ref.id];
-            return x === undefined ? undefined : { value: x, unit: v.unit };
-          }
+          case 'condition':
           case 'manual': {
             const m = scope.trial?.manual[ref.id];
-            return m ? { value: m.value, unit: m.unit } : undefined;
+            if (m) return { value: m.value, unit: m.unit };
+            const x = scope.trial?.conditions[ref.id];
+            return x === undefined ? undefined : { value: x, unit: v.unit };
           }
           case 'derived':
             return perTrial.get(v.source.node)?.get(scope.id)?.output ?? undefined;
@@ -218,7 +233,7 @@ export function executeAnalysis(
       if (!val || typeof val.value !== 'number' || !Number.isFinite(val.value)) continue;
       unit ??= typeof val.unit === 'string' ? val.unit : undefined;
       items.push({
-        id: scope.id, conditions: { ...(scope.trial?.conditions ?? {}) }, value: val.value,
+        id: scope.id, conditions: conditionsOf(scope.trial), value: val.value,
         ...(typeof val.uncertainty === 'number' ? { uncertainty: val.uncertainty } : {}),
         ...(scope.trial ? { state: scope.trial.state } : {}),
       });

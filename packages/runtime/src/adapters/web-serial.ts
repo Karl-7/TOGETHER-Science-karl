@@ -148,7 +148,7 @@ export class WebSerialAdapter extends BaseAdapter {
       const seq = ++this.lineSeq;
       for (const s of normalizeAtechPacket(packet, {
         stationId: this.stationId, source: this.source, t, clockDomain: 'host-monotonic', hostReceivedAt, seq,
-        mapping: this.mapping, stats: this.stats, log: this.log,
+        mapping: this.mapping, stats: this.stats, log: this.log, deviceClock: this.deviceClock,
       })) {
         if (this.gapPending) {
           s.quality = [...s.quality.filter((q) => q !== 'ok'), 'gap-before'];

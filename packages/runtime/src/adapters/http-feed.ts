@@ -3,10 +3,8 @@ import { normalizeAtechPacket } from '../normalize';
 import { buildKeyMapping, type KeyMapping } from '../registry';
 import { BaseAdapter, buildProfile, type BaseOptions } from './base';
 
-export const DEFAULT_FEED_URL = 'http://127.0.0.1:8766/events';
-
 export interface HttpFeedOptions extends BaseOptions {
-  /** Poll period in ms (default 200). Samples in one response share a receive time. */
+  /** Poll period in ms (default 40). Samples in one response share a receive time. */
   pollMs?: number;
   /** Consecutive failed polls before the link counts as lost (default 3). */
   failuresBeforeLost?: number;
@@ -22,7 +20,9 @@ interface FeedResponse {
 }
 
 /**
- * Reads the local USB feed (`GET /events?after=<seq>` -> `{state, events: [[seq, packet], ...]}`).
+ * Generic development adapter for an HTTP polling feed of wire packets
+ * (`GET <url>?after=<seq>` -> `{state, events: [[seq, packet], ...]}`). The product's live paths are
+ * BridgeAdapter and WebSerialAdapter.
  * The first response after connecting or recovering is the feed's history buffer, whose readings have
  * no trustworthy time, so it only sets the cursor. Timestamps are host-monotonic receive times.
  */
@@ -46,14 +46,14 @@ export class HttpFeedAdapter extends BaseAdapter {
   /** Last `state` text reported by the feed (e.g. "COM4 open"). */
   feedState = '';
 
-  constructor(readonly url: string = DEFAULT_FEED_URL, opts: HttpFeedOptions = {}) {
+  constructor(readonly url: string, opts: HttpFeedOptions = {}) {
     super({ expectedIntervalMs: 1000, ...opts });
-    this.pollMs = opts.pollMs ?? 200;
+    this.pollMs = opts.pollMs ?? 40;
     this.failuresBeforeLost = opts.failuresBeforeLost ?? 3;
     this.timeoutMs = opts.requestTimeoutMs ?? 2000;
     this.fetchImpl = opts.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
     this.mapping = opts.mapping ?? buildKeyMapping();
-    this.profile = opts.profile ?? buildProfile({ stationId: this.stationId, label: 'Local USB feed', transport: 'bridge-ws' });
+    this.profile = opts.profile ?? buildProfile({ stationId: this.stationId, label: 'HTTP feed (development)', transport: 'bridge-ws' });
   }
 
   describe(): StationProfile {
@@ -65,9 +65,9 @@ export class HttpFeedAdapter extends BaseAdapter {
     this.running = true;
     this.t0 = this.now();
     this.primed = false;
-    this.transition('connect', 'Contacting local feed');
+    this.transition('connect', 'Contacting feed');
     await this.poll();
-    if (this.failures > 0) this.log('warn', `Local feed at ${this.url} did not answer; retrying.`);
+    if (this.failures > 0) this.log('warn', `Feed at ${this.url} did not answer; retrying.`);
   }
 
   async close(): Promise<void> {
@@ -113,8 +113,8 @@ export class HttpFeedAdapter extends BaseAdapter {
     if (this.failures === this.failuresBeforeLost) {
       this.primed = false;
       this.gapPending = true;
-      this.transition('link-lost', `Local feed unavailable (${err instanceof Error ? err.message : String(err)})`);
-      this.transition('retry', 'Reconnecting to local feed');
+      this.transition('link-lost', `Feed unavailable (${err instanceof Error ? err.message : String(err)})`);
+      this.transition('retry', 'Reconnecting to feed');
     }
   }
 
@@ -124,7 +124,7 @@ export class HttpFeedAdapter extends BaseAdapter {
     this.failures = 0;
     this.feedState = typeof data.state === 'string' ? data.state : '';
     const boardDown = /unavailable|invalid|disconnect/i.test(this.feedState);
-    if (recovered) this.transition('link-up', this.feedState || 'Local feed back');
+    if (recovered) this.transition('link-up', this.feedState || 'Feed back');
     if (boardDown) {
       this.gapPending = true;
       if (this.transition('link-lost', this.feedState)) this.transition('retry', this.feedState);
@@ -156,7 +156,7 @@ export class HttpFeedAdapter extends BaseAdapter {
     for (const [seq, packet] of fresh) {
       const samples = normalizeAtechPacket(packet, {
         stationId: this.stationId, source: this.source, t, clockDomain: 'host-monotonic', hostReceivedAt, seq,
-        mapping: this.mapping, stats: this.stats, log: this.log,
+        mapping: this.mapping, stats: this.stats, log: this.log, deviceClock: this.deviceClock,
       });
       for (const s of samples) {
         if (this.gapPending) {

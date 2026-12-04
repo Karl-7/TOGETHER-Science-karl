@@ -46,7 +46,8 @@ export interface CreateRunInput {
 interface ChannelTrack {
   lastT?: number;
   lastDomain?: Sample['clockDomain'];
-  seqs: Set<number>;
+  /** Seen sequence keys: seq, or seq@t for device frames (a restarted board reuses frame numbers). */
+  seqs: Set<string>;
   firstT?: number;
   tailT?: number;
   usableCount: number;
@@ -317,12 +318,14 @@ export class RunManager {
       let quality = [...(input.quality ?? ['ok'])];
       const tr = this.track(input);
       if (input.seq !== undefined) {
-        if (tr.seqs.has(input.seq)) quality = withFlag(quality, 'duplicate');
+        const key = input.clockDomain === 'device-monotonic' ? `${input.seq}@${input.t}` : String(input.seq);
+        if (tr.seqs.has(key)) quality = withFlag(quality, 'duplicate');
         else {
-          tr.seqs.add(input.seq);
+          tr.seqs.add(key);
+          // Frames/sequence are shared by a station's channels: skipped numbers or a restarted counter mean a gap.
           const last = this.lastStationSeq.get(input.stationId);
-          if (last !== undefined && input.seq > last + 1) quality = withFlag(quality, 'gap-before');
-          if (last === undefined || input.seq > last) this.lastStationSeq.set(input.stationId, input.seq);
+          if (last !== undefined && (input.seq > last + 1 || input.seq < last)) quality = withFlag(quality, 'gap-before');
+          this.lastStationSeq.set(input.stationId, input.seq);
         }
       }
       if (tr.lastT !== undefined && tr.lastDomain === input.clockDomain && input.t < tr.lastT) quality = withFlag(quality, 'clock-regression');
