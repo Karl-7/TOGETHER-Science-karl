@@ -19,11 +19,12 @@
         4000
       ],
       "resolution": 1,
-      "rateHz": 9.6,
+      "rateHz": 2.0,
       "cautions": [
         "32767 is the out-of-range sentinel (nothing in range), not a distance; it is flagged out-of-range and never plotted as 32.8 m.",
         "Closest object anywhere in the field of view: a hand, the table edge or a wall can win over the intended target.",
-        "Stock firmware sends this every 500 ms. rateHz is from a recorded development board session (9.6 Hz; a later recording with a different firmware loop gave 29.4 + 2.0 Hz), see evidence/hardware/2026-12-04-feed-rate.json. Re-measure on stream-tof over serial.",
+        "rateHz 2 is the stock firmware 500 ms event, measured on a recorded development board session: 2.00 Hz (95 % CI 1.995-2.013, 39 samples), evidence/conformance/2026-12-04-distance-min-static.json.",
+        "With the stream-tof firmware profile this channel is sent once per 8x8 frame, 15 Hz documented (driver setting), not yet measured on hardware.",
         "Stock and tester firmware take the minimum over every zone with a positive distance, low-confidence zones included; the stream-tof profile uses only zones with target status 5 or 9.",
         "Accuracy depends on target reflectance, size and ambient light; the SDK documents range (~4000 mm) but not accuracy."
       ],
@@ -68,6 +69,7 @@
   "notes": [
     "Wire packet: {\"type\":\"event\",\"payload\":{\"event_type\":\"sensor\",\"key\":\"<instance>_min_distance\",\"value\":18,\"unit\":\"mm\",\"source\":\"distance_sensor\"}}.",
     "stream-tof adds \"frame\" (device frame counter) and \"t_ms\" (device millis at capture) to both events, and \"status\", \"rows\", \"cols\" to <instance>_zones.",
+    "Two station configurations: (1) stock firmware: tof.min_distance only, 2.00 Hz measured-on-configuration; (2) stream-tof profile (firmware/stream-tof): tof.min_distance and tof.zones once per 8x8 frame, 15 Hz documented, unmeasured until it runs on hardware.",
     "Background task ranges at 15 Hz (8x8) or 30 Hz (4x4 and coarser); getters return cached values.",
     "Hardware I2C (Wire/Wire1), at most two per project.",
     "Source: atech info distance_sensor --json (atech 1.0.0a16), raw copy in registry/raw/info-distance_sensor.json"

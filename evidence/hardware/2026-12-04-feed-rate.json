@@ -184,18 +184,19 @@
   },
   "summary": {
     "tof.min_distance_rate_hz": {
-      "static_20s": 9.638,
+      "static_20s": 2.004,
       "later_15s": 31.373
     },
     "packets_lost": {
       "static_20s": 0,
       "later_15s": 0
-    }
+    },
+    "correction": "static_20s: the first 150 rows are a history block stamped with one capture time; excluding them gives 2.00 Hz (95 % CI 1.995-2.013, 39 samples), the stock firmware's 500 ms event. See evidence/conformance/2026-12-04-distance-min-static.json. The 9.6 Hz in recordings[...static...] below counts that block and is not a rate."
   },
   "notes": [
     "Both recordings stamp packets with the host time at which the recorder received them, and the recorder read in bursts: several packets share one host_t (0 ms intervals). Host-side jitter and the interval-rule gap counts therefore describe the recording path, not the board. No packet was lost in either file (recorder sequence numbers are contiguous).",
-    "2026-12-04-distance-min-static.ndjson (20 s): 189 events at 9.6 Hz, all of the stock packet shape (with 'source').",
+    "2026-12-04-distance-min-static.ndjson (20 s): 189 rows, but the first 150 share one timestamp (history block). The 39 timed rows give 2.00 Hz: the stock 500 ms event. The raw 9.6 Hz figure in its statistics below is an artifact of that block.",
     "2026-12-04-distance-min-devboard-15s.ndjson (15 s, later in the same session): 31.4 Hz in total on one key, made of two streams: a 34 ms user loop marked 'fast' (29.4 Hz) and the module's stock 500 ms event (2.0 Hz). Values were 1-2 mm throughout (window covered or a target against it): this file measures rate, not distance.",
-    "The two files disagree on rate because the board's firmware loop differed between the two moments; the station rate must be re-measured on the project's own stream-tof firmware over serial, where each frame carries its device frame counter and capture time (t_ms)."
+    "The two files differ because the board ran different firmware loops at the two moments (stock 500 ms event vs. a 34 ms user loop). The stream-tof profile's rate (15 Hz documented) must be measured over serial on hardware, where each frame carries its device frame counter and capture time (t_ms)."
   ]
 }

@@ -9,7 +9,7 @@
       "label": "Sound level (RMS)",
       "quantity": {
         "kind": "signal-level",
-        "unit": "1",
+        "unit": "counts",
         "semantics": "RMS of the latest audio chunk on a 0-32767 scale"
       },
       "shape": "scalar",
@@ -30,7 +30,7 @@
       "label": "Audio samples",
       "quantity": {
         "kind": "signal-level",
-        "unit": "1",
+        "unit": "counts",
         "semantics": "raw audio samples at 16 kHz"
       },
       "shape": "waveform",

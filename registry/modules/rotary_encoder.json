@@ -34,11 +34,12 @@
     }
   ],
   "eventKeys": {
-    "knob.position": "<instance>",
+    "knob.position": "rotary_encoder",
     "knob.pressed": "<instance>_btn"
   },
   "status": "documented-untested",
   "notes": [
+    "The firmware sends the position under the bare instance name, which no pattern can tell apart from other keys; the event key is therefore the SDK default instance name rotary_encoder. A project that renames the instance needs a matching key here (or a firmware profile that sends <instance>_position).",
     "Spans two adjacent ports.",
     "18 steps per turn; 12-LED ring.",
     "Source: atech info rotary_encoder --json (atech 1.0.0a16), raw copy in registry/raw/info-rotary_encoder.json"

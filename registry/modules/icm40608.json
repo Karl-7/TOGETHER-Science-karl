@@ -62,7 +62,7 @@
       "label": "Acceleration (x, y, z)",
       "quantity": {
         "kind": "acceleration-g",
-        "unit": "gn",
+        "unit": "g0",
         "frame": "module",
         "semantics": "specific force per axis in standard gravities; Z is about +1 at rest, flat"
       },
