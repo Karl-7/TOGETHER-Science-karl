@@ -1,0 +1,14 @@
+{
+  "name": "TOGETHER Science",
+  "short_name": "TOGETHER",
+  "description": "Real experiments with real instruments in every classroom: predict, measure, compare with a model, and share the experiment as a package.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
