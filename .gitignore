@@ -14,3 +14,4 @@ apps/web/public/library/
 coverage/
 .DS_Store
 *.bin
+*.tsbuildinfo

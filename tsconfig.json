@@ -1,32 +1,19 @@
 {
-  "files": [],
-  "references": [
-    {
-      "path": "packages/protocol"
-    },
-    {
-      "path": "packages/units"
-    },
-    {
-      "path": "packages/operators"
-    },
-    {
-      "path": "packages/compiler"
-    },
-    {
-      "path": "packages/runtime"
-    },
-    {
-      "path": "packages/library"
-    },
-    {
-      "path": "packages/planner"
-    },
-    {
-      "path": "packages/scene"
-    },
-    {
-      "path": "packages/authoring"
-    }
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "declaration": false,
+    "jsx": "react-jsx",
+    "types": [
+      "node",
+      "vite/client"
+    ]
+  },
+  "include": [
+    "packages/*/src",
+    "apps/web/src",
+    "api",
+    "scripts/**/*.ts"
   ]
 }

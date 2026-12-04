@@ -262,7 +262,7 @@ export const CurriculumLink = z.object({
 
 export const ExperimentManifest = z.object({
   schema: z.literal('together.experiment/0.1'),
-  id: z.string().regex(/^[a-z0-9]+(\.[a-z0-9-]+)+$/),
+  id: z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/),
   version: z.string().regex(/^\d+\.\d+\.\d+$/),
   title: z.string(),
   summary: z.string(),

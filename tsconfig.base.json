@@ -3,7 +3,11 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": false,
@@ -12,19 +16,37 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": false,
-    "declaration": true,
-    "composite": true,
+    "declaration": false,
+    "composite": false,
     "baseUrl": ".",
     "paths": {
-      "@together/protocol": ["packages/protocol/src/index.ts"],
-      "@together/units": ["packages/units/src/index.ts"],
-      "@together/operators": ["packages/operators/src/index.ts"],
-      "@together/compiler": ["packages/compiler/src/index.ts"],
-      "@together/runtime": ["packages/runtime/src/index.ts"],
-      "@together/library": ["packages/library/src/index.ts"],
-      "@together/planner": ["packages/planner/src/index.ts"],
-      "@together/scene": ["packages/scene/src/index.ts"],
-      "@together/authoring": ["packages/authoring/src/index.ts"]
+      "@together/protocol": [
+        "packages/protocol/src/index.ts"
+      ],
+      "@together/units": [
+        "packages/units/src/index.ts"
+      ],
+      "@together/operators": [
+        "packages/operators/src/index.ts"
+      ],
+      "@together/compiler": [
+        "packages/compiler/src/index.ts"
+      ],
+      "@together/runtime": [
+        "packages/runtime/src/index.ts"
+      ],
+      "@together/library": [
+        "packages/library/src/index.ts"
+      ],
+      "@together/planner": [
+        "packages/planner/src/index.ts"
+      ],
+      "@together/scene": [
+        "packages/scene/src/index.ts"
+      ],
+      "@together/authoring": [
+        "packages/authoring/src/index.ts"
+      ]
     }
   }
 }
