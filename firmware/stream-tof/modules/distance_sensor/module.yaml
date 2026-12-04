@@ -1,0 +1,105 @@
+id: distance_sensor
+name: "Distance Sensor (VL53L5CX 8x8 ToF), streaming"
+display_name: "Distance Sensor"
+category: distance
+interface: i2c
+size: 1
+i2c_address: 0x29
+description: |
+  ST VL53L5CX multi-zone Time-of-Flight distance sensor, streaming variant.
+  Ranges an 8x8 grid (64 zones) at 15 Hz (the sensor's maximum at 8x8) in
+  continuous mode. Every captured frame is sent once, as soon as the loop sees
+  it: the 64 zone distances with their target status, then the closest valid
+  distance, both tagged with the frame counter and the capture time in device
+  milliseconds. Same wiring and C++ API as the bundled module, plus
+  frameCount() and copyFrame(). Single port: SDA on Line A, SCL on Line B.
+
+max_per_project: 2
+max_per_project_reason: >-
+  each one needs one of the ESP32-S3's two hardware I2C controllers (Wire, Wire1)
+
+driver:
+  header: vl53l5cx.h
+  source: vl53l5cx.cpp
+  class_name: VL53L5CX_Sensor
+
+templates:
+  globals: |
+    VL53L5CX_Sensor {{ instance }}({{ "Wire1" if kind_index else "Wire" }});
+    bool {{ instance }}_ok = false;
+  setup: |
+    {{ "Wire1" if kind_index else "Wire" }}.begin({{ pin_a }}, {{ pin_b }});
+    {{ "Wire1" if kind_index else "Wire" }}.setClock(400000);
+    {{ instance }}_ok = {{ instance }}.begin();
+  # One zones line and one min-distance line per new frame, never a repeat of
+  # an old frame. A gap in "frame" means the loop missed a frame on the device.
+  # Each line is built in one buffer and written in one call, so it cannot
+  # interleave with another print.
+  loop: |
+    static uint32_t {{ instance }}_sent = 0;
+    if ({{ instance }}_ok && {{ instance }}.frameCount() != {{ instance }}_sent) {
+      static int16_t {{ instance }}_d[64];
+      static uint8_t {{ instance }}_s[64];
+      static char {{ instance }}_line[1200];
+      uint32_t {{ instance }}_f = 0, {{ instance }}_ms = 0;
+      int {{ instance }}_n = {{ instance }}.copyFrame({{ instance }}_d, {{ instance }}_s, &{{ instance }}_f, &{{ instance }}_ms);
+      if ({{ instance }}_n > 0) {
+        {{ instance }}_sent = {{ instance }}_f;
+        int {{ instance }}_w = {{ instance }}_n == 64 ? 8 : {{ instance }}_n == 16 ? 4 : {{ instance }}_n == 4 ? 2 : 1;
+        int16_t {{ instance }}_min = 32767;
+        char* p = {{ instance }}_line;
+        char* end = {{ instance }}_line + sizeof({{ instance }}_line);
+        p += snprintf(p, end - p, "{\"type\":\"event\",\"payload\":{\"event_type\":\"sensor\",\"key\":\"{{ instance }}_zones\",\"value\":[");
+        for (int i = 0; i < {{ instance }}_n; i++) {
+          p += snprintf(p, end - p, i ? ",%d" : "%d", {{ instance }}_d[i]);
+          uint8_t st = {{ instance }}_s[i];
+          if ((st == 5 || st == 9) && {{ instance }}_d[i] > 0 && {{ instance }}_d[i] < {{ instance }}_min) {{ instance }}_min = {{ instance }}_d[i];
+        }
+        p += snprintf(p, end - p, "],\"status\":[");
+        for (int i = 0; i < {{ instance }}_n; i++) {
+          p += snprintf(p, end - p, i ? ",%u" : "%u", (unsigned){{ instance }}_s[i]);
+        }
+        p += snprintf(p, end - p, "],\"rows\":%d,\"cols\":%d,\"unit\":\"mm\",\"frame\":%lu,\"t_ms\":%lu,\"source\":\"distance_sensor\"}}\n",
+                      {{ instance }}_n / {{ instance }}_w, {{ instance }}_w, (unsigned long){{ instance }}_f, (unsigned long){{ instance }}_ms);
+        Serial.write((const uint8_t*){{ instance }}_line, p - {{ instance }}_line);
+        int {{ instance }}_len = snprintf({{ instance }}_line, sizeof({{ instance }}_line),
+                      "{\"type\":\"event\",\"payload\":{\"event_type\":\"sensor\",\"key\":\"{{ instance }}_min_distance\",\"value\":%d,\"unit\":\"mm\",\"frame\":%lu,\"t_ms\":%lu,\"source\":\"distance_sensor\"}}\n",
+                      {{ instance }}_min, (unsigned long){{ instance }}_f, (unsigned long){{ instance }}_ms);
+        Serial.write((const uint8_t*){{ instance }}_line, {{ instance }}_len);
+      }
+    }
+
+events:
+  - key: "{{ instance }}_zones"
+    type: sensor
+    value_type: json
+    unit: mm
+    description: >
+      One frame of zone distances in mm, row-major (zone = row*cols + col),
+      with "status" (VL53L5CX target status per zone: 5 and 9 = valid range,
+      255 = no target, anything else = low confidence), "rows", "cols",
+      "frame" (frame counter) and "t_ms" (device millis at capture).
+      Sent once per frame: 15 per second at 8x8.
+  - key: "{{ instance }}_min_distance"
+    type: sensor
+    value_type: int
+    unit: mm
+    description: >
+      Closest valid target (status 5 or 9) across the zones of the same frame,
+      in mm, with the same "frame" and "t_ms". 32767 when no zone holds a
+      valid target. Sent right after each zones line.
+
+actions: []
+health_check: "{{ instance }}_ok"
+lib_deps:
+  - "sparkfun/SparkFun VL53L5CX Arduino Library@1.0.3"
+
+usage: |
+  // Same API as the bundled distance_sensor, plus:
+  uint32_t n = {{ instance }}.frameCount();            // frames captured since begin()
+  int16_t d[64]; uint8_t s[64]; uint32_t f, ms;
+  int zones = {{ instance }}.copyFrame(d, s, &f, &ms); // one consistent frame
+  // The module already sends every frame; only add code for custom behaviour.
+
+feedback:
+  - {label: "{{ instance }}", value: "{{ instance }}.getMinDistance()", kind: level, range: [1000, 50], unit: "mm"}

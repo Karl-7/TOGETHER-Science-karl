@@ -1,0 +1,20 @@
+# TOGETHER Science streaming profile for the time-of-flight lattice.
+# 10-port Medium board, VL53L5CX distance sensor in port 4.
+# Every 8x8 frame (15 per second) goes to USB as two NDJSON lines:
+#   tof_zones        64 distances (mm) + target status, rows, cols, frame, t_ms
+#   tof_min_distance closest valid target of the same frame (32767 = none)
+# The streaming variant of the distance_sensor driver lives in ./modules.
+name: stream_tof
+board: 10port
+feedback: false
+modules_path: ./modules
+modules:
+  - {id: distance_sensor, instance: tof, port: 4}
+code:
+  setup: |
+    // 8x8 is the driver default; stated here so the profile says what it streams.
+    if (tof_ok) tof.setGridMode(VL53L5CX_Sensor::GRID_8X8);
+    // A zones line is ~800 bytes: give USB a little longer than the default 5 ms
+    // before a write gives up, so a busy host does not cut a line in half.
+    atech_tx_timeout_ms = 20;
+    Serial.setTxTimeoutMs(atech_tx_timeout_ms);
