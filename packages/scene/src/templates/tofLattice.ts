@@ -46,8 +46,8 @@ export const TOF_LATTICE: SceneTemplate = {
     },
     {
       id: 'minDistance', aliases: ['min_distance', 'tof.min_distance', 'target-plane.distance'], label: 'Minimum distance', quantity: 'length', unit: 'mm',
-      shape: 'scalar', frame: 'sensor', allowedEvidence: ['measured'], nodes: ['target-plane'],
-      description: 'Smallest valid zone distance, as reported by the board.',
+      shape: 'scalar', frame: 'sensor', allowedEvidence: ['measured', 'derived'], nodes: ['target-plane'],
+      description: 'Smallest valid zone distance: measured when reported by the board, derived when computed from the zone grid.',
     },
   ],
   anchors: [

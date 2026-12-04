@@ -57,6 +57,12 @@ describe('validateBinding', () => {
     expect(codes(validateBinding(pend, { target: 'bob.rangeFromSensor', source: 'model:pendulum', unit: 'mm', frame: 'sensor', evidence: 'measured' }))).toEqual(['EVIDENCE_SOURCE_CONFLICT']);
   });
 
+  it('accepts minDistance as measured (board) or derived (grid_min), never predicted', () => {
+    expect(validateBinding(tof, { target: 'minDistance', source: 'channel:tof.min_distance', unit: 'mm', frame: 'sensor', evidence: 'measured' }).ok).toBe(true);
+    expect(validateBinding(tof, { target: 'minDistance', source: 'node:min_distance', unit: 'mm', frame: 'sensor', evidence: 'derived' }).ok).toBe(true);
+    expect(codes(validateBinding(tof, { target: 'minDistance', source: 'node:min_model', unit: 'mm', frame: 'sensor', evidence: 'predicted' }))).toEqual(['EVIDENCE_NOT_ALLOWED']);
+  });
+
   it('rejects measured data on the model ghost', () => {
     expect(codes(validateBinding(pend, { target: 'model.angle', source: 'channel:imu.angle', unit: 'deg', frame: 'swing-plane', evidence: 'measured' }))).toEqual(['EVIDENCE_NOT_ALLOWED']);
     expect(validateBinding(pend, { target: 'model.angle', source: 'model:small_angle', unit: 'deg', frame: 'swing-plane', evidence: 'predicted' }).ok).toBe(true);
