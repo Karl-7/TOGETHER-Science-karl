@@ -1,0 +1,479 @@
+{
+  "kind": "together.conformance/0.1",
+  "moduleId": "distance_sensor",
+  "moduleName": "Distance Sensor (VL53L5CX 8x8 ToF)",
+  "generatedAt": "2026-12-04",
+  "capture": {
+    "label": "Development board, static target, 20 s (tester firmware)",
+    "origin": "Development-board capture: Atech 10-port Medium (ESP32-S3) with distance_sensor (VL53L5CX) in port 4, sensor-tester firmware (min distance only, no zones), recorded from the local HTTP feed with host receive times. Not the stream-tof profile.",
+    "file": "fixtures/recorded/2026-12-04-distance-min-static.ndjson",
+    "sourceKind": "physical-recorded",
+    "durationS": 18.959
+  },
+  "counts": {
+    "lines": 189,
+    "overflowLines": 0,
+    "malformed": 0,
+    "duplicates": 0,
+    "untimed": 0,
+    "ignored": 0,
+    "backlogDropped": 150,
+    "unknownKeys": {},
+    "foreignSamples": 0,
+    "sequence": {
+      "present": 39,
+      "first": 233,
+      "last": 271,
+      "missing": 0,
+      "regressions": 0
+    },
+    "clock": {
+      "domain": "host-monotonic",
+      "regressions": 0,
+      "ties": 0,
+      "timedRows": 39
+    }
+  },
+  "channels": [
+    {
+      "channelId": "tof.min_distance",
+      "evidence": "measured-on-configuration",
+      "samples": 39,
+      "spanS": 18.959,
+      "declaredRateHz": 9.6,
+      "rate": {
+        "hz": 2.0043,
+        "ci95": [
+          1.9953,
+          2.0134
+        ],
+        "method": "(n-1)/span; 95 % interval from the standard error of the least-squares period (arrival time against sample index)"
+      },
+      "intervalMs": {
+        "n": 38,
+        "min": 251,
+        "p1": 253.22,
+        "p5": 264.65,
+        "p25": 515,
+        "p50": 519.5,
+        "p75": 533,
+        "p95": 546.5,
+        "p99": 572.64,
+        "max": 583,
+        "mean": 498.921,
+        "stdev": 84.294
+      },
+      "jitterMs": {
+        "stdev": 84.294,
+        "p95AbsDeviation": 234.271
+      },
+      "gaps": {
+        "rule": "interval > 2.5 x observed mean period (1247.3 ms)",
+        "thresholdMs": 1247.303,
+        "count": 0,
+        "longestMs": 0
+      },
+      "timestampTies": 0,
+      "outOfRange": {
+        "count": 0,
+        "share": 0
+      },
+      "values": {
+        "n": 39,
+        "min": 3,
+        "p1": 3,
+        "p5": 3,
+        "p25": 3,
+        "p50": 4,
+        "p75": 4,
+        "p95": 4,
+        "p99": 4,
+        "max": 4,
+        "mean": 3.59,
+        "stdev": 0.498,
+        "declaredRange": [
+          0,
+          4000
+        ],
+        "declaredSpanUsed": 0.0003,
+        "outsideDeclared": 0
+      },
+      "quality": {
+        "ok": 39
+      },
+      "variants": [
+        {
+          "signature": "distance_min_distance[source,unit]",
+          "n": 39,
+          "rateHz": 2.004
+        }
+      ]
+    }
+  ],
+  "notExercised": [
+    "tof.zones"
+  ],
+  "descriptor": {
+    "moduleId": "distance_sensor",
+    "schemaValid": true,
+    "checks": [
+      {
+        "id": "descriptor.schema",
+        "title": "Schema",
+        "status": "pass",
+        "evidence": "documented",
+        "message": "Valid module description with 2 channels."
+      },
+      {
+        "id": "descriptor.channel-ids",
+        "title": "Channel ids",
+        "status": "pass",
+        "evidence": "documented",
+        "message": "Unique and namespaced (tof)."
+      },
+      {
+        "id": "descriptor.unit.tof.min_distance",
+        "title": "Unit",
+        "status": "pass",
+        "evidence": "documented",
+        "message": "\"mm\" fits length.",
+        "channelId": "tof.min_distance"
+      },
+      {
+        "id": "descriptor.ranges.tof.min_distance",
+        "title": "Range and rate",
+        "status": "pass",
+        "evidence": "documented",
+        "message": "Range [0, 4000] mm, 9.6 Hz.",
+        "channelId": "tof.min_distance"
+      },
+      {
+        "id": "descriptor.unit.tof.zones",
+        "title": "Unit",
+        "status": "pass",
+        "evidence": "documented",
+        "message": "\"mm\" fits length.",
+        "channelId": "tof.zones"
+      },
+      {
+        "id": "descriptor.ranges.tof.zones",
+        "title": "Range and rate",
+        "status": "pass",
+        "evidence": "documented",
+        "message": "Range [0, 4000] mm, 15 Hz.",
+        "channelId": "tof.zones"
+      },
+      {
+        "id": "descriptor.event-keys",
+        "title": "Event keys",
+        "status": "pass",
+        "evidence": "documented",
+        "message": "2 key patterns, all pointing at declared channels."
+      }
+    ],
+    "verdict": "pass"
+  },
+  "checks": [
+    {
+      "id": "descriptor.schema",
+      "title": "Schema",
+      "status": "pass",
+      "evidence": "documented",
+      "message": "Valid module description with 2 channels."
+    },
+    {
+      "id": "descriptor.channel-ids",
+      "title": "Channel ids",
+      "status": "pass",
+      "evidence": "documented",
+      "message": "Unique and namespaced (tof)."
+    },
+    {
+      "id": "descriptor.unit.tof.min_distance",
+      "title": "Unit",
+      "status": "pass",
+      "evidence": "documented",
+      "message": "\"mm\" fits length.",
+      "channelId": "tof.min_distance"
+    },
+    {
+      "id": "descriptor.ranges.tof.min_distance",
+      "title": "Range and rate",
+      "status": "pass",
+      "evidence": "documented",
+      "message": "Range [0, 4000] mm, 9.6 Hz.",
+      "channelId": "tof.min_distance"
+    },
+    {
+      "id": "descriptor.unit.tof.zones",
+      "title": "Unit",
+      "status": "pass",
+      "evidence": "documented",
+      "message": "\"mm\" fits length.",
+      "channelId": "tof.zones"
+    },
+    {
+      "id": "descriptor.ranges.tof.zones",
+      "title": "Range and rate",
+      "status": "pass",
+      "evidence": "documented",
+      "message": "Range [0, 4000] mm, 15 Hz.",
+      "channelId": "tof.zones"
+    },
+    {
+      "id": "descriptor.event-keys",
+      "title": "Event keys",
+      "status": "pass",
+      "evidence": "documented",
+      "message": "2 key patterns, all pointing at declared channels."
+    },
+    {
+      "id": "capture.parse",
+      "title": "Parse",
+      "status": "pass",
+      "evidence": "measured-on-configuration",
+      "message": "189 lines, none malformed."
+    },
+    {
+      "id": "capture.duplicates",
+      "title": "Duplicates",
+      "status": "pass",
+      "evidence": "measured-on-configuration",
+      "message": "No duplicate lines."
+    },
+    {
+      "id": "capture.unknown-keys",
+      "title": "Unknown keys",
+      "status": "pass",
+      "evidence": "measured-on-configuration",
+      "message": "Every sensor key resolved to a declared channel."
+    },
+    {
+      "id": "capture.sequence",
+      "title": "Sequence",
+      "status": "pass",
+      "evidence": "measured-on-configuration",
+      "message": "Sequence 233-271 contiguous: nothing lost."
+    },
+    {
+      "id": "capture.clock",
+      "title": "Monotonic clock",
+      "status": "pass",
+      "evidence": "measured-on-configuration",
+      "message": "Host clock monotonic over 39 rows; 0 share a timestamp with the previous row (0 %).",
+      "details": {
+        "ties": 0,
+        "tieShare": 0
+      }
+    },
+    {
+      "id": "capture.backlog",
+      "title": "History block",
+      "status": "warn",
+      "evidence": "measured-on-configuration",
+      "message": "150 leading rows share the first timestamp (the feed's history buffer, stamped at capture time) and were excluded from timing."
+    },
+    {
+      "id": "capture.rate.tof.min_distance",
+      "title": "Rate",
+      "status": "fail",
+      "evidence": "measured-on-configuration",
+      "message": "Measured 2.0043 Hz (95 % CI 1.9953-2.0134), below the declared 9.6 Hz (measured-on-configuration). The declared rate is not reproduced by this capture.",
+      "channelId": "tof.min_distance"
+    },
+    {
+      "id": "capture.gaps.tof.min_distance",
+      "title": "Gaps",
+      "status": "pass",
+      "evidence": "measured-on-configuration",
+      "message": "No gaps (interval > 2.5 x observed mean period (1247.3 ms)).",
+      "channelId": "tof.min_distance"
+    },
+    {
+      "id": "capture.out-of-range.tof.min_distance",
+      "title": "Out of range",
+      "status": "pass",
+      "evidence": "measured-on-configuration",
+      "message": "0 of 39 samples out of range (0 %).",
+      "channelId": "tof.min_distance"
+    },
+    {
+      "id": "capture.values.tof.min_distance",
+      "title": "Values vs declared range",
+      "status": "pass",
+      "evidence": "measured-on-configuration",
+      "message": "Observed 3-4 mm (median 4), inside [0, 4000]; 0.03 % of the declared span exercised.",
+      "channelId": "tof.min_distance"
+    },
+    {
+      "id": "capture.exercised.tof.zones",
+      "title": "Exercised",
+      "status": "warn",
+      "evidence": "unknown",
+      "channelId": "tof.zones",
+      "message": "Not present in this capture: nothing about this channel was measured."
+    }
+  ],
+  "summary": {
+    "pass": 15,
+    "warn": 2,
+    "fail": 1
+  },
+  "verdict": "fail",
+  "notes": [
+    "Evidence level measured-on-configuration applies only to the capture checks of channels present in the capture (tof.min_distance), and only for the configuration that produced it.",
+    "Times are host receive times (host-monotonic); rate, jitter and gaps describe the path from board to recorder, not the sensor alone."
+  ],
+  "coverageImpact": [
+    {
+      "moduleId": "distance_sensor",
+      "unlocked": [
+        {
+          "experimentId": "computing.sampling-and-aliasing",
+          "title": "How slowly can you sample before the data lies?",
+          "before": "missing-module",
+          "after": "ready"
+        },
+        {
+          "experimentId": "engineering.repeatability-dark-target",
+          "title": "Does a dark target change the sensor's readings?",
+          "before": "missing-module",
+          "after": "ready"
+        },
+        {
+          "experimentId": "engineering.repeatability-vs-distance",
+          "title": "How repeatable is the sensor at different distances?",
+          "before": "missing-module",
+          "after": "ready"
+        },
+        {
+          "experimentId": "kinematics.constant-speed",
+          "title": "Is it moving at a constant speed?",
+          "before": "missing-module",
+          "after": "ready"
+        },
+        {
+          "experimentId": "mechanics.hidden-length",
+          "title": "Find the hidden length",
+          "before": "missing-module",
+          "after": "ready"
+        },
+        {
+          "experimentId": "mechanics.pendulum-period",
+          "title": "How does length set a pendulum's period?",
+          "before": "missing-module",
+          "after": "ready"
+        },
+        {
+          "experimentId": "optics.sixty-four-pixels",
+          "title": "The 64-pixel lab: what can a depth sensor see?",
+          "before": "missing-module",
+          "after": "ready"
+        }
+      ],
+      "alreadyRunnable": [],
+      "stillBlocked": [
+        {
+          "experimentId": "environment.classroom-co2",
+          "title": "Draft (untested): how fast does a classroom fill with CO₂?",
+          "before": "missing-module",
+          "after": "missing-module",
+          "reason": "Needs co2.ppm; add one of: scd40_air_quality."
+        },
+        {
+          "experimentId": "mechanics.tilt-angle",
+          "title": "Draft (untested): does the tilt sensor agree with a ruler?",
+          "before": "missing-module",
+          "after": "missing-module",
+          "reason": "Needs imu.pitch; add one of: icm40608."
+        },
+        {
+          "experimentId": "thermal.sensor-cooling",
+          "title": "Draft (untested): how does a warm sensor cool down?",
+          "before": "missing-module",
+          "after": "missing-module",
+          "reason": "Needs climate.temperature; add one of: aht20."
+        }
+      ],
+      "rates": "declared"
+    },
+    {
+      "moduleId": "distance_sensor",
+      "unlocked": [
+        {
+          "experimentId": "optics.sixty-four-pixels",
+          "title": "The 64-pixel lab: what can a depth sensor see?",
+          "before": "missing-module",
+          "after": "ready"
+        }
+      ],
+      "alreadyRunnable": [],
+      "stillBlocked": [
+        {
+          "experimentId": "computing.sampling-and-aliasing",
+          "title": "How slowly can you sample before the data lies?",
+          "before": "rehearsal-only",
+          "after": "invalid",
+          "reason": "distance_sensor documents less than the required 8 Hz."
+        },
+        {
+          "experimentId": "engineering.repeatability-dark-target",
+          "title": "Does a dark target change the sensor's readings?",
+          "before": "rehearsal-only",
+          "after": "invalid",
+          "reason": "distance_sensor documents less than the required 2 Hz."
+        },
+        {
+          "experimentId": "engineering.repeatability-vs-distance",
+          "title": "How repeatable is the sensor at different distances?",
+          "before": "rehearsal-only",
+          "after": "invalid",
+          "reason": "distance_sensor documents less than the required 2 Hz."
+        },
+        {
+          "experimentId": "environment.classroom-co2",
+          "title": "Draft (untested): how fast does a classroom fill with CO₂?",
+          "before": "missing-module",
+          "after": "missing-module",
+          "reason": "Needs co2.ppm; add one of: scd40_air_quality."
+        },
+        {
+          "experimentId": "kinematics.constant-speed",
+          "title": "Is it moving at a constant speed?",
+          "before": "rehearsal-only",
+          "after": "invalid",
+          "reason": "distance_sensor documents less than the required 5 Hz."
+        },
+        {
+          "experimentId": "mechanics.hidden-length",
+          "title": "Find the hidden length",
+          "before": "rehearsal-only",
+          "after": "invalid",
+          "reason": "distance_sensor documents less than the required 8 Hz."
+        },
+        {
+          "experimentId": "mechanics.pendulum-period",
+          "title": "How does length set a pendulum's period?",
+          "before": "invalid",
+          "after": "invalid",
+          "reason": "distance_sensor documents less than the required 8 Hz."
+        },
+        {
+          "experimentId": "mechanics.tilt-angle",
+          "title": "Draft (untested): does the tilt sensor agree with a ruler?",
+          "before": "missing-module",
+          "after": "missing-module",
+          "reason": "Needs imu.pitch; add one of: icm40608."
+        },
+        {
+          "experimentId": "thermal.sensor-cooling",
+          "title": "Draft (untested): how does a warm sensor cool down?",
+          "before": "missing-module",
+          "after": "missing-module",
+          "reason": "Needs climate.temperature; add one of: aht20."
+        }
+      ],
+      "rates": "measured"
+    }
+  ]
+}
