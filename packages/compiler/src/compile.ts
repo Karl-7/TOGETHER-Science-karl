@@ -1,0 +1,574 @@
+/**
+ * compile(manifest, { station, registry }) -> CompileReport.
+ *
+ * Checks an experiment against a real instrument: which channels satisfy each requirement, whether every
+ * variable can actually be observed, whether the analysis graph is well typed in units and shapes, whether
+ * the sampling is fast enough, and what a teacher must do before running it.
+ */
+import type {
+  CompileReport, CompilerDiagnostic, ExperimentManifest, ModuleDescriptor, Readiness, Remedy, StationProfile,
+} from '@together/protocol';
+import { CompileContext, describeChannel, parseRef, type ValueInfo } from './context';
+import { KIND_UNIT, convertible, dimEqLoose, formatDim, isAffineUnit, kindAccepts, knownUnit, unitDim } from './dims';
+import { checkExpressionDimensions, expressionSymbols, ExpressionError, parseExpression } from './expression';
+import { hashManifest } from './hash';
+import { closestOperator, getOperator, isKindRule, levenshtein, shapeAccepts } from './ops';
+import { REPAIRS } from './repairs';
+
+export const COMPILER_VERSION = '0.1.0';
+export const SCENE_IDS = ['tof-lattice', 'pendulum', 'linear-track', 'sensor-bench'];
+
+export interface CompileOptions {
+  station?: StationProfile;
+  registry: ModuleDescriptor[];
+  /** Clock for `compiledAt` (tests). */
+  now?: () => Date;
+}
+
+const MANUAL_INSTRUMENT: Record<string, string> = {
+  length: 'ruler', time: 'stopwatch', temperature: 'thermometer', mass: 'balance', angle: 'protractor',
+};
+
+export function compile(manifest: ExperimentManifest, opts: CompileOptions): CompileReport {
+  const ctx = new CompileContext(manifest, opts.station, opts.registry ?? []);
+  const flags = { alternative: false };
+
+  checkDuplicates(ctx);
+  resolveCapabilities(ctx, flags);
+  checkStationChannels(ctx);
+  checkConditions(ctx);
+  const plan = planAnalysis(ctx);
+  typeNodes(ctx, plan);
+  checkVariables(ctx);
+  checkModels(ctx);
+  const traces = manifest.variables.map((v) => ctx.trace(v.id));
+  checkObservability(ctx);
+  checkVisualization(ctx);
+  checkSafety(ctx);
+  for (const rule of REPAIRS) {
+    try {
+      for (const d of rule.check(ctx)) ctx.diagnostics.push(d);
+    } catch (e) {
+      ctx.add('warning', 'COMPILER_INTERNAL', '', `The ${rule.id} check could not run: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  const diagnostics = dedupe(ctx.diagnostics);
+  return {
+    manifestHash: hashManifest(manifest),
+    stationConfigurationHash: opts.station?.configurationHash,
+    readiness: readinessOf(diagnostics, opts.station, flags.alternative),
+    diagnostics,
+    traces,
+    resolvedChannels: { ...ctx.resolved },
+    plan,
+    compiledAt: (opts.now?.() ?? new Date()).toISOString(),
+    compilerVersion: COMPILER_VERSION,
+  };
+}
+
+/** Diagnostics that depend only on the station being connected (the experiment itself is sound). */
+const MISSING_MODULE_CODES = new Set(['CAPABILITY_MISSING']);
+
+export function readinessOf(diags: CompilerDiagnostic[], station: StationProfile | undefined, alternative: boolean): Readiness {
+  const errors = diags.filter((d) => d.severity === 'error');
+  if (errors.some((d) => !MISSING_MODULE_CODES.has(d.code))) return 'invalid';
+  if (errors.length) return 'missing-module';
+  if (!station || station.transport === 'synthetic' || station.transport === 'recorded') return 'rehearsal-only';
+  if (diags.some((d) => d.code === 'CALIBRATION_REQUIRED')) return 'needs-calibration';
+  if (alternative) return 'compatible-alternative';
+  return 'ready';
+}
+
+function dedupe(diags: CompilerDiagnostic[]): CompilerDiagnostic[] {
+  const seen = new Set<string>();
+  const order = { error: 0, warning: 1, 'pending-test': 2, suggestion: 3 } as const;
+  return diags
+    .filter((d) => {
+      const k = `${d.code}|${d.path}|${d.message}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .map((d, i) => ({ d, i }))
+    .sort((a, b) => order[a.d.severity] - order[b.d.severity] || a.i - b.i)
+    .map((x) => x.d);
+}
+
+// ---------------------------------------------------------------------------------------------
+
+function checkDuplicates(ctx: CompileContext) {
+  const m = ctx.manifest;
+  const groups: [string, { id: string }[]][] = [
+    ['variables', m.variables], ['analysis', m.analysis], ['models', m.models], ['apparatus/requires', m.apparatus.requires],
+    ['visualization/plots', m.visualization.plots],
+  ];
+  for (const [where, list] of groups) {
+    const seen = new Set<string>();
+    list.forEach((x, i) => {
+      if (seen.has(x.id)) ctx.add('error', 'DUPLICATE_ID', `/${where}/${i}/id`, `The id "${x.id}" is used twice in ${where.split('/').pop()}. Each id must be unique.`);
+      seen.add(x.id);
+    });
+  }
+  const nodeIds = new Set(m.analysis.map((n) => n.id));
+  m.variables.forEach((v, i) => {
+    if (nodeIds.has(v.id) && !(v.source.kind === 'derived' && v.source.node === v.id)) {
+      ctx.add('suggestion', 'AMBIGUOUS_ID', ['variables', i, 'id'], `"${v.id}" names both a variable and an analysis step; references use var:${v.id} or node:${v.id}.`);
+    }
+  });
+}
+
+function resolveCapabilities(ctx: CompileContext, flags: { alternative: boolean }) {
+  const { manifest, station } = ctx;
+  manifest.apparatus.requires.forEach((req, i) => {
+    const path = ['apparatus', 'requires', i];
+    if (station) {
+      const idx = req.accepts.findIndex((a) => ctx.stationChannel(a));
+      if (idx >= 0) {
+        ctx.resolved[req.id] = req.accepts[idx]!;
+        if (idx > 0) {
+          flags.alternative = true;
+          const ch = ctx.stationChannel(req.accepts[idx])!;
+          ctx.add('suggestion', 'CAPABILITY_ALTERNATIVE', path, `"${req.id}" uses ${describeChannel(ch)}, an accepted alternative to ${req.accepts[0]}.`);
+        }
+        return;
+      }
+    } else {
+      const found = req.accepts.find((a) => ctx.registryChannel(a));
+      if (found) { ctx.resolved[req.id] = found; return; }
+    }
+    ctx.add('error', 'CAPABILITY_MISSING', path, station
+      ? `This station has nothing that provides "${req.id}" (${req.accepts.join(' or ')}).`
+      : `No known module provides "${req.id}" (${req.accepts.join(' or ')}).`, capabilityRemedies(ctx, i));
+  });
+}
+
+function capabilityRemedies(ctx: CompileContext, reqIndex: number): Remedy[] {
+  const req = ctx.manifest.apparatus.requires[reqIndex]!;
+  const wanted = req.accepts.map((a) => ctx.registryChannel(a)?.channel).find(Boolean);
+  const remedies: Remedy[] = [];
+  if (wanted) {
+    for (const { channel, onStation } of ctx.allChannels()) {
+      if (req.accepts.includes(channel.id) || channel.quantity.kind !== wanted.quantity.kind || channel.shape !== wanted.shape) continue;
+      remedies.push({
+        label: `Accept ${describeChannel(channel)}${onStation ? ', which this station has' : ''}`,
+        patch: [{ op: 'add', path: `/apparatus/requires/${reqIndex}/accepts/-`, value: channel.id }],
+      });
+    }
+    const mod = ctx.registryChannel(wanted.id)?.module;
+    if (mod && ctx.station) remedies.push({ label: `Connect the ${mod.name} module, which provides ${wanted.id}` });
+  }
+  // Manual measurement for variables read straight from this capability.
+  ctx.manifest.variables.forEach((v, vi) => {
+    if (v.source.kind !== 'channel') return;
+    const cap = v.source.capability;
+    if (cap !== req.id && !req.accepts.includes(cap)) return;
+    const instrument = MANUAL_INSTRUMENT[v.quantity] ?? 'measuring instrument';
+    remedies.push({
+      label: `Measure "${v.label}" by hand with a ${instrument} instead`,
+      patch: [{ op: 'replace', path: `/variables/${vi}/source`, value: { kind: 'manual', instrument } }],
+    });
+  });
+  remedies.push({ label: 'Run it as a labelled rehearsal with synthetic data (not a measurement)' });
+  return remedies;
+}
+
+function checkStationChannels(ctx: CompileContext) {
+  const { manifest } = ctx;
+  manifest.apparatus.requires.forEach((req, i) => {
+    const chosen = ctx.resolved[req.id];
+    const ch = ctx.channel(chosen);
+    if (!ch) return;
+    const path = ['apparatus', 'requires', i];
+    const need = Math.max(req.minRateHz ?? 0, manifest.acquisition.minRateHz ?? 0);
+    const where = ctx.station ? 'on this station' : 'in the module description';
+    if (ch.rateHz === undefined || ch.evidence === 'unknown') {
+      ctx.add('pending-test', 'RATE_UNVERIFIED', path,
+        `The sampling rate of ${describeChannel(ch)} is not known ${where}${need ? `; the experiment needs ${need} Hz` : ''}. A hardware test will measure it.`,
+        [{ label: 'Record a short test run to measure the real rate' }]);
+    } else if (need > 0 && ch.rateHz < need) {
+      const remedies: Remedy[] = [];
+      for (const alt of ctx.allChannels()) {
+        if (alt.channel.id === ch.id || alt.channel.quantity.kind !== ch.quantity.kind || (alt.channel.rateHz ?? 0) < need) continue;
+        remedies.push({ label: `Accept ${describeChannel(alt.channel)} (${alt.channel.rateHz} Hz)`, patch: [{ op: 'add', path: `/apparatus/requires/${i}/accepts/-`, value: alt.channel.id }] });
+      }
+      const ptr = req.minRateHz !== undefined && req.minRateHz >= need ? `/apparatus/requires/${i}/minRateHz` : '/acquisition/minRateHz';
+      remedies.push({ label: `Slow the experiment down so ${ch.rateHz} Hz is enough, then lower the required rate`, patch: [{ op: 'replace', path: ptr, value: ch.rateHz }] });
+      ctx.add('error', 'SAMPLING_RATE_LOW', path, `${describeChannel(ch)} gives ${ch.rateHz} Hz ${where}, but "${req.id}" needs at least ${need} Hz.`, remedies);
+    }
+    if (ch.calibrationRequired && !ctx.isCalibrated(ch.id)) {
+      ctx.add('pending-test', 'CALIBRATION_REQUIRED', path, `${describeChannel(ch)} must be calibrated on this station before its values can be trusted.`,
+        [{ label: `Calibrate ${ch.label} in the station panel` }, { label: 'Compare only relative changes until it is calibrated' }]);
+    }
+    for (const caution of ch.cautions ?? []) ctx.add('suggestion', 'CHANNEL_CAUTION', path, `${ch.label}: ${caution}`);
+  });
+}
+
+function checkConditions(ctx: CompileContext) {
+  ctx.manifest.acquisition.trials.conditions.forEach((c, i) => {
+    if (!ctx.vars.has(c.variable)) {
+      ctx.add('error', 'REF_UNRESOLVED', ['acquisition', 'trials', 'conditions', i, 'variable'], `Trial condition "${c.variable}" is not a variable.`, closest(c.variable, [...ctx.vars.keys()], (s) => [
+        { op: 'replace', path: `/acquisition/trials/conditions/${i}/variable`, value: s },
+      ]));
+    }
+  });
+}
+
+function closest(id: string, candidates: string[], patch?: (s: string) => Remedy['patch']): Remedy[] {
+  let best: string | undefined;
+  let bd = Infinity;
+  for (const c of candidates) { const dd = levenshtein(id, c); if (dd < bd) { bd = dd; best = c; } }
+  if (!best || bd > Math.max(2, Math.floor(id.length / 3))) return [];
+  return [{ label: `Did you mean "${best}"?`, patch: patch?.(best) }];
+}
+
+/** Topological order of analysis nodes (dependencies first). Cycles are reported and left out. */
+function planAnalysis(ctx: CompileContext): string[] {
+  const order: string[] = [];
+  const state = new Map<string, 'visiting' | 'done'>();
+  const stack: string[] = [];
+  const inCycle = new Set<string>();
+  const deps = (id: string) => {
+    const n = ctx.nodes.get(id)?.n;
+    const out = new Set<string>();
+    if (!n) return out;
+    for (const r of Object.values(n.inputs)) for (const d of ctx.nodeDeps(r)) out.add(d);
+    if (n.op === 'model_eval' && typeof n.params.model === 'string') for (const d of ctx.nodeDeps(`model:${n.params.model}`)) out.add(d);
+    return out;
+  };
+  const visit = (id: string) => {
+    if (!ctx.nodes.has(id) || state.get(id) === 'done') return;
+    if (state.get(id) === 'visiting') {
+      const cycle = [...stack.slice(stack.indexOf(id)), id];
+      cycle.forEach((c) => inCycle.add(c));
+      const at = ctx.nodes.get(id)!.i;
+      ctx.add('error', 'ANALYSIS_CYCLE', ['analysis', at], `The analysis steps form a loop: ${cycle.join(' -> ')}. Each step must only use earlier results.`);
+      return;
+    }
+    state.set(id, 'visiting');
+    stack.push(id);
+    for (const d of deps(id)) visit(d);
+    stack.pop();
+    state.set(id, 'done');
+    if (!inCycle.has(id)) order.push(id);
+  };
+  for (const n of ctx.manifest.analysis) visit(n.id);
+  return order;
+}
+
+function typeNodes(ctx: CompileContext, plan: string[]) {
+  for (const id of plan) {
+    const { n, i } = ctx.nodes.get(id)!;
+    const base = ['analysis', i];
+    const sig = getOperator(n.op);
+    if (!sig) {
+      const s = closestOperator(n.op);
+      ctx.add('error', 'OPERATOR_UNKNOWN', [...base, 'op'], `"${n.op}" is not an analysis operator.`,
+        s ? [{ label: `Use "${s}"`, patch: [{ op: 'replace', path: `/analysis/${i}/op`, value: s }] }] : []);
+    }
+    const infos: Record<string, ValueInfo> = {};
+    let refsOk = true;
+    for (const [name, refStr] of Object.entries(n.inputs)) {
+      const p = [...base, 'inputs', name];
+      const ref = parseRef(refStr);
+      if (!ref) {
+        refsOk = false;
+        ctx.add('error', 'REF_INVALID', p, `"${refStr}" is not a reference. Write channel:<id>, var:<id>, node:<id> or model:<id>.`);
+        continue;
+      }
+      if (!ctx.refExists(ref)) {
+        refsOk = false;
+        const pool = ref.kind === 'var' ? [...ctx.vars.keys()] : ref.kind === 'node' ? [...ctx.nodes.keys()] : ref.kind === 'model' ? [...ctx.models.keys()] : ctx.allChannels().map((c) => c.channel.id);
+        ctx.add('error', 'REF_UNRESOLVED', p, `Input "${name}" points to ${refStr}, which does not exist.`, closest(ref.id, pool, (s) => [
+          { op: 'replace', path: `/analysis/${i}/inputs/${name}`, value: `${ref.kind}:${s}` },
+        ]));
+        continue;
+      }
+      infos[name] = ctx.infoOf(ref, p);
+    }
+    if (!sig) { ctx.nodeInfo.set(id, {}); continue; }
+
+    // model_eval names its model by reference (an input "model:<id>" or params.model "<id>"); the runtime
+    // passes the full model spec to the operator, so the compiler does the same before checking.
+    const inputs: Record<string, string> = { ...n.inputs };
+    let rawParams: Record<string, unknown> = n.params;
+    if (n.op === 'model_eval') {
+      let modelId = typeof n.params.model === 'string' ? n.params.model : undefined;
+      for (const [name, r] of Object.entries(n.inputs)) {
+        const ref = parseRef(r);
+        if (ref?.kind === 'model') { modelId = ref.id; delete inputs[name]; delete infos[name]; }
+      }
+      const model = modelId ? ctx.models.get(modelId)?.m : undefined;
+      if (!model) {
+        if (!modelId) ctx.add('error', 'OPERATOR_INPUT_MISSING', [...base, 'inputs'], 'model_eval needs a model, e.g. an input "model: model:<id>".');
+        else if (typeof n.params.model === 'string') ctx.add('error', 'REF_UNRESOLVED', [...base, 'params', 'model'], `Model "${modelId}" does not exist.`);
+        ctx.nodeInfo.set(id, { shape: sig.outputShape });
+        continue;
+      }
+      rawParams = { ...n.params, model };
+      for (const name of Object.keys(inputs)) {
+        const sym = model.symbols[name];
+        const u = infos[name]?.unit;
+        if (!sym) {
+          ctx.add('warning', 'OPERATOR_INPUT_UNEXPECTED', [...base, 'inputs', name], `Model "${model.id}" has no symbol called "${name}"; this input will be ignored.`);
+        } else if (u && knownUnit(u) && knownUnit(sym.unit) && !convertible(u, sym.unit)) {
+          ctx.add('error', 'UNIT_MISMATCH', [...base, 'inputs', name], `Symbol ${name} of model "${model.id}" is in ${sym.unit}, but ${inputs[name]} gives ${u}.`);
+        }
+      }
+    }
+
+    const declared = new Set(sig.inputs.map((x) => x.name));
+    for (const spec of sig.inputs) {
+      if (!(spec.name in inputs)) {
+        if (!spec.optional) ctx.add('error', 'OPERATOR_INPUT_MISSING', [...base, 'inputs'], `${n.op} needs an input called "${spec.name}".`);
+        continue;
+      }
+      const info = infos[spec.name];
+      if (!info) continue;
+      checkInputSpec(ctx, [...base, 'inputs', spec.name], n.op, spec, info, infos);
+    }
+    for (const name of Object.keys(inputs)) {
+      if (declared.has(name)) continue;
+      if (sig.extraInputs) {
+        const info = infos[name];
+        if (info) checkInputSpec(ctx, [...base, 'inputs', name], n.op, { name, ...sig.extraInputs }, info, infos);
+      } else {
+        ctx.add('warning', 'OPERATOR_INPUT_UNEXPECTED', [...base, 'inputs', name], `${n.op} does not use an input called "${name}"; it will be ignored.`,
+          [{ label: `Remove input "${name}"`, patch: [{ op: 'remove', path: `/analysis/${i}/inputs/${name}` }] }]);
+      }
+    }
+
+    let params: Record<string, unknown> = rawParams;
+    if (sig.params) {
+      const r = sig.params.safeParse(rawParams);
+      if (r.success) params = r.data as Record<string, unknown>;
+      else for (const issue of r.error.issues) ctx.add('error', 'OPERATOR_PARAMS_INVALID', [...base, 'params', ...issue.path], `${n.op}: ${issue.path.length ? `"${issue.path.join('.')}" ` : ''}${issue.message}`);
+    }
+
+    if (n.op === 'unit_convert') {
+      const to = typeof params.to === 'string' ? params.to : typeof params.unit === 'string' ? params.unit : undefined;
+      const from = Object.values(infos)[0]?.unit;
+      if (to && from && !convertible(from, to)) ctx.add('error', 'UNIT_INCONVERTIBLE', [...base, 'params', 'to'], `Cannot convert ${from} to ${to}: they measure different things.`);
+    }
+
+    const units: Record<string, string> = {};
+    for (const [name, info] of Object.entries(infos)) {
+      if (info.unit) units[name] = info.unit;
+      if (info.xUnit) units[`${name}.x`] = info.xUnit;
+    }
+    const allUnits = refsOk && Object.keys(inputs).every((k) => units[k] !== undefined);
+    let unit: string | undefined;
+    if (sig.outputUnit && allUnits) {
+      try {
+        unit = sig.outputUnit(units, params);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        ctx.add('error', /absolute temperature|affine/i.test(msg) ? 'AFFINE_TEMPERATURE' : 'OPERATOR_UNIT', base, `${n.op}: ${msg}`);
+      }
+    }
+    ctx.nodeInfo.set(id, { unit, shape: sig.outputShape });
+  }
+}
+
+function checkInputSpec(
+  ctx: CompileContext, path: (string | number)[], op: string,
+  spec: { name: string; shapes: string[]; dimension: string }, info: ValueInfo, all: Record<string, ValueInfo>,
+) {
+  // A per-trial value (scalar, period) is collected into a trial set by the runtime.
+  const lifted = info.shape === 'scalar' || info.shape === 'period' || info.shape === 'summary';
+  if (info.shape && spec.shapes.length && !spec.shapes.some((s) => shapeAccepts(s as never, info.shape!) || (s === 'trials' && lifted))) {
+    ctx.add('error', 'OPERATOR_SHAPE_MISMATCH', path, `${op} expects ${spec.shapes.join(' or ')} for "${spec.name}", but gets ${info.shape}.`);
+  }
+  if (!info.unit) return;
+  const rule = spec.dimension;
+  if (isKindRule(rule)) {
+    if (kindAccepts(rule, info.unit) === false) {
+      ctx.add('error', 'OPERATOR_DIMENSION', path, `${op} needs a ${rule} for "${spec.name}", but gets ${info.unit}.`);
+    }
+  } else if (rule.startsWith('same-as:')) {
+    const other = all[rule.slice('same-as:'.length)]?.unit;
+    if (other && !convertible(info.unit, other)) {
+      ctx.add('error', 'OPERATOR_DIMENSION', path, `${op} compares "${spec.name}" (${info.unit}) with ${other}; they must measure the same thing.`);
+    }
+  }
+}
+
+function checkUnitForKind(ctx: CompileContext, path: (string | number)[], kind: Parameters<typeof kindAccepts>[0], unit: string, what: string) {
+  if (!knownUnit(unit)) {
+    ctx.add('error', 'UNIT_UNKNOWN', path, `${what}: "${unit}" is not a unit the compiler knows. Use forms like mm, m/s, m/s^2, degC, Hz.`);
+    return;
+  }
+  if (kind === 'temperature-difference' && isAffineUnit(unit)) {
+    ctx.add('warning', 'AFFINE_TEMPERATURE', path, `${what} is a temperature difference, but ${unit} is an absolute scale. Converting it would add an offset; use K or delta_${unit}.`,
+      [{ label: `Use delta_${unit}`, patch: [{ op: 'replace', path: '/' + path.join('/'), value: `delta_${unit}` }] }, { label: 'Use K', patch: [{ op: 'replace', path: '/' + path.join('/'), value: 'K' }] }]);
+    return;
+  }
+  if (kindAccepts(kind, unit) === false) {
+    const suggested = KIND_UNIT[kind];
+    ctx.add('error', 'UNIT_KIND_MISMATCH', path, `${what} is a ${kind}, but ${unit} is not a unit of ${kind}.`,
+      suggested ? [{ label: `Use ${suggested}`, patch: [{ op: 'replace', path: '/' + path.join('/'), value: suggested }] }] : []);
+  }
+}
+
+function checkVariables(ctx: CompileContext) {
+  ctx.manifest.variables.forEach((v, i) => {
+    const base = ['variables', i];
+    checkUnitForKind(ctx, [...base, 'unit'], v.quantity, v.unit, `"${v.label}"`);
+    const s = v.source;
+    let srcUnit: string | undefined;
+    let srcName = '';
+    if (s.kind === 'channel') {
+      const hit = ctx.resolveCapability(s.capability, [...base, 'source', 'capability']);
+      if (!hit) {
+        ctx.add('error', 'REF_UNRESOLVED', [...base, 'source', 'capability'], `"${s.capability}" is not a required capability or a known channel.`,
+          closest(s.capability, [...ctx.manifest.apparatus.requires.map((r) => r.id), ...ctx.allChannels().map((c) => c.channel.id)], (x) => [
+            { op: 'replace', path: `/variables/${i}/source/capability`, value: x },
+          ]));
+      } else { srcUnit = hit.channel.quantity.unit; srcName = describeChannel(hit.channel); }
+    } else if (s.kind === 'derived') {
+      if (!ctx.nodes.has(s.node)) ctx.add('error', 'REF_UNRESOLVED', [...base, 'source', 'node'], `"${v.label}" comes from analysis step "${s.node}", which does not exist.`, closest(s.node, [...ctx.nodes.keys()], (x) => [{ op: 'replace', path: `/variables/${i}/source/node`, value: x }]));
+      else { srcUnit = ctx.nodeInfo.get(s.node)?.unit; srcName = `step "${s.node}"`; }
+    } else if (s.kind === 'model') {
+      const m = ctx.models.get(s.model)?.m;
+      if (!m) ctx.add('error', 'REF_UNRESOLVED', [...base, 'source', 'model'], `"${v.label}" comes from model "${s.model}", which does not exist.`, closest(s.model, [...ctx.models.keys()], (x) => [{ op: 'replace', path: `/variables/${i}/source/model`, value: x }]));
+      else { srcUnit = m.output.unit; srcName = `model "${m.id}"`; }
+      if (v.role === 'dependent' || v.role === 'observed') {
+        ctx.add('warning', 'PREDICTION_AS_MEASUREMENT', [...base, 'source'], `"${v.label}" is marked ${v.role} but comes from a model, so it is a prediction, not a measurement.`);
+      }
+    }
+    if (srcUnit && knownUnit(v.unit) && knownUnit(srcUnit) && !convertible(srcUnit, v.unit)) {
+      ctx.add('error', 'UNIT_MISMATCH', [...base, 'unit'], `"${v.label}" is in ${v.unit}, but ${srcName} gives ${srcUnit}.`,
+        [{ label: `Use ${srcUnit}`, patch: [{ op: 'replace', path: `/variables/${i}/unit`, value: srcUnit }] }]);
+    }
+  });
+}
+
+function checkModels(ctx: CompileContext) {
+  ctx.manifest.models.forEach((m, i) => {
+    const base = ['models', i];
+    checkUnitForKind(ctx, [...base, 'output', 'unit'], m.output.quantity, m.output.unit, `Model output ${m.output.symbol}`);
+    let tree;
+    try {
+      tree = parseExpression(m.expression);
+    } catch (e) {
+      const pos = e instanceof ExpressionError ? e.pos : 0;
+      ctx.add('error', 'MODEL_EXPRESSION_INVALID', [...base, 'expression'], `The model "${m.label}" cannot be read: ${e instanceof Error ? e.message : String(e)}.`,
+        pos >= 0 ? [{ label: `Check the expression near "${m.expression.slice(Math.max(0, pos - 4), pos + 4)}"` }] : []);
+    }
+    const symbolUnits: Record<string, string> = {};
+    for (const [name, sym] of Object.entries(m.symbols)) {
+      const sp = [...base, 'symbols', name];
+      checkUnitForKind(ctx, [...sp, 'unit'], sym.quantity, sym.unit, `Symbol ${name}`);
+      symbolUnits[name] = sym.unit;
+      if (sym.from === undefined && sym.value === undefined) {
+        ctx.add('error', 'MODEL_SYMBOL_UNBOUND', sp, `Symbol ${name} has no value and no source. Give it a value, or "from: var:<variable>".`);
+      }
+      if (sym.from !== undefined) {
+        const ref = parseRef(sym.from);
+        if (!ref) ctx.add('error', 'REF_INVALID', [...sp, 'from'], `"${sym.from}" is not a reference. Write var:<id>, node:<id> or channel:<id>.`);
+        else if (!ctx.refExists(ref)) ctx.add('error', 'REF_UNRESOLVED', [...sp, 'from'], `Symbol ${name} comes from ${sym.from}, which does not exist.`);
+        else {
+          const u = ctx.infoOf(ref, [...sp, 'from']).unit;
+          if (u && knownUnit(u) && knownUnit(sym.unit) && !convertible(u, sym.unit)) {
+            ctx.add('error', 'UNIT_MISMATCH', [...sp, 'unit'], `Symbol ${name} is declared in ${sym.unit}, but ${sym.from} gives ${u}.`);
+          }
+        }
+      }
+    }
+    if (!tree) return;
+    for (const s of expressionSymbols(tree)) {
+      if (!(s in m.symbols)) {
+        ctx.add('error', 'MODEL_SYMBOL_UNDECLARED', [...base, 'symbols'], `The expression uses "${s}", but it is not declared under symbols. Add it with its unit and where its value comes from.`);
+      }
+    }
+    const r = checkExpressionDimensions(tree, symbolUnits);
+    for (const issue of r.issues) {
+      if (issue.code === 'EXPR_UNKNOWN_SYMBOL' || issue.code === 'EXPR_UNIT_UNKNOWN') continue; // reported above
+      ctx.add('error', issue.code === 'AFFINE_TEMPERATURE' ? 'AFFINE_TEMPERATURE' : 'MODEL_DIMENSION', [...base, 'expression'], `Model "${m.label}": ${issue.message}.`);
+    }
+    const outDim = unitDim(m.output.unit);
+    if (r.dim && outDim && !r.issues.length && !dimEqLoose(r.dim, outDim)) {
+      ctx.add('error', 'MODEL_OUTPUT_UNIT', [...base, 'output', 'unit'], `The expression for "${m.label}" gives ${formatDim(r.dim)}, but its output is declared in ${m.output.unit}.`);
+    }
+  });
+}
+
+function checkObservability(ctx: CompileContext) {
+  ctx.manifest.variables.forEach((v, i) => {
+    if (v.source.kind === 'model') return; // a prediction is not observed
+    const t = ctx.trace(v.id);
+    if (t.roots.length === 0) {
+      ctx.add('error', 'UNOBSERVABLE_VARIABLE', ['variables', i, 'source'], `"${v.label}" does not trace back to any sensor channel, manual reading or trial condition, so it cannot be measured.`, [
+        { label: 'Read it from a sensor channel', patch: [{ op: 'replace', path: `/variables/${i}/source`, value: { kind: 'channel', capability: ctx.manifest.apparatus.requires[0]?.id ?? 'channel-id' } }] },
+        { label: `Measure it by hand with a ${MANUAL_INSTRUMENT[v.quantity] ?? 'measuring instrument'}`, patch: [{ op: 'replace', path: `/variables/${i}/source`, value: { kind: 'manual', instrument: MANUAL_INSTRUMENT[v.quantity] ?? 'measuring instrument' } }] },
+      ]);
+    }
+  });
+}
+
+function evidenceExpected(ctx: CompileContext, refStr: string): 'measured' | 'derived' | 'predicted' | undefined {
+  const ref = parseRef(refStr);
+  if (!ref) return undefined;
+  if (ref.kind === 'model') return 'predicted';
+  if (ref.kind === 'channel') return 'measured';
+  if (ref.kind === 'var') {
+    const s = ctx.vars.get(ref.id)?.v.source;
+    if (!s) return undefined;
+    if (s.kind === 'model') return 'predicted';
+    if (s.kind !== 'derived') return 'measured';
+  }
+  const t = ctx.traceRef(refStr);
+  if (t.roots.size === 0 && t.conditionalOn.size > 0) return 'predicted';
+  // A model evaluated at measured inputs is still a prediction.
+  const nodes = ctx.upstreamNodes(refStr);
+  if (nodes[0]?.op === 'model_eval') return 'predicted';
+  return 'derived';
+}
+
+function checkVisualization(ctx: CompileContext) {
+  const vis = ctx.manifest.visualization;
+  if (!SCENE_IDS.includes(vis.scene)) {
+    ctx.add('warning', 'SCENE_UNKNOWN', '/visualization/scene', `"${vis.scene}" is not a known scene (${SCENE_IDS.join(', ')}).`, closest(vis.scene, SCENE_IDS, (s) => [{ op: 'replace', path: '/visualization/scene', value: s }]));
+  }
+  vis.bindings.forEach((b, i) => {
+    const base = ['visualization', 'bindings', i];
+    const ref = parseRef(b.source);
+    if (!ref) { ctx.add('error', 'REF_INVALID', [...base, 'source'], `"${b.source}" is not a reference. Write channel:<id>, var:<id>, node:<id> or model:<id>.`); return; }
+    if (!ctx.refExists(ref)) { ctx.add('error', 'REF_UNRESOLVED', [...base, 'source'], `Scene binding "${b.target}" uses ${b.source}, which does not exist.`); return; }
+    const u = ctx.infoOf(ref).unit;
+    if (!knownUnit(b.unit)) ctx.add('error', 'UNIT_UNKNOWN', [...base, 'unit'], `"${b.unit}" is not a unit the compiler knows.`);
+    else if (u && knownUnit(u) && !convertible(u, b.unit)) {
+      ctx.add('error', 'BINDING_UNIT_MISMATCH', [...base, 'unit'], `Scene binding "${b.target}" expects ${b.unit}, but ${b.source} gives ${u}.`);
+    }
+    const expected = evidenceExpected(ctx, b.source);
+    if (b.evidence === 'measured' && expected === 'predicted') {
+      ctx.add('error', 'EVIDENCE_MISLABEL', [...base, 'evidence'], `"${b.target}" shows a model prediction labelled as measured. Predictions must be labelled predicted.`,
+        [{ label: 'Label it predicted', patch: [{ op: 'replace', path: `/visualization/bindings/${i}/evidence`, value: 'predicted' }] }]);
+    } else if (b.evidence === 'measured' && expected === 'derived') {
+      ctx.add('warning', 'EVIDENCE_MISLABEL', [...base, 'evidence'], `"${b.target}" is calculated from measurements, so it should be labelled derived.`,
+        [{ label: 'Label it derived', patch: [{ op: 'replace', path: `/visualization/bindings/${i}/evidence`, value: 'derived' }] }]);
+    } else if (b.evidence === 'predicted' && expected === 'measured') {
+      ctx.add('warning', 'EVIDENCE_MISLABEL', [...base, 'evidence'], `"${b.target}" shows a measurement labelled as predicted.`,
+        [{ label: 'Label it measured', patch: [{ op: 'replace', path: `/visualization/bindings/${i}/evidence`, value: 'measured' }] }]);
+    }
+  });
+  vis.plots.forEach((p, i) => {
+    const series: [string, (string | number)[]][] = [[p.x, ['x']], ...p.y.map((y, j) => [y, ['y', j]] as [string, (string | number)[]]), ...p.overlays.map((o, j) => [o, ['overlays', j]] as [string, (string | number)[]])];
+    for (const [s, sub] of series) {
+      if (s === 't' || s === 'time') continue;
+      const ref = parseRef(s);
+      if (ref && ctx.refExists(ref)) continue;
+      const bare = ctx.vars.has(s) ? `var:${s}` : ctx.nodes.has(s) ? `node:${s}` : undefined;
+      ctx.add('error', 'PLOT_SERIES_UNKNOWN', ['visualization', 'plots', i, ...sub], `Plot "${p.title}" uses "${s}", which is not a variable, analysis step or model.`,
+        bare ? [{ label: `Use ${bare}`, patch: [{ op: 'replace', path: `/visualization/plots/${i}/${sub.join('/')}`, value: bare }] }] : []);
+    }
+  });
+}
+
+function checkSafety(ctx: CompileContext) {
+  if (!ctx.manifest.safety.scope.trim()) {
+    ctx.add('error', 'SAFETY_SCOPE_MISSING', '/safety/scope', 'Describe the safety scope: what moves, heats or could hurt someone, and what is out of scope.', [
+      { label: 'Describe the setup, e.g. "Small objects moved by hand on a table. No heat, chemicals or mains power."' },
+    ]);
+  }
+}
