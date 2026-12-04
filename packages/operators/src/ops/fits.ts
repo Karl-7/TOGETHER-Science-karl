@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { ModelSpec } from '@together/protocol';
 import { defineOp } from './basic.js';
 import { evaluateAst, expressionSymbols, parseExpression, type Ast } from '../expression.js';
-import { excludedWarning, mean, ols, sd, usableSamples } from '../numeric.js';
+import { excludedWarning, isUsable, mean, ols, sd, usableSamples } from '../numeric.js';
 import { affine, checkSameDimension, convertValue, differenceUnit, quotientUnit } from '../unitCheck.js';
 import {
   baseShape, ok, refuse,
@@ -22,19 +22,24 @@ function toPairs(yIn: OperatorValue, xIn: OperatorValue | undefined): Pairs | Op
   let yUnit: string;
   const warnings: string[] = [];
   if (shape === 'series') {
-    const { series, excluded } = usableSamples(yIn as Series);
-    warnings.push(...excludedWarning(excluded));
+    const raw = yIn as Series;
     if (xIn) {
+      // A pair is used only when both its x and its y sample are usable.
       const xs = xIn as Series;
-      const raw = yIn as Series;
       if (xs.v.length !== raw.v.length) return refuse('MISALIGNED', `x has ${xs.v.length} samples but y has ${raw.v.length}.`);
       x = []; y = [];
-      raw.v.forEach((yv, i) => { const xv = xs.v[i]!; if (Number.isFinite(yv) && Number.isFinite(xv)) { x.push(xv); y.push(yv); } });
+      let dropped = 0;
+      raw.v.forEach((yv, i) => {
+        if (isUsable(raw, i) && isUsable(xs, i)) { x.push(xs.v[i]!); y.push(yv); } else dropped++;
+      });
+      if (dropped) warnings.push(`${dropped} x/y pair(s) excluded (x or y non-finite or flagged invalid/out-of-range/saturated).`);
       xUnit = xs.unit;
     } else {
+      const { series, excluded } = usableSamples(raw);
+      warnings.push(...excludedWarning(excluded));
       x = series.t; y = series.v; xUnit = 's';
     }
-    yUnit = series.unit;
+    yUnit = raw.unit;
   } else {
     const xy = shape === 'aggregate' ? (yIn as Aggregate).xy : (yIn as XY);
     if (!xy) return refuse('BAD_SHAPE', 'This aggregate groups by more than one condition, so it has no single x axis to fit against.');

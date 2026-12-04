@@ -42,6 +42,12 @@ export function diffs(xs: number[]): number[] {
 /** Flags that make a sample unusable for statistics. */
 const UNUSABLE: QualityFlag[] = ['invalid', 'out-of-range', 'saturated'];
 
+/** True if sample i is finite (value and time) and carries no invalid/out-of-range/saturated flag. */
+export function isUsable(s: Series, i: number): boolean {
+  const q = s.quality?.[i];
+  return Number.isFinite(s.v[i]!) && Number.isFinite(s.t[i]!) && !(q && q.some((f) => UNUSABLE.includes(f)));
+}
+
 /**
  * Drop samples that are non-finite or flagged invalid / out-of-range / saturated.
  * Returns the cleaned series and how many samples were dropped. Nothing is filled in.

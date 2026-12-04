@@ -457,3 +457,20 @@ describe('recorded physical data', () => {
     expect(summary.out.n).toBe(rows.length - q.out.counts.outOfRange - q.out.counts.nonFinite);
   });
 });
+
+describe('fits with an x series exclude flagged pairs', () => {
+  it('drops pairs where x or y is flagged, for linear_fit and power_fit', () => {
+    const ok: ['ok'] = ['ok'];
+    const x: Series = { t: [0, 1, 2, 3, 4, 5], v: [1, 2, 3, 4, 32767, 6], unit: 'm', quality: [ok, ok, ok, ok, ['out-of-range'], ok] };
+    const y: Series = { t: [0, 1, 2, 3, 4, 5], v: [2, 4, 32767, 8, 10, 12], unit: 's', quality: [ok, ok, ['invalid'], ok, ok, ok] };
+    const lin = run<LinearFit>('linear_fit', { y, x });
+    expect(lin.out.n).toBe(4);
+    expect(lin.out.slope.value).toBeCloseTo(2, 12);
+    expect(lin.out.intercept.value).toBeCloseTo(0, 12);
+    expect(lin.warnings.join(' ')).toMatch(/2 x\/y pair\(s\) excluded/);
+    const pow = run<PowerFit>('power_fit', { y, x });
+    expect(pow.out.n).toBe(4);
+    expect(pow.out.exponent.value).toBeCloseTo(1, 12);
+    expect(pow.out.prefactor.value).toBeCloseTo(2, 12);
+  });
+});
