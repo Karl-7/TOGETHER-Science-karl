@@ -87,7 +87,10 @@ function compilerCompile(): CompileFn | undefined {
   return typeof f === 'function' ? (f as CompileFn) : undefined;
 }
 
-/** A station-shaped view of an inventory so the compiler can check it like a real station. */
+/**
+ * A station-shaped view of an inventory so the compiler can check it like a real station. The transport
+ * is a live one (`bridge-ws`) because it stands for hardware the school owns, not a rehearsal.
+ */
 export function inventoryStation(pool: Pool, registry: ModuleDescriptor[], calibrated: string[] = []): StationProfile {
   const modules: StationProfile['modules'] = [];
   const channels: ChannelCapability[] = [];
@@ -113,7 +116,7 @@ export function inventoryStation(pool: Pool, registry: ModuleDescriptor[], calib
     label: 'Inventory',
     boardId: 'inventory',
     firmware: { name: 'unspecified', version: '0.0.0' },
-    transport: 'synthetic',
+    transport: 'bridge-ws',
     modules,
     channels,
     calibrations: calibrated,
@@ -132,7 +135,12 @@ function explainMissing(m: ExperimentManifest, registry: ModuleDescriptor[]): Ma
       out.set(req.id, { reason: 'planned-module-only', providers: ids, detail: `Only planned modules provide ${req.accepts.join(' / ')} (${ids.join(', ')}).` });
     } else if (anyRate.length > 0) {
       const ids = [...new Set(anyRate.map((p) => p.moduleId))];
-      out.set(req.id, { reason: 'rate-too-low', providers: ids, detail: `${ids.join(', ')} documents less than the required ${req.minRateHz} Hz.` });
+      const rates = anyRate.map((p) => `${p.moduleId} ${p.channelId} at ${p.channel.rateHz} Hz`).join(', ');
+      out.set(req.id, {
+        reason: 'rate-too-low',
+        providers: ids,
+        detail: `Rate too low: needs streaming firmware. ${req.id} needs ${req.minRateHz} Hz; the registry documents ${rates} on current firmware.`,
+      });
     } else {
       out.set(req.id, { reason: 'no-module-provides', providers: [], detail: `No module in the registry provides ${req.accepts.join(' / ')}.` });
     }
@@ -224,9 +232,12 @@ export function experimentCoverage(m: ExperimentManifest, pool: Pool, registry: 
   const compile = opts.compiler === 'off' ? undefined : compilerCompile();
   if (compile) {
     try {
+      // Readiness follows the hardware the school would own (capability resolution above). The compiler
+      // contributes its diagnostics for that inventory, and marks the experiment invalid only when the
+      // manifest is broken on its own, i.e. invalid even without any station.
       const report = compile(m, { station: inventoryStation(pool, registry, opts.calibrated), registry });
       result.compiler = { readiness: report.readiness, diagnostics: report.diagnostics };
-      result.readiness = worse(capabilityReadiness, report.readiness);
+      if (report.readiness === 'invalid' && compile(m, { registry }).readiness === 'invalid') result.readiness = 'invalid';
     } catch (e) {
       result.compiler = { error: e instanceof Error ? e.message : String(e) };
     }
@@ -251,6 +262,45 @@ export interface Unlock {
   after: Readiness;
 }
 
+export interface StillBlocked {
+  experimentId: string;
+  readiness: Readiness;
+  /** Why the experiment stays blocked even with the candidate module, e.g. a firmware rate limit. */
+  reasons: string[];
+}
+
+/**
+ * What adding one unit of `candidateModuleId` does: experiments it unlocks, and experiments it would
+ * contribute a channel to but which stay blocked, with the reasons.
+ */
+export function marginalImpact(
+  inventory: InventoryItem[],
+  candidateModuleId: string,
+  catalog: ExperimentManifest[],
+  registry: ModuleDescriptor[],
+  opts: CoverageOptions = {},
+): { unlocked: Unlock[]; stillBlocked: StillBlocked[] } {
+  const before = coverage(inventory, catalog, registry, opts);
+  const after = coverage([...inventory, { moduleId: candidateModuleId, count: 1 }], catalog, registry, opts);
+  const channels = new Set(registry.find((r) => r.id === candidateModuleId)?.channels.map((c) => c.id) ?? []);
+  const unlocked: Unlock[] = [];
+  const stillBlocked: StillBlocked[] = [];
+  before.forEach((b, i) => {
+    const a = after[i]!;
+    if (!isBlocked(b.readiness)) return;
+    if (!isBlocked(a.readiness)) {
+      unlocked.push({ experimentId: b.experimentId, before: b.readiness, after: a.readiness });
+      return;
+    }
+    const touches = catalog[i]!.apparatus.requires.some((r) => r.accepts.some((c) => channels.has(c)));
+    if (!touches) return;
+    const reasons = a.missing.map((s) => s.missing!.detail);
+    if (a.readiness === 'invalid') reasons.push('The experiment manifest does not compile.');
+    stillBlocked.push({ experimentId: b.experimentId, readiness: a.readiness, reasons });
+  });
+  return { unlocked, stillBlocked };
+}
+
 /** Experiments that become runnable when one unit of `candidateModuleId` is added. */
 export function marginalUnlocks(
   inventory: InventoryItem[],
@@ -259,12 +309,5 @@ export function marginalUnlocks(
   registry: ModuleDescriptor[],
   opts: CoverageOptions = {},
 ): Unlock[] {
-  const before = coverage(inventory, catalog, registry, opts);
-  const after = coverage([...inventory, { moduleId: candidateModuleId, count: 1 }], catalog, registry, opts);
-  const out: Unlock[] = [];
-  before.forEach((b, i) => {
-    const a = after[i]!;
-    if (isBlocked(b.readiness) && !isBlocked(a.readiness)) out.push({ experimentId: b.experimentId, before: b.readiness, after: a.readiness });
-  });
-  return out;
+  return marginalImpact(inventory, candidateModuleId, catalog, registry, opts).unlocked;
 }

@@ -16,6 +16,7 @@ export {
   experimentCoverage,
   inventoryStation,
   isBlocked,
+  marginalImpact,
   marginalUnlocks,
   READINESS_ORDER,
   worse,
@@ -23,6 +24,7 @@ export {
   type CoverageOptions,
   type ExperimentCoverage,
   type MissingReason,
+  type StillBlocked,
   type Unlock,
 } from './coverage.js';
 export { costOf, goalMatches, requiredPool, type Cost, type Goal, type PlanConstraints } from './model.js';
