@@ -1,0 +1,24 @@
+Project: stream_tof
+Board:   Atech 10-Port Double-Sided Medium Board (10port)
+
+Modules placed:
+  - Distance Sensor (VL53L5CX 8x8 ToF), streaming (`distance_sensor`)
+      instance: tof
+      ports:    port_4   pins: GPIO 44, GPIO 43
+
+TIP: This project has inputs but nothing to see them on. Add a light grid (`neopixel`) or a screen (`st7735_tft`): with no code.loop the firmware then shows every input there by itself (`atech info neopixel`).
+
+How to use each module from your `code:` block (these methods exist on the C++ instance):
+
+# tof (distance_sensor)
+// Same API as the bundled distance_sensor, plus:
+uint32_t n = tof.frameCount();            // frames captured since begin()
+int16_t d[64]; uint8_t s[64]; uint32_t f, ms;
+int zones = tof.copyFrame(d, s, &f, &ms); // one consistent frame
+// The module already sends every frame; only add code for custom behaviour.
+
+From the laptop, once this project is built and uploaded:
+  events the board sends (`atech monitor`, board.events()):
+    tof_zones  (json) — One frame of zone distances in mm, row-major (zone = row*cols + col), with "status" (VL53L5CX target status per zone: 5 and 9 = valid range, 255 = no target, anything else = low confidence), "rows", "cols", "frame" (frame counter) and "t_ms" (device millis at capture). Sent once per frame: 15 per second at 8x8.
+    tof_min_distance  (int) — Closest valid target (status 5 or 9) across the zones of the same frame, in mm, with the same "frame" and "t_ms". 32767 when no zone holds a valid target. Sent right after each zones line.
+

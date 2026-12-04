@@ -1,0 +1,201 @@
+{
+  "kind": "together.evidence/recorded-rate",
+  "date": "2026-12-04",
+  "origin": "Recorded from a development board session: Atech 10-port Medium (ESP32-S3), distance_sensor (VL53L5CX) in port 4, running a sensor-tester firmware (4x4 grid, min distance only). Not the project's stream-tof profile; no zones.",
+  "evidenceClass": "measured",
+  "sourceKind": "physical-recorded",
+  "bridge": "0.1.0",
+  "station": {
+    "board": "10port",
+    "modules": [
+      "distance_sensor:distance:4"
+    ],
+    "firmware": "sensor_tester@2026-12-04"
+  },
+  "clock": "host_t: host receive time in seconds, as written by the recorder",
+  "recordings": {
+    "fixtures/recorded/2026-12-04-distance-min-static.ndjson": {
+      "channels": {
+        "tof.min_distance": {
+          "host_arrival": {
+            "n": 189,
+            "span_s": 19.506,
+            "rate_hz": 9.638,
+            "interval_ms": {
+              "p1": 0.0,
+              "p5": 0.0,
+              "p25": 0.0,
+              "p50": 0.0,
+              "p75": 0.0,
+              "p95": 533.65,
+              "p99": 548.04,
+              "max": 583.0,
+              "min": 0.0,
+              "mean": 103.755,
+              "stdev": 206.249
+            },
+            "gaps": {
+              "rule": "interval > 2.5 x mean period (259.4 ms)",
+              "count": 37,
+              "longest_ms": 583.0
+            }
+          },
+          "quality": {
+            "ok": 189
+          },
+          "values": {
+            "n": 189,
+            "p5": 2.0,
+            "p50": 4.0,
+            "p95": 727.2,
+            "max": 761.0,
+            "min": 1.0
+          }
+        }
+      },
+      "packet_variants": {
+        "distance_min_distance[source,unit]": {
+          "n": 189,
+          "span_s": 19.506,
+          "rate_hz": 9.638,
+          "interval_ms": {
+            "p1": 0.0,
+            "p5": 0.0,
+            "p25": 0.0,
+            "p50": 0.0,
+            "p75": 0.0,
+            "p95": 533.65,
+            "p99": 548.04,
+            "max": 583.0,
+            "min": 0.0,
+            "mean": 103.755,
+            "stdev": 206.249
+          },
+          "gaps": {
+            "rule": "interval > 2.5 x mean period (259.4 ms)",
+            "count": 37,
+            "longest_ms": 583.0
+          }
+        }
+      },
+      "sequence": {
+        "first": 83,
+        "last": 271,
+        "missing": 0,
+        "rule": "recorder sequence numbers; a jump means packets lost before recording"
+      },
+      "unknown_keys": []
+    },
+    "fixtures/recorded/2026-12-04-distance-min-devboard-15s.ndjson": {
+      "channels": {
+        "tof.min_distance": {
+          "host_arrival": {
+            "n": 469,
+            "span_s": 14.917,
+            "rate_hz": 31.373,
+            "interval_ms": {
+              "p1": 0.0,
+              "p5": 0.0,
+              "p25": 0.0,
+              "p50": 29.85,
+              "p75": 49.075,
+              "p95": 79.62,
+              "p99": 119.855,
+              "max": 319.3,
+              "min": 0.0,
+              "mean": 31.874,
+              "stdev": 31.359
+            },
+            "gaps": {
+              "rule": "interval > 2.5 x mean period (79.7 ms)",
+              "count": 24,
+              "longest_ms": 319.3
+            }
+          },
+          "quality": {
+            "ok": 469
+          },
+          "values": {
+            "n": 469,
+            "p5": 1.0,
+            "p50": 1.0,
+            "p95": 1.0,
+            "max": 2.0,
+            "min": 1.0
+          }
+        }
+      },
+      "packet_variants": {
+        "distance_min_distance[fast,unit]": {
+          "n": 439,
+          "span_s": 14.917,
+          "rate_hz": 29.362,
+          "interval_ms": {
+            "p1": 0.0,
+            "p5": 0.0,
+            "p25": 0.8,
+            "p50": 32.8,
+            "p75": 50.875,
+            "p95": 80.29,
+            "p99": 123.905,
+            "max": 319.3,
+            "min": 0.0,
+            "mean": 34.058,
+            "stdev": 31.32
+          },
+          "gaps": {
+            "rule": "interval > 2.5 x mean period (85.1 ms)",
+            "count": 18,
+            "longest_ms": 319.3
+          }
+        },
+        "distance_min_distance[source,unit]": {
+          "n": 30,
+          "span_s": 14.521,
+          "rate_hz": 1.997,
+          "interval_ms": {
+            "p1": 405.04,
+            "p5": 432.28,
+            "p25": 476.1,
+            "p50": 504.5,
+            "p75": 533.2,
+            "p95": 560.8,
+            "p99": 572.44,
+            "max": 573.0,
+            "min": 397.2,
+            "mean": 500.724,
+            "stdev": 40.375
+          },
+          "gaps": {
+            "rule": "interval > 2.5 x mean period (1251.8 ms)",
+            "count": 0,
+            "longest_ms": 0.0
+          }
+        }
+      },
+      "sequence": {
+        "first": 43589,
+        "last": 44057,
+        "missing": 0,
+        "rule": "recorder sequence numbers; a jump means packets lost before recording"
+      },
+      "unknown_keys": []
+    }
+  },
+  "summary": {
+    "tof.min_distance_rate_hz": {
+      "static_20s": 9.638,
+      "later_15s": 31.373
+    },
+    "packets_lost": {
+      "static_20s": 0,
+      "later_15s": 0
+    }
+  },
+  "notes": [
+    "Both recordings stamp packets with the host time at which the recorder received them, and the recorder read in bursts: several packets share one host_t (0 ms intervals). Host-side jitter and the interval-rule gap counts therefore describe the recording path, not the board. No packet was lost in either file (recorder sequence numbers are contiguous).",
+    "2026-12-04-distance-min-static.ndjson (20 s): 189 events at 9.6 Hz, all of the stock packet shape (with 'source').",
+    "2026-12-04-distance-min-devboard-15s.ndjson (15 s, later in the same session): 31.4 Hz in total on one key, made of two streams: a 34 ms user loop marked 'fast' (29.4 Hz) and the module's stock 500 ms event (2.0 Hz). Values were 1-2 mm throughout (window covered or a target against it): this file measures rate, not distance.",
+    "The two files disagree on rate because the board's firmware loop differed between the two moments; the station rate must be re-measured on the project's own stream-tof firmware over serial, where each frame carries its device frame counter and capture time (t_ms)."
+  ]
+}
