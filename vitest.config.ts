@@ -14,11 +14,12 @@ export default defineConfig({
       '@together/library': r('./packages/library/src/index.ts'),
       '@together/planner': r('./packages/planner/src/index.ts'),
       '@together/scene': r('./packages/scene/src/index.ts'),
+      '@together/discovery': r('./packages/discovery/src/index.ts'),
       '@together/authoring': r('./packages/authoring/src/index.ts'),
     },
   },
   test: {
-    include: ['packages/**/*.test.ts', 'apps/**/*.test.ts', 'apps/**/*.test.tsx', 'scripts/**/*.test.ts'],
+    include: ['packages/**/*.test.ts', 'apps/**/*.test.ts', 'apps/**/*.test.tsx', 'scripts/**/*.test.ts', 'tests/referee/**/*.test.ts'],
     environment: 'node',
   },
 });

@@ -5,7 +5,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "apps/web/dist",
   "functions": {
-    "api/*.ts": { "maxDuration": 30 }
+    "api/*.ts": { "maxDuration": 30 },
+    "api/author.ts": { "maxDuration": 180 }
   },
   "rewrites": [
     { "source": "/((?!api/|library/|assets/).*)", "destination": "/index.html" }

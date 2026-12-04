@@ -9,7 +9,7 @@ import { readBridgeMessage, summarizeFeed, type Reading } from './stationProbe';
  * use the @together/runtime adapters directly; this store only answers "is an instrument here?".
  */
 export const BRIDGE_URL: string = import.meta.env?.VITE_BRIDGE_URL ?? 'ws://127.0.0.1:8787';
-export const FEED_URL: string = import.meta.env?.VITE_FEED_URL ?? 'http://127.0.0.1:8766/events';
+export const FEED_URL: string | undefined = import.meta.env?.VITE_FEED_URL || undefined;
 
 /** How the instrument was found. `feed` = local HTTP feed (readable, or reachable but cross-origin). */
 export type StationLink = 'probing' | 'bridge' | 'feed' | 'offline';
@@ -101,6 +101,8 @@ function tryBridge(set: (p: Partial<StationStore>) => void): Promise<boolean> {
 }
 
 async function tryFeed(set: (p: Partial<StationStore>) => void): Promise<boolean> {
+  // An HTTP feed is an opt-in development source (VITE_FEED_URL); the product path is the bridge.
+  if (!FEED_URL) return false;
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), 2000);
   try {

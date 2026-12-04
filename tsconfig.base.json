@@ -46,6 +46,9 @@
       ],
       "@together/authoring": [
         "packages/authoring/src/index.ts"
+      ],
+      "@together/discovery": [
+        "packages/discovery/src/index.ts"
       ]
     }
   }
