@@ -1,0 +1,52 @@
+/* Hypothesis Arena. Uses the shared design tokens; hypothesis curves are dashed, measured points solid. */
+.hya { display: flex; flex-direction: column; gap: var(--space-3); color: var(--ink); font-size: var(--text-sm); }
+.hya h3 { margin: 0; font-size: var(--text-md); }
+.hya-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.hya-hint { color: var(--ink-3); font-size: var(--text-xs); }
+
+.hya-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.hya-item { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; }
+.hya-item__name { font-weight: 600; width: 1.2em; }
+.hya-item__expr { font-family: var(--font-mono); flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.hya-swatch { flex: none; }
+.hya-swatch line { stroke: var(--evidence-predicted); stroke-width: var(--evidence-predicted-width); stroke-linecap: butt; }
+
+.hya-add { display: flex; flex-direction: column; gap: var(--space-2); }
+.hya-presets { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.hya-form { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.hya-form label { color: var(--ink-2); }
+.hya-form input {
+  flex: 1; min-width: 8em; height: 32px; padding: 0 var(--space-2); font-family: var(--font-mono);
+  border: var(--border-width) solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface);
+}
+.hya-form input[aria-invalid='true'] { border-color: var(--danger); }
+.hya-error { margin: 0; color: var(--danger); font-size: var(--text-xs); min-height: 1em; }
+.hya-error:empty { display: none; }
+
+.hya-plot { margin: 0; }
+.hya-plot svg { width: 100%; height: auto; overflow: visible; }
+.hya .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.hya-axis text { font-size: 11px; fill: var(--ink-3); font-variant-numeric: tabular-nums; }
+.hya-axis line { stroke: var(--line-strong); stroke-width: 1; }
+.hya-axis .hya-grid { stroke: var(--line); }
+.hya-axis__title { fill: var(--ink-2) !important; font-size: 12px !important; }
+.hya-curve { fill: none; stroke: var(--evidence-predicted); stroke-width: var(--evidence-predicted-width); stroke-linecap: butt; }
+.hya-curve__label { font-size: 12px; font-weight: 600; fill: var(--evidence-predicted); }
+.hya-points circle { fill: var(--evidence-measured); }
+.hya-points line { stroke: var(--evidence-measured); stroke-width: 1.5; }
+.hya-suggest line { stroke: var(--ink-2); stroke-width: 1.5; }
+.hya-suggest text { font-size: 11px; fill: var(--ink-2); }
+.hya-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: center; font-size: var(--text-xs); color: var(--ink-2); margin-top: var(--space-1); }
+.hya-legend__item { display: inline-flex; align-items: center; gap: var(--space-1); }
+
+.hya-verdict { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+.hya-verdict p { margin: 0; }
+
+.hya-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: var(--text-xs); }
+.hya-table th, .hya-table td { text-align: left; padding: 4px var(--space-2) 4px 0; border-bottom: var(--border-width) solid var(--line); vertical-align: top; }
+.hya-table thead th { color: var(--ink-3); font-weight: 500; }
+.hya-table code { font-family: var(--font-mono); }
+.hya-caveat { margin: 0; color: var(--ink-3); font-size: var(--text-xs); }
+
+.hya-next h4 { margin: 0 0 var(--space-1); font-size: var(--text-sm); }
+.hya-next p { margin: 0 0 var(--space-2); color: var(--ink-2); }
