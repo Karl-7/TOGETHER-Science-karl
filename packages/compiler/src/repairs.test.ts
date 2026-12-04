@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { CompileReport, ExperimentManifest, Remedy } from '@together/protocol';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { compile } from './compile';
+import { parseManifest } from './parse';
 import { REPAIRS } from './repairs';
 import { IMU_ACCEL, IMU_TEMP, MIC_LEVEL, MIN_DISTANCE, REGISTRY, ZONES, manifest, station } from './testkit';
 
@@ -224,5 +227,46 @@ describe('the zones channel', () => {
     expect(find(r, 'RATE_UNVERIFIED')?.severity).toBe('pending-test');
     expect(r.traces[0]!.roots).toEqual(['channel:tof.zones']);
     expect(r.readiness).toBe('ready');
+  });
+});
+
+describe('aliasing from an expected signal frequency', () => {
+  const hero = () => {
+    const p = fileURLToPath(new URL('../../../experiments/mechanics.pendulum-period/experiment.yaml', import.meta.url));
+    return parseManifest(readFileSync(p, 'utf8')).manifest!;
+  };
+
+  it('the hero package passes: 8 Hz is enough for 0.40-0.80 m', () => {
+    expect(compile(hero(), { registry: REGISTRY }).diagnostics.filter((d) => d.code.startsWith('SAMPLING'))).toEqual([]);
+  });
+
+  it('catches one reading per second for a 25 cm pendulum (invalid request 2)', () => {
+    const m = hero();
+    m.apparatus.requires[0]!.minRateHz = 1;
+    m.acquisition.minRateHz = 1;
+    m.acquisition.trials.conditions = [{ variable: 'length', values: [0.25], entered: 'manual' }];
+    const r = compile(m, { registry: REGISTRY });
+    const d = r.diagnostics.find((x) => x.code === 'SAMPLING_ALIAS')!;
+    expect(r.readiness).toBe('invalid');
+    expect(d.path).toBe('/apparatus/requires/0/minRateHz');
+    expect(d.message).toMatch(/^The plan allows sampling as slow as 1 Hz, but Simple pendulum, small-angle approximation gives T = 1\.00 s at L = 0\.25 m, .* repeats 1\.99 times a second\. That needs more than 3\.99 Hz/);
+    expect(d.remedies[0]!.patch).toEqual([
+      { op: 'replace', path: '/apparatus/requires/0/minRateHz', value: 8 },
+      { op: 'replace', path: '/acquisition/minRateHz', value: 8 },
+    ]);
+    const fixed = applyPatch(m, d.remedies[0]!.patch!);
+    expect(compile(fixed, { registry: REGISTRY }).diagnostics.filter((x) => x.code === 'SAMPLING_ALIAS')).toEqual([]);
+  });
+
+  it('checks a declared expectedFrequencyHz range against the channel', () => {
+    const m = manifest();
+    (m.acquisition as Record<string, unknown>).expectedFrequencyHz = { min: 1, max: 6 };
+    const r = compile(m, { station: station(), registry: REGISTRY });
+    const d = r.diagnostics.find((x) => x.code === 'SAMPLING_ALIAS' && x.path === '/acquisition/expectedFrequencyHz/max')!;
+    expect(d.message).toMatch(/samples at 9\.5 Hz, so it can only follow changes slower than 4\.75 Hz\. The signal is expected to change up to 6 times a second; that would show up as a false 3\.5 Hz signal/);
+    expect(d.remedies[0]!.label).toBe('Slow the signal down: one cycle must take longer than 0.263 s');
+    expect(r.diagnostics.find((x) => x.code === 'SAMPLING_ALIAS' && x.path === '/apparatus/requires/0/minRateHz')!.remedies[0]!.patch).toEqual([
+      { op: 'replace', path: '/apparatus/requires/0/minRateHz', value: 24 },
+    ]);
   });
 });

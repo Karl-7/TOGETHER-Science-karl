@@ -14,6 +14,17 @@ import { checkExpressionDimensions, expressionSymbols, ExpressionError, parseExp
 import { hashManifest } from './hash';
 import { closestOperator, getOperator, isKindRule, levenshtein, shapeAccepts } from './ops';
 import { REPAIRS } from './repairs';
+import * as scenePkg from '@together/scene';
+
+interface SceneTarget { id: string; aliases: string[]; label: string; quantity: string; unit: string }
+const sceneApi = scenePkg as unknown as { getTemplate?: (id: string) => { targets: SceneTarget[] } | undefined };
+function sceneTarget(scene: string, target: string): SceneTarget | undefined {
+  try {
+    return sceneApi.getTemplate?.(scene)?.targets.find((t) => t.id === target || t.aliases.includes(target));
+  } catch {
+    return undefined;
+  }
+}
 
 export const COMPILER_VERSION = '0.1.0';
 export const SCENE_IDS = ['tof-lattice', 'pendulum', 'linear-track', 'sensor-bench'];
@@ -536,9 +547,18 @@ function checkVisualization(ctx: CompileContext) {
     if (!ref) { ctx.add('error', 'REF_INVALID', [...base, 'source'], `"${b.source}" is not a reference. Write channel:<id>, var:<id>, node:<id> or model:<id>.`); return; }
     if (!ctx.refExists(ref)) { ctx.add('error', 'REF_UNRESOLVED', [...base, 'source'], `Scene binding "${b.target}" uses ${b.source}, which does not exist.`); return; }
     const u = ctx.infoOf(ref).unit;
+    const target = sceneTarget(vis.scene, b.target);
     if (!knownUnit(b.unit)) ctx.add('error', 'UNIT_UNKNOWN', [...base, 'unit'], `"${b.unit}" is not a unit the compiler knows.`);
     else if (u && knownUnit(u) && !convertible(u, b.unit)) {
       ctx.add('error', 'BINDING_UNIT_MISMATCH', [...base, 'unit'], `Scene binding "${b.target}" expects ${b.unit}, but ${b.source} gives ${u}.`);
+    } else if (target && knownUnit(target.unit) && !convertible(b.unit, target.unit)) {
+      const what = target.quantity === 'other' ? target.unit : `a ${target.quantity} (${target.unit})`;
+      ctx.add('error', 'BINDING_UNIT_MISMATCH', [...base, 'unit'], `"${target.label}" in the scene shows ${what}, but this binding gives ${b.unit}${u ? ` from ${b.source}` : ''}.`);
+    }
+    const template = sceneApi.getTemplate?.(vis.scene);
+    if (!target && template) {
+      ctx.add('warning', 'SCENE_TARGET_UNKNOWN', [...base, 'target'], `The ${vis.scene} scene has no target "${b.target}"; this binding will not show.`,
+        closest(b.target, template.targets.map((t) => t.id), (s) => [{ op: 'replace', path: `/visualization/bindings/${i}/target`, value: s }]));
     }
     const expected = evidenceExpected(ctx, b.source);
     if (b.evidence === 'measured' && expected === 'predicted') {
@@ -556,6 +576,7 @@ function checkVisualization(ctx: CompileContext) {
     const series: [string, (string | number)[]][] = [[p.x, ['x']], ...p.y.map((y, j) => [y, ['y', j]] as [string, (string | number)[]]), ...p.overlays.map((o, j) => [o, ['overlays', j]] as [string, (string | number)[]])];
     for (const [s, sub] of series) {
       if (s === 't' || s === 'time') continue;
+      if (p.kind === 'spectrum' && (s === 'f' || s === 'frequency')) continue;
       const ref = parseRef(s);
       if (ref && ctx.refExists(ref)) continue;
       const bare = ctx.vars.has(s) ? `var:${s}` : ctx.nodes.has(s) ? `node:${s}` : undefined;

@@ -8,6 +8,7 @@ import type { AnalysisNode, ChannelCapability, CompilerDiagnostic, Remedy } from
 import { type CompileContext, describeChannel, parseRef } from './context';
 import { convertValue, dimEq, unitDim } from './dims';
 import { getOperator, SMOOTHING_OPS } from './ops';
+import { evaluateQuantity } from './expression';
 
 export interface RepairRule {
   id: string;
@@ -165,8 +166,92 @@ interface FreqClaim {
   hz: number;
   channels: ChannelCapability[];
   path: string;
-  /** Builds the patch that lowers the frequency to `safeHz`. */
-  lower(safeHz: number): NonNullable<Remedy['patch']>;
+  /** Builds the patch that lowers the frequency to `safeHz`, when the manifest sets it directly. */
+  lower?: (safeHz: number) => NonNullable<Remedy['patch']>;
+  /** Where the frequency comes from, in words, e.g. "the bob passes 2 times a second (...)". */
+  why?: string;
+  /** Period of one signal cycle that would be slow enough at a given rate, for remedy text. */
+  periodFor?: (rateHz: number) => string;
+}
+
+const MAX_COMBINATIONS = 256;
+
+/** Models compared with a node: residual pairs and plot overlays. */
+function linkedModels(ctx: CompileContext, nodeId: string): string[] {
+  const out = new Set<string>();
+  const modelOf = (refStr: string): string | undefined => {
+    const ref = parseRef(refStr);
+    if (ref?.kind === 'model') return ref.id;
+    const top = ctx.upstreamNodes(refStr)[0];
+    if (top?.op !== 'model_eval') return undefined;
+    if (typeof top.params.model === 'string') return top.params.model;
+    for (const r of Object.values(top.inputs)) { const m = parseRef(r); if (m?.kind === 'model') return m.id; }
+    return undefined;
+  };
+  const self = `node:${nodeId}`;
+  for (const n of ctx.manifest.analysis) {
+    if (n.op !== 'residual') continue;
+    const refs = Object.values(n.inputs);
+    if (!refs.includes(self)) continue;
+    for (const r of refs) { const m = r !== self ? modelOf(r) : undefined; if (m) out.add(m); }
+  }
+  for (const p of ctx.manifest.visualization.plots) {
+    if (!p.y.includes(self)) continue;
+    for (const o of p.overlays) { const m = modelOf(o); if (m) out.add(m); }
+  }
+  return [...out];
+}
+
+/**
+ * Frequencies implied by a period model: evaluate it at every trial condition and turn the shortest period
+ * into an event rate (eventsPerCycle / T). Example: a 0.25 m pendulum, T = 1.00 s, 2 passes per period: 2 Hz.
+ */
+function modelPeriodClaims(ctx: CompileContext): FreqClaim[] {
+  const claims: FreqClaim[] = [];
+  const conditionValues = new Map<string, number[]>();
+  for (const c of ctx.manifest.acquisition.trials.conditions) if (c.values?.length) conditionValues.set(c.variable, c.values);
+  ctx.manifest.analysis.forEach((n, i) => {
+    if (n.op !== 'period_estimate') return;
+    const perCycle = typeof n.params.eventsPerCycle === 'number' && n.params.eventsPerCycle > 0 ? n.params.eventsPerCycle : 1;
+    for (const modelId of linkedModels(ctx, n.id)) {
+      const model = ctx.models.get(modelId)?.m;
+      if (!model || model.output.quantity !== 'time') continue;
+      const options: [string, { value: number; unit: string; label?: string }[]][] = [];
+      let ok = true;
+      for (const [sym, spec] of Object.entries(model.symbols)) {
+        const ref = spec.from ? parseRef(spec.from) : undefined;
+        const v = ref?.kind === 'var' ? ctx.vars.get(ref.id)?.v : undefined;
+        const values = v ? conditionValues.get(v.id) : undefined;
+        if (v && values) options.push([sym, values.map((x) => ({ value: x, unit: v.unit, label: `${sym} = ${fmt(x)} ${v.unit}` }))]);
+        else if (spec.value !== undefined) options.push([sym, [{ value: spec.value, unit: spec.unit }]]);
+        else { ok = false; break; }
+      }
+      if (!ok || options.reduce((k, [, o]) => k * o.length, 1) > MAX_COMBINATIONS) continue;
+      let best: { T: number; at: string[] } | undefined;
+      const walk = (k: number, chosen: Record<string, { value: number; unit: string }>, at: string[]) => {
+        if (k === options.length) {
+          try {
+            const T = evaluateQuantity(model.expression, chosen, 's');
+            if (Number.isFinite(T) && T > 0 && (!best || T < best.T)) best = { T, at };
+          } catch { /* unevaluable model: reported elsewhere */ }
+          return;
+        }
+        const [sym, opts] = options[k]!;
+        for (const o of opts) walk(k + 1, { ...chosen, [sym]: o }, o.label ? [...at, o.label] : at);
+      };
+      walk(0, {}, []);
+      if (!best) continue;
+      const { T, at } = best;
+      const hz = perCycle / T;
+      const times = perCycle === 1 ? 'once per period' : `${perCycle} times per period`;
+      claims.push({
+        hz, channels: ctx.rootChannels(`node:${n.id}`), path: `/analysis/${i}`,
+        why: `${model.label} gives T = ${T.toPrecision(3)} s${at.length ? ` at ${at.join(', ')}` : ''}, and "${n.label ?? n.id}" sees ${times}, so the signal repeats ${fmt(hz)} times a second`,
+        periodFor: (rate) => `${fmt((2.5 * perCycle) / rate)} s`,
+      });
+    }
+  });
+  return claims;
 }
 
 function frequencyClaims(ctx: CompileContext): FreqClaim[] {
@@ -196,7 +281,33 @@ function frequencyClaims(ctx: CompileContext): FreqClaim[] {
       },
     });
   });
+  // Declared range (acquisition.expectedFrequencyHz: { min?, max }), read loosely until every manifest has it.
+  const declared = (ctx.manifest.acquisition as { expectedFrequencyHz?: { max?: unknown } }).expectedFrequencyHz;
+  if (declared && typeof declared.max === 'number' && declared.max > 0) {
+    claims.push({
+      hz: declared.max, channels: [...measured.values()], path: '/acquisition/expectedFrequencyHz/max',
+      why: `the signal is expected to change up to ${fmt(declared.max)} times a second`,
+      periodFor: (rate) => `${fmt(2.5 / rate)} s`,
+    });
+  }
+  claims.push(...modelPeriodClaims(ctx));
   return claims;
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The slowest sampling rate the manifest allows for these channels, and where it is declared. */
+function declaredRate(ctx: CompileContext, channels: ChannelCapability[]) {
+  const ids = new Set(channels.map((c) => c.id));
+  const paths: { path: string; value: number }[] = [];
+  const reqs = ctx.manifest.apparatus.requires;
+  const relevant = reqs.filter((r) => ids.has(ctx.resolved[r.id] ?? '') || r.accepts.some((a) => ids.has(a)));
+  reqs.forEach((r, i) => { if ((relevant.length ? relevant.includes(r) : true) && r.minRateHz !== undefined) paths.push({ path: `/apparatus/requires/${i}/minRateHz`, value: r.minRateHz }); });
+  const acq = ctx.manifest.acquisition.minRateHz;
+  if (acq !== undefined) paths.push({ path: '/acquisition/minRateHz', value: acq });
+  if (!paths.length) return undefined;
+  const top = paths.reduce((a, b) => (b.value > a.value ? b : a));
+  return { value: top.value, path: top.path, paths };
 }
 
 const aliasing: RepairRule = {
@@ -213,14 +324,16 @@ const aliasing: RepairRule = {
         const f = claim.hz;
         if (f < nyq) {
           if (f > fs / 4) out.push(diag('warning', 'SAMPLING_MARGINAL', claim.path, `${describeChannel(ch)} takes only ${fmt(fs / f)} samples per cycle of a ${fmt(f)} Hz signal; peaks and timing will be rough.`, [
-            { label: `Use a signal below ${fmt(fs / 4)} Hz for clean cycles`, patch: claim.lower(niceBelow(fs / 4)) },
+            { label: `Use a signal below ${fmt(fs / 4)} Hz for clean cycles`, patch: claim.lower?.(niceBelow(fs / 4)) },
           ]));
           continue;
         }
         const alias = Math.abs(f - fs * Math.round(f / fs));
         const looks = alias < 1e-6 ? 'would look like it is not changing at all' : `would show up as a false ${fmt(alias)} Hz signal`;
         const safe = niceBelow(fs / 4);
-        const remedies: Remedy[] = [{ label: `Use a signal below ${fmt(nyq)} Hz, for example ${fmt(safe)} Hz`, patch: claim.lower(safe) }];
+        const remedies: Remedy[] = [claim.lower
+          ? { label: `Use a signal below ${fmt(nyq)} Hz, for example ${fmt(safe)} Hz`, patch: claim.lower(safe) }
+          : { label: `Slow the signal down: one cycle must take longer than ${claim.periodFor?.(fs) ?? `${fmt(2.5 / fs)} s`}` }];
         const reqIndex = ctx.manifest.apparatus.requires.findIndex((r) => ctx.resolved[r.id] === ch.id || r.accepts.includes(ch.id));
         const faster = ctx.allChannels().filter(({ channel: c }) => c.id !== ch.id && c.quantity.kind === ch.quantity.kind && (c.rateHz ?? 0) > 2.5 * f);
         for (const { channel: c } of faster) {
@@ -231,7 +344,19 @@ const aliasing: RepairRule = {
         }
         if (!faster.length) remedies.push({ label: `Use a channel that samples faster than ${fmt(2 * f)} Hz (${fmt(5 * f)} Hz or more is safer); none is known for this quantity` });
         out.push(diag('error', 'SAMPLING_ALIAS', claim.path,
-          `${describeChannel(ch)} samples at ${fmt(fs)} Hz, so it can only follow changes slower than ${fmt(nyq)} Hz. A ${fmt(f)} Hz signal ${looks} (aliasing).`, remedies));
+          `${describeChannel(ch)} samples at ${fmt(fs)} Hz, so it can only follow changes slower than ${fmt(nyq)} Hz. ${claim.why ? `${cap(claim.why)}; that` : `A ${fmt(f)} Hz signal`} ${looks} (aliasing).`, remedies));
+      }
+      const rate = declaredRate(ctx, claim.channels);
+      if (rate && rate.value < 2 * claim.hz) {
+        const target = Math.ceil(4 * claim.hz);
+        const chRate = claim.channels.map((c) => c.rateHz).find((r): r is number => !!r);
+        const remedies: Remedy[] = [{
+          label: `Raise the minimum rate to ${target} Hz${chRate ? ` (the channel gives about ${fmt(chRate)} Hz)` : ''}`,
+          patch: rate.paths.filter((p) => p.value < target).map((p) => ({ op: 'replace' as const, path: p.path, value: target })),
+        }];
+        remedies.push({ label: `Or keep ${fmt(rate.value)} Hz and slow the signal down: one cycle must take longer than ${claim.periodFor?.(rate.value) ?? `${fmt(2.5 / rate.value)} s`}` });
+        out.push(diag('error', 'SAMPLING_ALIAS', rate.path,
+          `The plan allows sampling as slow as ${fmt(rate.value)} Hz, but ${claim.why ?? `the signal changes ${fmt(claim.hz)} times a second`}. That needs more than ${fmt(2 * claim.hz)} Hz, otherwise the measured rhythm is false (aliasing).`, remedies));
       }
     }
     return out;

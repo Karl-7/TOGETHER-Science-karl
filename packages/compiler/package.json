@@ -13,6 +13,7 @@
     "@together/protocol": "*",
     "@together/units": "*",
     "@together/operators": "*",
+    "@together/scene": "*",
     "yaml": "^2.6.1"
   }
 }

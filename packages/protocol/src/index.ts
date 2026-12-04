@@ -290,6 +290,8 @@ export const ExperimentManifest = z.object({
     }),
     durationS: z.number().positive(),
     minRateHz: z.number().positive().optional(),
+    /** Expected signal frequency range, used by the compiler's aliasing check. */
+    expectedFrequencyHz: z.object({ min: z.number().nonnegative().optional(), max: z.number().positive() }).optional(),
     missingData: z.enum(['flag', 'flag-and-exclude']).default('flag'),
   }),
   analysis: z.array(AnalysisNode),

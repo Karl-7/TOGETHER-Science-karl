@@ -248,6 +248,31 @@ describe('visualization and safety', () => {
     expect(plots[0]!.remedies[0]!.patch![0]!.value).toBe('var:speed');
   });
 
+  it('accepts f as the x axis of a spectrum plot only', () => {
+    const m = manifest((raw) => {
+      raw.analysis.push({ id: 'spectrum', op: 'fft', inputs: { signal: 'var:distance' }, params: {} });
+      raw.visualization.plots.push({ id: 'fft', title: 'Spectrum', kind: 'spectrum', x: 'f', y: ['node:spectrum'] });
+      raw.visualization.plots.push({ id: 'odd', title: 'Odd', kind: 'timeseries', x: 'f', y: ['var:distance'] });
+    });
+    const plots = compile(m, { station: station(), registry: REGISTRY }).diagnostics.filter((d) => d.code === 'PLOT_SERIES_UNKNOWN');
+    expect(plots.map((d) => d.path)).toEqual(['/visualization/plots/2/x']);
+  });
+
+  it('rejects binding a time to a length target in the scene (invalid request 4)', () => {
+    const m = manifest((raw) => {
+      raw.visualization.scene = 'pendulum';
+      raw.visualization.bindings = [{ target: 'string.length', source: 'node:velocity', unit: 'mm/s', evidence: 'derived' }];
+      raw.variables.push({ id: 'period', label: 'Period', quantity: 'time', unit: 's', role: 'dependent', source: { kind: 'manual', instrument: 'stopwatch' } });
+      raw.visualization.bindings.push({ target: 'string.length', source: 'var:period', unit: 's', evidence: 'measured' });
+      raw.visualization.bindings.push({ target: 'string.lenght', source: 'var:distance', unit: 'mm', evidence: 'measured' });
+    });
+    const r = compile(m, { station: station(), registry: REGISTRY });
+    const mismatches = r.diagnostics.filter((d) => d.code === 'BINDING_UNIT_MISMATCH');
+    expect(mismatches.map((d) => d.path)).toEqual(['/visualization/bindings/0/unit', '/visualization/bindings/1/unit']);
+    expect(mismatches[1]!.message).toMatch(/shows a length \(m\), but this binding gives s from var:period/);
+    expect(find(r, 'SCENE_TARGET_UNKNOWN')!.remedies[0]!.patch).toEqual([{ op: 'replace', path: '/visualization/bindings/2/target', value: 'string.length' }]);
+  });
+
   it('refuses to label a model prediction as measured', () => {
     const m = manifest((raw) => {
       raw.models = [{ id: 'flat', label: 'Flat', expression: 'x0', output: { symbol: 'x', quantity: 'length', unit: 'mm' }, symbols: { x0: { quantity: 'length', unit: 'mm', value: 300 } } }];
