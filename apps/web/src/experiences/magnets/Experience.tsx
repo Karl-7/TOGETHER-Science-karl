@@ -5,6 +5,7 @@ import { ease } from '../../sims/kit/draw';
 import { useProp } from '../_forces/input';
 import '../_forces/forces.css';
 import { drawDragCue } from '../_forces/cue';
+import { Readouts, writeReadout } from '../_forces/readout';
 import {
   MAGNET_LENGTH,
   attractPull,
@@ -12,8 +13,11 @@ import {
   clamp,
   fieldLines,
   gapFromDistance,
+  gapMm,
   pairLayout,
   polesOfPair,
+  relativeForce,
+  relativeMidField,
   repelShove,
   stepSnap,
   DIST_MAX,
@@ -21,10 +25,10 @@ import {
   GAP_MAX,
   type FieldLine,
 } from './model';
-import { Filings, drawBackdrop, drawClick, drawFieldLines, drawGlow, drawMagnet, drawSparks, type Spark } from './scene';
+import { Filings, drawBackdrop, drawClick, drawFieldArrows, drawGlow, drawMagnet, strokeFieldLines } from './scene';
 
 const ARROWS = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M20 12a8 8 0 0 0-13.7-5.6L4 9" />
     <path d="M4 4v5h5" />
     <path d="M4 12a8 8 0 0 0 13.7 5.6L20 15" />
@@ -32,51 +36,60 @@ const ARROWS = (
   </svg>
 );
 
+const ROWS = [
+  { id: 'gap', label: 'Gap', unit: 'mm' },
+  { id: 'force', label: 'Force', unit: 'rel.' },
+  { id: 'field', label: 'Field at centre', unit: 'rel.' },
+];
+
 interface Sim {
   gap: number;
   vel: number;
   snapped: boolean;
-  snapAge: number;
   clickAge: number;
-  goal: boolean;
   flipTarget: 0 | 1;
   flipRaw: number;
-  sparks: Spark[];
   filings: Filings;
   dragN: number | null;
   dragUntil: number;
   btnWas: boolean;
-  lastFlipTime: number;
   seeded: boolean;
   touched: boolean;
+  lines: FieldLine[];
+  linesKey: string;
+  posKey: string;
+  stillFor: number;
+  layer: HTMLCanvasElement | null;
+  layerKey: string;
 }
 
 const makeSim = (): Sim => ({
-  gap: GAP_MAX,
+  gap: GAP_MAX * 0.6,
   vel: 0,
   snapped: false,
-  snapAge: 0,
   clickAge: 9,
-  goal: false,
   flipTarget: 0,
   flipRaw: 0,
-  sparks: [],
   filings: new Filings(),
   dragN: null,
   dragUntil: 0,
   btnWas: false,
-  lastFlipTime: -9,
   seeded: false,
   touched: false,
+  lines: [],
+  linesKey: '',
+  posKey: '',
+  stillFor: 0,
+  layer: null,
+  layerKey: '',
 });
 
-export default function Experience({ running, onGoal }: ExperienceProps) {
-  const dist = useProp('distance', { min: DIST_MIN, max: DIST_MAX, initial: 1 });
+export default function Experience({ running }: ExperienceProps) {
+  const dist = useProp('distance', { min: DIST_MIN, max: DIST_MAX, initial: 0.6 });
   const button = useProp('button');
   const sim = useRef<Sim>(makeSim()).current;
   const [flipped, setFlipped] = useState(false);
-  const onGoalRef = useRef(onGoal);
-  onGoalRef.current = onGoal;
+  const panel = useRef<HTMLDListElement>(null);
   const distRef = useRef(dist);
   distRef.current = dist;
   const buttonRef = useRef(button);
@@ -124,19 +137,11 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
       sim.snapped = stepSnap({ snapped: sim.snapped }, target, attract).snapped;
       if (sim.snapped && !was) {
         sim.clickAge = 0;
-        sim.snapAge = 0;
         sim.vel = -0.6;
         try {
           navigator.vibrate?.(18);
         } catch {
           /* not available */
-        }
-        if (!reduced) {
-          for (let i = 0; i < 18; i++) {
-            const a = (i / 18) * Math.PI * 2 + Math.random() * 0.3;
-            const sp = 1.2 + Math.random() * 1.8;
-            sim.sparks.push({ x: 0, y: 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1 });
-          }
         }
       }
       if (!sim.seeded) {
@@ -152,72 +157,100 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
           sim.gap = 0;
           sim.vel = Math.abs(sim.vel) * 0.3;
         }
-      }
-      if (sim.snapped) {
-        sim.snapAge += d;
-        if (sim.snapAge > 0.45 && !sim.goal && running) {
-          sim.goal = true;
-          onGoalRef.current?.();
+        if (Math.abs(wanted - sim.gap) < 2e-4 && Math.abs(sim.vel) < 2e-3) {
+          sim.gap = wanted;
+          sim.vel = 0;
         }
+      } else if (reduced) {
+        sim.gap = wanted;
       }
       sim.clickAge += d;
-      for (const sp of sim.sparks) {
-        sp.x += sp.vx * d;
-        sp.y += sp.vy * d;
-        sp.vx *= 0.93;
-        sp.vy *= 0.93;
-        sp.life -= d * 2.2;
-      }
-      sim.sparks = sim.sparks.filter((q) => q.life > 0);
 
-      const force = attract ? 0 : Math.exp(-target * 1.5);
-      const tremor = reduced ? 0 : 0.028 * force;
-      const jx = (Math.random() - 0.5) * tremor;
-      const jy = (Math.random() - 0.5) * tremor * 1.6;
       const [a, bm] = pairLayout(sim.gap, flip);
-      a.cx -= jx;
-      a.cy -= jy;
-      bm.cx += jx;
-      bm.cy += jy * 0.6;
       const poles = polesOfPair(a, bm);
 
       // ---- draw --------------------------------------------------------------------------------------------
-      drawBackdrop(ctx, w, h);
-      ctx.save();
-      ctx.translate(w / 2, h / 2);
       const rot = portrait ? Math.PI / 2 : 0;
-      ctx.rotate(rot);
-      ctx.scale(s, s);
       const bx = along / 2 / s + 0.3;
       const by = across / 2 / s + 0.3;
+      const small = w < 520;
+      const toWorld = (c: CanvasRenderingContext2D) => {
+        c.translate(w / 2, h / 2);
+        c.rotate(rot);
+        c.scale(s, s);
+      };
 
-      const filings = sim.filings;
-      filings.ensure(bx, by, w < 520 ? 18 : 17, s);
-      filings.draw(ctx, poles, d, s, false);
+      // Bench, filings and field lines only change when the magnets move. While they move they are drawn live
+      // (lines traced coarser); once still, they are painted once into a layer and reused every frame.
+      const perPole = small ? 14 : 18;
+      const posKey = `${sim.gap.toFixed(4)}|${flip.toFixed(4)}|${w}x${h}|${dpr}`;
+      sim.stillFor = posKey === sim.posKey ? sim.stillFor + d : 0;
+      sim.posKey = posKey;
+      const still = sim.stillFor > 0.45 || (reduced && d === 0);
+      const lineKey = `${posKey}|${still ? 'fine' : 'live'}|${perPole}`;
+      if (lineKey !== sim.linesKey) {
+        sim.linesKey = lineKey;
+        sim.lines = fieldLines(a, bm, perPole, still ? { bx, by, step: 0.06, maxSteps: 440 } : { bx, by, step: 0.1, maxSteps: 270 });
+      }
+      sim.filings.ensure(bx, by, small ? 17 : 18, s);
+      if (still) {
+        if (sim.layerKey !== lineKey || !sim.layer) {
+          const layer = sim.layer ?? document.createElement('canvas');
+          if (layer.width !== ctx.canvas.width || layer.height !== ctx.canvas.height) {
+            layer.width = ctx.canvas.width;
+            layer.height = ctx.canvas.height;
+          }
+          const lc = layer.getContext('2d');
+          if (lc) {
+            lc.setTransform(dpr, 0, 0, dpr, 0, 0);
+            drawBackdrop(lc, w, h);
+            lc.save();
+            toWorld(lc);
+            sim.filings.draw(lc, poles, 0, s, true);
+            strokeFieldLines(lc, sim.lines, s);
+            lc.restore();
+          }
+          sim.layer = layer;
+          sim.layerKey = lineKey;
+        }
+        ctx.drawImage(sim.layer, 0, 0, w, h);
+      } else {
+        drawBackdrop(ctx, w, h);
+        ctx.save();
+        toWorld(ctx);
+        sim.filings.draw(ctx, poles, d, s, false);
+        strokeFieldLines(ctx, sim.lines, s);
+        ctx.restore();
+      }
 
-      const lines: FieldLine[] = fieldLines(a, bm, w < 520 ? 14 : 20, { bx, by, step: 0.06, maxSteps: 440 });
-      drawFieldLines(ctx, lines, reduced ? 0 : time, s, reduced ? 0 : 1);
-
-      const near = clamp(1 - target / 1.2, 0, 1);
+      ctx.save();
+      toWorld(ctx);
+      drawFieldArrows(ctx, sim.lines, reduced ? 0 : time, s, reduced ? 0 : 1);
+      const near = clamp(1 - sim.gap / 1.2, 0, 1);
       drawGlow(ctx, a, near);
       drawGlow(ctx, bm, near);
       drawMagnet(ctx, a, s, rot, dpr);
       drawMagnet(ctx, bm, s, rot, dpr);
-
-      // The click lands where the two ends meet.
-      ctx.save();
-      drawClick(ctx, sim.clickAge, s);
-      drawSparks(ctx, sim.sparks, s);
-      ctx.restore();
+      if (!reduced) drawClick(ctx, sim.clickAge, s);
       ctx.restore();
 
       // Wordless cue for dragging, until the first drag or a real sensor is driving.
       if (!sim.touched && p.source !== 'kit') {
-        const [, bm2] = pairLayout(sim.gap, flip);
-        const sx = w / 2 + (portrait ? -0.62 * s : bm2.cx * s);
-        const sy = h / 2 + (portrait ? bm2.cx * s : -0.62 * s);
-        drawDragCue(ctx, sx, sy, portrait ? 0 : 1, portrait ? 1 : 0, time, 1);
+        const sx = w / 2 + (portrait ? -0.62 * s : bm.cx * s);
+        const sy = h / 2 + (portrait ? bm.cx * s : -0.62 * s);
+        drawDragCue(ctx, sx, sy, portrait ? 0 : 1, portrait ? 1 : 0, reduced ? 0 : time, 0.8, false);
       }
+
+      const force = relativeForce(sim.gap, flip);
+      writeReadout(
+        panel.current,
+        {
+          gap: gapMm(sim.gap).toFixed(0),
+          force: `${Math.abs(force) < 0.005 ? '0.00' : Math.abs(force).toFixed(2)} ${force < -0.005 ? 'pull' : force > 0.005 ? 'push' : ''}`.trim(),
+          field: relativeMidField(sim.gap, flip).toFixed(2),
+        },
+        dt === 0,
+      );
     },
     { running, maxDpr: typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 600 ? 1.5 : 2 },
   );
@@ -246,9 +279,10 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
   return (
     <div className="fx-stage">
       <canvas ref={ref} role="img" aria-label="Two bar magnets with their field lines" />
+      <Readouts rows={ROWS} panel={panel} />
       <button
         type="button"
-        className="fx-flip"
+        className="fx-flip fx-flip--dark"
         aria-pressed={flipped}
         aria-label="Flip magnet"
         onClick={() => {

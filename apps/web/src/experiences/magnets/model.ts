@@ -219,6 +219,30 @@ export function stepSnap(s: SnapState, gap: number, attract: boolean): SnapState
   return s;
 }
 
+/** Real length of one bar magnet on the stage, for the millimetre readout. */
+export const MAGNET_MM = 60;
+
+/** Gap between the facing ends in millimetres. */
+export const gapMm = (gap: number) => Math.max(0, gap) * MAGNET_MM;
+
+/** Reference spacing (magnet lengths) that the relative readouts are scaled to: 1.00 at a 6 mm gap. */
+const REF_GAP = 0.1;
+
+/**
+ * Force on the right-hand magnet relative to the pull of an unlike pair 6 mm apart: negative pulls together,
+ * positive pushes apart.
+ */
+export function relativeForce(gap: number, flip: number): number {
+  const ref = Math.abs(axialForce(...pairLayout(REF_GAP, 0)));
+  return axialForce(...pairLayout(gap, flip)) / ref;
+}
+
+/** Field strength halfway between the facing ends, relative to the same point for an unlike pair 6 mm apart. */
+export function relativeMidField(gap: number, flip: number): number {
+  const ref = fieldStrength(fieldAt(polesOfPair(...pairLayout(REF_GAP, 0)), 0, 0));
+  return fieldStrength(fieldAt(polesOfPair(...pairLayout(gap, flip)), 0, 0)) / ref;
+}
+
 /** Layout of the pair on the axis for a given facing gap. B can be flipped (angle = pi, animated by `flip` 0..1). */
 export function pairLayout(gap: number, flip: number): [Magnet, Magnet] {
   const half = gap / 2 + MAGNET_LENGTH / 2;

@@ -12,12 +12,15 @@ import {
 
 type Ctx = CanvasRenderingContext2D;
 
-export const RED = '#ff4b5c';
-export const RED_DEEP = '#c4142f';
-export const BLUE = '#3f86ff';
-export const BLUE_DEEP = '#1a45c4';
+/** Painted pole colours, the usual red north and blue south, toned down to read as enamel on steel. */
+export const RED = '#c8323c';
+export const RED_LIGHT = '#e8636a';
+export const RED_DEEP = '#7e1520';
+export const BLUE = '#2f5fb8';
+export const BLUE_LIGHT = '#6b93dc';
+export const BLUE_DEEP = '#16306a';
 
-/** Warm museum paper with a soft pool of light in the middle. */
+/** A matte graphite bench under a soft overhead light, with a fine grain. Cached per canvas size. */
 let bdCache: HTMLCanvasElement | null = null;
 export function drawBackdrop(ctx: Ctx, w: number, h: number) {
   const bw = ctx.canvas.width;
@@ -33,53 +36,122 @@ export function drawBackdrop(ctx: Ctx, w: number, h: number) {
 }
 
 function paintBackdrop(ctx: Ctx, w: number, h: number) {
-  const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) * 0.62);
-  g.addColorStop(0, '#fffefa');
-  g.addColorStop(0.55, '#fbf5e8');
-  g.addColorStop(1, '#eadfc8');
+  const g = ctx.createRadialGradient(w * 0.5, h * 0.42, 0, w * 0.5, h * 0.5, Math.hypot(w, h) * 0.62);
+  g.addColorStop(0, '#2c333e');
+  g.addColorStop(0.5, '#20262f');
+  g.addColorStop(1, '#12151b');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
+  // Fine grain so the surface reads as a material rather than a flat fill.
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 128;
+  const tc = tile.getContext('2d');
+  if (!tc) return;
+  const img = tc.createImageData(128, 128);
+  let seed = 7;
+  for (let i = 0; i < img.data.length; i += 4) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    const v = seed >>> 24;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+    img.data[i + 3] = 10;
+  }
+  tc.putImageData(img, 0, 0);
+  const pat = ctx.createPattern(tile, 'repeat');
+  if (pat) {
+    ctx.fillStyle = pat;
+    ctx.fillRect(0, 0, w, h);
+  }
 }
 
-/** Field lines: a faint steady line plus bright dashes that flow from north to south. */
-export function drawFieldLines(ctx: Ctx, lines: FieldLine[], time: number, pxPerUnit: number, flow: number) {
+/** Cumulative arc length along each traced line, computed once per line. */
+const arcCache = new WeakMap<FieldLine, Float32Array>();
+function arcOf(l: FieldLine): Float32Array {
+  let a = arcCache.get(l);
+  if (a) return a;
+  const p = l.pts;
+  const n = p.length / 2;
+  a = new Float32Array(n);
+  for (let i = 1; i < n; i++) a[i] = a[i - 1]! + Math.hypot(p[i * 2]! - p[i * 2 - 2]!, p[i * 2 + 1]! - p[i * 2 - 1]!);
+  arcCache.set(l, a);
+  return a;
+}
+
+/** Field lines: thin, anti-aliased curves, tinted from north (warm) to south (cool). */
+export function strokeFieldLines(ctx: Ctx, lines: FieldLine[], pxPerUnit: number) {
   const px = 1 / pxPerUnit;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  ctx.setLineDash([]);
+  ctx.lineWidth = 1.35 * px;
   for (const l of lines) {
     const p = l.pts;
     const n = p.length / 2;
     if (n < 3) continue;
     const x0 = p[0]!;
     const y0 = p[1]!;
-    const x1 = p[p.length - 2]!;
-    const y1 = p[p.length - 1]!;
-    const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+    const grad = ctx.createLinearGradient(x0, y0, p[p.length - 2]!, p[p.length - 1]!);
     if (l.fromFar) {
-      grad.addColorStop(0.3, 'rgba(63,134,255,0)');
-      grad.addColorStop(1, BLUE);
+      grad.addColorStop(0, 'rgba(150,180,230,0)');
+      grad.addColorStop(1, 'rgba(165,195,245,0.75)');
+    } else if (l.closed) {
+      grad.addColorStop(0, 'rgba(245,170,170,0.8)');
+      grad.addColorStop(0.5, 'rgba(225,228,238,0.5)');
+      grad.addColorStop(1, 'rgba(165,195,245,0.8)');
     } else {
-      grad.addColorStop(0, RED);
-      grad.addColorStop(l.closed ? 1 : 0.7, l.closed ? BLUE : 'rgba(255,75,92,0.0)');
+      grad.addColorStop(0, 'rgba(245,170,170,0.8)');
+      grad.addColorStop(1, 'rgba(225,228,238,0)');
     }
     ctx.beginPath();
     ctx.moveTo(x0, y0);
     for (let i = 1; i < n; i++) ctx.lineTo(p[i * 2]!, p[i * 2 + 1]!);
     ctx.strokeStyle = grad;
-    ctx.globalAlpha = 0.3;
-    ctx.lineWidth = 1.7 * px;
-    ctx.setLineDash([]);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-    ctx.lineWidth = 3 * px;
-    ctx.setLineDash([9 * px, 25 * px]);
-    ctx.lineDashOffset = -time * flow * 70 * px;
     ctx.stroke();
   }
-  ctx.setLineDash([]);
 }
 
-/** Iron filings: little rods that turn to follow the field and darken where it is strong. */
+/** Small arrowheads along every line showing the field direction, drifting slowly north to south (`flow` 0 holds them). */
+export function drawFieldArrows(ctx: Ctx, lines: FieldLine[], time: number, pxPerUnit: number, flow: number) {
+  const px = 1 / pxPerUnit;
+  const spacing = 96 * px;
+  const shift = (((time * flow * 22 * px) % spacing) + spacing) % spacing;
+  const head = 4.2 * px;
+  ctx.beginPath();
+  for (const l of lines) {
+    const p = l.pts;
+    const n = p.length / 2;
+    if (n < 3) continue;
+    const arc = arcOf(l);
+    const total = arc[n - 1]!;
+    let j = 1;
+    for (let s = shift + spacing * 0.5; s < total - spacing * 0.3; s += spacing) {
+      if (s < 0.22 || (l.closed && total - s < 0.22)) continue;
+      while (j < n - 1 && arc[j]! < s) j++;
+      const ax = p[j * 2]!;
+      const ay = p[j * 2 + 1]!;
+      const dx = ax - p[j * 2 - 2]!;
+      const dy = ay - p[j * 2 - 1]!;
+      const m = Math.hypot(dx, dy) || 1;
+      const ux = dx / m;
+      const uy = dy / m;
+      ctx.moveTo(ax - ux * head - uy * head * 0.62, ay - uy * head + ux * head * 0.62);
+      ctx.lineTo(ax, ay);
+      ctx.lineTo(ax - ux * head + uy * head * 0.62, ay - uy * head - ux * head * 0.62);
+    }
+  }
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(236,240,248,0.72)';
+  ctx.lineWidth = 1.3 * px;
+  ctx.stroke();
+}
+
+/** Lines and arrows together (course cards). */
+export function drawFieldLines(ctx: Ctx, lines: FieldLine[], time: number, pxPerUnit: number, flow: number) {
+  strokeFieldLines(ctx, lines, pxPerUnit);
+  drawFieldArrows(ctx, lines, time, pxPerUnit, flow);
+}
+
+/** Iron filings: fine steel slivers that turn to follow the field and catch more light where it is strong. */
 export class Filings {
   x = new Float32Array(0);
   y = new Float32Array(0);
@@ -130,18 +202,18 @@ export class Filings {
       let d = target - this.a[i]!;
       d = ((((d + Math.PI / 2) % Math.PI) + Math.PI) % Math.PI) - Math.PI / 2;
       this.a[i] = this.a[i]! + d * rate;
-      const alpha = Math.min(0.8, 0.02 + 0.8 * Math.pow(m, 0.7));
+      const alpha = Math.min(0.8, 0.02 + 0.8 * Math.sqrt(m));
       buckets[Math.min(4, Math.floor(alpha * 6.5))]!.push(i);
     }
     ctx.lineCap = 'round';
-    ctx.lineWidth = 1.25 * px;
+    ctx.lineWidth = 1.1 * px;
     for (let k = 0; k < buckets.length; k++) {
       const idx = buckets[k]!;
       if (!idx.length) continue;
-      ctx.strokeStyle = `rgba(52,44,56,${(0.12 + k * 0.15).toFixed(2)})`;
+      ctx.strokeStyle = `rgba(168,178,192,${(0.08 + k * 0.075).toFixed(3)})`;
       ctx.beginPath();
       for (const i of idx) {
-        const half = 3.8 * px * this.len[i]!;
+        const half = 3.6 * px * this.len[i]!;
         const c = Math.cos(this.a[i]!) * half;
         const s = Math.sin(this.a[i]!) * half;
         ctx.moveTo(this.x[i]! - c, this.y[i]! - s);
@@ -152,144 +224,137 @@ export class Filings {
   }
 }
 
-/** Pools of coloured light around each pole; draw both magnets' glow before either body. */
+/** A faint pool of light reflected onto the bench around each magnet; stronger as they near. */
 export function drawGlow(ctx: Ctx, m: Magnet, glow: number) {
-  if (glow < 0.01) return;
+  const a = 0.05 + 0.1 * glow;
   ctx.save();
   ctx.translate(m.cx, m.cy);
   ctx.rotate(m.angle);
-  for (const [sx, col] of [[1, '255,75,92'], [-1, '63,134,255']] as const) {
-    const g = ctx.createRadialGradient(sx * 0.5, 0, 0, sx * 0.5, 0, 0.9);
-    g.addColorStop(0, `rgba(${col},${(0.34 * glow).toFixed(3)})`);
+  for (const [sx, col] of [[1, '232,99,106'], [-1, '107,147,220']] as const) {
+    const g = ctx.createRadialGradient(sx * 0.3, 0, 0, sx * 0.3, 0, 0.75);
+    g.addColorStop(0, `rgba(${col},${a.toFixed(3)})`);
     g.addColorStop(1, `rgba(${col},0)`);
     ctx.fillStyle = g;
-    ctx.fillRect(sx * 0.5 - 0.9, -0.9, 1.8, 1.8);
+    ctx.fillRect(sx * 0.3 - 0.75, -0.75, 1.5, 1.5);
   }
   ctx.restore();
 }
 
-/** A bar magnet: red north, blue south, glossy. `screenRot` is the rotation of the world on screen. */
+/**
+ * A bar magnet: enamelled steel, red north and blue south, lit from the top of the screen. `screenRot` is the
+ * rotation of the world on screen, so the light and the letters stay put when the stage turns for portrait.
+ */
 export function drawMagnet(ctx: Ctx, m: Magnet, pxPerUnit: number, screenRot: number, dpr: number) {
+  void dpr;
   const L = MAGNET_LENGTH;
   const T = MAGNET_THICKNESS;
   const px = 1 / pxPerUnit;
+  const th = m.angle + screenRot;
+  // Direction toward the light (screen upper left) expressed in the magnet's own frame.
+  const lx = -0.42;
+  const ly = -0.91;
+  const upx = lx * Math.cos(th) + ly * Math.sin(th);
+  const upy = -lx * Math.sin(th) + ly * Math.cos(th);
   ctx.save();
   ctx.translate(m.cx, m.cy);
   ctx.rotate(m.angle);
+  const rad = 0.04;
 
-  const rad = 0.075;
-  const path = () => {
+  // Contact shadow: a tight dark core plus a wide soft falloff, offset away from the light.
+  const sox = -upx * 10 * px;
+  const soy = -upy * 10 * px;
+  for (const [grow, a] of [[0.12, 0.05], [0.07, 0.08], [0.035, 0.12], [0.012, 0.2]] as const) {
     ctx.beginPath();
-    ctx.roundRect(-L / 2, -T / 2, L, T, rad);
-  };
-
-  // Body with a soft shadow that stays below on screen.
-  ctx.save();
-  void dpr;
-  for (const [grow, a] of [[0.07, 0.07], [0.04, 0.09], [0.015, 0.12]] as const) {
-    ctx.beginPath();
-    ctx.roundRect(-L / 2 - grow + 14 * px * Math.sin(m.angle), -T / 2 - grow + 14 * px * Math.cos(m.angle), L + 2 * grow, T + 2 * grow, rad + grow);
-    ctx.fillStyle = `rgba(70,45,10,${a})`;
+    ctx.roundRect(-L / 2 - grow + sox, -T / 2 - grow + soy, L + 2 * grow, T + 2 * grow, rad + grow);
+    ctx.fillStyle = `rgba(0,0,0,${a})`;
     ctx.fill();
   }
-  ctx.restore();
 
   ctx.save();
-  path();
+  ctx.beginPath();
+  ctx.roundRect(-L / 2, -T / 2, L, T, rad);
   ctx.clip();
+  // Base enamel, slightly darker toward each end face.
   const south = ctx.createLinearGradient(-L / 2, 0, 0, 0);
   south.addColorStop(0, BLUE_DEEP);
+  south.addColorStop(0.12, BLUE);
   south.addColorStop(1, BLUE);
   ctx.fillStyle = south;
   ctx.fillRect(-L / 2, -T / 2, L / 2, T);
   const north = ctx.createLinearGradient(0, 0, L / 2, 0);
   north.addColorStop(0, RED);
+  north.addColorStop(0.88, RED);
   north.addColorStop(1, RED_DEEP);
   ctx.fillStyle = north;
   ctx.fillRect(0, -T / 2, L / 2, T);
-  // Round gloss across the thickness; the light comes from the upper left of the screen.
-  const th = m.angle + screenRot;
-  const d = Math.max(-1, Math.min(1, (-0.45 * Math.sin(th) + 0.9 * Math.cos(th)) / 0.8));
-  for (const [rot, weight] of [[0, (1 + d) / 2], [Math.PI, (1 - d) / 2]] as const) {
-    if (weight < 0.01) continue;
-    ctx.save();
-    ctx.rotate(rot);
-    ctx.globalAlpha = weight;
-    const gl = ctx.createLinearGradient(0, -T * 0.7, 0, T * 0.7);
-    gl.addColorStop(0, 'rgba(255,255,255,0.62)');
-    gl.addColorStop(0.28, 'rgba(255,255,255,0.12)');
-    gl.addColorStop(0.55, 'rgba(0,0,0,0)');
-    gl.addColorStop(1, 'rgba(0,0,0,0.30)');
-    ctx.fillStyle = gl;
-    ctx.fillRect(-L, -L, L * 2, L * 2);
-    ctx.restore();
-  }
-  // Seam and end caps.
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.fillRect(-0.004, -T / 2, 0.008, T);
-  ctx.fillStyle = 'rgba(0,0,0,0.12)';
-  ctx.fillRect(-L / 2, -T / 2, 0.025, T);
-  ctx.fillRect(L / 2 - 0.025, -T / 2, 0.025, T);
+
+  // Shading across the bar along the light direction: lit top face, shadowed lower edge.
+  const ext = Math.abs(upx) * (L / 2) + Math.abs(upy) * (T / 2);
+  const sh = ctx.createLinearGradient(upx * ext, upy * ext, -upx * ext, -upy * ext);
+  sh.addColorStop(0, 'rgba(255,255,255,0.34)');
+  sh.addColorStop(0.18, 'rgba(255,255,255,0.10)');
+  sh.addColorStop(0.5, 'rgba(255,255,255,0)');
+  sh.addColorStop(0.82, 'rgba(0,0,0,0.16)');
+  sh.addColorStop(1, 'rgba(0,0,0,0.42)');
+  ctx.fillStyle = sh;
+  ctx.fillRect(-L / 2, -T / 2, L, T);
+
+  // Specular streak just inside the long edge that faces the light.
+  const edge = upy <= 0 ? -1 : 1;
+  const sy = edge * (T / 2 - 0.035);
+  const spec = ctx.createLinearGradient(-L / 2, 0, L / 2, 0);
+  spec.addColorStop(0, 'rgba(255,255,255,0)');
+  spec.addColorStop(0.25, 'rgba(255,255,255,0.42)');
+  spec.addColorStop(0.6, 'rgba(255,255,255,0.22)');
+  spec.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = spec;
+  ctx.globalAlpha = Math.min(1, Math.abs(upy) * 1.2);
+  ctx.fillRect(-L / 2 + 0.03, sy - 0.012, L - 0.06, 0.024);
+  ctx.globalAlpha = 1;
+
+  // Painted boundary between the two halves.
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.fillRect(-0.003, -T / 2, 0.006, T);
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.fillRect(0.003, -T / 2, 0.004, T);
   ctx.restore();
 
-  path();
-  ctx.lineWidth = 1.5 * px;
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  // Fine bevel line around the body.
+  ctx.beginPath();
+  ctx.roundRect(-L / 2 + 0.5 * px, -T / 2 + 0.5 * px, L - px, T - px, rad);
+  ctx.lineWidth = px;
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.roundRect(-L / 2, -T / 2, L, T, rad);
+  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
   ctx.stroke();
 
-  // Letters stay upright on screen however the magnet turns.
-  for (const [lx, ch] of [[L * 0.27, 'N'], [-L * 0.27, 'S']] as const) {
+  // Stamped letters, upright on screen however the magnet turns.
+  for (const [lx, ch] of [[L * 0.3, 'N'], [-L * 0.3, 'S']] as const) {
     ctx.save();
     ctx.translate(lx, 0);
-    ctx.rotate(-m.angle - screenRot);
-    ctx.font = `800 ${T * 0.52}px system-ui, "Segoe UI", sans-serif`;
+    ctx.rotate(-th);
+    ctx.font = `600 ${(T * 0.46).toFixed(3)}px system-ui, "Segoe UI", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.fillText(ch, 0.006, 0.014);
-    ctx.fillStyle = 'rgba(255,255,255,0.96)';
-    ctx.fillText(ch, 0, 0.004);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillText(ch, 0, 0.012);
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.fillText(ch, 0, 0.002);
     ctx.restore();
   }
   ctx.restore();
 }
 
-export interface Spark {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-}
-
-export function drawSparks(ctx: Ctx, sparks: Spark[], pxPerUnit: number) {
-  const px = 1 / pxPerUnit;
-  ctx.lineCap = 'round';
-  for (const s of sparks) {
-    const a = Math.max(0, s.life);
-    ctx.strokeStyle = `rgba(255,170,40,${a.toFixed(2)})`;
-    ctx.lineWidth = 3 * px * a + px;
-    ctx.beginPath();
-    ctx.moveTo(s.x, s.y);
-    ctx.lineTo(s.x - s.vx * 0.05, s.y - s.vy * 0.05);
-    ctx.stroke();
-  }
-}
-
-/** The click: an expanding ring where the magnets meet. */
+/** Contact: a brief, faint flash of light where the two ends meet. */
 export function drawClick(ctx: Ctx, age: number, pxPerUnit: number) {
-  if (age > 0.7) return;
-  const px = 1 / pxPerUnit;
-  const t = age / 0.7;
-  const r = 0.12 + t * 0.9;
-  ctx.strokeStyle = `rgba(255,170,40,${(0.9 * (1 - t) * (1 - t)).toFixed(3)})`;
-  ctx.lineWidth = (6 * (1 - t) + 1) * px;
-  ctx.beginPath();
-  ctx.arc(0, 0, r, 0, Math.PI * 2);
-  ctx.stroke();
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 0.5);
-  g.addColorStop(0, `rgba(255,236,170,${(0.8 * (1 - t)).toFixed(3)})`);
-  g.addColorStop(1, 'rgba(255,236,170,0)');
+  if (age > 0.5) return;
+  void pxPerUnit;
+  const t = age / 0.5;
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 0.45);
+  g.addColorStop(0, `rgba(255,248,230,${(0.35 * (1 - t)).toFixed(3)})`);
+  g.addColorStop(1, 'rgba(255,248,230,0)');
   ctx.fillStyle = g;
-  ctx.fillRect(-0.5, -0.5, 1, 1);
+  ctx.fillRect(-0.45, -0.45, 0.9, 0.9);
 }

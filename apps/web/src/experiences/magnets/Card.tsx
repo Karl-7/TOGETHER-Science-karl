@@ -1,8 +1,8 @@
-// Looping mini version of the magnet stage for course cards: the gap breathes open and closed, a click each time.
+// Looping mini version of the magnet stage for course cards: the gap breathes open and closed.
 import { useRef } from 'react';
 import { useCanvas2D, type CanvasFrame } from '../../sims/kit/useCanvas2D';
 import { fieldLines, pairLayout } from './model';
-import { drawBackdrop, drawFieldLines, drawGlow, drawMagnet } from './scene';
+import { drawBackdrop, drawClick, drawFieldLines, drawGlow, drawMagnet } from './scene';
 
 const PERIOD = 5.2;
 
@@ -29,13 +29,7 @@ export default function Card({ playing }: { playing: boolean }) {
       drawGlow(ctx, b, 0.5);
       drawMagnet(ctx, a, s, 0, dpr);
       drawMagnet(ctx, b, s, 0, dpr);
-      if (click.current < 0.4) {
-        ctx.strokeStyle = `rgba(255,170,40,${(0.9 * (1 - click.current / 0.4)).toFixed(2)})`;
-        ctx.lineWidth = 3 / s;
-        ctx.beginPath();
-        ctx.arc(0, 0, 0.15 + click.current * 1.6, 0, Math.PI * 2);
-        ctx.stroke();
-      }
+      drawClick(ctx, click.current, s);
       ctx.restore();
     },
     { running: playing, maxDpr: 1.5 },

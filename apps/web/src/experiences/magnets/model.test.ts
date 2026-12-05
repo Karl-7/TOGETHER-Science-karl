@@ -6,9 +6,12 @@ import {
   fieldAt,
   fieldLines,
   gapFromDistance,
+  gapMm,
   pairLayout,
   polesOf,
   polesOfPair,
+  relativeForce,
+  relativeMidField,
   stepSnap,
   traceLine,
 } from './model';
@@ -123,5 +126,25 @@ describe('field lines', () => {
     s = stepSnap({ snapped: true }, 0, false);
     expect(s.snapped).toBe(false);
     expect(polesOfPair(...pairLayout(1, 0)).length).toBe(4);
+  });
+});
+
+describe('readouts', () => {
+  it('reports the gap in millimetres', () => {
+    expect(gapMm(0)).toBe(0);
+    expect(gapMm(0.5)).toBeCloseTo(30, 6);
+    expect(gapMm(-1)).toBe(0);
+  });
+
+  it('force is 1 pull at the reference gap, pushes when flipped and fades with distance', () => {
+    expect(relativeForce(0.1, 0)).toBeCloseTo(-1, 6);
+    expect(relativeForce(0.5, 1)).toBeGreaterThan(0);
+    expect(Math.abs(relativeForce(2, 0))).toBeLessThan(Math.abs(relativeForce(0.5, 0)) / 4);
+  });
+
+  it('the centre field is strong between unlike poles and cancels between like poles', () => {
+    expect(relativeMidField(0.1, 0)).toBeCloseTo(1, 6);
+    expect(relativeMidField(0.5, 0)).toBeGreaterThan(0.05);
+    expect(relativeMidField(0.5, 1)).toBeLessThan(1e-6);
   });
 });

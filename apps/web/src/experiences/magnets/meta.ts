@@ -6,7 +6,7 @@ export const meta: ExperienceMeta = {
   course: 'forces-fields',
   order: 1,
   title: 'Magnet pull',
-  goal: 'Make them snap together',
+  prompt: 'Bring the magnets together, then flip one',
   needs: ['distance_sensor', 'button'],
   why: { sentence: 'Magnets push and pull through invisible field lines.', Picture },
 };
