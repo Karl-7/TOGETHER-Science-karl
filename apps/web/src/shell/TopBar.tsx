@@ -76,14 +76,8 @@ export function Footer() {
   const t = useT(shellMessages);
   return (
     <footer className="footer">
-      <div className="footer__inner">
-        <span className="footer__brand" aria-hidden="true">TOGETHER <b>Science</b></span>
-        <nav className="footer__nav" aria-label={t('nav.main')}>
-          <Link to="/" className="footer__link">{t('nav.courses')}</Link>
-          <Link to="/community" className="footer__link">{t('nav.community')}</Link>
-          <Link to="/create" className="footer__link">{t('nav.create')}</Link>
-        </nav>
-      </div>
+      <Link to="/community" className="footer__link">{t('nav.community')}</Link>
+      <Link to="/create" className="footer__link">{t('nav.create')}</Link>
     </footer>
   );
 }

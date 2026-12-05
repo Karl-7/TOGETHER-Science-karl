@@ -1,8 +1,8 @@
 // Ctrl/Cmd+K: jump to any page, starter-pack experiment or featured lab, or switch theme, from the keyboard.
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, FlaskConical, Moon, PackageOpen, PlusCircle, Presentation, Search, Sun } from 'lucide-react';
-import { Kbd, withViewTransition } from '../design';
+import { FlaskConical, Moon, PackageOpen, PlusCircle, Presentation, Search, Sun } from 'lucide-react';
+import { withViewTransition } from '../design';
 import { defineDictionary, useT } from '../i18n';
 import { usePresentation, useTheme } from '../state';
 import { EXPERIENCES, COURSES } from '../experiences/registry';
@@ -12,26 +12,26 @@ import { shellMessages } from './messages';
 const paletteMessages = defineDictionary(
   {
     title: 'Go to',
-    placeholder: 'Search pages, experiments and labs',
+    placeholder: 'Search',
     pages: 'Pages',
     experiments: 'Starter pack',
     labs: 'Labs',
     actions: 'Actions',
     empty: 'Nothing matches',
-    themeDark: 'Switch to dark theme',
-    themeLight: 'Switch to light theme',
+    themeDark: 'Dark theme',
+    themeLight: 'Light theme',
     present: 'Presentation mode',
   },
   {
     title: 'Gå till',
-    placeholder: 'Sök sidor, experiment och labb',
+    placeholder: 'Sök',
     pages: 'Sidor',
     experiments: 'Startpaket',
     labs: 'Labb',
     actions: 'Åtgärder',
     empty: 'Inget matchar',
-    themeDark: 'Byt till mörkt tema',
-    themeLight: 'Byt till ljust tema',
+    themeDark: 'Mörkt tema',
+    themeLight: 'Ljust tema',
     present: 'Presentationsläge',
   },
 );
@@ -73,14 +73,14 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
         group: t('experiments'),
         label: e.title,
         detail: course(e.course),
-        icon: <ArrowRight size={16} />,
+        icon: <PackageOpen size={16} />,
         run: go(`/play/${e.id}`),
       })),
       ...FEATURED_LABS.map<Item>((l) => ({
         id: `l-${l.id}`,
         group: t('labs'),
         label: l.title,
-        icon: <ArrowRight size={16} />,
+        icon: <FlaskConical size={16} />,
         run: go(`/lab/${encodeURIComponent(l.id)}`),
       })),
       theme === 'dark'
@@ -169,7 +169,6 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
             autoComplete="off"
             spellCheck={false}
           />
-          <Kbd>Esc</Kbd>
         </div>
         <ul ref={listRef} id={listId} role="listbox" aria-label={t('title')} className="palette__list">
           {shown.length === 0 && <li className="palette__empty" role="presentation">{t('empty')}</li>}
