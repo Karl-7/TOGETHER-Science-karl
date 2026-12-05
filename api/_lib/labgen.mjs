@@ -39208,6 +39208,18 @@ var StageSchema = external_exports.object({
   const max = s.motion === "approach" || s.motion === "bring" ? t >= 0 ? s.props[t].distance : 0 : STAGE_MOTIONS[s.motion].max;
   return { ...s, amount: clamp(s.amount, 0, max) };
 });
+var article = (word) => /^[aeiou]/.test(word) ? "an" : "a";
+function stageSentence(stage, moduleName) {
+  const parts = [`The board ${STAGE_POSES[stage.board]}${moduleName ? `; the ${moduleName} does the sensing` : ""}.`];
+  const m = STAGE_MOTIONS[stage.motion];
+  parts.push(`Motion: ${m.about}${m.unit === "none" ? "" : `, ${stage.amount} ${m.unit}`}.`);
+  for (const p of stage.props) {
+    const def = propById(p.prop);
+    const where = facesModule(p.prop) ? `, ${p.distance} cm in front of the module` : "";
+    parts.push(`${article(p.prop)[0].toUpperCase()}${article(p.prop).slice(1)} ${p.prop}, ${p.size} cm ${def.size.of}${where}${def.real ? "" : " (drawn by the app, not on the bench)"}.`);
+  }
+  return parts.join(" ");
+}
 
 // packages/labgen/src/plan/plan.ts
 var MAX_PARTS = Math.max(...BOARDS.map((b) => b.ports.length));
@@ -39369,6 +39381,10 @@ function planBrief(plan) {
   });
   const kinds = plannedInputKinds(plan);
   if (kinds.length) lines.push(`The lab's input.kind must be ${kinds.length === 1 ? kinds[0] : `one of ${kinds.join(", ")}`}: what the planned sensor measures.`);
+  if (plan.stage) {
+    const name = plan.stage.module ? moduleById(plan.stage.module)?.name : void 0;
+    lines.push(`In the classroom: ${stageSentence(plan.stage, name)} Show this setup in the scene, and drive it by what this motion changes.`);
+  }
   return lines.join("\n");
 }
 

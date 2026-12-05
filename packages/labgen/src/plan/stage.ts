@@ -119,3 +119,21 @@ export const StageSchema = z
   });
 
 export type Stage = z.output<typeof StageSchema>;
+
+const article = (word: string) => (/^[aeiou]/.test(word) ? 'an' : 'a');
+
+/**
+ * The stage in plain English for the build prompt: how the board sits and moves, and each prop with its size and
+ * distance. Props the app only draws are said to be drawn, so the lab draws them instead of expecting them.
+ */
+export function stageSentence(stage: Stage, moduleName?: string): string {
+  const parts = [`The board ${STAGE_POSES[stage.board]}${moduleName ? `; the ${moduleName} does the sensing` : ''}.`];
+  const m = STAGE_MOTIONS[stage.motion];
+  parts.push(`Motion: ${m.about}${m.unit === 'none' ? '' : `, ${stage.amount} ${m.unit}`}.`);
+  for (const p of stage.props) {
+    const def = propById(p.prop)!;
+    const where = facesModule(p.prop) ? `, ${p.distance} cm in front of the module` : '';
+    parts.push(`${article(p.prop)[0]!.toUpperCase()}${article(p.prop).slice(1)} ${p.prop}, ${p.size} cm ${def.size.of}${where}${def.real ? '' : ' (drawn by the app, not on the bench)'}.`);
+  }
+  return parts.join(' ');
+}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BOARDS, MODULE_IDS, boardById, moduleById, type BoardDef } from './atech';
-import { checkPlan, checkPlanTurn, partCounts, planBoard, plannedInputKinds, PLAN_OUTPUT_SCHEMA, type Plan } from './plan';
+import { checkPlan, checkPlanTurn, partCounts, planBoard, plannedInputKinds, PlanSchema, PLAN_OUTPUT_SCHEMA, type Plan } from './plan';
 import { assignPorts } from './ports';
 import { PLAN_SYSTEM_PROMPT, buildPlanMessage, planBrief } from './prompt';
 import { buildCreateMessage } from '../prompt';
@@ -140,5 +140,18 @@ describe('conversation and build prompts', () => {
     expect(msg).toContain("The lab's input.kind must be distance");
     expect(planBrief(plan)).toContain('Atech 14-Port Board');
     expect(buildCreateMessage('a falling ball', [])).not.toContain('agreed');
+  });
+
+  it('tells the build how the experiment is set up in the classroom, drawn props marked as drawn', () => {
+    const staged = PlanSchema.parse({
+      ...plan,
+      stage: { module: 'distance_sensor', board: 'upright', motion: 'approach', amount: 25, props: [{ prop: 'wall', size: 200, distance: 40 }, { prop: 'flask', size: 15, distance: 0 }] },
+    });
+    const brief = planBrief(staged);
+    expect(brief).toContain('In the classroom: The board stands on its edge, its modules facing sideways; the Distance Sensor (VL53L5CX 8x8 ToF) does the sensing.');
+    expect(brief).toContain('Motion: the board moves toward the nearest prop in front of the module and back, 25 cm.');
+    expect(brief).toContain('A wall, 200 cm height, 40 cm in front of the module.');
+    expect(brief).toContain('A flask, 15 cm height (drawn by the app, not on the bench).');
+    expect(planBrief(plan)).not.toContain('In the classroom');
   });
 });

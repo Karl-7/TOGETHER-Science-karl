@@ -5,7 +5,7 @@
 import { ATECH_MODULES, BOARDS, DEFAULT_BOARD, boardById, moduleById } from './atech';
 import { planBoard, plannedInputKinds, type ChatLine, type Plan } from './plan';
 import { assignPorts, pairCapacity } from './ports';
-import { STAGE_MOTIONS, STAGE_POSES, STAGE_PROPS } from './stage';
+import { STAGE_MOTIONS, STAGE_POSES, STAGE_PROPS, stageSentence } from './stage';
 
 const moduleLines = ATECH_MODULES.map((m) => {
   const input = 'senses' in m ? ` A lab can read it as its live input: ${m.senses}.` : '';
@@ -70,5 +70,9 @@ export function planBrief(plan: Plan): string {
   });
   const kinds = plannedInputKinds(plan);
   if (kinds.length) lines.push(`The lab's input.kind must be ${kinds.length === 1 ? kinds[0] : `one of ${kinds.join(', ')}`}: what the planned sensor measures.`);
+  if (plan.stage) {
+    const name = plan.stage.module ? moduleById(plan.stage.module)?.name : undefined;
+    lines.push(`In the classroom: ${stageSentence(plan.stage, name)} Show this setup in the scene, and drive it by what this motion changes.`);
+  }
   return lines.join('\n');
 }
