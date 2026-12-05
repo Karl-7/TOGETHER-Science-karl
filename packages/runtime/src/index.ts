@@ -1,6 +1,7 @@
 // @together/runtime: adapters, station state, run manager, evidence store, analysis execution.
 export * from './registry';
 export * from './normalize';
+export * from './labbase';
 export * from './station';
 export * from './adapters/base';
 export * from './adapters/http-feed';

@@ -16,6 +16,8 @@ export interface LabAdapter {
   onSamples(cb: (s: Sample[]) => void): (() => void) | void;
   onStatus(cb: (s: StatusEvent) => void): (() => void) | void;
   close(): Promise<void> | void;
+  /** Write one labbase `fx` frame to the board (Web Serial only). False when it cannot be sent. */
+  sendFx?(value: string): boolean;
   /** Runtime adapters declare the evidence source of everything they emit. */
   readonly source?: SourceKind;
 }
