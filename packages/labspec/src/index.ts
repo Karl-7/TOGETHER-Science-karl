@@ -6,3 +6,4 @@ export type { ValidationResult } from './validate';
 export { compileLab } from './runtime';
 export type { LabRuntime } from './runtime';
 export { EXAMPLE_LABS } from './examples';
+export { checkLabQuality, LAB_STANDARD, type QualityReport, type QualityIssue, type QualityCheck, type QualitySeverity } from './quality';
