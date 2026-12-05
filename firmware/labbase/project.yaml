@@ -1,0 +1,233 @@
+# Lab Base firmware: flashed ONCE onto every board. After that the website drives
+# the board over USB (Web Serial); experiments never need a re-flash.
+#
+# The board is the thing in the student's hands: a small beaker to shake and pour,
+# a magnet, a pendulum bob. What it feeds back: the light grid, the motor's buzz,
+# the speaker, and the small screen (what you are holding, and the main reading).
+# The whole experiment is drawn on the web page.
+#
+# Big Kit parts used (all 12 ports):
+#   knob [1,2]  screen [3,4]  distance 5  motion 6  light grid 7
+#   motor 9     button 10     button 11   speaker [13,14]
+# Left in the box: the microphone and the temperature sensor (no ports left), the
+# third button (the knob's push is "button 3"), 3 motors, 2 light grids.
+#
+# Two boards can be magnets with no laptop at all: hold the knob down 2 s to step
+# through  off -> north pole (red) -> south pole (blue) -> off.  Point the distance
+# sensors of two such boards at each other: the nearer they are, the harder each
+# buzzes and the brighter it glows (inverse-square law).
+name: labbase
+board: 14port
+modules:
+  - {id: rotary_encoder,  instance: knob, ports: [1, 2]}
+  - {id: st7735_tft,      instance: scr,  ports: [3, 4]}
+  - {id: distance_sensor, instance: dist, port: 5}
+  - {id: icm40608,        instance: imu,  port: 6}
+  - {id: neopixel,        instance: led,  port: 7}
+  - {id: dc_motor,        instance: mot,  port: 9}
+  - {id: button,          instance: b1,   port: 10}
+  - {id: button,          instance: b2,   port: 11}
+  - {id: speaker,         instance: spk,  ports: [13, 14]}
+code:
+  globals: |
+    // Press counters: the website finds presses by watching these change, so a
+    // tap shorter than one telemetry period is not lost. [button 1, button 2, knob]
+    static uint16_t lab_presses[3] = {0, 0, 0};
+
+    static uint8_t lab_mode = 0;                      // 0 off, 1 north pole, 2 south pole
+    static unsigned long lab_host_at = 0;             // last output frame from the website
+    static bool lab_host_seen = false;
+    static bool lab_zones = false;                    // fx token z1: the 8 x 8 depth picture is on
+    static bool lab_zones_skip = false;               // drop the first frame read after switching to 8 x 8
+    static int16_t lab_zones_sent[64];                // the last picture sent
+    static bool lab_zones_any = false;                // whether lab_zones_sent holds a picture
+
+    static int lab_nib(char c) {
+      if (c >= '0' && c <= '9') return c - '0';
+      if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+      if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+      return 0;
+    }
+    static int lab_byte(const String &s, int at) {
+      return lab_nib(s[at]) * 16 + lab_nib(s[at + 1]);
+    }
+    static uint16_t lab_565(int r, int g, int b) {
+      return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+    }
+    static void lab_button_light(ButtonModule &b, int r, int g, int bl) {
+      if (r == 0 && g == 0 && bl == 0) b.off(); else b.setColor(r, g, bl);
+    }
+
+    // The small screen, 160 x 80: on the left a vessel filled to `level` (0..99)
+    // with a colour; on the right a title, one big line and a note.
+    static void lab_screen(int r, int g, int b, int level, const String &l1, const String &l2, const String &l3) {
+      scr.clear();
+      scr.drawRoundRect(4, 5, 26, 70, 3, ST7735_TFT::COLOR_WHITE);
+      int fill = constrain(level, 0, 99) * 66 / 99;
+      if (fill > 0) scr.fillRect(6, 73 - fill, 22, fill, lab_565(r, g, b));
+      scr.displayText(l1.substring(0, 20), 36, 6, 1, ST7735_TFT::COLOR_WHITE);
+      if (l2.length() <= 6) scr.displayText(l2, 36, 26, 3, ST7735_TFT::COLOR_YELLOW);
+      else scr.displayText(l2.substring(0, 10), 36, 30, 2, ST7735_TFT::COLOR_YELLOW);
+      scr.displayText(l3.substring(0, 20), 36, 64, 1, ST7735_TFT::COLOR_CYAN);
+      scr.display();
+    }
+  setup: |
+    // 4 x 4 zones range at 30 Hz, twice the default 8 x 8 (15 Hz): a swing, a push or
+    // a pour is sampled twice as finely. Only the nearest distance is used, except while
+    // the page asks for the depth picture (fx token z1, below).
+    if (dist_ok) dist.setGridMode(VL53L5CX_Sensor::GRID_4X4);
+    led.clear();
+    led.show();
+    lab_screen(0, 0, 0, 0, "Hands-on Lab", "Ready", "Pick an experiment");
+  loop: |
+    if (b1.wasPressed()) lab_presses[0]++;
+    if (b2.wasPressed()) lab_presses[1]++;
+    if (knob.wasPressed()) lab_presses[2]++;
+
+    // Knob held 2 s: next magnet mode. Works with no laptop attached.
+    static bool lab_held = false, lab_fired = false;
+    static unsigned long lab_held_at = 0;
+    if (knob.isPressed()) {
+      if (!lab_held) { lab_held = true; lab_fired = false; lab_held_at = millis(); }
+      if (!lab_fired && millis() - lab_held_at > 2000) {
+        lab_fired = true;
+        lab_mode = (lab_mode + 1) % 3;
+        if (lab_mode == 0) {
+          mot.stop(); led.clear(); led.show();
+          lab_screen(0, 0, 0, 0, "Hands-on Lab", "Ready", "Pick an experiment");
+        }
+      }
+    } else {
+      lab_held = false;
+    }
+
+    static unsigned long lab_last = 0;
+    if (millis() - lab_last >= 33) {                 // one line per new distance reading
+      lab_last = millis();
+      int mm = (int)dist.getMinDistance();
+
+      // A pole with no website driving it runs the magnet by itself.
+      bool hosted = lab_host_seen && millis() - lab_host_at < 1500;
+      if (lab_mode != 0 && !hosted) {
+        float f = 0;                                  // force, 0..1: inverse square of the gap
+        // Below 20 mm (the sensor's minimum range) the reading means "covered", not a distance.
+        if (mm >= 20 && mm < 600) { f = 60.0f / mm; f = constrain(f * f, 0.0f, 1.0f); }
+        // The motor carries an off-centre weight: the faster it spins, the harder the buzz.
+        mot.setSpeed(f > 0.04f ? (int)(90 + 165 * f) : 0);
+        int v = (int)(20 + 235 * f);
+        if (lab_mode == 1) led.setAll(v, 0, 0); else led.setAll(0, 0, v);
+        led.show();
+        static unsigned long lab_drawn = 0;
+        if (millis() - lab_drawn > 250) {
+          lab_drawn = millis();
+          lab_screen(lab_mode == 1 ? 255 : 0, 0, lab_mode == 1 ? 0 : 255, (int)(f * 99),
+                     lab_mode == 1 ? "Magnet: north pole" : "Magnet: south pole",
+                     String((int)(f * 100)) + "%", "push, nearer = harder");
+        }
+      }
+
+      // Telemetry, 30 Hz, one line: key "s", value =
+      // [dist_mm, ax, ay, az (g), gx, gy, gz (deg/s), knob, down_mask,
+      //  presses1, presses2, pressesKnob, magnet_mode, millis]
+      // millis is the board's own clock (unsigned 32-bit, wraps after 49.7 days): the page times
+      // swings and falls with it, and tells a replayed backlog from live lines.
+      int mask = (b1.isPressed() ? 1 : 0) | (b2.isPressed() ? 2 : 0) | (knob.isPressed() ? 4 : 0);
+      Serial.printf(
+        "{\"type\":\"event\",\"payload\":{\"event_type\":\"sensor\",\"key\":\"s\",\"value\":"
+        "[%d,%.3f,%.3f,%.3f,%.1f,%.1f,%.1f,%ld,%d,%u,%u,%u,%d,%lu]}}\n",
+        mm,
+        imu.readAccelX(), imu.readAccelY(), imu.readAccelZ(),
+        imu.readGyroX(), imu.readGyroY(), imu.readGyroZ(),
+        (long)knob.getPosition(), mask,
+        lab_presses[0], lab_presses[1], lab_presses[2], (int)lab_mode, (unsigned long)millis());
+    }
+
+    // The depth picture (fx token z1): a second line, key "z", value = the 64 zone distances
+    // in mm, zone = row * 8 + col, 0 = no reading. Sent only when the picture changed: the
+    // driver's isReady() stays true once a frame has come and getDistanceGrid() returns the
+    // same frame until the next one, so an unchanged picture is the same frame again (or a
+    // scene that did not change, which the page keeps showing anyway).
+    if (lab_zones && dist_ok && dist.zoneCount() == 64 && dist.isReady()) {
+      int16_t zb[64], zc[64];
+      dist.getDistanceGrid(zb);
+      dist.getDistanceGrid(zc);                       // the driver's task writes the grid while we copy
+      bool whole = memcmp(zb, zc, sizeof zb) == 0;    // two equal copies: not caught half-written
+      if (whole && lab_zones_skip) {
+        // Right after the switch the driver sets 64 zones a moment before it clears the old
+        // 4 x 4 data, so the first frame read may be a mix. Drop it; a real frame is read again.
+        lab_zones_skip = false;
+      } else if (whole && (!lab_zones_any || memcmp(zb, lab_zones_sent, sizeof zb) != 0)) {
+        memcpy(lab_zones_sent, zb, sizeof zb);
+        lab_zones_any = true;
+        char zl[448];                                 // 68 + 64 x 4 digits + 63 commas + 4 < 448
+        int n = snprintf(zl, sizeof zl, "{\"type\":\"event\",\"payload\":{\"event_type\":\"sensor\",\"key\":\"z\",\"value\":[");
+        for (int k = 0; k < 64; k++) {
+          int d = zb[k];
+          if (d < 0 || d > 4000) d = 0;               // 32767 = nothing in range: no reading
+          n += snprintf(zl + n, sizeof zl - n, k ? ",%d" : "%d", d);
+        }
+        n += snprintf(zl + n, sizeof zl - n, "]}}\n");
+        // Up to 391 bytes, several USB packets: the project's 5 ms TX timeout
+        // (atech_tx_timeout_ms) could cut it while the laptop is slow to read, and a cut line
+        // is lost. Give this one line 50 ms, as the SDK's camera module does for its frames,
+        // then put the project's timeout back. If the page closed without sending z0, each
+        // new picture can wait up to those 50 ms.
+        Serial.setTxTimeoutMs(50);
+        Serial.write((const uint8_t *)zl, n);
+        Serial.setTxTimeoutMs(atech_tx_timeout_ms);
+      }
+    }
+
+    // One action carries a whole output frame: tokens separated by ';'.
+    //   p<54 hex>    the 9 pixels, RRGGBB each    t<hz>,<ms>  tone (hz < 20 = stop)
+    //   m<speed>     motor, -255..255             r<RRGGBB>   knob ring colour
+    //   b<n><RRGGBB> light of button n (1-2)      v<0..1>     speaker volume
+    //   d<RRGGBB><LL>|<title>|<big line>|<note>   the small screen: vessel colour,
+    //                vessel level 00..99, three lines of plain text (no ; or |)
+    //   z1 / z0      the depth picture on (8 x 8 zones, 15 Hz, a "z" line when it changes) / off (4 x 4, 30 Hz)
+    if (atech_action == "fx") {
+      lab_host_at = millis();
+      lab_host_seen = true;
+      const String &v = atech_value;
+      int i = 0, n = v.length();
+      while (i < n) {
+        char c = v[i++];
+        int j = v.indexOf(';', i);
+        if (j < 0) j = n;
+        String a = v.substring(i, j);
+        if (c == 'p' && a.length() >= 54) {
+          for (int k = 0; k < 9; k++)
+            led.setPixel(k, lab_byte(a, k * 6), lab_byte(a, k * 6 + 2), lab_byte(a, k * 6 + 4));
+          led.show();
+        } else if (c == 't') {
+          int comma = a.indexOf(',');
+          float hz = (comma < 0 ? a : a.substring(0, comma)).toFloat();
+          int ms = comma < 0 ? 200 : a.substring(comma + 1).toInt();
+          if (hz < 20) spk.stop(); else spk.playTone(hz, ms);
+        } else if (c == 'm') {
+          mot.setSpeed(constrain(a.toInt(), -255, 255));
+        } else if (c == 'r' && a.length() >= 6) {
+          knob.setRingColor(lab_byte(a, 0), lab_byte(a, 2), lab_byte(a, 4));
+        } else if (c == 'b' && a.length() >= 7) {
+          int r = lab_byte(a, 1), g = lab_byte(a, 3), bl = lab_byte(a, 5);
+          if (a[0] == '1') lab_button_light(b1, r, g, bl);
+          else if (a[0] == '2') lab_button_light(b2, r, g, bl);
+        } else if (c == 'z') {
+          bool on = a.toInt() == 1;
+          if (on != lab_zones) {                      // a mode change restarts the sensor: only on a change
+            lab_zones = on;
+            lab_zones_skip = on; lab_zones_any = false;
+            if (dist_ok) dist.setGridMode(on ? VL53L5CX_Sensor::GRID_8X8 : VL53L5CX_Sensor::GRID_4X4);
+          }
+        } else if (c == 'v') {
+          spk.setVolume(constrain(a.toFloat(), 0.0f, 1.0f));
+        } else if (c == 'd' && a.length() >= 9) {
+          int p1 = a.indexOf('|', 8), p2 = p1 < 0 ? -1 : a.indexOf('|', p1 + 1), p3 = p2 < 0 ? -1 : a.indexOf('|', p2 + 1);
+          if (p1 >= 0 && p2 >= 0 && p3 >= 0)
+            lab_screen(lab_byte(a, 0), lab_byte(a, 2), lab_byte(a, 4), a.substring(6, 8).toInt(),
+                       a.substring(p1 + 1, p2), a.substring(p2 + 1, p3), a.substring(p3 + 1));
+        }
+        i = j + 1;
+      }
+      atechDone();
+    }

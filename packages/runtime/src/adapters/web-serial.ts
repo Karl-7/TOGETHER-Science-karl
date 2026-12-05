@@ -1,5 +1,6 @@
 import type { Sample, StationProfile } from '@together/protocol';
 import { LineSplitter, normalizeAtechPacket, parseLine } from '../normalize';
+import { FxGate, fxError, LabbaseDecoder, labbaseSamples } from '../labbase';
 import { buildKeyMapping, type KeyMapping } from '../registry';
 import { BaseAdapter, buildProfile, type BaseOptions } from './base';
 
@@ -8,6 +9,7 @@ export interface SerialPortLike {
   open(options: { baudRate: number }): Promise<void>;
   close(): Promise<void>;
   readable: ReadableStream<Uint8Array> | null;
+  writable?: WritableStream<Uint8Array> | null;
   getInfo?(): { usbVendorId?: number; usbProductId?: number };
 }
 
@@ -52,9 +54,14 @@ export class WebSerialAdapter extends BaseAdapter {
   private lineSeq = 0;
   private gapPending = false;
   private closing = false;
+  private readonly labbase = new LabbaseDecoder();
+  private readonly labbaseSeq = new Map<string, number>();
+  private writeChain: Promise<void> = Promise.resolve();
+  private readonly fx = new FxGate({ write: (value) => this.writeFx(value) });
   private readonly onDisconnect = (ev: { target?: unknown }) => {
     if (!this.port || (ev.target && ev.target !== this.port)) return;
     this.gapPending = true;
+    this.fx.reset();
     if (this.transition('link-lost', 'Board unplugged')) this.transition('retry', 'Waiting for the board');
   };
   private readonly onConnect = (ev: { target?: unknown }) => {
@@ -145,8 +152,18 @@ export class WebSerialAdapter extends BaseAdapter {
         this.gapPending = true;
         this.log('info', 'Board reported a boot.');
       }
+      if (packet.type === 'ack') {
+        this.fx.ack();
+        continue;
+      }
       const seq = ++this.lineSeq;
-      for (const s of normalizeAtechPacket(packet, {
+      const lab = packet.type === 'event' && packet.payload && typeof packet.payload === 'object'
+        ? labbaseSamples(this.labbase, packet.payload as { key?: unknown; value?: unknown }, {
+          stationId: this.stationId, source: this.source, hostT: t, hostReceivedAt, raw: packet,
+          seq: (channel) => { const n = this.labbaseSeq.get(channel) ?? 0; this.labbaseSeq.set(channel, n + 1); return n; },
+        })
+        : undefined;
+      for (const s of lab ?? normalizeAtechPacket(packet, {
         stationId: this.stationId, source: this.source, t, clockDomain: 'host-monotonic', hostReceivedAt, seq,
         mapping: this.mapping, stats: this.stats, log: this.log, deviceClock: this.deviceClock,
       })) {
@@ -162,6 +179,28 @@ export class WebSerialAdapter extends BaseAdapter {
       if (st === 'connected-unverified' || st === 'recovering') this.transition('verified', 'Receiving data');
     }
     this.emit(out);
+  }
+
+  /**
+   * One labbase output frame (see the `fx` BridgeCommand). Checked against the firmware grammar, then written with one
+   * action in flight and the newest waiting. Returns false when the frame is invalid or no port is open.
+   */
+  sendFx(value: string): boolean {
+    if (fxError(value) !== undefined || !this.port?.writable) return false;
+    this.fx.offer(value);
+    return true;
+  }
+
+  private writeFx(value: string): void {
+    const port = this.port;
+    const bytes = new TextEncoder().encode(`${JSON.stringify({ action: 'fx', value })}\n`);
+    this.writeChain = this.writeChain
+      .then(async () => {
+        const writer = port?.writable?.getWriter();
+        if (!writer) return;
+        try { await writer.write(bytes); } finally { writer.releaseLock(); }
+      })
+      .catch((e: unknown) => this.log('warn', `Could not write to the board: ${e instanceof Error ? e.message : String(e)}`));
   }
 
   private async readLoop(port: SerialPortLike): Promise<void> {
@@ -194,6 +233,7 @@ export class WebSerialAdapter extends BaseAdapter {
 
   async close(): Promise<void> {
     this.closing = true;
+    this.fx.reset();
     this.serial?.removeEventListener?.('disconnect', this.onDisconnect);
     this.serial?.removeEventListener?.('connect', this.onConnect);
     try {

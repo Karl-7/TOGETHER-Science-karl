@@ -104,7 +104,8 @@ export const ChannelCapability = z.object({
   id: z.string(),
   label: z.string(),
   quantity: Quantity,
-  shape: z.enum(['scalar', 'vector3', 'grid', 'waveform', 'event']),
+  /** `vector`: a fixed-length list of numbers that is not a 3-axis quantity (see the channel's semantics). */
+  shape: z.enum(['scalar', 'vector3', 'vector', 'grid', 'waveform', 'event']),
   gridShape: z.tuple([z.number().int(), z.number().int()]).optional(),
   range: z.tuple([z.number(), z.number()]).optional(),
   resolution: z.number().optional(),
@@ -126,6 +127,8 @@ export const ModuleDescriptor = z.object({
   channels: z.array(ChannelCapability),
   /** Firmware event keys that feed each channel, e.g. {"tof.min_distance": "<instance>_min_distance"}. */
   eventKeys: z.record(z.string()).default({}),
+  /** A firmware that is a fixed set of other modules (e.g. firmware/labbase): the modules and ports it places. */
+  composes: z.array(z.object({ moduleId: z.string(), instance: z.string(), ports: z.array(z.number().int()) })).optional(),
   docsUrl: z.string().optional(),
   modelUrl: z.string().optional(),
   status: z.enum(['tested', 'documented-untested', 'planned']),

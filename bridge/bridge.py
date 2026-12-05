@@ -20,6 +20,7 @@ import hashlib
 import json
 import logging
 import math
+import re
 import random
 import statistics
 import sys
@@ -46,6 +47,13 @@ MAX_LINE_BYTES = 16384
 MAX_COMMAND_BYTES = 4096
 RATE_WINDOW_S = 5.0
 STALE_AFTER_S = 3.0
+
+LABBASE = "labbase"  # the registry id of firmware/labbase, a composite of other registry modules
+LABBASE_RAW = "labbase.raw"
+LABBASE_ZONES_KEY = "z"  # firmware/labbase sends the depth picture under this key (see firmware/labbase/README.md)
+LABBASE_FIELDS = 14  # numbers in one "s" line
+FX_MAX_CHARS = 400  # BridgeCommand fx value, packages/protocol
+FX_ACK_TIMEOUT_S = 0.3  # the Hands-on Lab page waits this long for an ack before sending the next frame
 
 log = logging.getLogger("bridge")
 
@@ -86,6 +94,14 @@ class Registry:
         return None
 
 
+    def find_channel(self, channel_id: str) -> Optional[dict]:
+        for mod in self.modules.values():
+            for c in mod.get("channels", []):
+                if c["id"] == channel_id:
+                    return c
+        return None
+
+
 @dataclass
 class Resolved:
     module_id: str
@@ -104,15 +120,23 @@ class KeyResolver:
     def __init__(self, registry: Registry):
         self.registry = registry
         self.instances: dict[str, str] = {}  # instance -> module id
+        self.ports: dict[str, list[int]] = {}  # instance -> ports, for modules placed by a composite
         self._exact: dict[str, Resolved] = {}
 
     def declare(self, instance: str, module_id: str) -> bool:
         if module_id not in self.registry.modules or self.instances.get(instance) == module_id:
             return False
         self.instances[instance] = module_id
-        for channel_id, template in self.registry.modules[module_id].get("eventKeys", {}).items():
+        mod = self.registry.modules[module_id]
+        for channel_id, template in mod.get("eventKeys", {}).items():
             self._exact[template.replace(INSTANCE, instance)] = Resolved(module_id, instance, channel_id)
+        for part in mod.get("composes", []):  # a composite firmware places these modules
+            self.declare(part["instance"], part["moduleId"])
+            self.ports[part["instance"]] = list(part["ports"])
         return True
+
+    def has_module(self, module_id: str) -> bool:
+        return module_id in self.instances.values()
 
     def add_alias(self, key: str, module_id: str, instance: str, channel_id: str) -> None:
         """Map one extra firmware key to a channel (used by the simulator for keys the stock firmware lacks)."""
@@ -251,11 +275,18 @@ class Normalizer:
         self.last_frame: dict[str, int] = {}
         self.last_device_ms: dict[str, int] = {}
         self.unknown_keys: set[str] = set()
+        self.labbase = LabbaseDecoder()
 
     def normalize(self, a: Arrival) -> list[dict]:
         p = a.packet.get("payload", {})
         if a.packet.get("type") != "event" or not isinstance(p.get("key"), str):
             return []
+        if self.resolver.has_module(LABBASE) and p.get("event_type", "sensor") == "sensor":
+            if p["key"] == LABBASE_ZONES_KEY:
+                return self._labbase_zones(a, p)
+            hit = self.resolver.resolve(p["key"], p.get("source"))
+            if hit is not None and hit.channel_id == LABBASE_RAW:
+                return self._labbase_sensor(a, p)
         hit = self.resolver.resolve(p["key"], p.get("source"))
         if hit is None:
             self.unknown_keys.add(p["key"])
@@ -321,6 +352,41 @@ class Normalizer:
         }
         return [sample]
 
+    def _labbase_sensor(self, a: Arrival, p: dict) -> list[dict]:
+        return [self._labbase_sample(a, p, o) for o in self.labbase.decode_sensor(p.get("value"), OUT_OF_RANGE_MM)]
+
+    def _labbase_zones(self, a: Arrival, p: dict) -> list[dict]:
+        rows, cols = self.registry.find_channel("tof.zones")["gridShape"]
+        o = self.labbase.decode_zones(p.get("value"), rows, cols, OUT_OF_RANGE_MM)
+        return [self._labbase_sample(a, p, o)] if o else []
+
+    def _labbase_sample(self, a: Arrival, p: dict, o: LabbaseOut) -> dict:
+        cap = self.registry.find_channel(o.channel)
+        seq = self.counters.get(o.channel, 0)
+        self.counters[o.channel] = seq + 1
+        quality = list(o.quality)
+        if a.gap_before and "gap-before" not in quality:
+            quality = [q for q in quality if q != "ok"] + ["gap-before"]
+        if o.t is None:
+            t, domain = a.t_host, "host-monotonic"
+        else:
+            t, domain = o.t, "device-monotonic"
+        if self.source_kind == "synthetic-fixture":
+            domain = "fixture"
+        return {
+            "stationId": self.station_id,
+            "channelId": o.channel,
+            "seq": seq,
+            "t": round(t, 6),
+            "clockDomain": domain,
+            "hostReceivedAt": round(a.wall_ms, 1),
+            "value": o.value,
+            "unit": cap["quantity"]["unit"],
+            "source": self.source_kind,
+            "quality": quality,
+            "raw": p,
+        }
+
     @staticmethod
     def _grid(p: dict, cap: dict) -> tuple[Optional[dict], list[str]]:
         vals = p.get("value")
@@ -346,6 +412,158 @@ class Normalizer:
 
 
 # ------------------------------------------------------------------------------------------
+# firmware/labbase: the "s" and "z" lines and the fx output grammar
+# ------------------------------------------------------------------------------------------
+# The browser has the same functions in packages/runtime/src/labbase.ts; both are tested against
+# fixtures/labbase/*.json, so they cannot drift apart.
+
+MILLIS_WRAP = 2 ** 32  # the board's millis() is an unsigned 32-bit counter
+PRESS_WRAP = 2 ** 16  # the firmware's press counters are uint16_t
+# imu.shake in registry/modules/icm40608.json: "value 1 when total acceleration departs more than
+# 0.8 g from 1 g, at most every 300 ms".
+SHAKE_DEPARTURE_G = 0.8
+SHAKE_MIN_GAP_MS = 300
+
+
+def _is_number(x: Any) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+@dataclass
+class LabbaseOut:
+    """One decoded value: a channel, its value, quality flags, and its time (seconds, None = host)."""
+    channel: str
+    value: Any
+    quality: list[str]
+    t: Optional[float]
+
+
+class LabbaseDecoder:
+    """Turns the labbase "s" and "z" lines into channel values. Pure: no clock, no I/O.
+
+    The board clock (the last number of an "s" line) times every value. Events (knob, button, shake)
+    are emitted on a change, plus the first line of a connection so the state is known."""
+
+    def __init__(self) -> None:
+        self.last_ms: Optional[int] = None
+        self.offset = 0
+        self.prev: Optional[list[float]] = None
+        self.last_shake_ms: Optional[int] = None
+        self.t: Optional[float] = None
+
+    def decode_sensor(self, v: Any, no_reading_mm: int) -> list[LabbaseOut]:
+        """One "s" line -> values. `no_reading_mm` is the registry's out-of-range sentinel."""
+        if not isinstance(v, list) or len(v) != LABBASE_FIELDS or not all(_is_number(x) for x in v):
+            return []
+        ms = int(v[13])
+        quality: list[str] = []
+        if self.last_ms is not None:
+            if ms == self.last_ms:
+                return []  # the same line twice
+            if ms < self.last_ms:
+                if self.last_ms - ms > MILLIS_WRAP // 2:
+                    self.offset += MILLIS_WRAP  # the 32-bit clock wrapped
+                else:  # the board restarted: its counters start again
+                    quality = ["clock-regression"]
+                    self.prev, self.last_shake_ms = None, None
+        self.last_ms = ms
+        t = (ms + self.offset) / 1000.0
+        self.t = t
+        dist, ax, ay, az, gx, gy, gz, knob, mask = v[:9]
+        out = [LabbaseOut(LABBASE_RAW, list(v), quality or ["ok"], t)]
+
+        def put(channel: str, value: Any, flags: Optional[list[str]] = None) -> None:
+            out.append(LabbaseOut(channel, value, list(flags or quality or ["ok"]), t))
+
+        if dist <= 0 or dist >= no_reading_mm:
+            put("tof.min_distance", no_reading_mm, ["out-of-range", "invalid"] + quality)
+        else:
+            put("tof.min_distance", dist)
+        put("imu.accel", [ax, ay, az])
+        put("imu.gyro", [gx, gy, gz])
+        mag = math.sqrt(ax * ax + ay * ay + az * az)
+        if mag > 0:  # gravity direction is undefined in free fall
+            # Same definitions as the SDK driver (getPitch, getRoll, getTiltAngle).
+            put("imu.pitch", math.degrees(math.atan2(ax, math.hypot(ay, az))))
+            put("imu.roll", math.degrees(math.atan2(ay, az)))
+            put("imu.tilt", math.degrees(math.acos(max(-1.0, min(1.0, az / mag)))))
+        if abs(mag - 1.0) > SHAKE_DEPARTURE_G and (
+                self.last_shake_ms is None or ms - self.last_shake_ms >= SHAKE_MIN_GAP_MS):
+            self.last_shake_ms = ms
+            put("imu.shake", 1)
+
+        down1 = int(mask) & 1
+        prev = self.prev
+        if prev is None or prev[7] != knob:
+            put("knob.position", knob)
+        if prev is None:
+            put("button.pressed", down1)
+        else:
+            if (int(prev[8]) & 1) != down1:
+                put("button.pressed", down1)
+            elif (v[9] - prev[9]) % PRESS_WRAP:  # a tap shorter than one line: the counter saw it
+                put("button.pressed", 1 - down1)
+                put("button.pressed", down1)
+            if (v[11] - prev[11]) % PRESS_WRAP:
+                put("knob.pressed", 1)
+        self.prev = list(v)
+        return out
+
+    def decode_zones(self, v: Any, rows: int, cols: int, no_reading_mm: int) -> Optional[LabbaseOut]:
+        """One "z" line -> the depth grid; zones with no reading are null. Timed by the last "s" line."""
+        if not isinstance(v, list) or len(v) != rows * cols or not all(_is_number(x) for x in v):
+            return None
+        zones = [x if 0 < x < no_reading_mm else None for x in v]
+        grid = {"rows": rows, "cols": cols, "values": zones}
+        return LabbaseOut("tof.zones", grid, ["ok"] if any(z is not None for z in zones) else ["out-of-range"], self.t)
+
+
+_HEX6 = r"[0-9A-Fa-f]{6}"
+_TEXT = r"[ !#-:<-\[\]-{}~]"  # printable ASCII except ; | " \ (the wire's separators and escapes)
+_FX_TOKEN = {  # token letter -> (argument pattern, what it is), from the firmware's fx handler
+    "z": (r"[01]", "z0 or z1"),
+    "p": (_HEX6 * 9, "p and 54 hex digits"),
+    "m": (r"-?[0-9]{1,3}", "m and a speed -255..255"),
+    "t": (r"[0-9]+(\.[0-9]+)?(,[0-9]{1,9})?", "t<hz>,<ms>"),
+    "v": (r"(0(\.[0-9]+)?|1(\.0+)?)", "v and a volume 0..1"),
+    "r": (_HEX6, "r and 6 hex digits"),
+    "b": (r"[12]" + _HEX6, "b1 or b2 and 6 hex digits"),
+    "d": (_HEX6 + r"[0-9]{2}\|" + _TEXT + r"{0,20}\|" + _TEXT + r"{0,10}\|" + _TEXT + r"{0,20}",
+          "d, 6 hex digits, 2 digit level, then |title(20)|big(10)|note(20)"),
+}
+
+
+def fx_error(value: Any) -> Optional[str]:
+    """Why this fx string is not allowed, or None. The grammar is the firmware's fx handler
+    (firmware/labbase/project.yaml); tokens are ';'-separated, every one must be valid."""
+    if not isinstance(value, str) or not value:
+        return "fx needs a non-empty string"
+    if len(value) > FX_MAX_CHARS:
+        return f"fx is longer than {FX_MAX_CHARS} characters"
+    for tok in value.split(";"):
+        spec = _FX_TOKEN.get(tok[:1])
+        if spec is None:
+            return f"fx token {tok[:12]!r} is not one of z p m t v r b d"
+        if re.fullmatch(spec[0], tok[1:]) is None:
+            return f"fx token {tok[:12]!r} must be {spec[1]}"
+        if tok[0] == "m" and abs(int(tok[1:])) > 255:
+            return f"fx token {tok!r}: motor speed must be -255..255"
+    return None
+
+
+def fx_merge(pending: Optional[str], new: str) -> str:
+    """Two frames that both wait for the board become one: the newest token of each kind wins
+    (kind = the letter, plus the button number), so a token meant for something else is not lost."""
+    def kind(tok: str) -> str:
+        return tok[:2] if tok[0] == "b" else tok[0]
+    merged: dict[str, str] = {}
+    for tok in ((pending or "").split(";") if pending else []) + new.split(";"):
+        merged.pop(kind(tok), None)
+        merged[kind(tok)] = tok
+    return ";".join(merged.values())
+
+
+# ------------------------------------------------------------------------------------------
 # Station profile
 # ------------------------------------------------------------------------------------------
 
@@ -366,7 +584,7 @@ def build_profile(info: StationInfo, registry: Registry, resolver: KeyResolver,
                   rates: dict[str, float], counts: dict[str, int]) -> Optional[dict]:
     if not resolver.instances:
         return None
-    modules = [{"moduleId": m, "instance": inst, "ports": info.ports.get(inst, [])}
+    modules = [{"moduleId": m, "instance": inst, "ports": info.ports.get(inst) or resolver.ports.get(inst, [])}
                for inst, m in sorted(resolver.instances.items())]
     channels = []
     for inst, m in sorted(resolver.instances.items()):
@@ -977,7 +1195,7 @@ class Client:
     run_id: Optional[str] = None
     channels: Optional[set[str]] = None
     dropped: int = 0
-    led_note_t: float = -1e9
+    note_t: dict[str, float] = field(default_factory=dict)
 
 
 DEFAULT_ALLOWED_ORIGINS = frozenset({
@@ -1020,6 +1238,8 @@ def validate_command(msg: Any) -> Optional[str]:
             if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 255:
                 return "led needs integer r, g and b from 0 to 255"
         return None
+    if t == "fx":
+        return fx_error(msg.get("value"))
     return f"unknown command type {t!r}"
 
 
@@ -1057,6 +1277,11 @@ class Bridge:
         self.led_lock = asyncio.Lock()
         self.led_timer: Optional[asyncio.TimerHandle] = None
         self.led_client: Optional[Client] = None
+        self.fx_pending: Optional[tuple[Client, str]] = None
+        self.fx_busy = False
+        composite = registry.modules.get(args.firmware_name, {})
+        if composite.get("composes"):  # --firmware-name labbase: no boot report needed
+            self.resolver.declare(args.firmware_name, args.firmware_name)
 
     # ---- thread -> loop ----------------------------------------------------------------
     def on_arrival(self, a: Arrival) -> None:
@@ -1108,6 +1333,12 @@ class Bridge:
                                      "message": f"board reports module {m['instance']} ({m['module']}) not ok"})
         self._broadcast({"type": "log", "level": "info",
                          "message": f"board booted (reset reason {payload.get('reset_reason', '?')})"})
+        placed = {(str(m.get("module")), str(m.get("instance"))) for m in payload.get("modules", []) or []
+                  if isinstance(m, dict)}
+        for module_id, mod in self.registry.modules.items():  # a boot report that lists a whole composite
+            parts = {(c["moduleId"], c["instance"]) for c in mod.get("composes", [])}
+            if parts and parts <= placed:
+                changed |= self.resolver.declare(module_id, module_id)
         if changed:
             self._refresh_profile(announce=True)
 
@@ -1232,6 +1463,8 @@ class Bridge:
             await self._indicate(c, msg["state"])
         elif t == "led":
             await self._led(c, (msg["r"], msg["g"], msg["b"]))
+        elif t == "fx":
+            await self._fx(c, msg["value"])
 
     async def _indicate(self, c: Client, state: str) -> None:
         action = indicate_action(state, self.resolver.instances)
@@ -1253,13 +1486,16 @@ class Bridge:
         self._send(c, {"type": "log", "level": "info" if ok else "warn",
                        "message": f"indicate {state}: board {'acknowledged' if ok else 'refused: ' + str(ack.get('error'))}"})
 
-    def _led_note(self, c: Client, level: str, message: str) -> None:
-        """A reply about a colour command; at most one a second per client so 20 commands a second
-        cannot flood the socket."""
+    def _note(self, c: Client, topic: str, level: str, message: str) -> None:
+        """A reply about a colour or fx command; at most one a second per client and topic so a
+        stream of commands cannot flood the socket."""
         now = host_clock()
-        if now - c.led_note_t >= 1.0:
-            c.led_note_t = now
+        if now - c.note_t.get(topic, -1e9) >= 1.0:
+            c.note_t[topic] = now
             self._send(c, {"type": "log", "level": level, "message": message})
+
+    def _led_note(self, c: Client, level: str, message: str) -> None:
+        self._note(c, "led", level, message)
 
     async def _led(self, c: Client, rgb: tuple[int, int, int]) -> None:
         if led_action(*rgb, self.resolver.instances) is None:
@@ -1297,6 +1533,33 @@ class Bridge:
                 return
         if not ack.get("ok"):
             self._led_note(c, "warn", f"led: board refused: {ack.get('error')}")
+
+    async def _fx(self, c: Client, value: str) -> None:
+        """One labbase output frame. One action is in flight; frames that arrive meanwhile are
+        merged (the newest token of each kind) and go out when the board has acknowledged."""
+        if not self.resolver.has_module(LABBASE):
+            self._note(c, "fx", "info", "fx ignored: this station is not running the labbase firmware")
+            return
+        if self.source is None or not self.source.can_act:
+            self._note(c, "fx", "info", "fx ignored: this source cannot send to the board (rehearsal and replay are read-only)")
+            return
+        self.fx_pending = (c, fx_merge(self.fx_pending[1] if self.fx_pending else None, value))
+        if self.fx_busy:
+            return
+        self.fx_busy = True
+        try:
+            while self.fx_pending is not None:
+                client, frame = self.fx_pending
+                self.fx_pending = None
+                try:
+                    ack = await asyncio.to_thread(self.source.send_action, "fx", frame, FX_ACK_TIMEOUT_S)
+                except Exception as exc:
+                    self._note(client, "fx", "warn", f"fx: {exc}")
+                    continue
+                if not ack.get("ok"):
+                    self._note(client, "fx", "warn", f"fx: board refused: {ack.get('error')}")
+        finally:
+            self.fx_busy = False
 
     # ---- run -----------------------------------------------------------------------------
     def make_source(self) -> Source:

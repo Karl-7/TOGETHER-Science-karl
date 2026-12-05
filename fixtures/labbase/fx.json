@@ -1,0 +1,382 @@
+[
+ {
+  "name": "ok: z0",
+  "value": "z0",
+  "ok": true
+ },
+ {
+  "name": "ok: z1",
+  "value": "z1",
+  "ok": true
+ },
+ {
+  "name": "ok: m0",
+  "value": "m0",
+  "ok": true
+ },
+ {
+  "name": "ok: m-255",
+  "value": "m-255",
+  "ok": true
+ },
+ {
+  "name": "ok: m255",
+  "value": "m255",
+  "ok": true
+ },
+ {
+  "name": "ok: m-7",
+  "value": "m-7",
+  "ok": true
+ },
+ {
+  "name": "ok: t440,250",
+  "value": "t440,250",
+  "ok": true
+ },
+ {
+  "name": "ok: t0,0",
+  "value": "t0,0",
+  "ok": true
+ },
+ {
+  "name": "ok: t523.25,100",
+  "value": "t523.25,100",
+  "ok": true
+ },
+ {
+  "name": "ok: t880",
+  "value": "t880",
+  "ok": true
+ },
+ {
+  "name": "ok: v0",
+  "value": "v0",
+  "ok": true
+ },
+ {
+  "name": "ok: v0.5",
+  "value": "v0.5",
+  "ok": true
+ },
+ {
+  "name": "ok: v1",
+  "value": "v1",
+  "ok": true
+ },
+ {
+  "name": "ok: r00ff7f",
+  "value": "r00ff7f",
+  "ok": true
+ },
+ {
+  "name": "ok: rFFAA00",
+  "value": "rFFAA00",
+  "ok": true
+ },
+ {
+  "name": "ok: b1ff0000",
+  "value": "b1ff0000",
+  "ok": true
+ },
+ {
+  "name": "ok: b2000000",
+  "value": "b2000000",
+  "ok": true
+ },
+ {
+  "name": "ok: pff0000ff0000ff0000ff000",
+  "value": "pff0000ff0000ff0000ff0000ff0000ff0000ff0000ff0000ff0000",
+  "ok": true
+ },
+ {
+  "name": "ok: pff0000ff0000ff0000ff000",
+  "value": "pff0000ff0000ff0000ff0000ff0000ff0000ff0000ff0000ff0000;z1;m100;t330,60;r0000ff;b1112233;b2445566;v0.25",
+  "ok": true
+ },
+ {
+  "name": "ok: d33ccff42|Hands-on Lab|1",
+  "value": "d33ccff42|Hands-on Lab|123 g|push, nearer=harder",
+  "ok": true
+ },
+ {
+  "name": "ok: d00000000|||",
+  "value": "d00000000|||",
+  "ok": true
+ },
+ {
+  "name": "ok: dffffff99|TTTTTTTTTTTTTT",
+  "value": "dffffff99|TTTTTTTTTTTTTTTTTTTT|BBBBBBBBBB|NNNNNNNNNNNNNNNNNNNN",
+  "ok": true
+ },
+ {
+  "name": "ok: d1a2b3c05|Speed: 3.5 m/s",
+  "value": "d1a2b3c05|Speed: 3.5 m/s (go)|-0.25|a/b-c, d! #e %f &g '",
+  "ok": true
+ },
+ {
+  "name": "empty",
+  "value": "",
+  "ok": false
+ },
+ {
+  "name": "empty token",
+  "value": "z1;;m0",
+  "ok": false
+ },
+ {
+  "name": "trailing separator",
+  "value": "z1;",
+  "ok": false
+ },
+ {
+  "name": "leading separator",
+  "value": ";z1",
+  "ok": false
+ },
+ {
+  "name": "unknown letter",
+  "value": "x1",
+  "ok": false
+ },
+ {
+  "name": "unknown letter 2",
+  "value": "q",
+  "ok": false
+ },
+ {
+  "name": "letter only z",
+  "value": "z",
+  "ok": false
+ },
+ {
+  "name": "z2",
+  "value": "z2",
+  "ok": false
+ },
+ {
+  "name": "z10",
+  "value": "z10",
+  "ok": false
+ },
+ {
+  "name": "m too fast",
+  "value": "m256",
+  "ok": false
+ },
+ {
+  "name": "m too slow",
+  "value": "m-256",
+  "ok": false
+ },
+ {
+  "name": "m empty",
+  "value": "m",
+  "ok": false
+ },
+ {
+  "name": "m float",
+  "value": "m1.5",
+  "ok": false
+ },
+ {
+  "name": "m 4 digits",
+  "value": "m1000",
+  "ok": false
+ },
+ {
+  "name": "m plus",
+  "value": "m+5",
+  "ok": false
+ },
+ {
+  "name": "t empty",
+  "value": "t",
+  "ok": false
+ },
+ {
+  "name": "t negative",
+  "value": "t-5,10",
+  "ok": false
+ },
+ {
+  "name": "t exponent",
+  "value": "t1e3,10",
+  "ok": false
+ },
+ {
+  "name": "t no ms digits",
+  "value": "t440,",
+  "ok": false
+ },
+ {
+  "name": "t ms negative",
+  "value": "t440,-1",
+  "ok": false
+ },
+ {
+  "name": "t ms float",
+  "value": "t440,1.5",
+  "ok": false
+ },
+ {
+  "name": "t huge ms",
+  "value": "t440,1000000000",
+  "ok": false
+ },
+ {
+  "name": "v over",
+  "value": "v1.5",
+  "ok": false
+ },
+ {
+  "name": "v negative",
+  "value": "v-0.1",
+  "ok": false
+ },
+ {
+  "name": "v two",
+  "value": "v2",
+  "ok": false
+ },
+ {
+  "name": "v empty",
+  "value": "v",
+  "ok": false
+ },
+ {
+  "name": "r short",
+  "value": "r00ff7",
+  "ok": false
+ },
+ {
+  "name": "r long",
+  "value": "r00ff7f0",
+  "ok": false
+ },
+ {
+  "name": "r not hex",
+  "value": "r00ff7g",
+  "ok": false
+ },
+ {
+  "name": "b bad number",
+  "value": "b3ff0000",
+  "ok": false
+ },
+ {
+  "name": "b0",
+  "value": "b0ff0000",
+  "ok": false
+ },
+ {
+  "name": "b short",
+  "value": "b1ff000",
+  "ok": false
+ },
+ {
+  "name": "b long",
+  "value": "b1ff00000",
+  "ok": false
+ },
+ {
+  "name": "b not hex",
+  "value": "b1gg0000",
+  "ok": false
+ },
+ {
+  "name": "p short",
+  "value": "pff0000ff0000ff0000ff0000ff0000ff0000ff0000ff0000ff000",
+  "ok": false
+ },
+ {
+  "name": "p long",
+  "value": "pff0000ff0000ff0000ff0000ff0000ff0000ff0000ff0000ff00000",
+  "ok": false
+ },
+ {
+  "name": "p not hex",
+  "value": "pff0000ff0000ff0000ff0000ff0000ff0000ff0000ff0000ff000g",
+  "ok": false
+ },
+ {
+  "name": "d no separators",
+  "value": "dffffff50",
+  "ok": false
+ },
+ {
+  "name": "d two separators",
+  "value": "dffffff50|a|b",
+  "ok": false
+ },
+ {
+  "name": "d four separators",
+  "value": "dffffff50|a|b|c|d",
+  "ok": false
+ },
+ {
+  "name": "d level one digit",
+  "value": "dffffff5|a|b|c",
+  "ok": false
+ },
+ {
+  "name": "d level letters",
+  "value": "dffffffxx|a|b|c",
+  "ok": false
+ },
+ {
+  "name": "d colour short",
+  "value": "dfffff50|a|b|c",
+  "ok": false
+ },
+ {
+  "name": "d title 21",
+  "value": "dffffff50|TTTTTTTTTTTTTTTTTTTTT|b|c",
+  "ok": false
+ },
+ {
+  "name": "d big 11",
+  "value": "dffffff50|a|BBBBBBBBBBB|c",
+  "ok": false
+ },
+ {
+  "name": "d note 21",
+  "value": "dffffff50|a|b|NNNNNNNNNNNNNNNNNNNNN",
+  "ok": false
+ },
+ {
+  "name": "d quote",
+  "value": "dffffff50|a\"b|b|c",
+  "ok": false
+ },
+ {
+  "name": "d backslash",
+  "value": "dffffff50|a\\b|b|c",
+  "ok": false
+ },
+ {
+  "name": "d non-ascii",
+  "value": "dffffff50|caf\u00e9|b|c",
+  "ok": false
+ },
+ {
+  "name": "d control",
+  "value": "dffffff50|a\tb|b|c",
+  "ok": false
+ },
+ {
+  "name": "d newline",
+  "value": "dffffff50|a\nb|b|c",
+  "ok": false
+ },
+ {
+  "name": "one bad token rejects all",
+  "value": "z1;m999;t440,100",
+  "ok": false
+ },
+ {
+  "name": "too long",
+  "value": "m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0;m0",
+  "ok": false
+ }
+]

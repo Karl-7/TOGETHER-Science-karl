@@ -342,6 +342,90 @@
     ]
   },
   {
+    "id": "labbase",
+    "vendor": "Atech",
+    "name": "Hands-on Lab base firmware (14-port Big Kit)",
+    "ports": 14,
+    "channels": [
+      {
+        "id": "labbase.raw",
+        "label": "Lab base telemetry line",
+        "quantity": {
+          "kind": "dimensionless",
+          "unit": "1",
+          "frame": "module",
+          "semantics": "14 numbers per line: [dist_mm (32767 = nothing in range), ax, ay, az (g), gx, gy, gz (deg/s), knob position, down_mask (bit0 button 1, bit1 button 2, bit2 knob push), presses of button 1, presses of button 2, presses of the knob (running counters), magnet_mode (0 off, 1 north, 2 south), board millis]"
+        },
+        "shape": "vector",
+        "resolution": 1,
+        "rateHz": 30,
+        "cautions": [
+          "Mixed units: read it by position, not as one physical vector.",
+          "Sample time t is the board's own millis (device-monotonic), the last element of the value.",
+          "30 Hz is the firmware's documented 33 ms period; not measured on hardware.",
+          "The press counters are running counts: a tap shorter than one line still changes them."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      }
+    ],
+    "eventKeys": {
+      "labbase.raw": "s"
+    },
+    "composes": [
+      {
+        "moduleId": "rotary_encoder",
+        "instance": "knob",
+        "ports": [
+          1,
+          2
+        ]
+      },
+      {
+        "moduleId": "distance_sensor",
+        "instance": "dist",
+        "ports": [
+          5
+        ]
+      },
+      {
+        "moduleId": "icm40608",
+        "instance": "imu",
+        "ports": [
+          6
+        ]
+      },
+      {
+        "moduleId": "neopixel",
+        "instance": "led",
+        "ports": [
+          7
+        ]
+      },
+      {
+        "moduleId": "button",
+        "instance": "b1",
+        "ports": [
+          10
+        ]
+      },
+      {
+        "moduleId": "button",
+        "instance": "b2",
+        "ports": [
+          11
+        ]
+      }
+    ],
+    "status": "documented-untested",
+    "notes": [
+      "Composite firmware: firmware/labbase. Not an Atech SDK module; there is no `atech info labbase`. Nothing has run on hardware.",
+      "composes lists the registry modules this firmware places, so a station on this firmware carries their channels (tof.min_distance, imu.*, knob.*, button.pressed) and the bridge can address the light grid as `led`. Its screen, motor and speaker (st7735_tft, dc_motor, speaker) have no registry entry and are driven only through the `fx` bridge command.",
+      "Wire: key \"s\" (30 Hz) carries the 14 numbers above; key \"z\" carries the 64 zone distances in mm (row*8+col, 0 = no reading) only while the depth picture is on (fx token z1). Both are decoded by the bridge and the browser into the channels of the composed modules; tof.zones comes from \"z\".",
+      "Accepts one action, fx, with ';'-separated tokens (z, p, m, t, v, r, b, d); see firmware/labbase/README.md and the bridge `fx` command."
+    ]
+  },
+  {
     "id": "microphone",
     "vendor": "Atech",
     "name": "I2S MEMS Microphone (ICS-43434)",

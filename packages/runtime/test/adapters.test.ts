@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Sample } from '@together/protocol';
 import {
-  BridgeAdapter, generateSynthetic, HttpFeedAdapter, RecordedAdapter, StationMachine, SyntheticAdapter, WebSerialAdapter,
+  BridgeAdapter, generateSynthetic, HttpFeedAdapter, LineSplitter, RecordedAdapter, StationMachine, SyntheticAdapter, WebSerialAdapter,
   type SerialLike, type StationStatus, type WebSocketLike,
 } from '../src';
 
@@ -268,5 +268,58 @@ describe('WebSerialAdapter', () => {
     expect(a.stats.malformed).toBe(1);
     expect(states.map((s) => s.state)).toContain('ready');
     await a.close();
+  });
+});
+
+describe('WebSerialAdapter with the labbase firmware', () => {
+  const enc = new TextEncoder();
+  const sLine = (ms: number, extra: Partial<Record<number, number>> = {}) => {
+    const v = [120, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, ms];
+    for (const [i, x] of Object.entries(extra)) v[Number(i)] = x!;
+    return `${JSON.stringify({ type: 'event', payload: { event_type: 'sensor', key: 's', value: v } })}\n`;
+  };
+
+  async function open() {
+    const written: string[] = [];
+    const port = {
+      open: vi.fn(async () => {}),
+      close: vi.fn(async () => {}),
+      getInfo: () => ({ usbVendorId: 0x303a }),
+      readable: new ReadableStream<Uint8Array>({ start() { /* stays open */ } }),
+      writable: new WritableStream<Uint8Array>({ write(chunk) { written.push(new TextDecoder().decode(chunk)); } }),
+    };
+    const serial: SerialLike = { getPorts: async () => [], requestPort: async () => port };
+    const a = new WebSerialAdapter({ serial, now: () => Date.now() });
+    const { samples } = collect(a);
+    await a.requestPermission();
+    return { a, samples, written };
+  }
+
+  it('turns s and z lines into the channels the experiences read, on the board clock', async () => {
+    const { a, samples } = await open();
+    a.ingestText(new LineSplitter(), sLine(1000, { 11: 0 }) + `${JSON.stringify({ type: 'event', payload: { event_type: 'sensor', key: 'z', value: new Array(64).fill(250) } })}\n`);
+    const ids = new Set(samples.map((s) => s.channelId));
+    for (const id of ['labbase.raw', 'tof.min_distance', 'imu.accel', 'imu.tilt', 'knob.position', 'button.pressed', 'tof.zones']) expect(ids.has(id), id).toBe(true);
+    expect(samples.find((s) => s.channelId === 'labbase.raw')).toMatchObject({ t: 1, clockDomain: 'device-monotonic', source: 'physical-live' });
+    expect(samples.find((s) => s.channelId === 'tof.zones')!.value).toMatchObject({ rows: 8, cols: 8 });
+    await a.close();
+  });
+
+  it('writes fx frames one at a time, waits for the ack, and refuses invalid frames', async () => {
+    const { a, written } = await open();
+    const splitter = new LineSplitter();
+    expect(a.sendFx('m999')).toBe(false);
+    expect(a.sendFx('m10')).toBe(true);
+    expect(a.sendFx('m20;z1')).toBe(true);
+    await vi.waitFor(() => expect(written).toHaveLength(1));
+    expect(JSON.parse(written[0]!)).toEqual({ action: 'fx', value: 'm10' });
+    a.ingestText(splitter, '{"type":"ack","payload":{"action":"fx","ok":true}}\n');
+    await vi.waitFor(() => expect(written).toHaveLength(2));
+    expect(JSON.parse(written[1]!)).toEqual({ action: 'fx', value: 'm20;z1' });
+    await a.close();
+  });
+
+  it('cannot send before a port is open', () => {
+    expect(new WebSerialAdapter({ serial: undefined }).sendFx('m10')).toBe(false);
   });
 });

@@ -141,6 +141,7 @@
                         "enum": [
                           "scalar",
                           "vector3",
+                          "vector",
                           "grid",
                           "waveform",
                           "event"

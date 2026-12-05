@@ -1,4 +1,5 @@
 import { BridgeMessage, type Sample } from '@together/protocol';
+import { fxError } from '@together/runtime';
 import { BRIDGE_URL } from '../state/station';
 import { createAdapter, webSerialAvailable, type LabAdapter } from '../lab/adapters';
 import { kitHub } from './kitHub';
@@ -110,13 +111,17 @@ function ledWrite(c: [number, number, number]): boolean {
 }
 
 /**
- * One labbase output frame (see the `fx` BridgeCommand). Callers send only what changed; the bridge keeps
- * one action in flight and the newest waiting. Returns false when no bridge is open.
+ * One labbase output frame (see the `fx` BridgeCommand). Callers send only what changed. Over the bridge it keeps one
+ * action in flight and the newest waiting; with no bridge open the serial adapter does the same itself. The frame is
+ * checked against the firmware grammar first. Returns false when it is invalid or there is nowhere to send it.
  */
 export function sendFx(value: string): boolean {
-  if (!value || !ws || ws.readyState !== WebSocket.OPEN) return false;
-  ws.send(JSON.stringify({ type: 'fx', value }));
-  return true;
+  if (fxError(value) !== undefined) return false;
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'fx', value }));
+    return true;
+  }
+  return serial?.sendFx?.(value) ?? false;
 }
 
 /** Returns whether the colour was sent now or queued for the next slot (false: no open bridge). */

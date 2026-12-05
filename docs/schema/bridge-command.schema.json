@@ -110,6 +110,24 @@
         "b"
       ],
       "additionalProperties": true
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "fx"
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 400
+        }
+      },
+      "required": [
+        "type",
+        "value"
+      ],
+      "additionalProperties": true
     }
   ]
 }
