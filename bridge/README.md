@@ -95,6 +95,8 @@ first module is known) and `status`. Then:
 | `{"type":"indicate","state":"ready"}` | `ready`, `recording`, `done` or `off`. Sent to the board only when a `neopixel` module is on the station and the source is serial: `<instance>_fill` with a fixed colour, or `<instance>_clear`. The board's ack (or refusal) comes back as a `log`. Otherwise the command is ignored with a `log`. |
 | `{"type":"led","r":0,"g":128,"b":255}` | Integers 0-255. Lights the whole neopixel module with that colour: `<instance>_fill {r,g,b}` (black is `<instance>_clear`), the same action the indicate states use, so the stock firmware takes any colour. At most 20 a second across all clients; a command that arrives too soon is held and the newest colour goes out when the slot opens. With no light module, or in simulate/replay (read-only sources), it does nothing and answers with one `log` (at most one a second). An ack does not prove the LEDs lit. |
 
+| `{"type":"fx","value":"z1;m120;t440,200"}` | One output frame for the labbase firmware (below). Every `;`-separated token is checked against the firmware's grammar; one bad token, or more than 400 characters, rejects the whole command with a `log` error. Sent as the board's `fx` action only when the station has the `labbase` module and the source is serial, otherwise ignored with a `log`. One action is in flight; frames that arrive meanwhile are merged (the newest token of each kind wins, so a tone is not lost behind a motor update) and go out when the board acknowledges (or after 0.3 s, as the Hands-on Lab page does). |
+
 Anything else is rejected with a `log` error. No command can upload firmware or send any other action.
 
 ## Streaming firmware
@@ -126,6 +128,31 @@ atech monitor --json                 # check the lines above arrive
 Build output: `firmware\stream-tof\build\.pio\build\esp32-s3-devkitc-1\firmware.bin`. The logs are in
 `evidence/firmware/`.
 
+## Labbase firmware (Hands-on Lab)
+
+`firmware/labbase` is the Hands-on Lab's 14-port firmware (knob, screen, distance, IMU, light grid, motor, two buttons, speaker). **Documented, untested: nothing has run on a board.** The bridge recognises it from `--firmware-name labbase` (or `--module labbase`), or from a boot report that lists all of the modules the registry says it places (`composes` in `registry/modules/labbase.json`). The station then carries those modules, so `led` and `indicate` work on its light grid (instance `led`).
+
+```powershell
+.venv-atech\Scripts\python bridge\bridge.py --port COM5 --board 14port --firmware-name labbase --firmware-version 0.1.0
+```
+
+Its `"s"` line (30 Hz, 14 numbers) becomes these samples, timed by the board clock (`device-monotonic`, seconds; the last number is `millis`):
+
+| Channel | Value | Emitted |
+|---|---|---|
+| `labbase.raw` | the 14 numbers as sent | every line |
+| `tof.min_distance` | mm; 32767 with `out-of-range` and `invalid` when the board reports nothing in range (32767 or 0) | every line |
+| `imu.accel`, `imu.gyro` | `[x, y, z]` in g and deg/s | every line |
+| `imu.pitch`, `imu.roll`, `imu.tilt` | degrees from the accelerometer, as the SDK driver computes them (`atan2(ax, hypot(ay, az))`, `atan2(ay, az)`, `acos(az/\|a\|)`); left out when the acceleration is exactly zero | every line |
+| `imu.shake` | 1 when \|a\| departs more than 0.8 g from 1 g, at most every 300 ms (the registry definition) | on a shake |
+| `knob.position` | the knob count | on a change and on the first line |
+| `button.pressed` | button 1: 1 down, 0 up (a tap shorter than one line, seen only in the press counter, gives 1 then 0) | on a change and on the first line |
+| `knob.pressed` | 1 | when the knob's press counter changes |
+
+A repeated `millis` is dropped; a `millis` that goes back means the board restarted (`clock-regression`, events start again); a jump back of more than half the 32-bit range is a wrap and is unwrapped. The `"z"` line (only while the depth picture is on) becomes `tof.zones`, an 8x8 grid with `null` for zones with no reading, timed by the latest `"s"` line. Button 2 appears only in `labbase.raw`.
+
+`fx` tokens (`firmware/labbase/README.md`): `z0`/`z1`, `p` + 54 hex, `m` -255..255, `t<hz>,<ms>`, `v` 0..1, `r` + 6 hex, `b1`/`b2` + 6 hex, `d<6 hex><2 digits>|title(20)|big(10)|note(20)` with printable ASCII except `; | " \`. The browser's Web Serial path checks the same grammar (`fxError` in `packages/runtime/src/labbase.ts`) and writes the frames itself when no bridge is open. Both decoders and both validators are tested against `fixtures/labbase/*.json`.
+
 ## Tests
 
 ```powershell
@@ -134,7 +161,7 @@ Build output: `firmware\stream-tof\build\.pio\build\esp32-s3-devkitc-1\firmware.
 
 The tests cover partial and over-long lines, malformed JSON and log lines, the 32767 sentinel,
 zone status masking, frame gaps, duplicates and clock regression, key resolution, serial reading
-and acks over a pyserial `loop://` port, the indicate allowlist, origin checks, the simulator's
+and acks over a pyserial `loop://` port, the indicate allowlist, the labbase decoder and fx grammar, origin checks, the simulator's
 labelling, recording analysis, and a full replay through the WebSocket server.
 
 ## Evidence
