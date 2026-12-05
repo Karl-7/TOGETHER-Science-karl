@@ -7,8 +7,9 @@ import { AskBar } from './AskBar';
 import { CreatorPitch } from './CreatorPitch';
 import { FailureNote } from './FailureNote';
 import { WhyPanel } from './WhyPanel';
-import { EXAMPLE_LABS, validateLabSpec, type LabControl, type LabReadout, type LabSpec } from './spec';
+import { validateLabSpec, type LabControl, type LabReadout, type LabSpec } from './spec';
 import { useCreatorStore } from './store';
+import { FEATURED_LABS } from './featured';
 import { useConversation } from './useConversation';
 import { shareUrl } from './share';
 import './creator.css';
@@ -27,9 +28,9 @@ export default function CreatorPage() {
     return (
       <main className="cr cr--pitch">
         <CreatorPitch />
-        {EXAMPLE_LABS[0] && (
+        {FEATURED_LABS[0] && (
           <div className="cr-pitch-stage" aria-hidden="true">
-            <LabPreview spec={EXAMPLE_LABS[0]} />
+            <LabPreview spec={FEATURED_LABS[0]} />
           </div>
         )}
       </main>
@@ -38,7 +39,7 @@ export default function CreatorPage() {
   return <Studio />;
 }
 
-function Studio() {
+export function Studio() {
   const conv = useConversation();
   const [why, setWhy] = useState(false);
   const started = conv.spec || conv.busy || conv.draft;
@@ -140,7 +141,7 @@ function Studio() {
 function ExamplePicker({ onPick }: { onPick: (s: LabSpec) => void }) {
   return (
     <ul className="cr-exgrid">
-      {EXAMPLE_LABS.map((l) => (
+      {FEATURED_LABS.map((l) => (
         <li key={l.id}>
           <button type="button" className="cr-excard" onClick={() => onPick(l)}>
             <span className="cr-excard__art">

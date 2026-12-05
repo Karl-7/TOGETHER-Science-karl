@@ -1,7 +1,8 @@
 // Creator state on this device: role, my labs, published labs and "works well" votes. Saved to localStorage.
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
-import { EXAMPLE_LABS, slugify, type LabSpec, type LabTopic } from './spec';
+import { slugify, type InputKind, type LabSpec, type LabTopic } from './spec';
+import { FEATURED_LABS } from './featured';
 
 export type Role = 'explorer' | 'creator';
 
@@ -56,7 +57,7 @@ const storage = createJSONStorage(() => {
 
 /** Ids of every lab that can be opened (mine, published, examples). */
 function takenIds(s: Pick<CreatorState, 'mine' | 'published'>): Set<string> {
-  return new Set([...s.mine.map((l) => l.spec.id), ...s.published.map((l) => l.spec.id), ...EXAMPLE_LABS.map((l) => l.id)]);
+  return new Set([...s.mine.map((l) => l.spec.id), ...s.published.map((l) => l.spec.id), ...FEATURED_LABS.map((l) => l.id)]);
 }
 
 /** A free id based on `base`: base, base-2, base-3, ... */
@@ -132,7 +133,7 @@ export function findLab(id: string | undefined, s: Pick<CreatorState, 'mine' | '
   if (!id) return null;
   const own = s.mine.find((l) => l.spec.id === id) ?? s.published.find((l) => l.spec.id === id);
   if (own) return own;
-  const ex = EXAMPLE_LABS.find((l) => l.id === id);
+  const ex = FEATURED_LABS.find((l) => l.id === id);
   return ex ? { spec: ex, sources: [], createdAt: 0, updatedAt: 0 } : null;
 }
 
@@ -143,6 +144,7 @@ export interface CommunityLab {
   summary: string;
   topic: LabTopic;
   spec: LabSpec;
+  sensor?: InputKind;
   publishedAt: number;
   votes: number;
   voted: boolean;
@@ -157,6 +159,7 @@ export interface StarterItem {
   summary: string;
   topic: LabTopic;
   href: string;
+  sensor?: InputKind;
   publishedAt: number;
   votes: number;
   voted: boolean;
@@ -172,12 +175,12 @@ export function communityItems(
 ): CommunityItem[] {
   const vote = (id: string) => (s.votes[id] ? 1 : 0);
   const pub: CommunityLab[] = s.published.map((p) => ({
-    kind: 'lab', id: p.spec.id, title: p.spec.title, summary: p.spec.summary, topic: p.spec.topic, spec: p.spec,
+    kind: 'lab', id: p.spec.id, title: p.spec.title, summary: p.spec.summary, topic: p.spec.topic, spec: p.spec, sensor: p.spec.input.kind,
     publishedAt: p.publishedAt, votes: vote(p.spec.id), voted: !!s.votes[p.spec.id], mine: true,
   }));
   const seen = new Set(pub.map((p) => p.id));
-  const ex: CommunityLab[] = EXAMPLE_LABS.filter((l) => !seen.has(l.id)).map((l) => ({
-    kind: 'lab', id: l.id, title: l.title, summary: l.summary, topic: l.topic, spec: l, publishedAt: 0, votes: vote(l.id), voted: !!s.votes[l.id], mine: false,
+  const ex: CommunityLab[] = FEATURED_LABS.filter((l) => !seen.has(l.id)).map((l) => ({
+    kind: 'lab', id: l.id, title: l.title, summary: l.summary, topic: l.topic, spec: l, sensor: l.input.kind, publishedAt: 0, votes: vote(l.id), voted: !!s.votes[l.id], mine: false,
   }));
   const st: StarterItem[] = starters.map((x) => ({ ...x, kind: 'starter', publishedAt: 0, votes: vote(x.id), voted: !!s.votes[x.id] }));
   return [...pub, ...ex, ...st];

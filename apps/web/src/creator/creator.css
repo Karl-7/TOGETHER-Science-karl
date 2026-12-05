@@ -186,7 +186,7 @@
 
 .cr--studio { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: minmax(0, 1fr) auto; gap: 0 var(--space-4);
   height: calc(var(--app-h) - 68px - var(--safe-top)); min-height: 520px; padding: var(--space-3) var(--gutter) 0; }
-.cr-stage { position: relative; grid-column: 1; grid-row: 1; min-height: 0; border-radius: 24px; overflow: hidden; box-shadow: var(--shadow-lift); background: #07090d; }
+.cr-stage { position: relative; grid-column: 1; grid-row: 1; min-height: 0; border-radius: 24px; overflow: hidden; box-shadow: var(--shadow-lift); background: var(--surface); }
 .cr-side { grid-column: 2; grid-row: 1 / span 2; min-height: 0; overflow-y: auto; padding-bottom: var(--space-5); }
 .cr-dock { grid-column: 1; grid-row: 2; max-width: none; padding-left: 0; padding-right: 0; }
 .cr-buildline { position: absolute; left: 50%; bottom: var(--space-5); transform: translateX(-50%); display: grid; gap: 8px; min-width: min(360px, 80%);
@@ -195,8 +195,8 @@
 .cr-buildline .ask__line { background: rgb(255 255 255 / 0.12); }
 .cr-buildline .ask__line::after { background: linear-gradient(90deg, transparent, #7cc0ff, transparent); }
 .cr-skeleton { position: absolute; inset: 0; overflow: hidden;
-  background: radial-gradient(120% 90% at 50% 10%, #1f2736, #0d1119 55%, #05070a); }
-.cr-skeleton__glow { position: absolute; inset: -20%; background: linear-gradient(100deg, transparent 35%, rgb(124 192 255 / 0.08) 50%, transparent 65%); animation: cr-sheen 2.2s ease-in-out infinite; }
+  background: radial-gradient(120% 90% at 50% 10%, var(--surface), var(--bg-subtle)); }
+.cr-skeleton__glow { position: absolute; inset: -20%; background: linear-gradient(100deg, transparent 35%, var(--signal-soft) 50%, transparent 65%); animation: cr-sheen 2.2s ease-in-out infinite; }
 @keyframes cr-sheen { from { transform: translateX(-40%); } to { transform: translateX(40%); } }
 .cr-turns { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .cr-turns li { max-width: 100%; padding: 4px 12px; border-radius: var(--radius-pill); background: var(--bg-subtle); color: var(--ink-2); font-size: var(--text-xs); font-weight: 500;
@@ -255,7 +255,6 @@
 .cm-vote, .cm-remix { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-pill);
   background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-xs); font-weight: 600; cursor: pointer; }
 .cm-vote:hover, .cm-remix:hover { background: var(--bg-subtle); }
-.cm-vote[aria-pressed='true'] { background: var(--ok-soft); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
 .cm-vote:focus-visible, .cm-remix:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .cm-mine { margin-bottom: var(--space-6); }
 .cm-mine h2, .cm-courses h2 { margin: 0 0 var(--space-3); font-size: var(--text-lg); font-weight: 650; letter-spacing: -0.01em; }
@@ -313,4 +312,22 @@
   .lp-stage[data-building]::after, .cr-stage[data-building]::after { animation: none; }
   .cm-card, .cr-excard__art, .cr-btn { transition: none; }
   .cm-card:hover { transform: none; }
+}
+
+/* ---------- Gallery ---------- */
+.gal { display: grid; gap: var(--space-4); }
+.gal-controls { display: grid; gap: var(--space-3); }
+.gal-search { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-pill);
+  background: var(--surface); color: var(--ink-3); box-shadow: var(--shadow-1); }
+.gal-search:focus-within { border-color: var(--signal); box-shadow: 0 0 0 3px var(--signal-soft); }
+.gal-search input { flex: 1; min-width: 0; min-height: 42px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--text-md); }
+.gal-search input:focus { outline: none; }
+.gal-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.gal-selects { display: flex; gap: var(--space-2); flex: none; }
+.gal-empty { margin: var(--space-6) 0; text-align: center; color: var(--ink-3); }
+.cm-vote[aria-pressed='true'] { background: color-mix(in srgb, #f5a524 14%, transparent); color: #b7791f; border-color: color-mix(in srgb, #f5a524 40%, transparent); }
+@media (max-width: 700px) {
+  .gal-row { flex-direction: column; align-items: stretch; }
+  .gal-selects > * { flex: 1; }
+  .gal-selects select { width: 100%; }
 }
