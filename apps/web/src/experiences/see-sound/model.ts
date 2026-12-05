@@ -97,9 +97,9 @@ export function cueDone(done: boolean, touching: boolean, level: number): boolea
   return done || touching || level > SOUND_CUE_LEVEL;
 }
 
-/** Short instruction for the cue: a drag when there is no microphone, a sound otherwise. */
+/** Short instruction for the cue: the knob on the board, a drag on the stage, the phone's microphone otherwise. */
 export function cueLabel(source: 'kit' | 'phone' | 'touch'): string {
-  return source === 'touch' ? 'Drag to play a tone' : 'Hum, whistle or speak';
+  return source === 'kit' ? 'Turn the knob' : source === 'touch' ? 'Drag to play a tone' : 'Hum, whistle or speak';
 }
 
 export interface Rect {
