@@ -120,7 +120,8 @@ export function Bench({ plan, running, reads }: BenchProps) {
     const offSamples = kitHub.subscribeSamples((samples) => ingestSamples(board, samples, performance.now() / 1000));
 
     const send = (O: LabOut, now: number, scr: ScreenTokens) => {
-      if (!kitLinkState().bridgeOpen) return;
+      const ls = kitLinkState();
+      if (!ls.bridgeOpen && !ls.serialOpen) return;
       const line = writer.build(O, now, scr, runningRef.current && wantZones, () => (board.zones = null));
       if (line) sendFx(line);
     };
