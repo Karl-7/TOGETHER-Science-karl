@@ -4,7 +4,7 @@ import { createLab, CreateLabError, requestPlan, type PlanRequest } from './api'
 import { createPlanFlow } from './planFlow';
 import { wrapWords } from './PlanChat';
 import { EXAMPLE_LABS } from './spec';
-import { pickVoice } from './useSpeak';
+import { pickVoice, voicesFor } from './useSpeak';
 import { joinWords, SPEECH_LANG } from './useSpeech';
 
 const plan: Plan = {
@@ -133,6 +133,20 @@ describe('voice and labels', () => {
     expect(pickVoice(voices, SPEECH_LANG)?.name).toBe('C');
     expect(pickVoice(voices.slice(0, 2), SPEECH_LANG)?.name).toBe('B');
     expect(pickVoice(voices.slice(0, 1), SPEECH_LANG)).toBeUndefined();
+  });
+
+  it('prefers a network (neural) voice of the same region, and keeps the teacher\'s choice while the browser has it', () => {
+    const voices = [
+      { lang: 'en-US', name: 'Local US', localService: true },
+      { lang: 'en-GB', name: 'Online GB', localService: false },
+      { lang: 'en-US', name: 'Online US', localService: false },
+      { lang: 'sv-SE', name: 'Online SV', localService: false },
+    ];
+    expect(voicesFor(voices, SPEECH_LANG).map((v) => v.name)).toEqual(['Online US', 'Local US', 'Online GB']);
+    expect(pickVoice(voices, SPEECH_LANG)?.name).toBe('Online US');
+    expect(pickVoice(voices, SPEECH_LANG, 'Local US')?.name).toBe('Local US');
+    expect(pickVoice(voices, SPEECH_LANG, 'Online SV')?.name).toBe('Online US');
+    expect(pickVoice(voices, SPEECH_LANG, 'Gone')?.name).toBe('Online US');
   });
 
   it('joins pieces of speech with one space', () => {

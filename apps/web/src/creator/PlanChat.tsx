@@ -1,10 +1,13 @@
 // Planning a new lab: the conversation with the lab assistant, then how to install the modules on the board (each
 // module in its port) and the parts list with counts. Ports come from assignPorts (code), never from the model.
-import { useEffect, useMemo, useRef } from 'react';
-import { ArrowUpRight, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpRight, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { BOARDS, assignPorts, moduleById, partCounts, planBoard, type BoardDef, type BoardId, type Plan, type PortsResult } from '@together/labgen/plan';
-import { Button, IconButton, Segmented } from '../design';
+import { Button, IconButton, Segmented, Select } from '../design';
+import { prefersReducedMotion } from '../design/motion';
+import { Safe } from '../course/Safe';
 import { useT } from '../i18n';
+import { handAction, moduleColour, type Pose } from './boardPose';
 import { creatorMessages } from './messages';
 import type { ChatTurn } from './planFlow';
 import { SPEECH_LANG } from './useSpeech';
@@ -15,6 +18,18 @@ const shortName = (id: string) => (moduleById(id)?.name ?? id).split(' (')[0]!;
 const slot = (port: string) => port.replace(/^port_/, '');
 /** Ports the board's name counts: module ports plus reserved ones. */
 const portCount = (b: BoardDef) => b.ports.length + b.reserved.length;
+
+/** The 3D board: its own chunk, fetched only when a plan is on screen and WebGL is there. */
+const Board3D = lazy(() => import('./Board3D'));
+
+function hasWebGL(): boolean {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
 
 /** Module names in a port cell: font size, and the width of an average Latin character in ems. */
 const LABEL_FONT = 11;
@@ -42,12 +57,16 @@ export interface PlanChatProps {
   /** Offer the mute toggle (the browser can speak). */
   canSpeak: boolean;
   onMute: (muted: boolean) => void;
+  /** Voices that can read the replies, best first, and the one in use. */
+  voices?: string[];
+  voice?: string | null;
+  onVoice?: (name: string, sample: string) => void;
   onBoard: (board: BoardId) => void;
   onOpen: () => void;
   onStartOver: () => void;
 }
 
-export function PlanChat({ turns, plan, thinking, building, muted, canSpeak, onMute, onBoard, onOpen, onStartOver }: PlanChatProps) {
+export function PlanChat({ turns, plan, thinking, building, muted, canSpeak, onMute, voices = [], voice, onVoice, onBoard, onOpen, onStartOver }: PlanChatProps) {
   const t = useT(creatorMessages);
   const end = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -70,6 +89,15 @@ export function PlanChat({ turns, plan, thinking, building, muted, canSpeak, onM
               aria-pressed={muted}
               onClick={() => onMute(!muted)}
             />
+          )}
+          {canSpeak && !muted && onVoice && voices.length > 1 && (
+            <Select className="pc-voice" aria-label={t('plan.voice')} value={voice ?? ''} onChange={(e) => onVoice(e.target.value, t('plan.voiceSample'))}>
+              {voices.map((v) => (
+                <option key={v} value={v}>
+                  {v}
+                </option>
+              ))}
+            </Select>
           )}
           <Button variant="secondary" icon={<RotateCcw size={16} />} disabled={building} onClick={onStartOver}>
             {t('plan.startOver')}
@@ -100,12 +128,25 @@ export function PlanChat({ turns, plan, thinking, building, muted, canSpeak, onM
   );
 }
 
-/** Which module goes in which port of the plan's board, and the parts with counts. */
+/** Which module goes in which port of the plan's board, what the children do with it, and the parts with counts. */
 export function BoardInstall({ plan, onBoard, busy }: { plan: Plan; onBoard: (board: BoardId) => void; busy?: boolean }) {
   const t = useT(creatorMessages);
   const boardId = planBoard(plan);
   const board = BOARDS.find((b) => b.id === boardId)!;
   const ports = useMemo(() => assignPorts(boardId, plan.parts), [boardId, plan.parts]);
+  // Server render and first paint show the flat diagram; the 3D board takes over once WebGL is known to work.
+  const [gl, setGl] = useState(false);
+  const [view, setView] = useState<'3d' | 'flat'>('3d');
+  const [playing, setPlaying] = useState(false);
+  const [focus, setFocus] = useState<string | null>(null);
+  useEffect(() => {
+    setGl(hasWebGL());
+    setPlaying(!prefersReducedMotion());
+  }, []);
+  const label = t('plan.boardLabel', { board: board.name });
+  const describe = (p: Pose) => ({ ports: p.ports.map(slot).join('+'), name: shortName(p.module), purpose: plan.parts[p.part]?.purpose ?? '' });
+  const flat = <BoardDiagram board={board} ports={ports} />;
+  const in3d = gl && view === '3d';
   return (
     <div className="pv-body">
       <section className="pv-card">
@@ -119,14 +160,69 @@ export function BoardInstall({ plan, onBoard, busy }: { plan: Plan; onBoard: (bo
             options={[...BOARDS].sort((a, b) => portCount(a) - portCount(b)).map((b) => ({ value: b.id, label: t('plan.boardShort', { n: String(portCount(b)) }), disabled: busy }))}
           />
         </div>
-        <p className="pv-board-name">{board.name}</p>
+        <div className="pv-card__head">
+          <p className="pv-board-name">{board.name}</p>
+          {gl && (
+            <div className="pv-view">
+              {in3d && (
+                <IconButton
+                  size="sm"
+                  label={playing ? t('plan.handsPause') : t('plan.handsPlay')}
+                  icon={playing ? <Pause size={16} /> : <Play size={16} />}
+                  pressed={playing}
+                  onClick={() => setPlaying(!playing)}
+                />
+              )}
+              <Segmented size="sm" label={t('plan.view')} value={view} onChange={setView} options={[{ value: '3d', label: t('plan.view3d') }, { value: 'flat', label: t('plan.viewFlat') }]} />
+            </div>
+          )}
+        </div>
         {!ports.ok && <NoFit ports={ports} onBoard={onBoard} />}
-        <BoardDiagram board={board} ports={ports} />
+        {in3d ? (
+          <Safe fallback={flat}>
+            <Suspense fallback={flat}>
+              <Board3D board={board} ports={ports} describe={describe} focus={focus} onFocus={setFocus} playing={playing} label={label} />
+            </Suspense>
+          </Safe>
+        ) : (
+          flat
+        )}
+        <HandsList plan={plan} ports={ports} focus={focus} onFocus={setFocus} />
       </section>
       <section className="pv-card">
         <h3 className="pv-h">{t('plan.parts')}</h3>
-        <PartsList plan={plan} ports={ports} board={board} />
+        <PartsList plan={plan} ports={ports} board={board} focus={focus} onFocus={setFocus} />
       </section>
+    </div>
+  );
+}
+
+/** What the children do with each input module of the plan, one line a module, with its port. */
+function HandsList({ plan, ports, focus, onFocus }: { plan: Plan; ports: PortsResult; focus: string | null; onFocus: (m: string | null) => void }) {
+  const t = useT(creatorMessages);
+  const rows = partCounts(plan.parts).filter((c) => handAction(c.module));
+  if (!rows.length) return null;
+  const portsOf = (module: string) =>
+    ports.ok
+      ? ports.placements
+          .filter((p) => p.module === module)
+          .map((p) => p.ports.map(slot).join('+'))
+          .join(', ')
+      : '';
+  return (
+    <div className="pv-hands">
+      <h4 className="pv-h">{t('plan.hands')}</h4>
+      <ul>
+        {rows.map((c) => (
+          <li key={c.module} className={focus === c.module ? 'is-focus' : undefined} data-hand={c.module} style={{ borderLeftColor: moduleColour(c.module) }} onMouseEnter={() => onFocus(c.module)} onMouseLeave={() => onFocus(null)}>
+            <span className="pv-hands__name">
+              {shortName(c.module)}
+              {portsOf(c.module) && <span className="pv-hands__port tnum"> · {t('plan.portsAt', { ports: portsOf(c.module) })}</span>}
+            </span>
+            <span className="pv-hands__do">{t(`use.${c.module}` as Parameters<typeof t>[0])}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -239,7 +335,7 @@ export function BoardDiagram({ board, ports }: { board: BoardDef; ports: PortsRe
   );
 }
 
-function PartsList({ plan, ports, board }: { plan: Plan; ports: PortsResult; board: BoardDef }) {
+function PartsList({ plan, ports, board, focus, onFocus }: { plan: Plan; ports: PortsResult; board: BoardDef; focus?: string | null; onFocus?: (m: string | null) => void }) {
   const t = useT(creatorMessages);
   const counts = partCounts(plan.parts);
   const used = plan.parts.reduce((n, p) => n + (moduleById(p.module)?.ports ?? 0), 0);
@@ -255,10 +351,13 @@ function PartsList({ plan, ports, board }: { plan: Plan; ports: PortsResult; boa
       {counts.length === 0 && <p className="pv-total">{t('plan.noParts')}</p>}
       <ul className="pv-parts">
         {counts.map((c) => (
-          <li key={c.module} className="pv-part">
+          <li key={c.module} className={`pv-part${focus === c.module ? ' is-focus' : ''}`} onMouseEnter={() => onFocus?.(c.module)} onMouseLeave={() => onFocus?.(null)}>
             <span className="pv-part__count tnum">{c.count}×</span>
             <span className="pv-part__text">
-              <span className="pv-part__name">{moduleById(c.module)?.name ?? c.module}</span>
+              <span className="pv-part__name">
+                <i className="pv-dot" style={{ background: moduleColour(c.module) }} aria-hidden="true" />
+                {moduleById(c.module)?.name ?? c.module}
+              </span>
               <span className="pv-part__purpose">{c.purposes.join('; ')}</span>
             </span>
             {portsOf(c.module) && <span className="pv-part__ports tnum">{t('plan.portsAt', { ports: portsOf(c.module) })}</span>}

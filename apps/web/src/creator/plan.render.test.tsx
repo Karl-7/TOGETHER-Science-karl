@@ -55,6 +55,14 @@ describe('planning conversation (render)', () => {
     expect(html).toContain('9 modules in 12 of 12 ports');
   });
 
+  it('says what the children do with each input module, and nothing for the outputs', () => {
+    const html = renderToStaticMarkup(<PlanChat {...props()} />);
+    expect(html).toContain('What the children do');
+    for (const m of ['distance_sensor', 'icm40608', 'rotary_encoder', 'button']) expect(html).toContain(`data-hand="${m}"`);
+    for (const m of ['speaker', 'neopixel', 'st7735_tft']) expect(html).not.toContain(`data-hand="${m}"`);
+    expect(html).toContain('it measures the distance straight above it');
+  });
+
   it('says why the parts do not fit and offers the smallest board that does', () => {
     const html = renderToStaticMarkup(<PlanChat {...props({ plan: { ...kit, board: '4port' } })} />);
     expect(html).toContain('These parts need 12 ports and this board has 3.');
