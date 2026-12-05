@@ -21,13 +21,9 @@ export function ActionPictogram({ needs }: { needs: string[] }) {
   if (needs.length <= 1) return picture;
   // Extra modules sit in a row under the picture, not on top of the ring.
   return (
-    <div style={{ display: 'grid', justifyItems: 'center', gap: 12 }}>
+    <div className="pic-stack">
       {picture}
-      <span
-        className="pic__extras"
-        aria-hidden="true"
-        style={{ position: 'static', display: 'flex', justifyContent: 'center', gap: 10 }}
-      >
+      <span className="pic__extras" aria-hidden="true">
         {needs.slice(1).map((n) => (
           <span key={n} className="pic__mini"><KitIcon id={n} size={34} decorative /></span>
         ))}
