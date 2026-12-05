@@ -18,6 +18,8 @@ export interface LabAdapter {
   close(): Promise<void> | void;
   /** Write one labbase `fx` frame to the board (Web Serial only). False when it cannot be sent. */
   sendFx?(value: string): boolean;
+  /** Web Serial: the port picker, from a click. `connect()` only opens a port this site was already allowed. */
+  requestPermission?(): Promise<void>;
   /** Runtime adapters declare the evidence source of everything they emit. */
   readonly source?: SourceKind;
 }

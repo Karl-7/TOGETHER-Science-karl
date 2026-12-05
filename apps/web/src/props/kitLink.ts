@@ -112,6 +112,10 @@ export async function connectSerial(): Promise<void> {
   if (!webSerialAvailable()) throw new Error('USB needs Chrome or Edge on a computer.');
   const { adapter } = await createAdapter('serial');
   await adapter.connect();
+  // No port allowed for this site yet: show the browser's port picker (still inside the click that asked for USB).
+  const status = (adapter as unknown as { status?: unknown }).status;
+  const waiting = typeof status === 'object' && status !== null && (status as { state?: unknown }).state === 'permission-required';
+  if (waiting && adapter.requestPermission) await adapter.requestPermission();
   serialOff?.();
   void serial?.close();
   serial = adapter;
