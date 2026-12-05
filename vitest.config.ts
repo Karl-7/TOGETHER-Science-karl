@@ -17,6 +17,7 @@ export default defineConfig({
       '@together/discovery': r('./packages/discovery/src/index.ts'),
       '@together/conformance': r('./packages/conformance/src/index.ts'),
       '@together/authoring': r('./packages/authoring/src/index.ts'),
+      '@together/labspec': r('./packages/labspec/src/index.ts'),
     },
   },
   test: {

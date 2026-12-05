@@ -52,6 +52,9 @@
       ],
       "@together/conformance": [
         "packages/conformance/src/index.ts"
+      ],
+      "@together/labspec": [
+        "packages/labspec/src/index.ts"
       ]
     }
   }

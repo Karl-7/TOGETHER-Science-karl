@@ -1,0 +1,12 @@
+{
+  "name": "@together/labspec",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "LabSpec: the declarative format for interactive labs, its validator and a safe expression evaluator",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

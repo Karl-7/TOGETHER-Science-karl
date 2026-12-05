@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest';
+import { EXAMPLE_LABS, compileExpr, compileLab, exprError, validateLabSpec, type LabSpec } from './index';
+
+const ev = (src: string, scope: Record<string, number> = {}) => compileExpr(src, Object.keys(scope))(scope);
+
+describe('compileExpr', () => {
+  it('follows arithmetic precedence', () => {
+    expect(ev('1 + 2 * 3')).toBe(7);
+    expect(ev('(1 + 2) * 3')).toBe(9);
+    expect(ev('2 ^ 3 ^ 2')).toBe(512);
+    expect(ev('-2 ^ 2')).toBe(-4);
+    expect(ev('10 % 4')).toBe(2);
+    expect(ev('8 / 2 / 2')).toBe(2);
+    expect(ev('.5 + 1e-1')).toBeCloseTo(0.6);
+  });
+
+  it('supports comparison, logic and the ternary', () => {
+    expect(ev('3 > 2')).toBe(1);
+    expect(ev('3 <= 2')).toBe(0);
+    expect(ev('x > 1 ? 10 : 20', { x: 2 })).toBe(10);
+    expect(ev('x > 1 ? 10 : x > 0 ? 5 : 0', { x: 0.5 })).toBe(5);
+    expect(ev('1 && 0 || 1')).toBe(1);
+    expect(ev('!0')).toBe(1);
+  });
+
+  it('provides math functions and constants', () => {
+    expect(ev('sin(pi / 2)')).toBeCloseTo(1);
+    expect(ev('clamp(5, 0, 3)')).toBe(3);
+    expect(ev('lerp(0, 10, 0.25)')).toBe(2.5);
+    expect(ev('smoothstep(0, 1, 0.5)')).toBe(0.5);
+    expect(ev('max(1, 7, 3)')).toBe(7);
+    expect(ev('pow(2, 10)')).toBe(1024);
+    expect(ev('sqrt(x)', { x: 16 })).toBe(4);
+  });
+
+  it('always returns a finite number', () => {
+    expect(ev('1 / 0')).toBe(0);
+    expect(ev('sqrt(-1)')).toBe(0);
+    expect(ev('log(0)')).toBe(0);
+  });
+
+  it('rejects unknown names, property access and code', () => {
+    expect(exprError('foo + 1', ['x'])).toMatch(/Unknown name "foo"/);
+    expect(exprError('x.constructor', ['x'])).not.toBeNull();
+    expect(exprError('constructor', [])).toMatch(/Unknown name/);
+    expect(exprError('alert(1)', [])).toMatch(/Unknown function/);
+    expect(exprError('x["a"]', ['x'])).not.toBeNull();
+    expect(exprError('(() => 1)()', [])).not.toBeNull();
+    expect(exprError('x = 1', ['x'])).not.toBeNull();
+    expect(exprError('sin', [])).toMatch(/is a function/);
+    expect(exprError('sin(1, 2)', [])).toMatch(/takes 1 argument/);
+    expect(exprError('1 +', [])).not.toBeNull();
+    expect(exprError('(1', [])).not.toBeNull();
+    expect(exprError('1 2', [])).not.toBeNull();
+    expect(exprError('', [])).not.toBeNull();
+    expect(exprError('1'.repeat(400), [])).toMatch(/longer than/);
+    expect(exprError('('.repeat(60) + '1' + ')'.repeat(60), [])).toMatch(/nested too deeply/);
+  });
+
+  it('reads only own scope values', () => {
+    const fn = compileExpr('toString', ['toString']);
+    expect(fn({})).toBe(0);
+  });
+});
+
+describe('EXAMPLE_LABS', () => {
+  it('are all valid and survive validation unchanged', () => {
+    expect(EXAMPLE_LABS.length).toBeGreaterThanOrEqual(3);
+    for (const lab of EXAMPLE_LABS) {
+      const r = validateLabSpec(lab);
+      if (!r.ok) throw new Error(`${lab.id}: ${r.errors.join('; ')}`);
+      expect(r.spec).toEqual(lab);
+    }
+  });
+
+  it('evaluate to finite values every frame', () => {
+    for (const lab of EXAMPLE_LABS) {
+      const rt = compileLab(lab);
+      for (const input of [lab.input.min, (lab.input.min + lab.input.max) / 2, lab.input.max]) {
+        for (const t of [0, 0.37, 5]) {
+          const s = rt.scope(input, rt.initialControls(), t);
+          for (const r of lab.readouts) expect(Number.isFinite(rt.expr(r.expr)(s))).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('pendulum period follows 2*pi*sqrt(L/g)', () => {
+    const lab = EXAMPLE_LABS[0]!;
+    const rt = compileLab(lab);
+    const s = rt.scope(60, { g: 9.8 }, 0);
+    expect(s.L).toBeCloseTo(1.5);
+    expect(s.period).toBeCloseTo(2 * Math.PI * Math.sqrt(1.5 / 9.8));
+  });
+});
+
+const base = (): Record<string, unknown> => JSON.parse(JSON.stringify(EXAMPLE_LABS[0]));
+
+describe('validateLabSpec', () => {
+  it('rejects non-objects and missing essentials', () => {
+    expect(validateLabSpec(null).ok).toBe(false);
+    expect(validateLabSpec([]).ok).toBe(false);
+    const r = validateLabSpec({});
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.errors.some((e) => e.startsWith('title'))).toBe(true);
+      expect(r.errors.some((e) => e.startsWith('input.kind'))).toBe(true);
+    }
+  });
+
+  it('reports bad expressions with their path', () => {
+    const x = base();
+    (x.variables as { expr: string }[])[1]!.expr = 'L / gravity';
+    const r = validateLabSpec(x);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors[0]).toMatch(/^variables\[1\]\.expr: Unknown name "gravity"/);
+  });
+
+  it('lets a variable use only earlier variables', () => {
+    const x = base();
+    (x.variables as { expr: string }[])[0]!.expr = 'period * 2';
+    expect(validateLabSpec(x).ok).toBe(false);
+  });
+
+  it('rejects reserved and duplicate ids', () => {
+    const x = base();
+    (x.controls as { id: string }[])[0]!.id = 'sin';
+    expect(validateLabSpec(x).ok).toBe(false);
+    const y = base();
+    (y.controls as { id: string }[])[1]!.id = 'amplitude';
+    expect(validateLabSpec(y).ok).toBe(false);
+    const z = base();
+    (z.controls as { id: string }[])[0]!.id = '__proto__';
+    expect(validateLabSpec(z).ok).toBe(false);
+  });
+
+  it('clamps and sanitizes recoverable problems', () => {
+    const x = base();
+    x.id = 'Not A Slug!';
+    x.title = '  Pendulum\u0000 lab — length  ';
+    x.topic = 'astrology';
+    x.input = { kind: 'distance', label: 'Hand', min: 60, max: 5, unit: 'cm' };
+    (x.controls as Record<string, unknown>[])[0] = { id: 'amplitude', label: 'Angle', min: 40, max: 5, step: -1, value: 999 };
+    const scene = x.scene as { background: string; objects: Record<string, unknown>[] };
+    scene.background = 'neon';
+    scene.objects[4]!.color = 'url(javascript:alert(1))';
+    scene.objects.push({ type: 'particles', count: 1e9, speed: 3, spread: '0.5', color: '#ABC', region: [0, 0, 100, 62.5] });
+    x.facts = [{ text: 'A fact.', source: 'javascript:alert(1)' }, 'Plain string fact', { text: '' }];
+    const r = validateLabSpec(x);
+    if (!r.ok) throw new Error(r.errors.join('; '));
+    const s: LabSpec = r.spec;
+    expect(s.id).toBe('not-a-slug');
+    expect(s.title).toBe('Pendulum lab, length');
+    expect(s.topic).toBe('other');
+    expect([s.input.min, s.input.max]).toEqual([5, 60]);
+    expect(s.controls[0]).toMatchObject({ min: 5, max: 40, value: 40 });
+    expect(s.controls[0]!.step).toBeGreaterThan(0);
+    expect(s.scene.background).toBe('lab');
+    expect((s.scene.objects[4] as { color: string }).color).toBe('slate');
+    const p = s.scene.objects.at(-1)!;
+    expect(p).toMatchObject({ type: 'particles', count: 400, speed: '3', color: '#abc' });
+    expect(s.facts).toEqual([{ text: 'A fact.' }, { text: 'Plain string fact' }]);
+  });
+
+  it('caps list lengths and string lengths', () => {
+    const x = base();
+    x.title = 'x'.repeat(500);
+    x.readouts = Array.from({ length: 20 }, () => ({ label: 'L', expr: 'L' }));
+    const r = validateLabSpec(x);
+    if (!r.ok) throw new Error(r.errors.join('; '));
+    expect(r.spec.title.length).toBeLessThanOrEqual(80);
+    expect(r.spec.readouts.length).toBe(6);
+  });
+
+  it('rejects unknown scene object types', () => {
+    const x = base();
+    (x.scene as { objects: unknown[] }).objects.push({ type: 'script', src: 'x' });
+    const r = validateLabSpec(x);
+    expect(r.ok).toBe(false);
+  });
+});
