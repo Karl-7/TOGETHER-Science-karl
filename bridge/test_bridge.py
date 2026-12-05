@@ -376,6 +376,166 @@ class LedTest(unittest.TestCase):
         self.assertIn("no light module", json.loads(c.queue.get_nowait())["message"])
 
 
+FIXTURES = b.REPO / "fixtures" / "labbase"
+
+
+class LabbaseDecodeTest(unittest.TestCase):
+    """Shared with packages/runtime/src/labbase.test.ts: both decoders must give the fixture's values."""
+
+    def test_fixture_cases(self):
+        for case in json.loads((FIXTURES / "decode.json").read_text(encoding="utf-8")):
+            dec = b.LabbaseDecoder()
+            for line, expected in zip(case["lines"], case["expect"]):
+                if line["key"] == "s":
+                    got = dec.decode_sensor(line["value"], b.OUT_OF_RANGE_MM)
+                else:
+                    one = dec.decode_zones(line["value"], 8, 8, b.OUT_OF_RANGE_MM)
+                    got = [one] if one else []
+                with self.subTest(case=case["name"], line=line["value"][-1]):
+                    self.assertEqual([o.channel for o in got], [e["channel"] for e in expected])
+                    for o, e in zip(got, expected):
+                        self.assertEqual(o.quality, e["quality"])
+                        self.assertAlmostEqual(o.t, e["t"], places=6)
+                        if isinstance(e["value"], list):
+                            for x, y in zip(o.value, e["value"]):
+                                self.assertAlmostEqual(x, y, places=6)
+                        else:
+                            self.assertEqual(o.value, e["value"])
+
+    def test_values_follow_the_registry_definitions(self):
+        dec = b.LabbaseDecoder()
+        v = [200, 0.0, 0.0, -1.0, 1.5, 0, 0, 3, 0, 0, 0, 0, 0, 5000]
+        got = {o.channel: o.value for o in dec.decode_sensor(v, b.OUT_OF_RANGE_MM)}
+        self.assertAlmostEqual(got["imu.tilt"], 180.0)  # face down
+        self.assertEqual(got["imu.gyro"], [1.5, 0, 0])
+        self.assertEqual(got["labbase.raw"], v)
+
+
+class LabbaseFxTest(unittest.TestCase):
+    def test_fixture_grammar(self):
+        for case in json.loads((FIXTURES / "fx.json").read_text(encoding="utf-8")):
+            with self.subTest(case["name"]):
+                self.assertEqual(b.fx_error(case["value"]) is None, case["ok"], b.fx_error(case["value"]))
+
+    def test_validate_command_rejects_whole_command(self):
+        self.assertIsNone(b.validate_command({"type": "fx", "value": "z1;m100"}))
+        self.assertIn("m999", b.validate_command({"type": "fx", "value": "z1;m999"}))
+        self.assertIsNotNone(b.validate_command({"type": "fx"}))
+        self.assertIsNotNone(b.validate_command({"type": "fx", "value": 5}))
+
+    def test_merge_keeps_the_newest_token_of_each_kind(self):
+        self.assertEqual(b.fx_merge(None, "m10;t440,100"), "m10;t440,100")
+        self.assertEqual(b.fx_merge("m10;t440,100;b1ff0000", "m20;b2000000;b1000000"), "t440,100;m20;b2000000;b1000000")
+
+
+class LabbaseStationTest(unittest.TestCase):
+    def _bridge(self, *argv, can_act=True):
+        class Fake(b.Source):
+            def __init__(self):
+                super().__init__(lambda a: None, lambda s, d: None)
+                self.can_act = can_act
+                self.sent = []
+                self.gate = None
+
+            def send_action(self, key, value, timeout=2.0):
+                self.sent.append((key, value))
+                if self.gate is not None:
+                    self.gate.wait(2)
+                return {"ok": True}
+
+        bridge = b.Bridge(b.build_parser().parse_args(list(argv)), REGISTRY)
+        bridge.source = Fake()
+        return bridge
+
+    def test_firmware_name_places_the_composed_modules(self):
+        bridge = self._bridge("--firmware-name", "labbase")
+        inst = bridge.resolver.instances
+        self.assertEqual(inst["led"], "neopixel")
+        self.assertEqual(inst["knob"], "rotary_encoder")
+        bridge._refresh_profile(announce=False)
+        mods = {m["instance"]: m for m in bridge.profile["modules"]}
+        self.assertEqual(mods["knob"]["ports"], [1, 2])
+        self.assertEqual(mods["labbase"]["moduleId"], "labbase")
+
+    def test_boot_report_with_the_whole_composition_is_recognised(self):
+        bridge = self._bridge()
+        boot = [{"instance": i, "module": m, "ok": True} for i, m in
+                (("knob", "rotary_encoder"), ("scr", "st7735_tft"), ("dist", "distance_sensor"), ("imu", "icm40608"),
+                 ("led", "neopixel"), ("mot", "dc_motor"), ("b1", "button"), ("b2", "button"), ("spk", "speaker"))]
+        bridge.loop = None
+        bridge.normalizer = b.Normalizer(REGISTRY, bridge.resolver, "st", "physical-live")
+        bridge._boot({"modules": boot[:4]})  # part of it is not labbase
+        self.assertFalse(bridge.resolver.has_module("labbase"))
+        bridge._boot({"modules": boot})
+        self.assertTrue(bridge.resolver.has_module("labbase"))
+
+    def test_s_and_z_lines_become_the_channels_the_experiences_read(self):
+        bridge = self._bridge("--firmware-name", "labbase")
+        n = b.Normalizer(REGISTRY, bridge.resolver, "st", "physical-live")
+        s = n.normalize(arrival(event("s", [90, 0, 0, 1, 0, 0, 0, 4, 1, 1, 0, 0, 0, 2000])))
+        self.assertEqual({x["channelId"] for x in s},
+                         {"labbase.raw", "tof.min_distance", "imu.accel", "imu.gyro", "imu.pitch", "imu.roll",
+                          "imu.tilt", "knob.position", "button.pressed"})
+        self.assertTrue(all(x["clockDomain"] == "device-monotonic" and x["t"] == 2.0 for x in s))
+        self.assertEqual({x["channelId"]: x["unit"] for x in s}["imu.accel"], "g0")
+        z = n.normalize(arrival(event("z", [0] * 63 + [700])))
+        self.assertEqual(z[0]["channelId"], "tof.zones")
+        self.assertEqual(z[0]["value"]["values"][63], 700)
+        self.assertIsNone(z[0]["value"]["values"][0])
+
+    def test_without_labbase_the_same_lines_are_ignored(self):
+        n, _ = normalizer()
+        self.assertEqual(n.normalize(arrival(event("s", [90, 0, 0, 1, 0, 0, 0, 4, 1, 1, 0, 0, 0, 2000]))), [])
+        self.assertEqual(n.normalize(arrival(event("z", [0] * 64))), [])
+
+    def test_led_works_on_labbase(self):
+        bridge = self._bridge("--firmware-name", "labbase")
+        self.assertEqual(b.led_action(1, 2, 3, bridge.resolver.instances), ("led_fill", {"r": 1, "g": 2, "b": 3}))
+
+    def test_fx_goes_to_the_board_only_on_labbase(self):
+        for argv, forwarded in ((("--firmware-name", "labbase"), True), (("--module", "neopixel:led:7"), False)):
+            bridge = self._bridge(*argv)
+
+            async def scenario():
+                bridge.loop = asyncio.get_running_loop()
+                c = b.Client(None, asyncio.Queue())
+                await bridge._fx(c, "m100;t440,100")
+                return c
+
+            c = asyncio.run(scenario())
+            self.assertEqual(bridge.source.sent, [("fx", "m100;t440,100")] if forwarded else [])
+            if not forwarded:
+                self.assertIn("not running the labbase firmware", json.loads(c.queue.get_nowait())["message"])
+
+    def test_fx_keeps_one_in_flight_and_merges_the_ones_waiting(self):
+        bridge = self._bridge("--firmware-name", "labbase")
+        bridge.source.gate = threading.Event()
+
+        async def scenario():
+            bridge.loop = asyncio.get_running_loop()
+            c = b.Client(None, asyncio.Queue())
+            first = asyncio.create_task(bridge._fx(c, "m10"))
+            await asyncio.sleep(0.05)
+            await bridge._fx(c, "m20;t440,50")
+            await bridge._fx(c, "m30")
+            self.assertEqual(bridge.source.sent, [("fx", "m10")])
+            bridge.source.gate.set()
+            await first
+
+        asyncio.run(scenario())
+        self.assertEqual(bridge.source.sent, [("fx", "m10"), ("fx", "t440,50;m30")])
+
+    def test_fx_is_read_only_on_rehearsal_sources(self):
+        bridge = self._bridge("--firmware-name", "labbase", can_act=False)
+
+        async def scenario():
+            bridge.loop = asyncio.get_running_loop()
+            await bridge._fx(b.Client(None, asyncio.Queue()), "z1")
+
+        asyncio.run(scenario())
+        self.assertEqual(bridge.source.sent, [])
+
+
 class CourseSimulateTest(unittest.TestCase):
     EXPECTED = {"tof.min_distance", "tof.zones", "imu.pitch", "imu.roll", "imu.tilt", "mic.level",
                 "climate.temperature", "co2.ppm", "soil.moisture", "knob.position", "button.pressed"}
