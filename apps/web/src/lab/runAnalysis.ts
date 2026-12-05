@@ -200,8 +200,8 @@ function modelComparison(manifest: ExperimentManifest, conditions: Record<string
     const pct = Math.abs(diff / theory) * 100;
     const u = measured.uncertainty ?? 0;
     verdict = Math.abs(diff) <= 2 * u
-      ? `Agrees with theory within the uncertainty (${pct.toFixed(1)} % apart).`
-      : `Differs from theory by ${pct.toFixed(1)} %, more than the uncertainty explains.`;
+      ? `Agrees within the uncertainty (${pct.toFixed(1)} % apart).`
+      : `Differs by ${pct.toFixed(1)} %, more than the uncertainty explains.`;
   }
   return { label: model.label, value: theory, unit: model.output.unit, verdict };
 }

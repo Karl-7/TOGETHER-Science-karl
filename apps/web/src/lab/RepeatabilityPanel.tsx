@@ -99,7 +99,7 @@ function BiasChart({ summary, unit }: { summary: RepeatSummary; unit: string }) 
   return (
     <figure className="lab-repchart">
       <figcaption className="sr-only">{t('rep.chart')}</figcaption>
-      <ul className="lab-legend" aria-label="Legend">
+      <ul className="lab-legend" aria-label={t('legend')}>
         <li><svg width="22" height="12" aria-hidden="true"><circle cx="11" cy="6" r="4.5" className="lab-rep-dot" /></svg><span>{t('rep.legendBias')}</span> <span className="lab-legend-class">derived, points</span></li>
         <li><svg width="22" height="12" aria-hidden="true"><path d="M11 1 V11 M7 1 H15 M7 11 H15" className="lab-rep-bar" /></svg><span>{t('rep.legendSpread')}</span> <span className="lab-legend-class">derived, bars (±MAD)</span></li>
         <li><svg width="22" height="12" aria-hidden="true"><line x1="1" y1="6" x2="21" y2="6" className="lab-rep-zero" /></svg><span>{t('rep.zero')}</span></li>

@@ -20,7 +20,6 @@ export function PredictStep({ prompt, prediction, skipped, locked, onCommit, onC
     return (
       <div className="lab-predicted" aria-live="polite">
         <p className="lab-predicted-text">
-          <span className="lab-muted">{t('predict.yours')}</span>
           <strong>{prediction ? `${prediction.value}${prediction.unit ? ` ${prediction.unit}` : ''}` : t('predict.skipped')}</strong>
         </p>
         {locked
@@ -81,7 +80,7 @@ export function TrialFields({ manifest, vars, inputs, setInput, disabled, option
         return (
           <div key={v.id} className="lab-field">
             <label className="lab-field-label" htmlFor={`lab-in-${v.id}`}>
-              {v.label}{optional ? <span className="lab-muted"> ({t('trial.optional')})</span> : null}
+              {v.label}
             </label>
             <span className="lab-field-row">
               <input id={`lab-in-${v.id}`} type="number" inputMode="decimal" disabled={disabled}

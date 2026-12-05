@@ -84,7 +84,7 @@ export function Investigate({ manifest, report, trials, focus, onPick, locked, o
       {!done.length && <p className="lab-empty">{t('graph.empty')}</p>}
       {repeat && summary && <RepeatabilityPanel summary={summary} unit={refVar?.unit ?? 'mm'} />}
       {repeat && overlay.length > 0 && (
-        <TracePlot title="All trials overlaid" traces={overlay} xLabel={t('graph.time')} yLabel={`Distance (${done[0]?.samples[0]?.unit ?? 'mm'})`} height={200} />
+        <TracePlot title={t('graph.allTrials')} traces={overlay} xLabel={t('graph.time')} yLabel={`Distance (${done[0]?.samples[0]?.unit ?? 'mm'})`} height={200} />
       )}
       {!repeat && done.length > 0 && <ComparePanel manifest={manifest} report={report} trials={trials} />}
       {!repeat && theory && focus && focus.state === 'completed' && (

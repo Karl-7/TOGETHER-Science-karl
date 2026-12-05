@@ -63,13 +63,17 @@ export function SourceLine({ view, rateHz, value, unit, compact, action, review 
   const mode = statusMode(view);
   const words = statusWords(t, view, rateHz, fmtRate);
   const modeWord = view.mode ? t(MODE_KEY[view.mode]) : '';
-  const label = view.status === 'lost' ? t('status.disconnected') : view.status === 'failed' ? t('status.failed') : undefined;
+  // Rehearsal and recorded files have no instrument to find: while they start, keep their own mode (and its
+  // screen-reader description) and say in words that the first reading has not arrived.
+  const ownMode = (view.status === 'waiting' || view.status === 'connecting') && view.mode && view.mode !== 'live';
+  const label = view.status === 'lost' ? t('status.disconnected') : view.status === 'failed' ? t('status.failed')
+    : ownMode ? t('status.waiting') : undefined;
   const detail = view.status === 'receiving' || view.status === 'stale' || view.status === 'ended' ? words
     : view.status === 'lost' ? `${modeWord} · ${t('readout.frozen')} ${view.ageS !== null ? t('readout.old', { age: ageText(view.ageS) }) : ''}`
       : view.status === 'waiting' || view.status === 'connecting' ? modeWord : undefined;
   return (
     <div className="lab-sourceline" data-status={view.status} data-mode={view.mode ?? undefined} data-compact={compact || undefined}>
-      <StatusLine mode={mode} label={label} detail={detail} size="sm" action={action} announce={false} />
+      <StatusLine mode={ownMode ? modeFromSource(SOURCE_OF_MODE[view.mode!]) : mode} label={label} detail={detail} size="sm" action={action} announce={false} />
       {view.hasSamples && <Reading view={view} value={value} unit={unit} />}
     </div>
   );

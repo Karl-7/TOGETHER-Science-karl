@@ -27,7 +27,7 @@ export function Conclude({ manifest, trials, prediction, explanation, setExplana
   return (
     <div className="lab-conclude">
       <section aria-labelledby="lab-conclude-h">
-        <h2 id="lab-conclude-h" className="lab-section-h">{t('conclude.title')}</h2>
+        <h2 id="lab-conclude-h" className="sr-only">{t('conclude.title')}</h2>
         <p className="lab-question">{manifest.learning.question}</p>
         {prediction && <p className="lab-muted">{t('conclude.predicted', { p: `${prediction.value}${prediction.unit ? ` ${prediction.unit}` : ''}` })}</p>}
         <label className="lab-field" htmlFor="lab-explanation">

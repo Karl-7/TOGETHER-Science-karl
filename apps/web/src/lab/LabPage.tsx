@@ -80,7 +80,6 @@ function Chooser() {
   return (
     <main className="lab lab-chooser">
       <h1>{t('choose.title')}</h1>
-      <p className="lab-muted">{t('choose.lead')}</p>
       {!entries ? <p aria-busy="true">{t('loading')}…</p> : (
         <ul className="lab-chooser-list">
           {entries.map((e) => (
@@ -364,7 +363,8 @@ function Lab({ manifest, manifestHash, draft, demo, rehearsalOnly }: { manifest:
           : { state: 'idle' as const };
   const latest = latestNumeric(showing.samples);
   const remaining = Math.max(0, manifest.acquisition.durationS - elapsed);
-  const sceneSource = reviewing ? selected!.source : station.source ?? 'synthetic-fixture';
+  // Before any sample arrives the scene is a drawing of the apparatus, not data: label it as the model.
+  const sceneSource = reviewing ? selected!.source : station.source ?? 'theoretical';
 
   const addNote = () => {
     if (!selected || !noteText.trim()) return;
@@ -481,7 +481,7 @@ function Lab({ manifest, manifestHash, draft, demo, rehearsalOnly }: { manifest:
           <button type="button" className="lab-btn" disabled={!noteText.trim()} onClick={addNote}>{t('result.addNote')}</button>
         </div>
       </div>
-      {!compact && (
+      {!compact && view !== 'result' && (
         <div className="lab-result-actions-row">
           <Button variant="primary" onClick={newTrial}>{t('result.new')}</Button>
           <Button variant="secondary" onClick={() => setView('result')}>{t('result.finish')}</Button>
@@ -522,7 +522,7 @@ function Lab({ manifest, manifestHash, draft, demo, rehearsalOnly }: { manifest:
   const investigate = (
     <Investigate manifest={manifest} report={report} trials={trials} focus={selected ?? lastTrial} locked={!!recording} onSelectSymbol={setHighlight}
       onPick={(x) => { if (lengthVar) { setInputs((c) => ({ ...c, [lengthVar.id]: String(x) })); setView('experiment'); setSelectedId(null); } }}>
-      {compact ? livePlot : null}
+      {compact && !reviewing ? livePlot : null}
     </Investigate>
   );
 
@@ -550,7 +550,7 @@ function Lab({ manifest, manifestHash, draft, demo, rehearsalOnly }: { manifest:
     { value: 'graph' as const, label: `${t('view.graph')}${trials.length ? ` (${trials.length})` : ''}` },
     { value: 'result' as const, label: t('view.result') },
   ];
-  const tabsEl = <Tabs id="lab-view" label={t('view.label')} tabs={tabs} value={view} onChange={setView} stretch={compact} size="sm" />;
+  const tabsEl = <Tabs id="lab-view" label={t('view.label')} tabs={tabs} value={view} onChange={setView} stretch={compact} size={compact ? 'md' : 'sm'} />;
   const reviewBar = reviewing ? (
     <div className="lab-reviewbar">
       <span>{t('result.reviewing', { n: selected!.index })}</span>
@@ -565,7 +565,7 @@ function Lab({ manifest, manifestHash, draft, demo, rehearsalOnly }: { manifest:
       {resumed && !recording && (
         <p className="lab-banner lab-banner-quiet">
           {t('resume.resumed')} <button type="button" className="lab-linkbtn" onClick={startOver}>{t('resume.startOver')}</button>
-          <button type="button" className="lab-linkbtn" aria-label="Dismiss" onClick={() => setResumed(false)}>×</button>
+          <button type="button" className="lab-linkbtn" aria-label={t('dismiss')} onClick={() => setResumed(false)}>×</button>
         </p>
       )}
     </>
@@ -588,7 +588,7 @@ function Lab({ manifest, manifestHash, draft, demo, rehearsalOnly }: { manifest:
         </header>
         {banners}
         <div className="lab-m-scene">{scene}</div>
-        <div className="lab-m-status">{sourceLine}</div>
+        {sv.status !== 'none' && <div className="lab-m-status">{sourceLine}</div>}
         <div className="lab-m-tabs">{tabsEl}</div>
         <TabPanel tabs="lab-view" value="experiment" active={view === 'experiment'} className="lab-m-panel">
           {reviewBar}
@@ -596,17 +596,18 @@ function Lab({ manifest, manifestHash, draft, demo, rehearsalOnly }: { manifest:
           {predictStep}
           {trialStep}
           {trialsStep}
-          <p className="lab-question-m">{manifest.learning.question}</p>
         </TabPanel>
         <TabPanel tabs="lab-view" value="graph" active={view === 'graph'} className="lab-m-panel">
           {reviewBar}
           {investigate}
         </TabPanel>
         <TabPanel tabs="lab-view" value="result" active={view === 'result'} className="lab-m-panel">{conclude}</TabPanel>
-        <div className="lab-m-action">
-          {action.secondary}
-          {action.primary}
-        </div>
+        {action && (
+          <div className="lab-m-action">
+            {action.secondary}
+            {action.primary}
+          </div>
+        )}
         <Sheet open={sheet === 'source'} onClose={() => setSheet(null)} title={t('source.choose')}>{picker('src-sheet')}</Sheet>
         <Sheet open={sheet === 'values'} onClose={() => setSheet(null)} title={t('trial.moreValues')}>
           <TrialFields manifest={manifest} vars={optionalVars} inputs={inputs} setInput={(id, v) => setInputs((c) => ({ ...c, [id]: v }))} disabled={!!recording} optional />
@@ -616,9 +617,9 @@ function Lab({ manifest, manifestHash, draft, demo, rehearsalOnly }: { manifest:
     );
   }
 
-  function mobileAction(): { primary: JSX.Element; secondary?: JSX.Element } {
+  function mobileAction(): { primary: JSX.Element; secondary?: JSX.Element } | null {
     if (recording) return { primary: recordButton };
-    if (view === 'result') return { primary: <Button variant="secondary" onClick={() => setView('experiment')}>{t('view.experiment')}</Button> };
+    if (view === 'result') return null;
     if (reviewing && selected?.id === lastTrial?.id) {
       return {
         primary: <Button variant="primary" onClick={newTrial}>{t('result.new')}</Button>,
@@ -649,12 +650,12 @@ function Lab({ manifest, manifestHash, draft, demo, rehearsalOnly }: { manifest:
           <h1>{manifest.title}</h1>
           <p className="lab-head-q">{manifest.learning.question}</p>
         </div>
-        <div className="lab-head-source">{sourceLine}</div>
+        {sv.status !== 'none' && <div className="lab-head-source">{sourceLine}</div>}
       </header>
       {banners}
       <div className="lab-body">
         <main className="lab-stage" aria-label={manifest.title}>
-          <div className="lab-stage-bar">{tabsEl}{reviewBar}</div>
+          <div className="lab-stage-bar">{tabsEl}{view !== 'result' && reviewBar}</div>
           <TabPanel tabs="lab-view" value="experiment" active={view === 'experiment'} className="lab-panel-exp">
             {scene}
             {livePlot}
@@ -697,14 +698,14 @@ function RecordButton({ t, innerRef, recording, remaining, readings, blocker, on
   return (
     <div className="lab-record" data-on={recording || undefined}>
       <button id="lab-record" ref={innerRef} type="button" className="lab-record-btn" data-on={recording || undefined}
-        aria-disabled={!recording && !!blocker} aria-describedby="lab-record-why"
+        aria-disabled={!recording && !!blocker} aria-describedby="lab-record-why" aria-keyshortcuts="Space"
         onClick={() => (recording ? onStop() : blocker ? undefined : onRecord())}>
         <span className="lab-record-dot" aria-hidden="true" />
         {recording ? t('record.stop') : t('record.record')}
         {recording && <span className="lab-record-time tnum">{t('record.left', { s: Math.ceil(remaining) })}</span>}
       </button>
       <p id="lab-record-why" className="lab-record-why tnum">
-        {recording ? t('record.readings', { n: readings }) : blocker ?? (compact ? '' : t('record.keys'))}
+        {recording ? t('record.readings', { n: readings }) : blocker ?? ''}
       </p>
     </div>
   );
@@ -713,7 +714,7 @@ function RecordButton({ t, innerRef, recording, remaining, readings, blocker, on
 function SceneBlock({ children, dock, compact }: { children: React.ReactNode; dock?: React.ReactNode; compact: boolean }) {
   return (
     <div className="lab-sceneblock" data-compact={compact || undefined}>
-      {children}
+      <div className="lab-scene-area">{children}</div>
       {dock && <div className="lab-scene-dock">{dock}</div>}
     </div>
   );
