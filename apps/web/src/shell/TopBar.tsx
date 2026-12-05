@@ -8,25 +8,6 @@ import { shellMessages } from './messages';
 
 type Key = MessageKey<typeof shellMessages>;
 
-/** Teacher tools. Not in the main navigation; reached from the footer link and listed in a quiet strip on their own pages. */
-export const TEACHER_LINKS: { to: string; label: Key }[] = [
-  { to: '/library', label: 'nav.library' },
-  { to: '/classroom', label: 'nav.classroom' },
-  { to: '/kits', label: 'nav.kits' },
-  { to: '/studio', label: 'nav.create' },
-  { to: '/lab', label: 'nav.lab' },
-  { to: '/compare', label: 'nav.compare' },
-  { to: '/atlas', label: 'nav.atlas' },
-  { to: '/equations', label: 'nav.equations' },
-  { to: '/evidence', label: 'nav.evidence' },
-  { to: '/sandbox', label: 'nav.sandbox' },
-];
-
-export const isTeacherPath = (pathname: string) =>
-  ['/lab', '/library', '/studio', '/classroom', '/kits', '/compare', '/atlas', '/equations', '/setup', '/evidence', '/sandbox'].some(
-    (p) => pathname === p || pathname.startsWith(`${p}/`),
-  );
-
 export function Wordmark() {
   const t = useT(shellMessages);
   return (
@@ -53,29 +34,17 @@ export function TopBar() {
           <NavLink to="/" end className="topbar__link" aria-current={pathname === '/' || pathname.startsWith('/course') ? 'page' : undefined}>
             {t('nav.courses')}
           </NavLink>
+          <NavLink to="/community" className="topbar__link">{t('nav.community')}</NavLink>
+          <NavLink to="/create" className="topbar__link topbar__link--create">
+            {t('nav.create')}
+            <span className="topbar__badge">{t('nav.creatorBadge')}</span>
+          </NavLink>
         </nav>
         <div className="topbar__tools">
           <SettingsButton />
         </div>
       </div>
-      {isTeacherPath(pathname) && <TeacherStrip />}
     </header>
-  );
-}
-
-function TeacherStrip() {
-  const t = useT(shellMessages);
-  return (
-    <nav className="teachstrip" aria-label={t('footer.teachers')}>
-      <span className="teachstrip__title">{t('footer.teachers')}</span>
-      <ul>
-        {TEACHER_LINKS.map((l) => (
-          <li key={l.to}>
-            <NavLink to={l.to} className="teachstrip__link">{t(l.label)}</NavLink>
-          </li>
-        ))}
-      </ul>
-    </nav>
   );
 }
 
@@ -83,7 +52,8 @@ export function Footer() {
   const t = useT(shellMessages);
   return (
     <footer className="footer">
-      <Link to="/library" className="footer__link">{t('footer.teachers')}</Link>
+      <Link to="/community" className="footer__link">{t('nav.community')}</Link>
+      <Link to="/create" className="footer__link">{t('nav.create')}</Link>
     </footer>
   );
 }
@@ -121,13 +91,6 @@ function SettingsButton() {
             />
           </div>
           <div className="shell-settings__row">
-            <Link
-              to="/library"
-              className="footer__link"
-              onClick={() => setOpen(false)}
-            >
-              {t('footer.teachers')}
-            </Link>
             <button
               type="button"
               className="footer__link footer__btn"

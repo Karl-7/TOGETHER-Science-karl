@@ -8,7 +8,7 @@ import { useT } from '../i18n';
 import { shellMessages } from './messages';
 import '../course/course.css';
 
-/** Home: a warm hero with one live experiment, then the four courses. */
+/** Home: a hero with one live experiment, the starter courses, then community and creator entry points. */
 export default function Home() {
   const t = useT(shellMessages);
   return (
@@ -33,6 +33,18 @@ export default function Home() {
           })}
         </ul>
       </section>
+      <section className="home__strip" aria-label={t('nav.community')}>
+        <div className="home__panel">
+          <h2>{t('home.communityTitle')}</h2>
+          <p>{t('home.communityBody')}</p>
+          <Link to="/community" className="home__link">{t('home.communityLink')} <ArrowRight size={16} aria-hidden="true" /></Link>
+        </div>
+        <div className="home__panel">
+          <h2>{t('home.createTitle')}</h2>
+          <p>{t('home.createBody')}</p>
+          <Link to="/create" className="home__link">{t('home.createLink')} <ArrowRight size={16} aria-hidden="true" /></Link>
+        </div>
+      </section>
     </main>
   );
 }
@@ -47,6 +59,7 @@ function Hero() {
     <section className="hero" aria-labelledby="home-title">
       <div className="hero__copy">
         <h1 id="home-title" className="hero__title">{t('home.headline')}</h1>
+        <p className="hero__sub">{t('home.sub')}</p>
         <Link to={target} className="bigbtn bigbtn--hero">
           <Play size={26} aria-hidden="true" fill="currentColor" />
           {t('play.start')}
