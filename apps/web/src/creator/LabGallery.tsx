@@ -1,5 +1,5 @@
 // The lab gallery: search, filter by topic and sensor, star labs and sort. Used by Community and Home.
-import { useMemo, useState, type ComponentType } from 'react';
+import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Copy, Search, SlidersHorizontal, Star } from 'lucide-react';
 import { Sheet } from '../design';
@@ -55,7 +55,7 @@ export interface LabGalleryProps {
 type Collection = 'all' | 'featured' | 'community' | 'starter';
 const COLLECTIONS: [Collection, string][] = [['all', 'All'], ['featured', 'Featured'], ['community', 'Community'], ['starter', 'Starter pack']];
 const inCollection = (i: CommunityItem, c: Collection) =>
-  c === 'all' || (c === 'starter' ? i.kind === 'starter' : i.kind === 'lab' && (c === 'community' ? i.mine : !i.mine));
+  c === 'all' || (c === 'starter' ? i.kind === 'starter' : i.kind === 'lab' && (c === 'community' ? i.community : !i.community));
 const toggle = <T,>(set: Set<T>, v: T) => {
   const n = new Set(set);
   if (n.has(v)) n.delete(v);
@@ -67,6 +67,9 @@ export function LabGallery({ starters = true, limit, compact }: LabGalleryProps)
   const role = useCreatorStore((s) => s.role);
   const published = useCreatorStore((s) => s.published);
   const votes = useCreatorStore((s) => s.votes);
+  const server = useCreatorStore((s) => s.server);
+  const remote = useCreatorStore((s) => s.remote);
+  const loadServer = useCreatorStore((s) => s.loadServer);
   const [query, setQuery] = useState('');
   const [collection, setCollection] = useState<Collection>('all');
   const [topics, setTopics] = useState<Set<LabTopic>>(new Set());
@@ -74,7 +77,11 @@ export function LabGallery({ starters = true, limit, compact }: LabGalleryProps)
   const [sort, setSort] = useState<CommunitySort>('votes');
   const [sheet, setSheet] = useState(false);
 
-  const all = useMemo(() => communityItems({ published, votes }, starters ? STARTERS : []), [published, votes, starters]);
+  useEffect(() => {
+    void loadServer();
+  }, [loadServer]);
+
+  const all = useMemo(() => communityItems({ published, votes, server, remote }, starters ? STARTERS : []), [published, votes, server, remote, starters]);
   const q = query.trim().toLowerCase();
   const matchQ = (i: CommunityItem) => !q || `${i.title} ${i.summary} ${TOPIC_LABEL[i.topic]}`.toLowerCase().includes(q);
   const base = all.filter((i) => inCollection(i, collection) && matchQ(i));
@@ -189,7 +196,7 @@ export function LabGallery({ starters = true, limit, compact }: LabGalleryProps)
 
 function ItemCard({ item, creator }: { item: CommunityItem; creator: boolean }) {
   const navigate = useNavigate();
-  const toggleVote = useCreatorStore((s) => s.toggleVote);
+  const star = useCreatorStore((s) => s.star);
   const remix = useCreatorStore((s) => s.remix);
   const [ref, seen] = useOnScreen<HTMLDivElement>();
   const href = item.kind === 'lab' ? `/lab/${encodeURIComponent(item.id)}` : item.href;
@@ -221,7 +228,7 @@ function ItemCard({ item, creator }: { item: CommunityItem; creator: boolean }) 
           </p>
         </div>
         <div className="gc-actions">
-          <button type="button" className="gc-star" aria-pressed={item.voted} aria-label={`${item.voted ? 'Unstar' : 'Star'} ${item.title}`} onClick={() => toggleVote(item.id)}>
+          <button type="button" className="gc-star" aria-pressed={item.voted} aria-label={`${item.voted ? 'Unstar' : 'Star'} ${item.title}`} onClick={() => void star(item.id)}>
             <Star size={15} aria-hidden="true" fill={item.voted ? 'currentColor' : 'none'} />
             <span className="tnum">{item.votes}</span>
           </button>

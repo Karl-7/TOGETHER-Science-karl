@@ -1,4 +1,5 @@
-// Play one lab full screen. Labs come from this device, the examples, or a share link that carries the lab.
+// Play one lab full screen. Labs come from this device, the examples, the shared community, or a share link
+// that carries the lab.
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, Hand, Info, Link2 } from 'lucide-react';
@@ -12,6 +13,7 @@ import { WhyPanel } from './WhyPanel';
 import { decodeLab, labFromHash, shareUrl } from './share';
 import { validateLabSpec, type LabSpec } from './spec';
 import { findLab, useCreatorStore, type LabSource } from './store';
+import { fetchLab } from './community';
 import { useConversation } from './useConversation';
 import { FailureNote } from './FailureNote';
 import './creator.css';
@@ -43,8 +45,17 @@ export default function LabPlayerPage() {
       });
     } else {
       const lab = findLab(labId, { mine, published });
-      setLoaded(lab ? { spec: lab.spec, sources: lab.sources } : 'missing');
       setKey(`id:${labId}`);
+      if (lab) setLoaded({ spec: lab.spec, sources: lab.sources });
+      else if (!labId) setLoaded('missing');
+      else {
+        // Not on this device: ask the shared community.
+        setLoaded('loading');
+        fetchLab(labId).then(
+          (shared) => alive && setLoaded(shared ? { spec: shared.spec, sources: [] } : 'missing'),
+          () => alive && setLoaded('missing'),
+        );
+      }
     }
     return () => {
       alive = false;

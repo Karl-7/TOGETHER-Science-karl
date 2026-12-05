@@ -7,6 +7,7 @@ import { LabCanvas, LabPreview } from './engine/LabCanvas';
 import { AskBar } from './AskBar';
 import { CreatorPitch } from './CreatorPitch';
 import { FailureNote } from './FailureNote';
+import { Safe } from '../course/Safe';
 import { WhyPanel } from './WhyPanel';
 import { validateLabSpec, type LabControl, type LabReadout, type LabSpec } from './spec';
 import { useCreatorStore, type LabSource } from './store';
@@ -57,7 +58,10 @@ export function Studio() {
       )}
       <div className="cr-stage" data-building={conv.busy || undefined}>
         {shown ? (
-          <LabCanvas spec={shown} />
+          // A half-written draft that cannot be drawn must not take the page down; the finished lab redraws.
+          <Safe key={conv.busy ? 'draft' : `lab:${conv.spec?.id ?? ''}`} fallback={<div className="cr-skeleton" aria-hidden="true" />}>
+            <LabCanvas spec={shown} />
+          </Safe>
         ) : conv.busy ? (
           <div className="cr-skeleton" aria-hidden="true">
             <span className="cr-skeleton__glow" />
@@ -131,6 +135,8 @@ function StudioBar({
   const saved = mine.find((l) => l.spec.id === spec.id);
   const isSaved = useMemo(() => !!saved && JSON.stringify(saved.spec) === JSON.stringify(spec), [saved, spec]);
   const isPublished = published.some((p) => p.spec.id === spec.id);
+  const [publishing, setPublishing] = useState(false);
+  const [pubNote, setPubNote] = useState('');
   const check = useMemo(() => validateLabSpec(spec), [spec]);
 
   const save = (): string | null => {
@@ -139,9 +145,14 @@ function StudioBar({
     if (id !== spec.id) onIdChange(id);
     return id;
   };
-  const publish = () => {
+  const publish = async () => {
     const id = save();
-    if (id) useCreatorStore.getState().publish(id);
+    if (!id) return;
+    setPublishing(true);
+    setPubNote('');
+    const r = await useCreatorStore.getState().publishShared(id);
+    setPublishing(false);
+    if (!r.ok) setPubNote(r.message);
   };
 
   return (
@@ -162,10 +173,15 @@ function StudioBar({
         <button type="button" className="cr-btn cr-btn--secondary" disabled={busy || !check.ok || isSaved} onClick={() => save()}>
           {isSaved ? 'Saved' : 'Save'}
         </button>
-        <button type="button" className="cr-btn cr-btn--primary" disabled={busy || !check.ok || (isPublished && isSaved)} onClick={publish}>
-          {isPublished ? (isSaved ? 'Published' : 'Update') : 'Publish'}
+        <button type="button" className="cr-btn cr-btn--primary" disabled={busy || publishing || !check.ok || (isPublished && isSaved)} onClick={() => void publish()}>
+          {publishing ? 'Publishing' : isPublished ? (isSaved ? 'Published' : 'Update') : 'Publish'}
         </button>
       </div>
+      {pubNote && (
+        <p className="cr-top__note" role="alert">
+          {pubNote}
+        </p>
+      )}
     </div>
   );
 }

@@ -411,6 +411,8 @@
 .cr-top__tools { display: flex; align-items: center; gap: var(--space-2); flex: none; }
 .cr-top .lp-round:disabled { opacity: 0.35; cursor: default; }
 .cr-top [aria-invalid] { color: var(--danger); }
+.cr-top:has(.cr-top__note) { flex-wrap: wrap; }
+.cr-top__note { flex-basis: 100%; margin: 0; font-size: var(--text-sm); color: var(--danger); text-align: right; }
 .cr-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--space-5); text-align: center;
   background: radial-gradient(120% 100% at 50% 0%, var(--surface), var(--bg-subtle)); }
 .cr-empty__title { margin: 0; font-size: var(--text-display); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); font-weight: 700; color: var(--ink); text-wrap: balance; }
