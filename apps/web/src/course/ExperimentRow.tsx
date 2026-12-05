@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
+import { revealStyle } from '../design';
 import { KIT_LABEL, KitIcon, isKitModule, type KitModuleId } from '../design/kitIcons';
 import { useT } from '../i18n';
 import { shellMessages } from '../shell/messages';
@@ -36,28 +37,6 @@ export function NeedsRow({ needs }: { needs: string[] }) {
 
 const canHover = () => typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-/** Adds `data-shown` the first time the element scrolls into view, for the staggered entrance. */
-function useReveal<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (typeof IntersectionObserver === 'undefined') {
-      el.dataset.shown = '';
-      return;
-    }
-    const io = new IntersectionObserver(([e]) => {
-      if (e?.isIntersecting) {
-        el.dataset.shown = '';
-        io.disconnect();
-      }
-    }, { rootMargin: '0px 0px -8% 0px' });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-  return ref;
-}
-
 /**
  * One full-width list row: live preview, name, prompt, what it uses, and a chevron. With a mouse the preview
  * plays while the row is hovered or focused; on touch screens it plays while on screen.
@@ -65,7 +44,6 @@ function useReveal<T extends HTMLElement>() {
 export function ExperimentRow({ item, index = 0 }: { item: CatalogItem; index?: number }) {
   const t = useT(shellMessages);
   const [ref, seen] = useOnScreen<HTMLDivElement>();
-  const li = useReveal<HTMLLIElement>();
   const [hover, setHover] = useState(false);
   const [mouse] = useState(canHover);
   const Card = item.entry?.Card;
@@ -96,11 +74,11 @@ export function ExperimentRow({ item, index = 0 }: { item: CatalogItem; index?: 
   );
   // `xcard` stays on the link as a stable hook for end-to-end tests.
   return (
-    <li ref={li} className="xlist__item" style={{ '--i': index } as CSSProperties}>
+    <li className="xlist__item reveal" style={revealStyle(index)}>
       {Card ? (
         <Link
           to={`/play/${item.id}`}
-          className="xrow xcard"
+          className="xrow xcard spot"
           aria-label={t('course.play', { name: item.title })}
           onPointerEnter={on}
           onPointerLeave={off}

@@ -16,9 +16,11 @@ export interface AskBarProps {
   /** Visual size: 'hero' on the empty creator, 'dock' under a lab. */
   size?: 'hero' | 'dock';
   autoFocus?: boolean;
+  /** Put text back in the bar (a request that failed, ready to rephrase). A new `n` refills again. */
+  refill?: { text: string; n: number };
 }
 
-export function AskBar({ onAsk, busy, status, showStatus = true, placeholder, onCancel, onUndo, canUndo, size = 'dock', autoFocus }: AskBarProps) {
+export function AskBar({ onAsk, busy, status, showStatus = true, placeholder, onCancel, onUndo, canUndo, size = 'dock', autoFocus, refill }: AskBarProps) {
   const [text, setText] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
   const send = (t: string) => {
@@ -28,6 +30,11 @@ export function AskBar({ onAsk, busy, status, showStatus = true, placeholder, on
     setText('');
   };
   const speech = useSpeech((heard) => send(heard));
+  useEffect(() => {
+    if (!refill) return;
+    setText(refill.text);
+    input.current?.focus({ preventScroll: true });
+  }, [refill]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     send(text);
@@ -36,8 +43,8 @@ export function AskBar({ onAsk, busy, status, showStatus = true, placeholder, on
   return (
     <div className={`ask ask--${size}`} data-busy={busy || undefined} data-listening={speech.listening || undefined}>
       {speech.listening && (
-        <p className="ask__live" aria-live="polite">
-          {speech.transcript || <span className="ask__listening">Listening</span>}
+        <p className={speech.transcript ? 'ask__live' : 'visually-hidden'} aria-live="polite">
+          {speech.transcript || 'Listening'}
         </p>
       )}
       {busy && showStatus && (

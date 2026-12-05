@@ -3,10 +3,11 @@ import { CircleAlert, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Failure } from './useConversation';
 
+// The messages for these already say what happened; a raw server error gets a plain lead-in.
 const TITLE: Record<Failure['kind'], string> = {
-  unavailable: 'Builder offline.',
+  unavailable: '',
   error: 'That did not work.',
-  invalid: 'That lab did not pass the checks.',
+  invalid: '',
 };
 
 export function FailureNote({ failure, onDismiss, children }: { failure: Failure; onDismiss?: () => void; children?: ReactNode }) {
@@ -16,7 +17,8 @@ export function FailureNote({ failure, onDismiss, children }: { failure: Failure
         <CircleAlert size={16} aria-hidden="true" className="fail__icon" />
         <div className="fail__text">
           <p className="fail__msg">
-            <strong>{TITLE[failure.kind]}</strong> {failure.message}
+            {TITLE[failure.kind] && <strong>{TITLE[failure.kind]} </strong>}
+            {failure.message}
           </p>
           {failure.details.length > 0 && (
             <ul className="fail__details">

@@ -98,7 +98,7 @@ const matter: Scene = (w, h) => {
   }
   let last = 0;
   return (ctx, W, H, t, p, c) => {
-    const dt = Math.min(0.05, last ? t - last : 0.016);
+    const dt = Math.max(0, Math.min(0.05, last ? t - last : 0.016));
     last = t;
     const hotBody = new Path2D(), body = new Path2D();
     for (const q of parts) {
@@ -152,16 +152,18 @@ const air: Scene = (w) => {
   const sources = w < 600 ? [0.3, 0.72] : [0.2, 0.5, 0.8];
   let last = 0;
   return (ctx, W, H, t, p, c) => {
-    const dt = Math.min(0.05, last ? t - last : 0.016);
+    const dt = Math.max(0, Math.min(0.05, last ? t - last : 0.016));
     last = t;
     sources.forEach((sx, i) => {
-      const breath = Math.max(0, Math.sin(t * 1.1 + i * 2.1)); // exhale, pause, exhale
-      const n = Math.round(breath * breath * (W < 600 ? 3 : 5));
+      // A steady trickle plus a stronger puff on each exhale.
+      const breath = Math.max(0, Math.sin(t * 1.1 + i * 2.1)) ** 2;
+      const rate = (W < 600 ? 40 : 70) * (0.35 + breath);
+      const n = Math.floor(rate * dt + Math.random());
       for (let k = 0; k < n; k++) {
-        parts.push({ x: sx * W + (Math.random() - 0.5) * 10, y: H + 4, vx: (Math.random() - 0.5) * 30, vy: -(50 + Math.random() * 50), life: 0, max: 3 + Math.random() * 2.5, co2: Math.random() < 0.45 });
+        parts.push({ x: sx * W + (Math.random() - 0.5) * 24, y: H + 4, vx: (Math.random() - 0.5) * 70, vy: -(45 + Math.random() * 55) * (0.7 + breath * 0.6), life: 0, max: 4.5 + Math.random() * 3, co2: Math.random() < 0.45 });
       }
     });
-    if (parts.length > 900) parts.splice(0, parts.length - 900);
+    if (parts.length > 1400) parts.splice(0, parts.length - 1400);
     const buckets = [new Path2D(), new Path2D(), new Path2D()];
     const hot = [new Path2D(), new Path2D(), new Path2D()];
     for (let i = parts.length - 1; i >= 0; i--) {
@@ -169,8 +171,8 @@ const air: Scene = (w) => {
       q.life += dt;
       if (q.life > q.max || q.y < -10) { parts.splice(i, 1); continue; }
       // A gentle swirling flow; plumes widen and slow as they rise.
-      const swirl = Math.sin(q.y * 0.025 + t * 0.9) * 26 + Math.cos(q.x * 0.018 - t * 0.6) * 14;
-      q.vx += swirl * dt; q.vy *= 1 - 0.35 * dt; q.vx *= 1 - 0.6 * dt;
+      const swirl = Math.sin(q.y * 0.022 + t * 0.9 + q.x * 0.004) * 42 + Math.cos(q.x * 0.016 - t * 0.6) * 22;
+      q.vx += swirl * dt; q.vy *= 1 - 0.18 * dt; q.vx *= 1 - 0.5 * dt;
       if (p.on) {
         const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1;
         if (d < 150) { const k = (1 - d / 150) * 900 * dt; q.vx += (dx / d) * k; q.vy += (dy / d) * k; }
@@ -216,6 +218,9 @@ const earth: Scene = () => {
   };
 };
 
+/** The moment shown as the still frame when motion is reduced. */
+const STILL_T = 5;
+
 const SCENES: Record<CourseId, Scene> = {
   'forces-fields': forces,
   'mixing-matter': matter,
@@ -246,7 +251,8 @@ export function AreaStrip({ course }: { course: CourseId }) {
     const pointer: Pointer = { x: 0, y: 0, on: false };
     let palette = readPalette(canvas, ctx);
     let w = 0, h = 0, draw: Draw | null = null, raf = 0, visible = true;
-    const t0 = performance.now();
+    let t0 = performance.now();
+    const warm = course === 'air-life' ? 4 : 0;
 
     const frame = (now: number) => {
       raf = 0;
@@ -254,7 +260,7 @@ export function AreaStrip({ course }: { course: CourseId }) {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      draw(ctx, w, h, reduced ? 2.2 : (now - t0) / 1000, pointer, palette);
+      draw(ctx, w, h, reduced ? STILL_T : warm + (now - t0) / 1000, pointer, palette);
       if (!reduced && visible) raf = requestAnimationFrame(frame);
     };
     const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
@@ -267,7 +273,10 @@ export function AreaStrip({ course }: { course: CourseId }) {
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
       draw = SCENES[course](w, h);
-      if (reduced) for (let i = 0; i < 90; i++) draw(ctx, w, h, i / 60, pointer, palette); // settle the moving scenes
+      // Run particle scenes forward unseen so the first frame (or the one still frame) already looks alive.
+      const ahead = reduced ? (course === 'air-life' || course === 'mixing-matter' ? STILL_T : 0) : warm;
+      for (let i = 0; i < ahead * 60; i++) draw(ctx, w, h, i / 60, pointer, palette);
+      t0 = performance.now();
       kick();
     };
     const ro = new ResizeObserver(resize);

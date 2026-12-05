@@ -6,7 +6,7 @@ type Scope = Record<string, number>;
 
 export type PartialSpec = Partial<Omit<LabSpec, 'scene' | 'input'>> & {
   input?: Partial<LabSpec['input']>;
-  scene?: { background?: LabSpec['scene']['background']; objects?: Partial<SceneObject>[] };
+  scene?: { background?: LabSpec['scene']['background']; backdrop?: LabSpec['scene']['backdrop']; objects?: Partial<SceneObject>[] };
 };
 
 const finite = (v: number, fb: number) => (Number.isFinite(v) ? v : fb);
@@ -51,6 +51,7 @@ export function normalizeSpec(p: PartialSpec | LabSpec | undefined | null): LabS
     variables: Array.isArray(s.variables) ? s.variables.filter((v) => v && typeof v.id === 'string') : [],
     scene: {
       background: s.scene?.background || 'lab',
+      ...(s.scene?.backdrop ? { backdrop: s.scene.backdrop } : {}),
       objects: (Array.isArray(s.scene?.objects) ? s.scene!.objects : []).filter((o) => o && typeof o.type === 'string') as SceneObject[],
     },
     readouts: Array.isArray(s.readouts) ? s.readouts.filter((r) => r && typeof r.label === 'string') : [],

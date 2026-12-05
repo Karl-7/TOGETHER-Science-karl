@@ -1,7 +1,7 @@
 import { Fragment, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Hand, Info, Pause, Play, Plug, RotateCcw, X } from 'lucide-react';
-import { Button, ButtonLink } from '../design';
+import { Button, ButtonLink, prefersReducedMotion } from '../design';
 import { useT } from '../i18n';
 import { shellMessages } from '../shell/messages';
 import { Safe } from '../course/Safe';
@@ -35,7 +35,7 @@ export default function PlayerPage() {
       <main className="player player--missing" data-course={course?.id}>
         <p className="ts-eyebrow">{course ? t(`course.${course.id}` as 'course.forces-fields') : tc('eyebrow')}</p>
         <h1 className="start__title">{planned ? planned.title : t('play.missing')}</h1>
-        <p className="start__line">{planned ? t('play.soonTitle') : t('play.missingBody')}</p>
+        {planned && <p className="start__line">{t('play.soonTitle')}</p>}
         <ButtonLink to={course ? `/course/${course.id}` : '/'} variant="secondary" icon={<ArrowLeft size={16} />}>
           {t('play.back')}
         </ButtonLink>
@@ -112,11 +112,10 @@ function Player({ entryId }: { entryId: string }) {
   const start = () => {
     pick(sourceCount >= 2 ? choice : 'touch');
     setPhase('running');
-    setRevealing(!window.matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.hasAttribute('data-reduced-motion'));
+    setRevealing(!prefersReducedMotion());
   };
 
   const running = phase === 'running';
-  const playing = phase === 'running' || phase === 'paused';
 
   return (
     <main className="player" data-course={entry.course} data-phase={phase}>
@@ -125,11 +124,10 @@ function Player({ entryId }: { entryId: string }) {
           <ArrowLeft size={18} strokeWidth={1.75} aria-hidden="true" />
         </Link>
         <div className="player__heading" aria-hidden={phase === 'intro' || undefined}>
-          <span className="player__course">{courseName}</span>
           <span className="player__title">{entry.title}</span>
         </div>
         <div className="player__tools">
-          <PhoneTap />
+          {(phase !== 'intro' || choice === 'phone') && <PhoneTap />}
           <SourcePill className="player__pill" />
           {entry.why && (
             <button type="button" className="pbtn pbtn--label player__why" aria-expanded={why} onClick={() => setWhy((w) => !w)}>
@@ -137,9 +135,8 @@ function Player({ entryId }: { entryId: string }) {
               <span className="pbtn__text">{t('play.why')}</span>
             </button>
           )}
-          {playing && (
+          {running && (
             <>
-              <span className="player__sep" aria-hidden="true" />
               <button type="button" className="pbtn" aria-label={running ? t('play.pause') : t('play.resume')} title={running ? t('play.pause') : t('play.resume')} onClick={() => setPhase(running ? 'paused' : 'running')}>
                 {running ? <Pause size={17} strokeWidth={1.75} aria-hidden="true" /> : <Play size={17} strokeWidth={1.75} aria-hidden="true" />}
               </button>
@@ -153,7 +150,7 @@ function Player({ entryId }: { entryId: string }) {
       <div className="player__stage" role="region" aria-label={entry.title}>
         <div className="player__canvas" key={round}>
           <Safe fallback={<div className="player__broken">{entry.title}</div>}>
-            <Suspense fallback={<div className="player__loading" aria-busy="true" />}>
+            <Suspense fallback={<div className="player__loading skeleton" aria-busy="true" />}>
               <Experience running={running} />
             </Suspense>
           </Safe>
@@ -170,7 +167,6 @@ function Player({ entryId }: { entryId: string }) {
               <div className="start__controls">
                 {sourceCount >= 2 && (
                   <div className="start__sources">
-                    <span className="start__label" aria-hidden="true">{tc('playWith')}</span>
                     <div className="pseg" role="group" aria-label={t('play.driveBy')}>
                       {kit.connected && <SourceChoice active={choice === 'kit'} onClick={() => pick('kit')} label={t('play.useKit')} />}
                       {phoneUseful && <SourceChoice active={choice === 'phone'} onClick={() => pick('phone')} label={t('play.usePhone')} />}
@@ -204,7 +200,7 @@ function Player({ entryId }: { entryId: string }) {
         {phase === 'paused' && !why && (
           <div className="player__veil player__veil--center">
             <div className="pause">
-              <p className="ts-eyebrow">{tc('paused')}</p>
+              <p className="sr-only" role="status">{tc('paused')}</p>
               <div className="pause__actions">
                 <Button ref={resumeRef} variant="primary" size="lg" icon={<Play size={16} fill="currentColor" />} onClick={() => setPhase('running')}>
                   {t('play.resume')}

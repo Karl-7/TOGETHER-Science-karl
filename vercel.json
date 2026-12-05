@@ -9,6 +9,18 @@
       "maxDuration": 180
     }
   },
+  "redirects": [
+    {
+      "source": "/library",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/library/((?!.*\\.json$|.*\\.tgpkg$).*)",
+      "destination": "/",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/((?!api/|library/|assets/).*)",

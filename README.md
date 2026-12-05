@@ -58,7 +58,7 @@ const led = useLed();          // led.supported, led.setColor(r, g, b), led.off(
 
 The kinds are `distance`, `tilt`, `pourRate`, `shake`, `sound`, `pitch`, `temperature`, `co2`, `moisture`, `knob` and `button`. Values are smoothed, so they settle when the kit is still and follow quickly when it moves.
 
-- **Kit.** Samples arrive from the bridge at `ws://127.0.0.1:8787`. The source is `kit` only while real samples keep arriving.
+- **Kit.** Samples arrive from the bridge at `ws://127.0.0.1:8787` once the user presses Connect kit, or on their own when the app runs on localhost and the bridge is up. The source is `kit` only while real samples keep arriving.
 - **Phone.** Tilt-based kinds use the device orientation and motion sensors. Sound uses the microphone. Browsers that need a permission, such as iOS for motion, show a tap before the request.
 - **Touch.** Dragging on the stage sets the value, so every experiment can be played with no hardware.
 

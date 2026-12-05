@@ -42,6 +42,15 @@ Full options and the wire protocol: [bridge/README.md](../bridge/README.md).
 
 The 14-port Big Kit firmware (documented, untested on hardware) feeds the existing kit channels from one telemetry line: `tof.min_distance`, `tof.zones` (8x8, while the depth picture is on), `imu.accel`, `imu.gyro`, `imu.pitch`, `imu.roll`, `imu.tilt`, `imu.shake`, `knob.position`, `knob.pressed` and `button.pressed` (button 1), plus `labbase.raw` (all 14 numbers, for the Hands-on Lab host). Run the bridge with `--firmware-name labbase`, or connect over Web Serial: both use the same decoding (`bridge/bridge.py`, `packages/runtime/src/labbase.ts`). Output goes through `sendFx(value)` in `props/kitLink.ts` (the bridge's `fx` command, or Web Serial writes when no bridge is open); the grammar is checked before anything is sent. Button and knob channels are sent on a change, which is what `kitHub.sticky` expects.
 
+### When the app connects to the bridge
+
+A visit without a kit makes no connection to `127.0.0.1`, so the console stays clean and the browser never asks the visitor for local network access.
+
+- **Hosted site.** The app looks for the bridge after the user presses **Connect kit** on a play page, and keeps looking for the rest of the visit. In desktop Chrome and Edge the same press also tries USB.
+- **Dev server and preview** (`npm run dev`, `vite preview`). The page asks its own server whether the bridge is listening (`GET /__bridge-status`) and connects on its own when it is. Start the bridge first, or reload the page after starting it.
+
+New code that talks to the bridge goes through `apps/web/src/state/bridgeAccess.ts`: check `bridgeAllowed()` before opening a socket, and call `requestBridge()` from the user action that asks for the kit.
+
 ## Adding a new sensor kind, end to end
 
 1. **Registry and bridge.** Describe the module and its channels in `registry/modules/<module>.json` (for example a channel `ph.value`). The bridge turns board packets into samples for those channels; extend `bridge/bridge.py` only if the board's packet format is new, and add a case in `bridge/test_bridge.py`.

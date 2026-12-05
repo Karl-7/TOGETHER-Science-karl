@@ -30,7 +30,7 @@ export interface KitStatus {
   state: KitState;
   /** Open the picker for a USB kit (Chrome or Edge). */
   canUsb: boolean;
-  /** Retry the local bridge now. */
+  /** Look for the kit through the local bridge now (the user asked for it). */
   connect: () => void;
   connectUsb: () => Promise<boolean>;
   error?: string;
@@ -65,6 +65,8 @@ export function useKitStatus(): KitStatus {
 
   const connectUsb = useCallback(async () => {
     setError(undefined);
+    // The kit may sit behind the local bridge rather than a USB port, so asking for it looks there too.
+    connectBridge();
     try { await connectSerial(); return true; }
     catch (e) { setError(e instanceof Error ? e.message : 'Could not open the USB kit.'); return false; }
   }, []);

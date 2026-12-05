@@ -68,6 +68,8 @@ export default function Experience({ running }: ExperienceProps) {
     shownCracks: 0,
   }).current;
   const panel = useRef<HTMLDListElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
+  const clear = useRef({ key: '', y: 0 });
   const [floors, setFloorsUi] = useState(INITIAL_FLOORS);
   const [freqStep, setFreqStep] = useState(stepFromFreq(INITIAL_FREQ));
   const [isolated, setIsolated] = useState(false);
@@ -78,7 +80,14 @@ export default function Experience({ running }: ExperienceProps) {
       const { ctx, width: w, height: h, dpr, reduced } = f;
       const d = Math.min(f.dt, 0.033);
       const t = sim.tower;
-      const L = layoutFor(w, h);
+      // Where the control panel starts, measured once per canvas size.
+      const sizeKey = `${w}x${h}`;
+      if (clear.current.key !== sizeKey) {
+        const pr = controls.current?.getBoundingClientRect();
+        const y = pr && pr.height > 0 ? pr.top - ctx.canvas.getBoundingClientRect().top : h;
+        clear.current = { key: sizeKey, y: Math.round(y) };
+      }
+      const L = layoutFor(w, h, clear.current.y);
 
       // ---- physics -----------------------------------------------------------------------------------------
       const n = clamp(shakeRef.current.read().normalized, 0, 1);
@@ -146,7 +155,7 @@ export default function Experience({ running }: ExperienceProps) {
         aria-label={`A ${floors} storey concrete tower on layered ground${isolated ? ', standing on rubber base isolators' : ''}`}
       />
       <Readouts rows={ROWS} panel={panel} tone="light" />
-      <div className="eq-panel">
+      <div className="eq-panel" ref={controls}>
         {shake.source === 'touch' ? (
           <label className="eq-ctl">
             <span>Shake</span>

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { stationMode } from './stationMode';
 import { Field, Input, StatusLine, Tabs, TabPanel } from '../design';
+import { MemoryRouter } from 'react-router-dom';
+import { NotFound } from './NotFound';
 
 describe('stationMode (top-bar honesty)', () => {
   it('never says live when a socket is open but no samples arrive', () => {
@@ -60,5 +62,13 @@ describe('design primitives', () => {
     expect(html).toContain('role="tablist"');
     expect(html).toContain('aria-controls="v-panel-a"');
     expect(html).toContain('aria-labelledby="v-tab-a"');
+  });
+});
+
+describe('404 page', () => {
+  it('names itself in the page heading', () => {
+    const html = renderToStaticMarkup(<MemoryRouter><NotFound /></MemoryRouter>);
+    expect(html).toMatch(/<h1[^>]*>Page not found<\/h1>/);
+    expect(html.match(/<h1/g)).toHaveLength(1);
   });
 });

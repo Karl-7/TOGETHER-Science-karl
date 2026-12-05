@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import type { SourceKind, StationProfile, StationState } from '@together/protocol';
 import { readBridgeMessage, summarizeFeed, type Reading } from './stationProbe';
+import { bridgeAllowed, subscribeBridgeAccess } from './bridgeAccess';
 
 /**
  * Station connection for the app frame (status chip, Home hint).
  *
  * Probes, in order: the local bridge WebSocket, then the local HTTP feed. Spaces that record data
  * use the @together/runtime adapters directly; this store only answers "is an instrument here?".
+ * The bridge is only probed once it is allowed (bridgeAccess.ts), so a visit without a kit stays quiet.
  */
 export const BRIDGE_URL: string = import.meta.env?.VITE_BRIDGE_URL ?? 'ws://127.0.0.1:8787';
 export const FEED_URL: string | undefined = import.meta.env?.VITE_FEED_URL || undefined;
@@ -150,6 +152,8 @@ async function tryFeed(set: (p: Partial<StationStore>) => void): Promise<boolean
 
 let probe: () => Promise<void> = async () => {};
 
+const OFFLINE: Partial<StationStore> = { link: 'offline', source: 'synthetic-fixture', readable: false, latest: undefined, streaming: false, detail: undefined, profile: null };
+
 function schedule(ms: number) {
   clearTimeout(timer);
   if (users > 0) timer = setTimeout(() => void probe(), ms);
@@ -160,10 +164,13 @@ export const useStation = create<StationStore>()((set, get) => {
     if (users === 0) return;
     if (typeof document !== 'undefined' && document.hidden) return schedule(5000);
     if (socket || probing) return; // bridge pushes updates; one probe at a time
+    const bridgeOk = bridgeAllowed();
+    // Nothing to look for until a kit is asked for: no retry loop, subscribeBridgeAccess wakes us.
+    if (!bridgeOk && !FEED_URL) return set({ ...OFFLINE, checkedAt: Date.now() });
     probing = true;
     try {
       const onFeed = get().link === 'feed';
-      if (!onFeed || sinceBridge >= 5) {
+      if (bridgeOk && (!onFeed || sinceBridge >= 5)) {
         sinceBridge = 0;
         if (await tryBridge(set)) return;
       }
@@ -175,7 +182,7 @@ export const useStation = create<StationStore>()((set, get) => {
     } finally {
       probing = false;
     }
-    set({ link: 'offline', source: 'synthetic-fixture', readable: false, latest: undefined, streaming: false, detail: undefined, profile: null, checkedAt: Date.now() });
+    set({ ...OFFLINE, checkedAt: Date.now() });
     schedule(backoff);
     backoff = Math.min(backoff * 2, 30000);
   };
@@ -213,6 +220,14 @@ export const useStation = create<StationStore>()((set, get) => {
       await probe();
     },
   };
+});
+
+// The user asked for a kit, or the local server reported the bridge: look now.
+subscribeBridgeAccess(() => {
+  if (users === 0) return;
+  backoff = 4000;
+  sinceBridge = 5;
+  schedule(0);
 });
 
 function onVisible() {

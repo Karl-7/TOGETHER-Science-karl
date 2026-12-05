@@ -6,8 +6,11 @@
  */
 import { RESERVED_NAMES, exprError } from './expr';
 import {
+  BACKDROPS,
   BACKGROUNDS,
   FIELD_KINDS,
+  MATERIALS,
+  PARTICLE_STYLES,
   INPUT_KINDS,
   LIMITS,
   PALETTE,
@@ -211,12 +214,44 @@ function pair(v: unknown, path: string, c: Ctx, names: ReadonlySet<string>, n: n
   return Array.from({ length: n }, (_, k) => c.expr(arr[k], `${path}[${k}]`, names, '0'));
 }
 
-function parseObject(v: unknown, i: number, c: Ctx, names: ReadonlySet<string>): SceneObject | null {
+const OBJECT_ID = /^[A-Za-z0-9_-]{1,32}$/;
+
+/**
+ * Optional presentation fields shared by the object types: an id that is unique in the scene, a known material,
+ * particle style and gauge digits. Anything unknown is dropped quietly, never an error, so these can only add.
+ */
+function withExtras(out: SceneObject, v: Obj, ids: Set<string>): SceneObject {
+  const id = typeof v.id === 'string' ? v.id.trim() : '';
+  if (OBJECT_ID.test(id) && !FORBIDDEN_IDS.has(id) && !ids.has(id)) {
+    ids.add(id);
+    out.id = id;
+  }
+  if (out.type === 'body' || out.type === 'line') {
+    const m = toEnum(v.material, MATERIALS);
+    if (m) out.material = m;
+  }
+  if (out.type === 'particles') {
+    const st = toEnum(v.style, PARTICLE_STYLES);
+    if (st) out.style = st;
+  }
+  if (out.type === 'gauge') {
+    const d = toNum(v.digits);
+    if (d !== undefined) out.digits = Math.round(Math.min(6, Math.max(0, d)));
+  }
+  return out;
+}
+
+function parseObject(v: unknown, i: number, c: Ctx, names: ReadonlySet<string>, ids: Set<string>): SceneObject | null {
   const path = `scene.objects[${i}]`;
   if (!isObj(v)) {
     c.err(path, 'must be an object');
     return null;
   }
+  const o = parseObjectCore(v, path, c, names);
+  return o ? withExtras(o, v, ids) : null;
+}
+
+function parseObjectCore(v: Obj, path: string, c: Ctx, names: ReadonlySet<string>): SceneObject | null {
   const type = toEnum(v.type, SCENE_OBJECT_TYPES);
   const e = (key: string, fallback?: string) => c.expr(v[key], `${path}.${key}`, names, fallback);
   switch (type) {
@@ -362,10 +397,17 @@ function check(x: unknown, lenient: boolean): ValidationResult {
   const sceneIn = isObj(x.scene) ? x.scene : {};
   if (!isObj(x.scene)) c.err('scene', 'missing');
   const objects: SceneObject[] = [];
+  const objectIds = new Set<string>();
   list(sceneIn.objects, LIMITS.objects).forEach((v, i) => {
-    const o = item(() => parseObject(v, i, c, names));
+    const o = item(
+      () => parseObject(v, i, c, names, objectIds),
+      (k) => {
+        if (k.id) objectIds.delete(k.id);
+      },
+    );
     if (o) objects.push(o);
   });
+  const backdrop = toEnum(sceneIn.backdrop, BACKDROPS);
   if (objects.length === 0) c.err('scene.objects', 'add at least one object');
 
   const readouts: LabReadout[] = [];
@@ -390,7 +432,7 @@ function check(x: unknown, lenient: boolean): ValidationResult {
       input,
       controls,
       variables,
-      scene: { background: toEnum(sceneIn.background, BACKGROUNDS) ?? 'lab', objects },
+      scene: { background: toEnum(sceneIn.background, BACKGROUNDS) ?? 'lab', ...(backdrop ? { backdrop } : {}), objects },
       readouts,
       why,
       facts,

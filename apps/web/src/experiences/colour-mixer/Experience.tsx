@@ -463,7 +463,7 @@ export default function Experience({ running }: ExperienceProps) {
       const tb = topBox.current?.getBoundingClientRect();
       const db = dialBox.current?.getBoundingClientRect();
       if (h < 480 && tb && db && db.height > 0) {
-        top = Math.round(tb.bottom - cv.top + 14);
+        top = Math.round(tb.bottom - cv.top + 22);
         bottom = Math.round(db.top - cv.top - 10);
         if (bottom - top < 100) bottom = Math.min(h - 8, top + 100);
       }
