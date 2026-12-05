@@ -44,6 +44,8 @@ describe('labbase decoder (same fixtures as bridge/test_bridge.py)', () => {
     expect(z[0]).toMatchObject({ channelId: 'tof.zones', t: 2, quality: ['out-of-range'] });
     expect(labbaseSamples(dec, { key: 'distance_min_distance', value: 5 }, ctx)).toBeUndefined();
     expect(labbaseSamples(dec, { key: 's', value: [1, 2, 3] }, ctx)).toBeUndefined();
+    const raw = [90, 0.012, 0, 0.999, 0, 0, 0, 4, 0, 0, 0, 0, 0, 2033, 5120];
+    expect(labbaseSamples(dec, { key: 's', value: raw }, ctx)!.find((x) => x.channelId === 'labbase.raw')!.value).toEqual(raw);
   });
 });
 
@@ -57,10 +59,11 @@ describe('fx grammar (same fixtures as bridge/test_bridge.py)', () => {
     expect(fxError(5)).toBeDefined();
     expect(fxError(undefined)).toBeDefined();
   });
-  it('merges waiting frames: the newest token of each kind, others kept', () => {
-    expect(fxMerge(undefined, 'm10;t440,100')).toBe('m10;t440,100');
-    expect(fxMerge('m10;t440,100;b1ff0000', 'm20;b2000000;b1000000')).toBe('t440,100;m20;b2000000;b1000000');
-  });
+  for (const c of fixture<{ name: string; pending: string | null; next: string; out: string }[]>('merge.json')) {
+    it(`merges waiting frames: ${c.name}`, () => {
+      expect(fxMerge(c.pending ?? undefined, c.next)).toBe(c.out);
+    });
+  }
 });
 
 describe('FxGate', () => {

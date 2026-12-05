@@ -406,7 +406,7 @@ class LabbaseDecodeTest(unittest.TestCase):
 
     def test_values_follow_the_registry_definitions(self):
         dec = b.LabbaseDecoder()
-        v = [200, 0.0, 0.0, -1.0, 1.5, 0, 0, 3, 0, 0, 0, 0, 0, 5000]
+        v = [200, 0.0, 0.0, -1.0, 1.5, 0, 0, 3, 0, 0, 0, 0, 0, 5000, 4100]
         got = {o.channel: o.value for o in dec.decode_sensor(v, b.OUT_OF_RANGE_MM)}
         self.assertAlmostEqual(got["imu.tilt"], 180.0)  # face down
         self.assertEqual(got["imu.gyro"], [1.5, 0, 0])
@@ -425,9 +425,22 @@ class LabbaseFxTest(unittest.TestCase):
         self.assertIsNotNone(b.validate_command({"type": "fx"}))
         self.assertIsNotNone(b.validate_command({"type": "fx", "value": 5}))
 
-    def test_merge_keeps_the_newest_token_of_each_kind(self):
-        self.assertEqual(b.fx_merge(None, "m10;t440,100"), "m10;t440,100")
-        self.assertEqual(b.fx_merge("m10;t440,100;b1ff0000", "m20;b2000000;b1000000"), "t440,100;m20;b2000000;b1000000")
+    def test_merge_fixture_cases(self):
+        """Shared with packages/runtime/src/labbase.test.ts: the newest state token of each kind, every event."""
+        for case in json.loads((FIXTURES / "merge.json").read_text(encoding="utf-8")):
+            with self.subTest(case["name"]):
+                self.assertEqual(b.fx_merge(case["pending"], case["next"]), case["out"])
+
+    def test_longest_fx_value_fills_the_firmware_line_exactly(self):
+        try:
+            from atech.runtime import encode_action
+            from atech.runtime.models import Action
+        except ImportError:
+            self.skipTest("the Atech SDK is not installed")
+        longest = next(c["value"] for c in json.loads((FIXTURES / "fx.json").read_text(encoding="utf-8"))
+                       if c["ok"] and len(c["value"]) == b.FX_MAX_CHARS)
+        line = encode_action(Action(key="fx", value=longest))
+        self.assertEqual(len(line), b.FIRMWARE_LINE_MAX + 1)  # the line, then its newline
 
 
 class LabbaseStationTest(unittest.TestCase):
