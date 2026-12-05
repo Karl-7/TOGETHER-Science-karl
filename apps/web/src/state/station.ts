@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import type { SourceKind, StationProfile, StationState } from '@together/protocol';
 import { readBridgeMessage, summarizeFeed, type Reading } from './stationProbe';
-import { bridgeAllowed, subscribeBridgeAccess } from './bridgeAccess';
+import { beginBridgeAttempt, bridgeCancelled, bridgeDropped, bridgeFailed, bridgeOpened, subscribeBridgeAccess } from './bridgeAccess';
 
 /**
  * Station connection for the app frame (status chip, Home hint).
@@ -50,6 +50,7 @@ export interface StationStore {
 let users = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let socket: WebSocket | undefined;
+let cancelPending: (() => void) | undefined;
 let backoff = 4000;
 let lastSeq: number | undefined;
 let probing = false;
@@ -66,6 +67,7 @@ function tryBridge(set: (p: Partial<StationStore>) => void): Promise<boolean> {
     try {
       ws = new WebSocket(BRIDGE_URL);
     } catch {
+      bridgeFailed();
       resolve(false);
       return;
     }
@@ -73,15 +75,28 @@ function tryBridge(set: (p: Partial<StationStore>) => void): Promise<boolean> {
     const done = (ok: boolean) => {
       if (settled) return;
       settled = true;
+      cancelPending = undefined;
       clearTimeout(t);
       resolve(ok);
     };
     const t = setTimeout(() => {
-      ws.close();
-      done(false);
+      fail();
     }, 1500);
+    function fail() {
+      if (settled) return;
+      done(false);
+      bridgeFailed();
+      ws.close();
+    }
+    cancelPending = () => {
+      done(false);
+      ws.close();
+      bridgeCancelled();
+    };
     ws.onopen = () => {
+      if (settled) return;
       socket = ws;
+      bridgeOpened();
       set({ link: 'bridge', source: 'physical-live', readable: true, checkedAt: Date.now(), connectedAt: Date.now() });
       try {
         ws.send(JSON.stringify({ type: 'describe' }));
@@ -100,14 +115,18 @@ function tryBridge(set: (p: Partial<StationStore>) => void): Promise<boolean> {
         ...(u.latest && { latest: u.latest, streaming: true, lastSampleAt: Date.now(), everReceived: true }),
       });
     };
-    ws.onerror = () => done(false);
+    ws.onerror = fail;
     ws.onclose = () => {
       if (socket === ws) {
         socket = undefined;
+        bridgeDropped();
         set({ link: 'probing', streaming: false });
         schedule(500);
       }
-      done(false);
+      if (!settled) {
+        done(false);
+        bridgeFailed();
+      }
     };
   });
 }
@@ -164,13 +183,13 @@ export const useStation = create<StationStore>()((set, get) => {
     if (users === 0) return;
     if (typeof document !== 'undefined' && document.hidden) return schedule(5000);
     if (socket || probing) return; // bridge pushes updates; one probe at a time
-    const bridgeOk = bridgeAllowed();
+    const onFeed = get().link === 'feed';
+    const bridgeOk = (!onFeed || sinceBridge >= 5) && beginBridgeAttempt() === 'go';
     // Nothing to look for until a kit is asked for: no retry loop, subscribeBridgeAccess wakes us.
     if (!bridgeOk && !FEED_URL) return set({ ...OFFLINE, checkedAt: Date.now() });
     probing = true;
     try {
-      const onFeed = get().link === 'feed';
-      if (bridgeOk && (!onFeed || sinceBridge >= 5)) {
+      if (bridgeOk) {
         sinceBridge = 0;
         if (await tryBridge(set)) return;
       }
@@ -206,8 +225,13 @@ export const useStation = create<StationStore>()((set, get) => {
         users = Math.max(0, users - 1);
         if (users === 0) {
           clearTimeout(timer);
-          socket?.close();
-          socket = undefined;
+          cancelPending?.();
+          if (socket) {
+            const closing = socket;
+            socket = undefined;
+            closing.close();
+            bridgeDropped();
+          }
           if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
         }
       };

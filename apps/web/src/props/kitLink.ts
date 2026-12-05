@@ -1,6 +1,6 @@
 import { BridgeMessage, type Sample } from '@together/protocol';
 import { BRIDGE_URL } from '../state/station';
-import { bridgeAllowed, requestBridge, subscribeBridgeAccess } from '../state/bridgeAccess';
+import { beginBridgeAttempt, bridgeCancelled, bridgeDropped, bridgeFailed, bridgeOpened, requestBridge, subscribeBridgeAccess } from '../state/bridgeAccess';
 import { createAdapter, webSerialAvailable, type LabAdapter } from '../lab/adapters';
 import { kitHub } from './kitHub';
 
@@ -11,6 +11,7 @@ import { kitHub } from './kitHub';
  */
 let users = 0;
 let ws: WebSocket | undefined;
+let openingTimeout: ReturnType<typeof setTimeout> | undefined;
 let retry: ReturnType<typeof setTimeout> | undefined;
 let backoff = 2000;
 let serial: LabAdapter | undefined;
@@ -23,13 +24,27 @@ export const kitLinkState = () => ({ bridgeOpen, serialOpen: !!serial });
 export const subscribeKitLink = (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; };
 
 function openBridge() {
-  if (users === 0 || ws || typeof WebSocket === 'undefined' || !bridgeAllowed()) return;
+  if (users === 0 || ws || typeof WebSocket === 'undefined' || beginBridgeAttempt() !== 'go') return;
   let sock: WebSocket;
-  try { sock = new WebSocket(BRIDGE_URL); } catch { return schedule(); }
+  try { sock = new WebSocket(BRIDGE_URL); } catch { bridgeFailed(); return; }
   ws = sock;
-  sock.onopen = () => { bridgeOpen = true; backoff = 2000; kitHub.reset(); notify(); };
+  openingTimeout = setTimeout(() => {
+    if (ws !== sock || bridgeOpen) return;
+    ws = undefined;
+    bridgeFailed();
+    sock.close();
+  }, 1500);
+  sock.onopen = () => {
+    if (ws !== sock) return;
+    clearTimeout(openingTimeout);
+    bridgeOpen = true;
+    backoff = 2000;
+    kitHub.reset();
+    bridgeOpened();
+    notify();
+  };
   sock.onmessage = (e) => {
-    if (typeof e.data !== 'string') return;
+    if (ws !== sock || typeof e.data !== 'string') return;
     let json: unknown;
     try { json = JSON.parse(e.data); } catch { return; }
     const m = BridgeMessage.safeParse(json);
@@ -37,8 +52,13 @@ function openBridge() {
   };
   sock.onerror = () => { /* onclose follows */ };
   sock.onclose = () => {
-    if (ws === sock) ws = undefined;
+    if (ws !== sock) return;
+    clearTimeout(openingTimeout);
+    ws = undefined;
+    const wasOpen = bridgeOpen;
     bridgeOpen = false;
+    if (wasOpen) bridgeDropped();
+    else bridgeFailed();
     notify();
     schedule();
   };
@@ -61,9 +81,12 @@ export function acquireKit(): () => void {
     users = Math.max(0, users - 1);
     if (users === 0) {
       clearTimeout(retry);
+      clearTimeout(openingTimeout);
       const s = ws;
       ws = undefined;
       s?.close();
+      if (s && bridgeOpen) bridgeDropped();
+      else if (s) bridgeCancelled();
       bridgeOpen = false;
     }
   };
