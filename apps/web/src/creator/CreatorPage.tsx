@@ -1,9 +1,7 @@
 // Build a lab by describing it, then shape it by asking for changes. Creators only; others see the plan.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  ArrowUpRight, Check, ExternalLink, Info, Link2, MoreHorizontal, SlidersHorizontal, Undo2, X,
-} from 'lucide-react';
+import { ArrowUpRight, Check, ExternalLink, Info, Link2, MoreHorizontal, PencilLine, Redo2, Undo2 } from 'lucide-react';
 import { Button, IconButton, Sheet, useCompact } from '../design';
 import { LabCanvas, LabPreview } from './engine/LabCanvas';
 import { AskBar } from './AskBar';
@@ -16,6 +14,7 @@ import { useCreatorStore, type LabSource } from './store';
 import { FEATURED_LABS } from './featured';
 import { useConversation, type Turn } from './useConversation';
 import { shareUrl } from './share';
+import { cachedLab, canEditLab, CommunityError, publishLab, updateLab } from './community';
 import { StageFx, TypedText } from './StageFx';
 import './creator.css';
 
@@ -80,10 +79,22 @@ export function Studio() {
   const stage = useRef<HTMLDivElement>(null);
   const [why, setWhy] = useState(false);
   const [details, setDetails] = useState(false);
+  // The featured lab this one started from, so publishing credits it.
+  const [origin, setOrigin] = useState<string>();
+  const detailsGroup = useRef('');
   const shown = conv.shown;
   const empty = !conv.spec && !conv.busy && !shown;
-  const pick = (s: LabSpec) => conv.setSpec(s, [], { undoable: false });
-  const edit = (s: LabSpec) => conv.setSpec(s, undefined, { undoable: false });
+  const pick = (s: LabSpec) => {
+    setOrigin(s.id);
+    conv.setSpec(s, [], { undoable: false });
+  };
+  // Details edits made in one sitting undo as one step.
+  const editDetails = (s: LabSpec) => conv.setSpec(s, undefined, { group: detailsGroup.current });
+  const rename = (id: string) => conv.setSpec({ ...conv.spec!, id }, undefined, { undoable: false });
+  const openDetails = () => {
+    detailsGroup.current = `details:${Date.now()}`;
+    setDetails(true);
+  };
 
   // A finished build settles into place.
   const [settle, setSettle] = useState(0);
@@ -98,19 +109,40 @@ export function Studio() {
     return () => window.clearTimeout(t);
   }, [settle]);
 
+  // A request that failed goes back into the composer, ready to rephrase.
+  const [refill, setRefill] = useState<{ text: string; n: number }>();
+  const lastTurn = conv.turns[conv.turns.length - 1];
+  useEffect(() => {
+    if (conv.failure && lastTurn?.state === 'failed') setRefill((r) => ({ text: lastTurn.text, n: (r?.n ?? 0) + 1 }));
+  }, [conv.failure, lastTurn]);
+
+  // A slow first draft gets a word of reassurance.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!conv.busy || shown) return;
+    const t = window.setTimeout(() => setSlow(true), 6000);
+    return () => window.clearTimeout(t);
+  }, [conv.busy, shown]);
+
   return (
     <main ref={ref} className="cr cr--studio" data-empty={empty || undefined}>
-      <StudioBar
-        spec={conv.spec}
-        draftTitle={conv.draft?.title}
-        sources={conv.sources}
-        busy={conv.busy}
-        canUndo={conv.canUndo}
-        onUndo={conv.undo}
-        onWhy={conv.spec && (conv.spec.why || conv.spec.facts.length > 0) ? () => setWhy(true) : undefined}
-        onDetails={() => setDetails(true)}
-        onIdChange={(id) => edit({ ...conv.spec!, id })}
-      />
+      {!empty && (
+        <StudioBar
+          spec={conv.spec}
+          draftTitle={conv.draft?.title}
+          sources={conv.sources}
+          remixOf={origin}
+          busy={conv.busy}
+          canUndo={conv.canUndo}
+          canRedo={conv.canRedo}
+          onUndo={conv.undo}
+          onRedo={conv.redo}
+          onWhy={conv.spec && (conv.spec.why || conv.spec.facts.length > 0) ? () => setWhy(true) : undefined}
+          onDetails={openDetails}
+          onIdChange={rename}
+        />
+      )}
       <div
         ref={stage}
         className="cr-stage"
@@ -147,13 +179,15 @@ export function Studio() {
           <>
             <StageFx objects={conv.draft?.scene?.objects} host={stage} />
             <span className="cr-stage__sweep" aria-hidden="true" />
-            <p className="cr-status" role="status" data-centered={!shown || undefined}>
-              <span className="cr-spinner" aria-hidden="true" />
-              <TypedText text={conv.status || 'Building'} />
-            </p>
+            <div className="cr-status" data-centered={!shown || undefined}>
+              <p className="cr-status__line" role="status">
+                <span className="cr-spinner" aria-hidden="true" />
+                <TypedText text={conv.status || 'Building'} />
+              </p>
+              {slow && !shown && <p className="cr-status__hint">A new lab takes about twenty seconds</p>}
+            </div>
           </>
         )}
-        <span className="cr-stage__progress" aria-hidden="true" />
       </div>
 
       <div className="cr-dock">
@@ -162,7 +196,7 @@ export function Studio() {
             {conv.failure.kind === 'unavailable' && !conv.spec && <ExamplePicker onPick={pick} />}
           </FailureNote>
         )}
-        <TurnLog turns={conv.turns} />
+        {conv.turns.length > 1 && <TurnLog turns={conv.turns} />}
         <AskBar
           size={empty ? 'hero' : 'dock'}
           onAsk={(t) => void conv.ask(t)}
@@ -170,7 +204,8 @@ export function Studio() {
           status={conv.status}
           showStatus={false}
           onCancel={conv.cancel}
-          placeholder={conv.spec ? 'Ask for a change' : 'Describe a lab to build'}
+          refill={refill}
+          placeholder={conv.spec ? 'Ask for a change' : 'Describe a lab'}
           autoFocus={!conv.spec && !compact}
         />
       </div>
@@ -178,7 +213,11 @@ export function Studio() {
         <>
           <WhyPanel open={why} onClose={() => setWhy(false)} spec={conv.spec} sources={conv.sources} />
           <Sheet open={details} onClose={() => setDetails(false)} title="Details">
-            <Details spec={conv.spec} sources={conv.sources} onChange={edit} />
+            <Details
+              spec={conv.spec}
+              sources={conv.spec.why || conv.spec.facts.length > 0 ? [] : conv.sources}
+              onChange={editDetails}
+            />
           </Sheet>
         </>
       )}
@@ -186,7 +225,7 @@ export function Studio() {
   );
 }
 
-/** The latest request, with earlier ones folded away. */
+/** The latest request, with earlier ones folded away. Shown once there is a history to fold. */
 function TurnLog({ turns }: { turns: Turn[] }) {
   const [open, setOpen] = useState(false);
   const last = turns[turns.length - 1];
@@ -219,19 +258,22 @@ function TurnLog({ turns }: { turns: Turn[] }) {
 
 function TurnIcon({ state }: { state: Turn['state'] }) {
   if (state === 'working') return <span className="cr-log__dot" aria-label="Working" role="img" />;
-  if (state === 'failed') return <X size={14} className="cr-log__icon" aria-label="Not applied" role="img" />;
+  if (state === 'failed') return <span className="cr-log__mark visually-hidden">Not applied</span>;
   return <Check size={14} className="cr-log__icon" aria-label="Done" role="img" />;
 }
 
 function StudioBar({
-  spec, draftTitle, sources, busy, canUndo, onUndo, onWhy, onDetails, onIdChange,
+  spec, draftTitle, sources, remixOf, busy, canUndo, canRedo, onUndo, onRedo, onWhy, onDetails, onIdChange,
 }: {
   spec: LabSpec | null;
   draftTitle?: string;
   sources: LabSource[];
+  remixOf?: string;
   busy: boolean;
   canUndo: boolean;
+  canRedo: boolean;
   onUndo: () => void;
+  onRedo: () => void;
   onWhy?: () => void;
   onDetails: () => void;
   onIdChange: (id: string) => void;
@@ -246,9 +288,12 @@ function StudioBar({
         <LabActions
           spec={spec}
           sources={sources}
+          remixOf={remixOf}
           busy={busy}
           canUndo={canUndo}
+          canRedo={canRedo}
           onUndo={onUndo}
+          onRedo={onRedo}
           onWhy={onWhy}
           onDetails={onDetails}
           onIdChange={onIdChange}
@@ -258,14 +303,50 @@ function StudioBar({
   );
 }
 
+type PublishResult = { ok: true; id: string } | { ok: false; message: string };
+
+/** Publish a saved lab to the community, or update the copy this device published before. */
+async function publishToCommunity(localId: string): Promise<PublishResult> {
+  const st = useCreatorStore.getState();
+  const lab = st.mine.find((l) => l.spec.id === localId);
+  if (!lab) return { ok: false, message: 'Save the lab first.' };
+  const sharedId = st.remote[localId];
+  try {
+    if (sharedId && canEditLab(sharedId)) {
+      await updateLab(sharedId, lab.spec);
+      st.publish(localId);
+      const fresh = cachedLab(sharedId);
+      useCreatorStore.setState((s) => ({
+        server: s.server.map((l) => (l.id === sharedId ? (fresh ?? { ...l, spec: { ...lab.spec, id: sharedId } }) : l)),
+      }));
+      return { ok: true, id: sharedId };
+    }
+    if (!lab.remixOf) return await st.publishShared(localId);
+    st.publish(localId);
+    const id = await publishLab(lab.spec, undefined, lab.remixOf);
+    const shared = cachedLab(id);
+    useCreatorStore.setState((s) => ({
+      remote: { ...s.remote, [localId]: id },
+      server: shared ? [shared, ...s.server.filter((l) => l.id !== id)] : s.server,
+    }));
+    return { ok: true, id };
+  } catch (e) {
+    const why = e instanceof CommunityError && e.message ? e.message : 'The community cannot be reached right now.';
+    return { ok: false, message: `${why} Your lab is still saved on this device.` };
+  }
+}
+
 function LabActions({
-  spec, sources, busy, canUndo, onUndo, onWhy, onDetails, onIdChange,
+  spec, sources, remixOf, busy, canUndo, canRedo, onUndo, onRedo, onWhy, onDetails, onIdChange,
 }: {
   spec: LabSpec;
   sources: LabSource[];
+  remixOf?: string;
   busy: boolean;
   canUndo: boolean;
+  canRedo: boolean;
   onUndo: () => void;
+  onRedo: () => void;
   onWhy?: () => void;
   onDetails: () => void;
   onIdChange: (id: string) => void;
@@ -282,7 +363,14 @@ function LabActions({
   const [copied, setCopied] = useState(false);
   const check = useMemo(() => validateLabSpec(spec), [spec]);
   const timer = useRef<number>();
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const copyTimer = useRef<number>();
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current);
+      window.clearTimeout(copyTimer.current);
+    },
+    [],
+  );
 
   const flash = (text: string, alert = false) => {
     setNote({ text, alert });
@@ -292,7 +380,7 @@ function LabActions({
 
   const save = (): string | null => {
     if (!check.ok) return null;
-    const id = useCreatorStore.getState().saveLab(check.spec, sources);
+    const id = useCreatorStore.getState().saveLab(check.spec, sources, remixOf);
     if (id !== spec.id) onIdChange(id);
     return id;
   };
@@ -301,17 +389,20 @@ function LabActions({
     if (!id) return;
     setPublishing(true);
     setNote(null);
-    const r = await useCreatorStore.getState().publishShared(id);
+    const r = await publishToCommunity(id);
     setPublishing(false);
     if (!r.ok) flash(r.message, true);
+    else flash(isPublished ? 'Updated' : 'Published');
   };
   const share = async () => {
     if (!check.ok) return;
-    const url = await shareUrl(check.spec);
+    // Once published, the link opens the community copy; before that it carries the lab itself.
+    const url = sharedId ? `${location.origin}/lab/${encodeURIComponent(sharedId)}` : await shareUrl(check.spec);
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2400);
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopied(false), 2400);
       flash('Link copied');
     } catch {
       try {
@@ -326,25 +417,35 @@ function LabActions({
   const saveLabel = isSaved ? 'Saved' : 'Save';
   const publishLabel = publishing ? 'Publishing' : isPublished ? (isSaved ? 'Published' : 'Update') : 'Publish';
   const invalid = !check.ok || undefined;
+  const shareLabel = copied ? 'Link copied' : 'Copy share link';
 
   return (
     <div className="cr-actions" data-busy={busy || undefined}>
       <IconButton label="Undo" icon={<Undo2 size={18} />} disabled={!canUndo} onClick={onUndo} />
+      <IconButton className="cr-wide" label="Redo" icon={<Redo2 size={18} />} disabled={!canRedo} onClick={onRedo} />
+      <span className="cr-actions__sep cr-wide" aria-hidden="true" />
       {onWhy && <IconButton className="cr-wide" label="Why" icon={<Info size={18} />} disabled={busy} onClick={onWhy} />}
-      <IconButton className="cr-wide" label="Details" icon={<SlidersHorizontal size={18} />} disabled={busy} onClick={onDetails} aria-invalid={invalid} />
+      <IconButton className="cr-wide" label="Details" icon={<PencilLine size={18} />} disabled={busy} onClick={onDetails} aria-invalid={invalid} />
       <IconButton
-        label={copied ? 'Link copied' : 'Copy share link'}
+        className="cr-wide"
+        label={shareLabel}
         icon={copied ? <Check size={18} /> : <Link2 size={18} />}
         disabled={busy || !check.ok}
         onClick={() => void share()}
       />
       <MoreMenu disabled={busy}>
+        <MenuItem icon={<Redo2 size={16} />} onSelect={onRedo} disabled={!canRedo}>
+          Redo
+        </MenuItem>
+        <MenuItem icon={copied ? <Check size={16} /> : <Link2 size={16} />} onSelect={() => void share()} disabled={!check.ok}>
+          {shareLabel}
+        </MenuItem>
         {onWhy && (
           <MenuItem icon={<Info size={16} />} onSelect={onWhy}>
             Why
           </MenuItem>
         )}
-        <MenuItem icon={<SlidersHorizontal size={16} />} onSelect={onDetails}>
+        <MenuItem icon={<PencilLine size={16} />} onSelect={onDetails}>
           Details{invalid && <span className="cr-menu__flag">Needs a fix</span>}
         </MenuItem>
         <MenuItem icon={<Check size={16} />} onSelect={() => save()} disabled={!check.ok || isSaved}>
@@ -359,7 +460,11 @@ function LabActions({
         {publishLabel}
       </Button>
       {note && (
-        <p className="cr-actions__note" data-alert={note.alert || undefined} role={note.alert ? 'alert' : 'status'}>
+        <p
+          className={note.alert ? 'cr-actions__note' : 'visually-hidden'}
+          data-alert={note.alert || undefined}
+          role={note.alert ? 'alert' : 'status'}
+        >
           {note.text}
         </p>
       )}
@@ -433,7 +538,7 @@ function MenuItem({ icon, onSelect, disabled, children }: { icon: ReactNode; onS
 function ExamplePicker({ onPick }: { onPick: (s: LabSpec) => void }) {
   return (
     <div className="cr-picks">
-      <p className="cr-picks__label">Open a ready-made lab</p>
+      <p className="cr-picks__label">Ready-made labs</p>
       <ul className="cr-picks__list">
         {FEATURED_LABS.map((l) => (
           <li key={l.id}>

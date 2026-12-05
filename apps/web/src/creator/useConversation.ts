@@ -1,6 +1,6 @@
 // A conversation about one lab: the first request builds it, every later one changes the current lab.
-// Each change can be undone.
-import { useCallback, useEffect, useRef, useState } from 'react';
+// Each change can be undone and redone. Undo stops at the first finished lab: it never goes back to nothing.
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { createLab, CreateLabError, type FailureKind } from './api';
 import type { LabSpec } from './spec';
 import type { LabSource } from './store';
@@ -30,15 +30,25 @@ export interface Conversation {
   failure: Failure | null;
   turns: Turn[];
   canUndo: boolean;
+  canRedo: boolean;
   ask: (text: string) => Promise<boolean>;
   undo: () => void;
+  redo: () => void;
   cancel: () => void;
-  /** Replace the lab (start from an example, or a manual edit). Manual edits can be undone. */
-  setSpec: (spec: LabSpec, sources?: LabSource[], opts?: { undoable?: boolean }) => void;
+  /**
+   * Replace the lab (start from an example, or a manual edit). Manual edits can be undone; edits that share a
+   * `group` (one editing session, say) make a single undo step.
+   */
+  setSpec: (spec: LabSpec, sources?: LabSource[], opts?: { undoable?: boolean; group?: string }) => void;
   dismiss: () => void;
 }
 
 let turnId = 0;
+
+interface Snapshot {
+  spec: LabSpec;
+  sources: LabSource[];
+}
 
 export function useConversation(initial?: { spec: LabSpec; sources?: LabSource[] } | null): Conversation {
   const [spec, setSpecState] = useState<LabSpec | null>(initial?.spec ?? null);
@@ -48,7 +58,19 @@ export function useConversation(initial?: { spec: LabSpec; sources?: LabSource[]
   const [status, setStatus] = useState('');
   const [failure, setFailure] = useState<Failure | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [undoStack, setUndo] = useState<{ spec: LabSpec | null; sources: LabSource[] }[]>([]);
+  // History lives in refs so each step is applied exactly once; `history` re-renders when it changes.
+  const undoStack = useRef<Snapshot[]>([]);
+  const redoStack = useRef<Snapshot[]>([]);
+  const [, setHistory] = useState(0);
+  const lastGroup = useRef<string | null>(null);
+  const pushUndo = (snap: Snapshot) => {
+    undoStack.current = [...undoStack.current.slice(-29), snap];
+    setHistory((n) => n + 1);
+  };
+  const clearRedo = () => {
+    if (redoStack.current.length) redoStack.current = [];
+    setHistory((n) => n + 1);
+  };
   const abort = useRef<AbortController | null>(null);
   const specRef = useRef(spec);
   specRef.current = spec;
@@ -77,7 +99,9 @@ export function useConversation(initial?: { spec: LabSpec; sources?: LabSource[]
         onPartial: (p) => setDraft(p),
       });
       if (ctl.signal.aborted) return false;
-      setUndo((u) => [...u.slice(-29), { spec: base, sources: sourcesRef.current }]);
+      if (base) pushUndo({ spec: base, sources: sourcesRef.current });
+      clearRedo();
+      lastGroup.current = null;
       // Keep the lab's id across edits so saving updates the same lab.
       setSpecState(base ? { ...r.spec, id: base.id } : r.spec);
       setSources(r.sources.length ? r.sources : base ? sourcesRef.current : []);
@@ -102,15 +126,21 @@ export function useConversation(initial?: { spec: LabSpec; sources?: LabSource[]
     }
   }, []);
 
-  const undo = useCallback(() => {
-    setUndo((u) => {
-      const last = u[u.length - 1];
-      if (!last) return u;
-      setSpecState(last.spec);
-      setSources(last.sources);
-      return u.slice(0, -1);
-    });
+  const step = useCallback((from: MutableRefObject<Snapshot[]>, to: MutableRefObject<Snapshot[]>) => {
+    const target = from.current[from.current.length - 1];
+    const cur = specRef.current;
+    if (!target || !cur) return;
+    from.current = from.current.slice(0, -1);
+    to.current = [...to.current.slice(-29), { spec: cur, sources: sourcesRef.current }];
+    specRef.current = target.spec;
+    sourcesRef.current = target.sources;
+    setSpecState(target.spec);
+    setSources(target.sources);
+    lastGroup.current = null;
+    setHistory((n) => n + 1);
   }, []);
+  const undo = useCallback(() => step(undoStack, redoStack), [step]);
+  const redo = useCallback(() => step(redoStack, undoStack), [step]);
 
   const cancel = useCallback(() => {
     abort.current?.abort();
@@ -120,11 +150,20 @@ export function useConversation(initial?: { spec: LabSpec; sources?: LabSource[]
     setStatus('');
   }, []);
 
-  const setSpec = useCallback((next: LabSpec, src?: LabSource[], opts: { undoable?: boolean } = {}) => {
+  const setSpec = useCallback((next: LabSpec, src?: LabSource[], opts: { undoable?: boolean; group?: string } = {}) => {
     if (opts.undoable !== false && specRef.current) {
-      const prev = { spec: specRef.current, sources: sourcesRef.current };
-      setUndo((u) => [...u.slice(-29), prev]);
+      const sameGroup = !!opts.group && opts.group === lastGroup.current;
+      if (!sameGroup) pushUndo({ spec: specRef.current, sources: sourcesRef.current });
+      clearRedo();
+      lastGroup.current = opts.group ?? null;
+    } else if (opts.undoable === false && !specRef.current) {
+      // A fresh start: nothing to undo or redo.
+      undoStack.current = [];
+      redoStack.current = [];
+      lastGroup.current = null;
+      setHistory((n) => n + 1);
     }
+    specRef.current = next;
     setSpecState(next);
     if (src) setSources(src);
     setFailure(null);
@@ -139,9 +178,11 @@ export function useConversation(initial?: { spec: LabSpec; sources?: LabSource[]
     status,
     failure,
     turns,
-    canUndo: undoStack.length > 0 && !busy,
+    canUndo: undoStack.current.length > 0 && !busy && !!spec,
+    canRedo: redoStack.current.length > 0 && !busy && !!spec,
     ask,
     undo,
+    redo,
     cancel,
     setSpec,
     dismiss: () => setFailure(null),

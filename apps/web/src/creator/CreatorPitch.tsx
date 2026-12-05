@@ -7,12 +7,9 @@ export function CreatorPitch({ compact, onDone }: { compact?: boolean; onDone?: 
   return (
     <section className={`pitch ${compact ? 'pitch--compact' : ''}`} aria-labelledby={compact ? undefined : 'pitch-title'}>
       {!compact && (
-        <>
-          <p className="pitch__eyebrow">Creator</p>
-          <h1 id="pitch-title" className="pitch__title">
-            Build your own labs
-          </h1>
-        </>
+        <h1 id="pitch-title" className="pitch__title">
+          Build your own labs
+        </h1>
       )}
       <p className="pitch__lead">Describe a lab. Watch it appear. Share it.</p>
       <div className="pitch__go">
