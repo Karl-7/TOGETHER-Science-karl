@@ -1,0 +1,5357 @@
+{
+ "catalog": {
+  "effects": [
+   {
+    "id": "flame",
+    "cat": "chemistry",
+    "name": "Flame / flame test",
+    "desc": "LED grid flickers like a flame, red and yellow by default. Set `element` for a flame-test colour. A reagent with a flame_color recolours it for 8 s when its button is pressed.",
+    "real": "simulated",
+    "params": {
+     "element": {
+      "type": "enum",
+      "options": [
+       "none",
+       "Na",
+       "K",
+       "Cu",
+       "Li",
+       "Ca",
+       "Sr",
+       "Ba",
+       "B"
+      ],
+      "def": "none",
+      "desc": "flame-test element; none = use color1/color2"
+     },
+     "color1": {
+      "type": "color",
+      "def": "#ff3d00",
+      "desc": "first flame colour"
+     },
+     "color2": {
+      "type": "color",
+      "def": "#ffc400",
+      "desc": "second flame colour"
+     },
+     "intensity_source": {
+      "type": "enum",
+      "options": [
+       "fixed",
+       "knob",
+       "distance",
+       "tilt",
+       "mic",
+       "shake",
+       "spin",
+       "time"
+      ],
+      "def": "fixed",
+      "desc": "what sets the flame size (knob = fuel/oxygen valve)"
+     },
+     "blow_out": {
+      "type": "bool",
+      "def": false,
+      "desc": "a blow at the microphone puts it out; any button relights"
+     },
+     "crackle": {
+      "type": "bool",
+      "def": true,
+      "desc": "crackling sound"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "reagents",
+    "cat": "chemistry",
+    "name": "Reagents (pick, shake, pour)",
+    "desc": "The board is a small beaker and the page draws a big one. A button fills the small beaker with that button's entry of the plan's `reagents`; shaking the board dissolves crystals; tilting it pours into the big beaker, where the plan's `reactions` say which mixtures give which colour and effect. Use it for any 'add A, then B' experiment. Needs `reagents`.",
+    "real": "the shaking and pouring are real, the chemicals are simulated",
+    "params": {
+     "base_color": {
+      "type": "color",
+      "def": "#9fd8ff",
+      "desc": "colour of the water the big beaker starts with"
+     },
+     "mix_time_s": {
+      "type": "num",
+      "def": 1.5,
+      "min": 0.1,
+      "max": 10,
+      "desc": "seconds a colour change takes"
+     },
+     "reset_by": {
+      "type": "enum",
+      "options": [
+       "shake",
+       "none"
+      ],
+      "def": "shake",
+      "desc": "shaking hard with nothing in hand washes the big beaker out"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "ph_indicator",
+    "cat": "chemistry",
+    "name": "Acid-base indicator",
+    "desc": "LED shows the colour of an indicator at the current pH. Knob moves the pH, or button 1 adds acid, button 2 adds base, button 3 (knob press) goes back to the start.",
+    "real": "simulated",
+    "params": {
+     "indicator": {
+      "type": "enum",
+      "options": [
+       "universal",
+       "litmus",
+       "phenolphthalein",
+       "methyl_orange",
+       "bromothymol_blue",
+       "red_cabbage"
+      ],
+      "def": "universal",
+      "desc": "which indicator"
+     },
+     "source": {
+      "type": "enum",
+      "options": [
+       "knob",
+       "buttons"
+      ],
+      "def": "knob",
+      "desc": "how the pH is changed"
+     },
+     "start_ph": {
+      "type": "num",
+      "def": 7,
+      "min": 0,
+      "max": 14,
+      "desc": "pH at the start"
+     },
+     "step": {
+      "type": "num",
+      "def": 0.5,
+      "min": 0.1,
+      "max": 3,
+      "desc": "pH change per knob click or button press"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "titration",
+    "cat": "chemistry",
+    "name": "Titration",
+    "desc": "Strong acid / strong base titration with a real pH curve. The board is the burette: tilt it to open the tap (a little = drop by drop, more = a stream); each knob click also adds a measured amount. Where the titrant lands the indicator flashes its colour, and a shake (swirling the flask) mixes it away, until the colour stays: the endpoint. A drop-by-drop view of the ions (H+ and OH- meeting to make water) is drawn on the page. After the endpoint it says how close the student stopped. Button 3 (knob press) starts again.",
+    "real": "the tilting and swirling are real, the chemistry is simulated",
+    "params": {
+     "analyte": {
+      "type": "enum",
+      "options": [
+       "acid",
+       "base"
+      ],
+      "def": "acid",
+      "desc": "what is in the flask"
+     },
+     "analyte_ml": {
+      "type": "num",
+      "def": 25,
+      "min": 1,
+      "max": 100,
+      "desc": "volume in the flask, mL"
+     },
+     "analyte_molar": {
+      "type": "num",
+      "def": 0.1,
+      "min": 0.001,
+      "max": 2,
+      "desc": "its concentration, mol/L"
+     },
+     "titrant_molar": {
+      "type": "num",
+      "def": 0.1,
+      "min": 0.001,
+      "max": 2,
+      "desc": "titrant concentration, mol/L"
+     },
+     "ml_per_click": {
+      "type": "num",
+      "def": 1,
+      "min": 0.05,
+      "max": 5,
+      "desc": "mL added per knob click"
+     },
+     "tilt_ml_per_s": {
+      "type": "num",
+      "def": 1.5,
+      "min": 0,
+      "max": 10,
+      "desc": "mL a second with the board tipped right over; 0 = knob only"
+     },
+     "indicator": {
+      "type": "enum",
+      "options": [
+       "universal",
+       "litmus",
+       "phenolphthalein",
+       "methyl_orange",
+       "bromothymol_blue",
+       "red_cabbage"
+      ],
+      "def": "phenolphthalein",
+      "desc": "indicator in the flask"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "thermo_reaction",
+    "cat": "chemistry",
+    "name": "Exothermic / endothermic reaction",
+    "desc": "While its gate is on, a simulated temperature rises (or falls) and relaxes back: colour goes blue to red, the chart shows the curve. Gate it with latch or pulse.",
+    "real": "simulated",
+    "params": {
+     "delta_c": {
+      "type": "num",
+      "def": 25,
+      "min": -40,
+      "max": 120,
+      "desc": "peak temperature change, negative = endothermic"
+     },
+     "start_c": {
+      "type": "num",
+      "def": 25,
+      "min": -20,
+      "max": 100,
+      "desc": "starting temperature"
+     },
+     "rise_s": {
+      "type": "num",
+      "def": 3,
+      "min": 0.2,
+      "max": 60,
+      "desc": "seconds to reach the peak"
+     },
+     "decay_s": {
+      "type": "num",
+      "def": 20,
+      "min": 1,
+      "max": 300,
+      "desc": "seconds to relax back"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "reaction_rate",
+    "cat": "chemistry",
+    "name": "Reaction rate (temperature, catalyst)",
+    "desc": "Bubbles and clicks at a rate that doubles every 10 C. A catalyst button multiplies it.",
+    "real": "simulated",
+    "params": {
+     "temp_source": {
+      "type": "enum",
+      "options": [
+       "knob",
+       "fixed"
+      ],
+      "def": "knob",
+      "desc": "knob = 5 C per click from base_temp_c"
+     },
+     "base_temp_c": {
+      "type": "num",
+      "def": 25,
+      "min": 0,
+      "max": 100,
+      "desc": "temperature at knob 0"
+     },
+     "base_rate": {
+      "type": "num",
+      "def": 2,
+      "min": 0.1,
+      "max": 30,
+      "desc": "bubbles per second at 25 C"
+     },
+     "catalyst_button": {
+      "type": "num",
+      "def": 0,
+      "min": 0,
+      "max": 3,
+      "desc": "button that adds the catalyst (toggle), 0 = none"
+     },
+     "catalyst_factor": {
+      "type": "num",
+      "def": 5,
+      "min": 1,
+      "max": 50,
+      "desc": "how many times faster with the catalyst"
+     },
+     "color": {
+      "type": "color",
+      "def": "#80d8ff",
+      "desc": "solution colour"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "explosion",
+    "cat": "chemistry",
+    "name": "Explosion / pop",
+    "desc": "On its gate: white flash, bang, strong vibration, then smoke. Gate it with pulse.",
+    "real": "simulated",
+    "params": {
+     "color": {
+      "type": "color",
+      "def": "#ff6d00",
+      "desc": "fireball colour"
+     },
+     "power": {
+      "type": "num",
+      "def": 1,
+      "min": 0.1,
+      "max": 1,
+      "desc": "strength"
+     },
+     "smoke": {
+      "type": "bool",
+      "def": true,
+      "desc": "smoke afterwards"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "fizz",
+    "cat": "chemistry",
+    "name": "Fizzing",
+    "desc": "Sparkling pixels and popping clicks while the gate is on (gas being produced).",
+    "real": "simulated",
+    "params": {
+     "color": {
+      "type": "color",
+      "def": "#b3e5fc",
+      "desc": "liquid colour"
+     },
+     "rate": {
+      "type": "num",
+      "def": 12,
+      "min": 1,
+      "max": 60,
+      "desc": "bubbles per second"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "color_change",
+    "cat": "chemistry",
+    "name": "Colour change / clock reaction",
+    "desc": "While the gate is on the colour goes from one to the other: gradually (rusting, oxidation) or suddenly after a delay (clock reaction). Gate off resets.",
+    "real": "simulated",
+    "params": {
+     "color_from": {
+      "type": "color",
+      "def": "#e3f2fd",
+      "desc": "starting colour"
+     },
+     "color_to": {
+      "type": "color",
+      "def": "#1a237e",
+      "desc": "final colour"
+     },
+     "mode": {
+      "type": "enum",
+      "options": [
+       "gradual",
+       "sudden"
+      ],
+      "def": "gradual",
+      "desc": "sudden = wait delay_s, then switch at once"
+     },
+     "seconds": {
+      "type": "num",
+      "def": 6,
+      "min": 0.2,
+      "max": 120,
+      "desc": "duration of a gradual change"
+     },
+     "delay_s": {
+      "type": "num",
+      "def": 5,
+      "min": 0,
+      "max": 120,
+      "desc": "wait before a sudden change"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "equilibrium",
+    "cat": "chemistry",
+    "name": "Shifting equilibrium",
+    "desc": "Colour slides between two species as the knob changes the temperature, 5 C per click from 25 C (Le Chatelier), e.g. NO2/N2O4 or CoCl2.",
+    "real": "simulated",
+    "params": {
+     "color_cold": {
+      "type": "color",
+      "def": "#f5f5f5",
+      "desc": "colour at t_low"
+     },
+     "color_hot": {
+      "type": "color",
+      "def": "#8d3b00",
+      "desc": "colour at t_high"
+     },
+     "t_low": {
+      "type": "num",
+      "def": 0,
+      "min": -50,
+      "max": 100,
+      "desc": "temperature of the cold end"
+     },
+     "t_high": {
+      "type": "num",
+      "def": 60,
+      "min": -50,
+      "max": 200,
+      "desc": "temperature of the hot end"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "state_of_matter",
+    "cat": "chemistry",
+    "name": "States of matter",
+    "desc": "Particles on the grid: fixed lattice (solid), slow flow (liquid), fast random jumps (gas). The knob is the burner.",
+    "real": "simulated",
+    "params": {
+     "start_c": {
+      "type": "num",
+      "def": -20,
+      "min": -273,
+      "max": 1000,
+      "desc": "temperature at knob 0"
+     },
+     "step_c": {
+      "type": "num",
+      "def": 10,
+      "min": 1,
+      "max": 200,
+      "desc": "C per knob click"
+     },
+     "melt_c": {
+      "type": "num",
+      "def": 0,
+      "min": -273,
+      "max": 3000,
+      "desc": "melting point"
+     },
+     "boil_c": {
+      "type": "num",
+      "def": 100,
+      "min": -273,
+      "max": 5000,
+      "desc": "boiling point"
+     },
+     "color": {
+      "type": "color",
+      "def": "#40c4ff",
+      "desc": "particle colour"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "diffusion",
+    "cat": "chemistry",
+    "name": "Diffusion",
+    "desc": "While the gate is on a colour spreads from one corner over the whole grid; hotter = faster.",
+    "real": "simulated",
+    "params": {
+     "color": {
+      "type": "color",
+      "def": "#aa00ff",
+      "desc": "colour of the substance"
+     },
+     "temp_source": {
+      "type": "enum",
+      "options": [
+       "fixed",
+       "knob"
+      ],
+      "def": "fixed",
+      "desc": "knob = 5 C per click from 25 C; hotter spreads faster"
+     },
+     "seconds": {
+      "type": "num",
+      "def": 10,
+      "min": 1,
+      "max": 120,
+      "desc": "time to fill the grid at 25 C"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "gas_pressure",
+    "cat": "chemistry",
+    "name": "Gas pressure (Boyle's law)",
+    "desc": "A hand or a book in front of the distance sensor is the piston: smaller volume, more particle hits, higher pressure (P = k/V).",
+    "real": "simulated",
+    "params": {
+     "volume_source": {
+      "type": "enum",
+      "options": [
+       "distance",
+       "knob"
+      ],
+      "def": "distance",
+      "desc": "what is the piston"
+     },
+     "near_mm": {
+      "type": "num",
+      "def": 50,
+      "min": 20,
+      "max": 1000,
+      "desc": "distance for the smallest volume"
+     },
+     "far_mm": {
+      "type": "num",
+      "def": 400,
+      "min": 50,
+      "max": 3000,
+      "desc": "distance for the largest volume"
+     },
+     "color": {
+      "type": "color",
+      "def": "#69f0ae",
+      "desc": "particle colour"
+     },
+     "sound": {
+      "type": "bool",
+      "def": true,
+      "desc": "pitch follows pressure"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "half_life",
+    "cat": "chemistry",
+    "name": "Half-life / decay",
+    "desc": "Nine nuclei decay at random with the given half-life; a click per decay; the chart shows N against time.",
+    "real": "simulated",
+    "params": {
+     "half_life_s": {
+      "type": "num",
+      "def": 5,
+      "min": 0.5,
+      "max": 120,
+      "desc": "half-life in seconds"
+     },
+     "restart_button": {
+      "type": "num",
+      "def": 1,
+      "min": 1,
+      "max": 3,
+      "desc": "button that starts again"
+     },
+     "color": {
+      "type": "color",
+      "def": "#76ff03",
+      "desc": "colour of an undecayed nucleus"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "force_field",
+    "cat": "physics",
+    "name": "Magnetic, gravitational or electric force (stronger when nearer)",
+    "desc": "A force that grows as two things near each other: stronger vibration, brighter light, higher tone. Use for magnets, gravity, Coulomb force. The board senses a wall, a hand, or a second student's board pointed at it (see Two boards).",
+    "real": "the distance is real, the force is simulated",
+    "params": {
+     "kind": {
+      "type": "enum",
+      "options": [
+       "magnet_repel",
+       "magnet_attract",
+       "gravity",
+       "electric",
+       "generic"
+      ],
+      "def": "magnet_repel",
+      "desc": "sets the readout label"
+     },
+     "law": {
+      "type": "enum",
+      "options": [
+       "inverse_square",
+       "inverse",
+       "linear"
+      ],
+      "def": "inverse_square",
+      "desc": "how force depends on distance"
+     },
+     "near_mm": {
+      "type": "num",
+      "def": 40,
+      "min": 20,
+      "max": 1000,
+      "desc": "distance of full force"
+     },
+     "far_mm": {
+      "type": "num",
+      "def": 500,
+      "min": 50,
+      "max": 4000,
+      "desc": "distance where the force is gone"
+     },
+     "color": {
+      "type": "color",
+      "def": "#ff1744",
+      "desc": "light colour"
+     },
+     "vibrate": {
+      "type": "bool",
+      "def": true,
+      "desc": "vibration follows the force"
+     },
+     "sound": {
+      "type": "bool",
+      "def": false,
+      "desc": "pitch follows the force"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "reaction_force",
+    "cat": "physics",
+    "name": "Reaction force (Newton's third law)",
+    "desc": "Push the board toward a wall: the faster the approach and the nearer the wall, the harder it kicks back (vibration and flash).",
+    "real": "distance and speed are real, the kick is simulated",
+    "params": {
+     "contact_mm": {
+      "type": "num",
+      "def": 100,
+      "min": 20,
+      "max": 1000,
+      "desc": "distance that counts as touching the wall"
+     },
+     "sensitivity": {
+      "type": "num",
+      "def": 1,
+      "min": 0.1,
+      "max": 5,
+      "desc": "kick per unit of approach speed"
+     },
+     "color": {
+      "type": "color",
+      "def": "#ffab00",
+      "desc": "flash colour"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "spring",
+    "cat": "physics",
+    "name": "Spring (Hooke's law)",
+    "desc": "The gap to a wall is a spring: F = k x from the rest length. Bar, tone and vibration follow F.",
+    "real": "distance is real, the spring is simulated",
+    "params": {
+     "rest_mm": {
+      "type": "num",
+      "def": 250,
+      "min": 50,
+      "max": 2000,
+      "desc": "rest length"
+     },
+     "k_n_per_m": {
+      "type": "num",
+      "def": 20,
+      "min": 1,
+      "max": 500,
+      "desc": "spring constant, N/m"
+     },
+     "max_mm": {
+      "type": "num",
+      "def": 200,
+      "min": 20,
+      "max": 1000,
+      "desc": "largest compression or stretch shown"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "geiger",
+    "cat": "physics",
+    "name": "Geiger counter / radiation",
+    "desc": "Random clicks whose rate follows the inverse-square law with distance from the 'source'. Holding button 1 / 2 / 3 (3 = knob press) puts paper / aluminium / lead in the way.",
+    "real": "distance is real, the radiation is simulated",
+    "params": {
+     "strength": {
+      "type": "num",
+      "def": 20,
+      "min": 1,
+      "max": 200,
+      "desc": "counts per second at 10 cm"
+     },
+     "background": {
+      "type": "num",
+      "def": 0.5,
+      "min": 0,
+      "max": 5,
+      "desc": "background counts per second"
+     },
+     "shields": {
+      "type": "bool",
+      "def": true,
+      "desc": "buttons act as shielding"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "doppler",
+    "cat": "physics",
+    "name": "Doppler effect",
+    "desc": "A steady tone whose pitch rises while the board approaches a wall and falls while it moves away.",
+    "real": "speed is real, the pitch shift is exaggerated",
+    "params": {
+     "base_hz": {
+      "type": "num",
+      "def": 440,
+      "min": 100,
+      "max": 2000,
+      "desc": "tone at rest"
+     },
+     "exaggeration": {
+      "type": "num",
+      "def": 40,
+      "min": 1,
+      "max": 300,
+      "desc": "how much the hand speed is multiplied"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "sonar",
+    "cat": "physics",
+    "name": "Sonar / echo ranging",
+    "desc": "Beeps faster as the target gets nearer; shows the distance and the echo time 2d / 343 m/s.",
+    "real": "real measurement (by light, shown as sound)",
+    "params": {
+     "max_mm": {
+      "type": "num",
+      "def": 1500,
+      "min": 100,
+      "max": 4000,
+      "desc": "longest range"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "motion_graph",
+    "cat": "physics",
+    "name": "Motion graphs (distance, speed)",
+    "desc": "Plots distance and speed against time: walk in front of the sensor, or let a cart roll.",
+    "real": "real measurement",
+    "params": {
+     "show": {
+      "type": "enum",
+      "options": [
+       "both",
+       "distance",
+       "velocity"
+      ],
+      "def": "both",
+      "desc": "what to plot"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "depth_image",
+    "cat": "physics",
+    "name": "Seeing with 64 pixels (depth picture)",
+    "desc": "The distance sensor's 8 x 8 zones, 15 pictures a second: each zone is the distance to the nearest surface in its direction. The page draws the picture with the mm in each zone; the light grid shows it shrunk to 3 x 3 (nearer = brighter); readouts give the nearest zone, the zones with no reading and how many zones are nearer than the wall behind.",
+    "real": "real measurement",
+    "params": {},
+    "needs_zones": true
+   },
+   {
+    "id": "tilt_ball",
+    "cat": "physics",
+    "name": "Ball on a slope",
+    "desc": "A ball of light rolls over the grid as the board is tilted (a = g sin θ) and clicks off the walls.",
+    "real": "tilt is real, the ball is simulated",
+    "params": {
+     "friction": {
+      "type": "num",
+      "def": 0.3,
+      "min": 0,
+      "max": 2,
+      "desc": "rolling friction"
+     },
+     "color": {
+      "type": "color",
+      "def": "#ffffff",
+      "desc": "ball colour"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "inclinometer",
+    "cat": "physics",
+    "name": "Slope angle / friction coefficient",
+    "desc": "Shows the slope angle, g sin θ and tan θ. Press the record button when an object starts to slide: μ = tan θ.",
+    "real": "real measurement",
+    "params": {
+     "record_button": {
+      "type": "num",
+      "def": 1,
+      "min": 1,
+      "max": 3,
+      "desc": "button that records μ"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "free_fall",
+    "cat": "physics",
+    "name": "Free fall / weightlessness",
+    "desc": "Detects weightlessness when the board is dropped or tossed (onto something soft), times it and computes h = ½ g t².",
+    "real": "real measurement",
+    "params": {
+     "min_ms": {
+      "type": "num",
+      "def": 80,
+      "min": 30,
+      "max": 500,
+      "desc": "shortest fall that counts"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "impact",
+    "cat": "physics",
+    "name": "Collision / impact",
+    "desc": "A knock or a collision flashes the grid in proportion to the peak acceleration and reports F = m a.",
+    "real": "real measurement",
+    "params": {
+     "mass_kg": {
+      "type": "num",
+      "def": 0.2,
+      "min": 0.01,
+      "max": 50,
+      "desc": "mass used for F = m a"
+     },
+     "color": {
+      "type": "color",
+      "def": "#ffffff",
+      "desc": "flash colour"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "pendulum",
+    "cat": "physics",
+    "name": "Pendulum",
+    "desc": "Hang the board on a string: times the swings, shows the period T, and g = 4π²L/T² if the length is given.",
+    "real": "real measurement",
+    "params": {
+     "length_cm": {
+      "type": "num",
+      "def": 0,
+      "min": 0,
+      "max": 500,
+      "desc": "string length; 0 = compute the length from T instead"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "centripetal",
+    "cat": "physics",
+    "name": "Circular motion / centripetal acceleration",
+    "desc": "On a turntable or a salad spinner: a = ω² r from the measured rotation.",
+    "real": "real measurement",
+    "params": {
+     "radius_cm": {
+      "type": "num",
+      "def": 10,
+      "min": 1,
+      "max": 200,
+      "desc": "distance from the axis"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "seismograph",
+    "cat": "physics",
+    "name": "Seismograph / vibration",
+    "desc": "Plots vibration of the table; beeps over the threshold.",
+    "real": "real measurement",
+    "params": {
+     "threshold_g": {
+      "type": "num",
+      "def": 0.15,
+      "min": 0.02,
+      "max": 2,
+      "desc": "alarm level in g"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "energy",
+    "cat": "physics",
+    "name": "Mechanical energy (potential, kinetic)",
+    "desc": "Sensor pointing at the floor: height gives m g h, speed gives ½ m v². Blue pixels = potential, red = kinetic.",
+    "real": "real measurement",
+    "params": {
+     "mass_kg": {
+      "type": "num",
+      "def": 0.2,
+      "min": 0.01,
+      "max": 50,
+      "desc": "mass"
+     },
+     "max_height_cm": {
+      "type": "num",
+      "def": 100,
+      "min": 10,
+      "max": 400,
+      "desc": "height for a full bar"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "sound_meter",
+    "cat": "physics",
+    "name": "Loudness",
+    "desc": "Loudness at the microphone as a bar, with a warning level.",
+    "real": "real measurement (uncalibrated)",
+    "params": {
+     "threshold": {
+      "type": "num",
+      "def": 70,
+      "min": 5,
+      "max": 100,
+      "desc": "warning level, %"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "tone_generator",
+    "cat": "physics",
+    "name": "Pitch and frequency",
+    "desc": "Knob changes the frequency of a tone; shows f, period and wavelength (v = f λ).",
+    "real": "real sound",
+    "params": {
+     "base_hz": {
+      "type": "num",
+      "def": 220,
+      "min": 50,
+      "max": 2000,
+      "desc": "frequency at knob 0"
+     },
+     "step": {
+      "type": "enum",
+      "options": [
+       "semitone",
+       "10hz",
+       "octave"
+      ],
+      "def": "semitone",
+      "desc": "change per knob click"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "resonance",
+    "cat": "physics",
+    "name": "Resonance",
+    "desc": "Knob sets a driving frequency; amplitude (vibration, brightness) peaks at the natural frequency.",
+    "real": "simulated",
+    "params": {
+     "natural_hz": {
+      "type": "num",
+      "def": 440,
+      "min": 50,
+      "max": 2000,
+      "desc": "natural frequency"
+     },
+     "start_hz": {
+      "type": "num",
+      "def": 300,
+      "min": 20,
+      "max": 2000,
+      "desc": "driving frequency at knob 0"
+     },
+     "hz_per_click": {
+      "type": "num",
+      "def": 10,
+      "min": 1,
+      "max": 100,
+      "desc": "change per knob click"
+     },
+     "q": {
+      "type": "num",
+      "def": 8,
+      "min": 1,
+      "max": 50,
+      "desc": "sharpness of the peak"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "beats",
+    "cat": "physics",
+    "name": "Beats",
+    "desc": "Two close tones; the light pulses at the beat frequency |f1 − f2|. Knob changes f2 by 1 Hz per click.",
+    "real": "real sound (both tones on the laptop, one on the board)",
+    "params": {
+     "f1_hz": {
+      "type": "num",
+      "def": 440,
+      "min": 100,
+      "max": 1500,
+      "desc": "first tone"
+     },
+     "start_diff_hz": {
+      "type": "num",
+      "def": 4,
+      "min": 0,
+      "max": 30,
+      "desc": "f2 − f1 at knob 0"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "wave",
+    "cat": "physics",
+    "name": "Waves (v = f λ)",
+    "desc": "A wave travels across the grid; knob changes its frequency.",
+    "real": "simulated",
+    "params": {
+     "start_hz": {
+      "type": "num",
+      "def": 1,
+      "min": 0.2,
+      "max": 5,
+      "desc": "frequency at knob 0"
+     },
+     "color": {
+      "type": "color",
+      "def": "#00b0ff",
+      "desc": "wave colour"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "color_mixing",
+    "cat": "physics",
+    "name": "Mixing primary colours",
+    "desc": "Buttons 1 / 2 / 3 (3 = knob press) switch red / green / blue light on and off (additive), or cyan / magenta / yellow filters (subtractive).",
+    "real": "real light",
+    "params": {
+     "mode": {
+      "type": "enum",
+      "options": [
+       "additive",
+       "subtractive"
+      ],
+      "def": "additive",
+      "desc": "light or pigment"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "circuit",
+    "cat": "physics",
+    "name": "Circuit (switches, Ohm's law)",
+    "desc": "Buttons 1 and 2 are switches, the grid is the bulb, the knob is a variable resistor: I = V / R.",
+    "real": "simulated",
+    "params": {
+     "mode": {
+      "type": "enum",
+      "options": [
+       "single",
+       "series",
+       "parallel"
+      ],
+      "def": "single",
+      "desc": "how the switches are wired"
+     },
+     "voltage": {
+      "type": "num",
+      "def": 3,
+      "min": 0.5,
+      "max": 24,
+      "desc": "battery voltage"
+     },
+     "r_bulb": {
+      "type": "num",
+      "def": 10,
+      "min": 1,
+      "max": 200,
+      "desc": "bulb resistance, ohm"
+     },
+     "r_per_click": {
+      "type": "num",
+      "def": 5,
+      "min": 0,
+      "max": 100,
+      "desc": "rheostat ohm per knob click"
+     },
+     "load": {
+      "type": "enum",
+      "options": [
+       "bulb",
+       "motor",
+       "both"
+      ],
+      "def": "bulb",
+      "desc": "what the circuit drives"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "reaction_time",
+    "cat": "physics",
+    "name": "Reaction time",
+    "desc": "Button 1 arms it; after a random wait the grid turns green; press again. Shows the time and how far a ruler would have fallen.",
+    "real": "real measurement",
+    "params": {},
+    "needs_zones": false
+   },
+   {
+    "id": "lightning",
+    "cat": "physics",
+    "name": "Lightning and thunder (speed of sound)",
+    "desc": "On its gate: a flash, then thunder after distance / 343 m/s. Knob sets how far the storm is. Gate with pulse.",
+    "real": "simulated",
+    "params": {
+     "km_per_click": {
+      "type": "num",
+      "def": 0.5,
+      "min": 0.1,
+      "max": 5,
+      "desc": "km per knob click"
+     },
+     "start_km": {
+      "type": "num",
+      "def": 1,
+      "min": 0.1,
+      "max": 20,
+      "desc": "distance at knob 0"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "lever",
+    "cat": "physics",
+    "name": "Lever balance (moments)",
+    "desc": "A beam on a pivot. Button 1 hangs one more weight on the left at a fixed arm, button 2 one more on the right, the knob slides the right-hand weights along the beam, button 3 (knob press) clears the beam. The grid tips to the side with the larger moment and turns green with a beep when F1 L1 = F2 L2.",
+    "real": "simulated",
+    "params": {
+     "left_arm_cm": {
+      "type": "num",
+      "def": 20,
+      "min": 5,
+      "max": 50,
+      "desc": "arm of the left weights"
+     },
+     "right_arm_cm": {
+      "type": "num",
+      "def": 10,
+      "min": 5,
+      "max": 50,
+      "desc": "arm of the right weights at knob 0"
+     },
+     "cm_per_click": {
+      "type": "num",
+      "def": 5,
+      "min": 1,
+      "max": 10,
+      "desc": "how far one knob click slides the right weights (arm stays within 5..50 cm)"
+     },
+     "weight_n": {
+      "type": "num",
+      "def": 0.5,
+      "min": 0.1,
+      "max": 10,
+      "desc": "one weight, N"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "buoyancy",
+    "cat": "physics",
+    "name": "Buoyancy (Archimedes' principle)",
+    "desc": "Point the sensor down at the desk: lowering the board lowers a block into a tank of liquid. The spring-balance reading falls as more of the block goes under and stays the same once it is fully under (F = ρ g V). If the liquid can carry the block, it floats. Blue pixels = how much of the block is under.",
+    "real": "the depth is real, the liquid is simulated",
+    "params": {
+     "depth_source": {
+      "type": "enum",
+      "options": [
+       "distance",
+       "knob"
+      ],
+      "def": "distance",
+      "desc": "distance = lower the board; knob = 1 cm deeper per click"
+     },
+     "surface_mm": {
+      "type": "num",
+      "def": 300,
+      "min": 50,
+      "max": 2000,
+      "desc": "sensor reading at which the block touches the surface"
+     },
+     "block_height_cm": {
+      "type": "num",
+      "def": 10,
+      "min": 1,
+      "max": 50,
+      "desc": "height of the block"
+     },
+     "block_volume_cm3": {
+      "type": "num",
+      "def": 200,
+      "min": 1,
+      "max": 5000,
+      "desc": "volume of the block"
+     },
+     "block_weight_n": {
+      "type": "num",
+      "def": 5,
+      "min": 0.1,
+      "max": 100,
+      "desc": "weight of the block in air"
+     },
+     "liquid": {
+      "type": "enum",
+      "options": [
+       "water",
+       "salt_water",
+       "oil",
+       "alcohol"
+      ],
+      "def": "water",
+      "desc": "what is in the tank"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "induction",
+    "cat": "physics",
+    "name": "Electromagnetic induction (Faraday, Lenz)",
+    "desc": "The board is a bar magnet and the wall or a book is a coil. The page draws the field lines and counts how many pass through the coil (the flux). Current flows only while that number changes: moving the magnet in drives it one way, out the other way, holding still gives none, and the same motion near the coil gives far more current than far away. The coil pushes back on the magnet (Lenz's law): the board buzzes against the student's hand in both directions. The light ring chases round the way the current goes. The knob adds turns; a button turns the magnet round. motion=spin turns it into a generator: spinning the board gives alternating current.",
+    "real": "the motion is real, the current is simulated",
+    "params": {
+     "motion": {
+      "type": "enum",
+      "options": [
+       "distance",
+       "spin",
+       "shake"
+      ],
+      "def": "distance",
+      "desc": "distance = move toward and away (has a direction); spin = a generator turning; shake = any movement"
+     },
+     "turns": {
+      "type": "num",
+      "def": 100,
+      "min": 10,
+      "max": 1000,
+      "desc": "coil turns at knob 0"
+     },
+     "turns_per_click": {
+      "type": "num",
+      "def": 50,
+      "min": 0,
+      "max": 500,
+      "desc": "turns added per knob click"
+     },
+     "flip_button": {
+      "type": "num",
+      "def": 1,
+      "min": 0,
+      "max": 2,
+      "desc": "button that turns the magnet round (N or S toward the coil); 0 = none"
+     },
+     "sensitivity": {
+      "type": "num",
+      "def": 1,
+      "min": 0.1,
+      "max": 10,
+      "desc": "scale of the current"
+     },
+     "sound": {
+      "type": "bool",
+      "def": true,
+      "desc": "pitch follows the size of the current"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "lens",
+    "cat": "physics",
+    "name": "Convex lens (image formation)",
+    "desc": "The wall is a candle and the board is a convex lens, so the measured distance is the object distance u. Shows the image distance v from 1/u + 1/v = 1/f, the magnification, and whether the image is real or virtual, inverted or upright, enlarged or reduced; the page draws the rays. With a screen (screen_cm > 0, measured from the candle) the student slides the lens to focus: the image on the screen is blurred unless v = screen - u, and the board beeps and buzzes when it is sharp. There are two sharp places (one enlarged, one reduced) if the screen is farther than 4f, one (u = v = 2f, the same size) at 4f, none if it is nearer; the beep sounds once for each visit to a sharp place. Without a screen the grid draws the image: more pixels = larger, warm = real and inverted, blue = virtual and upright; it beeps at u = 2f.",
+    "real": "the object distance is real, the image is computed",
+    "params": {
+     "u_source": {
+      "type": "enum",
+      "options": [
+       "distance",
+       "knob"
+      ],
+      "def": "distance",
+      "desc": "knob = 1 cm per click from start_cm"
+     },
+     "focal_cm": {
+      "type": "num",
+      "def": 10,
+      "min": 2,
+      "max": 100,
+      "desc": "focal length"
+     },
+     "start_cm": {
+      "type": "num",
+      "def": 30,
+      "min": 1,
+      "max": 200,
+      "desc": "object distance at knob 0 (u_source=knob)"
+     },
+     "screen_cm": {
+      "type": "num",
+      "def": 0,
+      "min": 0,
+      "max": 400,
+      "desc": "distance from the candle to the screen; 0 = no screen"
+     },
+     "aperture_cm": {
+      "type": "num",
+      "def": 4,
+      "min": 1,
+      "max": 20,
+      "desc": "width of the lens: a wider lens blurs more when out of focus"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "refraction",
+    "cat": "physics",
+    "name": "Reflection and refraction of light",
+    "desc": "Tilting the board sets the angle of incidence of a ray. Shows the angle of reflection or, by Snell's law, the angle of refraction in the medium. Coming out of the medium into air, the ray is totally reflected past the critical angle (red, beep). Top row of the grid = incoming ray, bottom row = outgoing ray.",
+    "real": "the angle is real, the ray is computed",
+    "params": {
+     "angle_source": {
+      "type": "enum",
+      "options": [
+       "tilt",
+       "knob"
+      ],
+      "def": "tilt",
+      "desc": "knob = 5 degrees per click"
+     },
+     "medium": {
+      "type": "enum",
+      "options": [
+       "water",
+       "glass",
+       "diamond",
+       "mirror"
+      ],
+      "def": "water",
+      "desc": "mirror = reflection only"
+     },
+     "direction": {
+      "type": "enum",
+      "options": [
+       "into",
+       "out_of"
+      ],
+      "def": "into",
+      "desc": "air into the medium, or the medium out into air"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "projectile",
+    "cat": "physics",
+    "name": "Projectile motion",
+    "desc": "Tilting the board aims a launcher, the knob sets the launch speed, a button fires. A ball of light crosses the grid for the real time of flight and lands with a click. Shows the angle, the speed, the range, the greatest height and the time of flight.",
+    "real": "the angle is real, the flight is computed",
+    "params": {
+     "angle_source": {
+      "type": "enum",
+      "options": [
+       "tilt",
+       "fixed"
+      ],
+      "def": "tilt",
+      "desc": "tilt = aim by tilting the board"
+     },
+     "angle_deg": {
+      "type": "num",
+      "def": 45,
+      "min": 0,
+      "max": 90,
+      "desc": "launch angle when angle_source=fixed"
+     },
+     "start_speed": {
+      "type": "num",
+      "def": 5,
+      "min": 1,
+      "max": 50,
+      "desc": "launch speed at knob 0, m/s"
+     },
+     "speed_per_click": {
+      "type": "num",
+      "def": 1,
+      "min": 0,
+      "max": 10,
+      "desc": "m/s per knob click"
+     },
+     "fire_button": {
+      "type": "num",
+      "def": 1,
+      "min": 1,
+      "max": 3,
+      "desc": "button that fires"
+     },
+     "g": {
+      "type": "num",
+      "def": 9.8,
+      "min": 1,
+      "max": 30,
+      "desc": "gravity, m/s² (1.6 = the Moon)"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "newton2",
+    "cat": "physics",
+    "name": "Newton's second law (F = m a)",
+    "desc": "A cart on a track. The knob sets the pulling force, button 1 adds a mass to the cart, button 2 takes one off, button 3 (knob press) lets the cart go: its light crosses the grid with a = F / m and the page shows F, m, a and the time to cover the track.",
+    "real": "simulated",
+    "params": {
+     "start_force_n": {
+      "type": "num",
+      "def": 1,
+      "min": 0.1,
+      "max": 20,
+      "desc": "force at knob 0"
+     },
+     "force_per_click": {
+      "type": "num",
+      "def": 0.5,
+      "min": 0.1,
+      "max": 5,
+      "desc": "N per knob click"
+     },
+     "cart_kg": {
+      "type": "num",
+      "def": 0.5,
+      "min": 0.1,
+      "max": 10,
+      "desc": "mass of the empty cart"
+     },
+     "add_kg": {
+      "type": "num",
+      "def": 0.5,
+      "min": 0.1,
+      "max": 5,
+      "desc": "each added mass"
+     },
+     "track_m": {
+      "type": "num",
+      "def": 1,
+      "min": 0.2,
+      "max": 5,
+      "desc": "length of the track"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "oscillation",
+    "cat": "physics",
+    "name": "Mass on a spring (simple harmonic motion)",
+    "desc": "Hang the board on a rubber band or a spring and let it bounce: times the bounces from the acceleration and shows the period T, the frequency and the spring constant k = 4π² m / T².",
+    "real": "real measurement",
+    "params": {
+     "mass_kg": {
+      "type": "num",
+      "def": 0.15,
+      "min": 0.01,
+      "max": 5,
+      "desc": "mass of the board and whatever hangs with it"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "electromagnet",
+    "cat": "physics",
+    "name": "Electromagnet",
+    "desc": "The knob sets the current, button 1 winds 10 more turns on the coil, button 2 takes 10 off, button 3 (knob press) puts the iron core in or out. Strength follows turns × current, and is many times larger with the core: one pixel per paper clip picked up, and the board buzzes with the pull.",
+    "real": "simulated",
+    "params": {
+     "start_turns": {
+      "type": "num",
+      "def": 20,
+      "min": 0,
+      "max": 200,
+      "desc": "turns at the start"
+     },
+     "amps_per_click": {
+      "type": "num",
+      "def": 0.2,
+      "min": 0.05,
+      "max": 2,
+      "desc": "current per knob click (never below 0)"
+     },
+     "core_factor": {
+      "type": "num",
+      "def": 5,
+      "min": 1,
+      "max": 50,
+      "desc": "how many times stronger with the iron core"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "specific_heat",
+    "cat": "physics",
+    "name": "Heating two substances (specific heat capacity)",
+    "desc": "Two beakers on identical heaters, heating while the gate is on (use toggle). Left column of the grid = substance A, right column = substance B, blue (cold) to red (hot). The chart shows both temperatures: the one with the smaller specific heat capacity warms faster; water stops at 100 °C and boils.",
+    "real": "simulated",
+    "params": {
+     "substance_a": {
+      "type": "enum",
+      "options": [
+       "water",
+       "oil",
+       "sand",
+       "alcohol",
+       "iron",
+       "copper"
+      ],
+      "def": "water",
+      "desc": "left beaker"
+     },
+     "substance_b": {
+      "type": "enum",
+      "options": [
+       "water",
+       "oil",
+       "sand",
+       "alcohol",
+       "iron",
+       "copper"
+      ],
+      "def": "oil",
+      "desc": "right beaker"
+     },
+     "mass_g": {
+      "type": "num",
+      "def": 100,
+      "min": 10,
+      "max": 2000,
+      "desc": "mass of each"
+     },
+     "power_w": {
+      "type": "num",
+      "def": 100,
+      "min": 10,
+      "max": 2000,
+      "desc": "heater power"
+     },
+     "start_c": {
+      "type": "num",
+      "def": 20,
+      "min": -20,
+      "max": 90,
+      "desc": "starting temperature"
+     },
+     "reset_button": {
+      "type": "num",
+      "def": 3,
+      "min": 1,
+      "max": 3,
+      "desc": "button that starts again"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "stopwatch",
+    "cat": "general",
+    "name": "Stopwatch",
+    "desc": "A button starts and stops it; button 3 (knob press) resets.",
+    "real": "real measurement",
+    "params": {
+     "button": {
+      "type": "num",
+      "def": 1,
+      "min": 1,
+      "max": 2,
+      "desc": "start / stop button"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "motor_drive",
+    "cat": "general",
+    "name": "Motor",
+    "desc": "Spins the motor while the gate is on (fan, energy conversion, stirring).",
+    "real": "real",
+    "params": {
+     "source": {
+      "type": "enum",
+      "options": [
+       "fixed",
+       "knob",
+       "distance",
+       "tilt",
+       "mic",
+       "shake",
+       "spin",
+       "time"
+      ],
+      "def": "fixed",
+      "desc": "what sets the speed"
+     },
+     "max": {
+      "type": "num",
+      "def": 1,
+      "min": 0.1,
+      "max": 1,
+      "desc": "top speed, 0 to 1"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "map",
+    "cat": "general",
+    "name": "Custom mapping (sensor → output)",
+    "desc": "Generic: any input drives any output between two limits. Use it when no other effect fits.",
+    "real": "depends on the source",
+    "params": {
+     "source": {
+      "type": "enum",
+      "options": [
+       "knob",
+       "distance",
+       "tilt",
+       "mic",
+       "shake",
+       "spin",
+       "time"
+      ],
+      "def": "distance",
+      "desc": "input"
+     },
+     "in_min": {
+      "type": "num",
+      "def": 0,
+      "min": -1000,
+      "max": 5000,
+      "desc": "input value that gives 0"
+     },
+     "in_max": {
+      "type": "num",
+      "def": 100,
+      "min": -1000,
+      "max": 5000,
+      "desc": "input value that gives full (may be below in_min to invert)"
+     },
+     "target": {
+      "type": "enum",
+      "options": [
+       "led_brightness",
+       "led_hue",
+       "led_bar",
+       "vibration",
+       "motor",
+       "tone"
+      ],
+      "def": "led_bar",
+      "desc": "output"
+     },
+     "color": {
+      "type": "color",
+      "def": "#00e5ff",
+      "desc": "colour for the LED targets"
+     },
+     "label": {
+      "type": "text",
+      "def": "",
+      "desc": "readout label"
+     },
+     "unit": {
+      "type": "text",
+      "def": "",
+      "desc": "readout unit"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "alarm",
+    "cat": "general",
+    "name": "Threshold alarm",
+    "desc": "Flashes, beeps or vibrates while an input is above (or below) a threshold.",
+    "real": "depends on the source",
+    "params": {
+     "source": {
+      "type": "enum",
+      "options": [
+       "knob",
+       "distance",
+       "tilt",
+       "mic",
+       "shake",
+       "spin",
+       "time"
+      ],
+      "def": "mic",
+      "desc": "input"
+     },
+     "threshold": {
+      "type": "num",
+      "def": 70,
+      "min": -1000,
+      "max": 5000,
+      "desc": "trigger level"
+     },
+     "direction": {
+      "type": "enum",
+      "options": [
+       "above",
+       "below"
+      ],
+      "def": "above",
+      "desc": "which side triggers"
+     },
+     "color": {
+      "type": "color",
+      "def": "#ff1744",
+      "desc": "flash colour"
+     },
+     "sound": {
+      "type": "bool",
+      "def": true,
+      "desc": "beep"
+     },
+     "vibrate": {
+      "type": "bool",
+      "def": false,
+      "desc": "vibrate"
+     },
+     "label": {
+      "type": "text",
+      "def": "",
+      "desc": "message shown while triggered"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "light",
+    "cat": "general",
+    "name": "Light",
+    "desc": "Plain LED pattern while the gate is on.",
+    "real": "real light",
+    "params": {
+     "mode": {
+      "type": "enum",
+      "options": [
+       "solid",
+       "blink",
+       "pulse",
+       "rainbow",
+       "sparkle"
+      ],
+      "def": "solid",
+      "desc": "pattern"
+     },
+     "color": {
+      "type": "color",
+      "def": "#ffffff",
+      "desc": "colour"
+     },
+     "hz": {
+      "type": "num",
+      "def": 1,
+      "min": 0.1,
+      "max": 20,
+      "desc": "speed of blink / pulse"
+     }
+    },
+    "needs_zones": false
+   },
+   {
+    "id": "sound",
+    "cat": "general",
+    "name": "Sound cue",
+    "desc": "Plays a sound when the gate turns on.",
+    "real": "real sound",
+    "params": {
+     "mode": {
+      "type": "enum",
+      "options": [
+       "beep",
+       "rising",
+       "falling",
+       "buzz",
+       "alarm"
+      ],
+      "def": "beep",
+      "desc": "which sound"
+     },
+     "hz": {
+      "type": "num",
+      "def": 660,
+      "min": 80,
+      "max": 3000,
+      "desc": "pitch"
+     }
+    },
+    "needs_zones": false
+   }
+  ],
+  "fx": [
+   "none",
+   "fizz",
+   "precipitate",
+   "flash",
+   "explode",
+   "heat",
+   "cool",
+   "smoke",
+   "glow"
+  ],
+  "elements": [
+   "none",
+   "Na",
+   "K",
+   "Cu",
+   "Li",
+   "Ca",
+   "Sr",
+   "Ba",
+   "B"
+  ],
+  "indicators": [
+   "universal",
+   "litmus",
+   "phenolphthalein",
+   "methyl_orange",
+   "bromothymol_blue",
+   "red_cabbage"
+  ]
+ },
+ "featured": [
+  "induction",
+  "lens",
+  "titration"
+ ],
+ "presets": [
+  {
+   "title": "Flame test",
+   "subject": "chemistry",
+   "summary": "The light grid is a burner flame. The two buttons and the knob press are wires dipped in three metal salts: each turns the flame the colour of its metal.",
+   "honesty": "All simulated: there is no real flame. The colours are those of the real flame tests.",
+   "setup": [
+    "Lay the board flat with the light grid facing the class.",
+    "Label the two buttons and the knob: sodium chloride, copper sulfate, potassium chloride.",
+    "To blow the flame out, tick \"Use laptop microphone\" under Sensors."
+   ],
+   "controls": [
+    {
+     "control": "button1",
+     "role": "Sodium chloride, NaCl → yellow"
+    },
+    {
+     "control": "button2",
+     "role": "Copper sulfate, CuSO₄ → green"
+    },
+    {
+     "control": "button3",
+     "role": "Knob press: potassium chloride, KCl → lilac"
+    },
+    {
+     "control": "mic",
+     "role": "Blow at the laptop's microphone to put the flame out; any button relights it"
+    }
+   ],
+   "reagents": [
+    {
+     "button": 1,
+     "name": "Sodium chloride",
+     "color": "#ffc400",
+     "flame_color": "#ffc400",
+     "form": "liquid"
+    },
+    {
+     "button": 2,
+     "name": "Copper sulfate",
+     "color": "#1de9b6",
+     "flame_color": "#1de9b6",
+     "form": "liquid"
+    },
+    {
+     "button": 3,
+     "name": "Potassium chloride",
+     "color": "#c58cff",
+     "flame_color": "#c58cff",
+     "form": "liquid"
+    }
+   ],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "flame",
+     "gate": "always",
+     "params": {
+      "blow_out": true
+     },
+     "why": "a red and yellow flame that the buttons recolour"
+    }
+   ],
+   "steps": [
+    "Look at the flame with no sample in it.",
+    "Guess each salt's colour, then press its button to check.",
+    "After 8 seconds the flame goes back: the sample on the wire has burnt away.",
+    "Now explain why fireworks come in different colours."
+   ],
+   "explanation": "Heat lifts electrons in the metal ions to higher energy levels. Falling back, they give out light of set wavelengths: sodium at 589 nm (yellow), copper green, potassium lilac (seen best through blue cobalt glass).",
+   "questions": [
+    "Why is potassium's flame viewed through blue cobalt glass?",
+    "Is a flame test a physical or a chemical change?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The flame test is ready. The two buttons and the knob press are sodium, copper and potassium.",
+   "id": "flame_test",
+   "hands": "press, blow"
+  },
+  {
+   "title": "Two magnets: force and distance",
+   "subject": "physics",
+   "summary": "Two students each hold a board as a magnet and point them at each other. Walk together: the nearer the two boards, the harder they buzz and the brighter they glow.",
+   "honesty": "The gap is a real measurement, made by the distance sensor. The magnetic force is simulated from it with an inverse-square law.",
+   "setup": [
+    "The second board needs no laptop, only a power bank: hold its knob down for 2 seconds until the grid turns red. It is now a magnet pole (2 more seconds turns it blue, once more turns it off).",
+    "The board on the laptop is run by this page.",
+    "Stand a metre apart and point the distance sensors of the two boards at each other.",
+    "With only one board: point it at a wall or at a friend's hand."
+   ],
+   "controls": [
+    {
+     "control": "distance",
+     "role": "The gap between the two magnets"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "force_field",
+     "gate": "always",
+     "params": {
+      "kind": "magnet_repel",
+      "law": "inverse_square",
+      "near_mm": 100.0,
+      "far_mm": 600.0
+     },
+     "why": "the nearer, the stronger the push"
+    }
+   ],
+   "steps": [
+    "Walk slowly together from a metre apart and feel the buzz change in your hand.",
+    "Stop at 40 cm, 20 cm and 10 cm. Read the force each time.",
+    "When the gap halves, about how many times bigger is the force?",
+    "Look at the chart: the force does not grow evenly as you come nearer."
+   ],
+   "explanation": "The force between magnetic poles falls off quickly with distance. Here it follows an inverse-square law: halve the distance and the force is four times as large.",
+   "questions": [
+    "How would the chart differ if the force were inversely proportional to distance, not to its square?",
+    "Which other forces follow an inverse-square law?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The magnet experiment is ready. Hold the other board's knob for two seconds to make it a magnet, then point the two boards at each other and walk together.",
+   "id": "magnet",
+   "hands": "two boards: walk together"
+  },
+  {
+   "title": "Action and reaction",
+   "subject": "physics",
+   "summary": "Push the board toward a wall: the faster you push and the nearer you get, the harder the board kicks back.",
+   "honesty": "Distance and approach speed are real measurements. The kick is simulated.",
+   "setup": [
+    "Point the distance sensor at a wall.",
+    "Push the board at the wall as if pushing the wall, stopping within 10 cm."
+   ],
+   "controls": [
+    {
+     "control": "distance",
+     "role": "The gap between hand and wall; how fast it shrinks is how hard you push"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "reaction_force",
+     "gate": "always",
+     "params": {
+      "contact_mm": 100.0
+     },
+     "why": "a faster hit kicks back harder"
+    }
+   ],
+   "steps": [
+    "Push slowly at the wall: a faint buzz.",
+    "Push fast: a much stronger one.",
+    "Compare the two \"last impact speed\" readings.",
+    "Feel it in your hand: you push the wall, and the wall pushes you."
+   ],
+   "explanation": "Newton's third law: when two bodies interact, the forces on them are equal in size, opposite in direction, and act along the same line.",
+   "questions": [
+    "Why does a person pushing a wall move back while the wall stays put?",
+    "Which pair of forces lifts a rocket?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The reaction force experiment is ready. Push the board toward a wall: the faster, the harder the kick.",
+   "id": "third_law",
+   "hands": "push at a wall"
+  },
+  {
+   "title": "Acid-base titration: find the endpoint",
+   "subject": "chemistry",
+   "summary": "The board is the burette, full of sodium hydroxide. Tilt it to open the tap: a little for single drops, more for a stream. The flask on the page holds 25 mL of hydrochloric acid with phenolphthalein. Where the drops land a pink cloud appears; shake the board to swirl the flask and it disappears, until one drop makes the pink stay. That drop is the endpoint. Get as close as you can.",
+   "honesty": "Your tilting and swirling are real. The chemistry is simulated with the real equations: the pH, the colours and the volume at the endpoint are what a real titration would give.",
+   "setup": [
+    "Hold the board level: the tap is closed.",
+    "Tip it right over for a stream, just past level for single drops. Each drop clicks.",
+    "Shake the board gently to swirl the flask."
+   ],
+   "controls": [
+    {
+     "control": "tilt",
+     "role": "The burette tap: how far you tip the board"
+    },
+    {
+     "control": "shake",
+     "role": "Swirl the flask"
+    },
+    {
+     "control": "knob",
+     "role": "Add exactly 1 mL per click"
+    },
+    {
+     "control": "button3",
+     "role": "Knob press: refill and start again"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "titration",
+     "gate": "always",
+     "params": {
+      "analyte": "acid",
+      "analyte_ml": 25.0,
+      "analyte_molar": 0.1,
+      "titrant_molar": 0.1,
+      "ml_per_click": 1.0,
+      "tilt_ml_per_s": 1.5,
+      "indicator": "phenolphthalein"
+     },
+     "why": "a real pH curve, a real burette technique"
+    }
+   ],
+   "steps": [
+    "Predict: the acid and the base have the same concentration. How many mL of base will neutralise 25 mL of acid?",
+    "Run in about 20 mL quickly. Watch the ions on the page: every OH⁻ that goes in meets an H⁺ and makes water.",
+    "Look at the pH graph: after 20 mL, has the pH changed much? Why not?",
+    "Now go drop by drop. After each drop, swirl. Stop at the first drop that leaves the flask pink.",
+    "Read your volume and the verdict. Press the knob and try to beat your score.",
+    "Look at the graph again: near 25 mL, how much does a single drop change the pH?"
+   ],
+   "explanation": "H⁺ + OH⁻ → H₂O. Every hydroxide ion that goes in removes one hydrogen ion, so the pH hardly moves while plenty of H⁺ is left. At the equivalence point the moles of base equal the moles of acid (25 mL × 0.1 mol/L = 2.5 mmol). Almost no H⁺ is left, so one drop of base jumps the pH from about 4 to about 10. Phenolphthalein changes colour inside that jump, at pH 8.2 to 10.",
+   "questions": [
+    "Why does the pH change so little at first and so suddenly at the end?",
+    "If the base were twice as concentrated, at what volume would the endpoint be?",
+    "Why must you swirl after every drop near the end?"
+   ],
+   "predict": {
+    "ask": "The acid and the base have the same concentration. How many mL of base will neutralise the 25 mL of acid?",
+    "read": "Titrant added",
+    "unit": "mL"
+   },
+   "pitfalls": [
+    "Pink that vanishes after a swirl is not the endpoint. A drop makes a pink cloud where it lands; the endpoint is the first drop whose pink stays after you swirl. If you stop at the first flash of pink, your volume reads too low.",
+    "Tipping too far near the end. A stream adds many drops at once, and the whole jump in pH is less than one drop wide. When the volume is close to what you predicted, go back to just past level and one drop at a time; if the pink suddenly stays and deepens, you overshot.",
+    "Not holding the board level at the start. The tap opens as soon as the board tips, so volume is added before you mean to. Lay it level before you start and tip it on purpose."
+   ],
+   "spoken_reply": "The titration is ready. Tip the board to open the burette, and shake it to swirl the flask.",
+   "id": "titration",
+   "hands": "tip to pour, shake to swirl",
+   "design": {
+    "title": "Acid-base titration: find the endpoint",
+    "subject": "chemistry",
+    "goal": "At the endpoint the acid is exactly neutralised; near it, one drop changes the pH a lot.",
+    "real_lab": "Sodium hydroxide runs from a burette into hydrochloric acid with phenolphthalein, swirling the flask, until one drop leaves it permanently pink.",
+    "board_is": "The burette and its tap: tipping it opens the tap; shaking swirls the flask.",
+    "hands": "tip to pour, shake to swirl",
+    "setup": [
+     "Hold the board level: the tap is closed.",
+     "Tip it right over for a stream, just past level for single drops. Each drop clicks.",
+     "Shake the board gently to swirl the flask."
+    ],
+    "honesty": "Your tilting and swirling are real. The chemistry is simulated with the real equations: the pH, the colours and the volume at the endpoint are what a real titration would give.",
+    "effects": [
+     {
+      "effect": "titration",
+      "name": "Titration"
+     }
+    ],
+    "steps": [
+     {
+      "step": "Predict: the acid and the base have the same concentration. How many mL of base will neutralise 25 mL of acid?",
+      "real": "The pupil predicts the endpoint volume from the concentrations.",
+      "feedback": [
+       {
+        "channel": "page",
+        "show": "burette full at 0.00 mL"
+       }
+      ]
+     },
+     {
+      "step": "Run in about 20 mL quickly. Watch the ions on the page: every OH⁻ that goes in meets an H⁺ and makes water.",
+      "real": "Base runs in quickly; the solution stays colourless.",
+      "feedback": [
+       {
+        "channel": "page",
+        "show": "the stream and the ions: each OH- meets an H+"
+       },
+       {
+        "channel": "screen",
+        "show": "volume in mL"
+       },
+       {
+        "channel": "lights",
+        "show": "the flask's colour"
+       }
+      ]
+     },
+     {
+      "step": "Look at the pH graph: after 20 mL, has the pH changed much? Why not?",
+      "real": "The pH barely changes far from the endpoint.",
+      "feedback": [
+       {
+        "channel": "page",
+        "show": "the pH curve stays flat"
+       }
+      ]
+     },
+     {
+      "step": "Now go drop by drop. After each drop, swirl. Stop at the first drop that leaves the flask pink.",
+      "real": "Drop by drop with swirling: a pink cloud forms where each drop lands and fades, until one stays.",
+      "feedback": [
+       {
+        "channel": "speaker",
+        "show": "a click for each drop"
+       },
+       {
+        "channel": "motor",
+        "show": "a small buzz as you swirl"
+       },
+       {
+        "channel": "page",
+        "show": "pink clouds that swirl away"
+       },
+       {
+        "channel": "lights",
+        "show": "the flask turns pink at the end"
+       }
+      ]
+     },
+     {
+      "step": "Read your volume and the verdict. Press the knob and try to beat your score.",
+      "real": "The burette is read and the result compared with the expected volume.",
+      "feedback": [
+       {
+        "channel": "page",
+        "show": "the verdict: how far past the endpoint"
+       },
+       {
+        "channel": "speaker",
+        "show": "a tone at the endpoint"
+       }
+      ]
+     },
+     {
+      "step": "Look at the graph again: near 25 mL, how much does a single drop change the pH?",
+      "real": "Near 25 mL a single drop moves the pH by several units.",
+      "feedback": [
+       {
+        "channel": "page",
+        "show": "the steep part of the curve and the last drop's pH change"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "title": "Acids, bases and an indicator",
+   "subject": "chemistry",
+   "summary": "The board is a small beaker in your hand. A button fills it with hydrochloric acid, sodium hydroxide or phenolphthalein; tilt the board to pour it into the big beaker on the page and watch the colour.",
+   "honesty": "Your pouring is real. The chemicals are simulated, with the colours of the real experiment.",
+   "setup": [
+    "Label the two buttons and the knob: hydrochloric acid, sodium hydroxide, phenolphthalein.",
+    "Hold the board flat, like a beaker you do not want to spill."
+   ],
+   "controls": [
+    {
+     "control": "button1",
+     "role": "Pick up hydrochloric acid"
+    },
+    {
+     "control": "button2",
+     "role": "Pick up sodium hydroxide"
+    },
+    {
+     "control": "button3",
+     "role": "Knob press: pick up phenolphthalein"
+    },
+    {
+     "control": "tilt",
+     "role": "Tilt the board: pour into the big beaker"
+    },
+    {
+     "control": "shake",
+     "role": "Shake hard with an empty hand: wash the big beaker out"
+    }
+   ],
+   "reagents": [
+    {
+     "button": 1,
+     "name": "Hydrochloric acid",
+     "color": "#e8f4ff",
+     "flame_color": "",
+     "form": "liquid"
+    },
+    {
+     "button": 2,
+     "name": "Sodium hydroxide",
+     "color": "#e8f4ff",
+     "flame_color": "",
+     "form": "liquid"
+    },
+    {
+     "button": 3,
+     "name": "Phenolphthalein",
+     "color": "#f2f2f2",
+     "flame_color": "",
+     "form": "liquid"
+    }
+   ],
+   "reactions": [
+    {
+     "needs": [
+      2,
+      3
+     ],
+     "color": "#ff2d95",
+     "fx": "glow",
+     "note": "A basic solution turns phenolphthalein pink"
+    },
+    {
+     "needs": [
+      1,
+      2
+     ],
+     "color": "#e8f4ff",
+     "fx": "heat",
+     "note": "Acid and base neutralise and give out heat"
+    },
+    {
+     "needs": [
+      1,
+      2,
+      3
+     ],
+     "color": "#eef3f7",
+     "fx": "heat",
+     "note": "The acid has neutralised the base: the pink is gone"
+    }
+   ],
+   "effects": [
+    {
+     "effect": "reagents",
+     "gate": "always",
+     "params": {
+      "base_color": "#cfe8ff",
+      "mix_time_s": 1.2
+     },
+     "why": "pick, then pour"
+    }
+   ],
+   "steps": [
+    "Pick up sodium hydroxide and pour it in. Then pour in phenolphthalein: the solution turns pink.",
+    "Now pour in hydrochloric acid: the pink fades and heat is given out.",
+    "Wash the big beaker out. Pour in only acid and phenolphthalein: no colour.",
+    "Predict what a different order would give, then try it."
+   ],
+   "explanation": "Phenolphthalein is pink in a basic solution (pH above 8.2) and colourless in acidic and neutral ones. An acid and a base neutralise to a salt and water, giving out heat.",
+   "questions": [
+    "Why can't phenolphthalein tell an acidic solution from a neutral one?",
+    "What happens to the ions in neutralisation?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The indicator experiment is ready. Press a button to pick a liquid up, then tilt the board to pour it.",
+   "id": "indicator",
+   "hands": "pick, pour"
+  },
+  {
+   "title": "Making hydrogen and the pop test",
+   "subject": "chemistry",
+   "summary": "Button 1 puts zinc pieces in your small beaker: tip them into the big beaker. Button 2 fills it with dilute sulfuric acid: pour that in and hydrogen bubbles off. The knob press is a lit match: pop!",
+   "honesty": "Your tipping and pouring are real. The chemicals are simulated: real hydrogen explosions are dangerous, and this one can be repeated safely.",
+   "setup": [
+    "Label the two buttons and the knob: zinc, dilute sulfuric acid, match.",
+    "Hold the board flat; rest your other hand on it to feel the bang."
+   ],
+   "controls": [
+    {
+     "control": "button1",
+     "role": "Pick up zinc pieces"
+    },
+    {
+     "control": "button2",
+     "role": "Pick up dilute sulfuric acid"
+    },
+    {
+     "control": "tilt",
+     "role": "Tilt the board: tip or pour into the big beaker"
+    },
+    {
+     "control": "button3",
+     "role": "Knob press: light a match"
+    },
+    {
+     "control": "shake",
+     "role": "Shake hard with an empty hand: start again"
+    }
+   ],
+   "reagents": [
+    {
+     "button": 1,
+     "name": "Zinc",
+     "color": "#b0b8c0",
+     "flame_color": "",
+     "form": "lumps"
+    },
+    {
+     "button": 2,
+     "name": "Dilute sulfuric acid",
+     "color": "#e8f4ff",
+     "flame_color": "",
+     "form": "liquid"
+    },
+    {
+     "button": 3,
+     "name": "Match",
+     "color": "#ff6d00",
+     "flame_color": "",
+     "form": "flame"
+    }
+   ],
+   "reactions": [
+    {
+     "needs": [
+      1,
+      2
+     ],
+     "color": "#dfefff",
+     "fx": "fizz",
+     "note": "Zinc reacts with the acid: hydrogen bubbles off"
+    },
+    {
+     "needs": [
+      1,
+      2,
+      3
+     ],
+     "color": "#ffd9b0",
+     "fx": "explode",
+     "note": "The hydrogen is lit: pop!"
+    }
+   ],
+   "effects": [
+    {
+     "effect": "reagents",
+     "gate": "always",
+     "params": {
+      "base_color": "#dfefff"
+     },
+     "why": "tip in, pour, light"
+    }
+   ],
+   "steps": [
+    "Tip in the zinc alone: nothing happens.",
+    "Pour in the acid: a stream of bubbles.",
+    "Light it: a pop.",
+    "Start again, and light it before adding the acid: what happens?"
+   ],
+   "explanation": "Zn + H₂SO₄ → ZnSO₄ + H₂↑. Mixed with air and lit, hydrogen burns at once: 2H₂ + O₂ → 2H₂O, releasing a great deal of heat in an instant.",
+   "questions": [
+    "Why must hydrogen be tested for purity before it is lit?",
+    "What type of reaction makes the hydrogen?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The hydrogen experiment is ready. Pick up the zinc and tip it in, pour in the acid, then press the knob to light it.",
+   "id": "hydrogen",
+   "hands": "tip in, pour, light"
+  },
+  {
+   "title": "Potassium permanganate: purple, then gone",
+   "subject": "chemistry",
+   "summary": "Pick up potassium permanganate crystals, shake the board to dissolve them, and tilt it to pour the purple solution into the big beaker. Then add acid and hydrogen peroxide and watch the purple vanish.",
+   "honesty": "Your shaking and pouring are real. The chemicals are simulated, with the colours of the real experiment.",
+   "setup": [
+    "Label the two buttons and the knob: potassium permanganate, dilute sulfuric acid, hydrogen peroxide.",
+    "Hold the board flat, like a small beaker."
+   ],
+   "controls": [
+    {
+     "control": "button1",
+     "role": "Pick up potassium permanganate crystals"
+    },
+    {
+     "control": "shake",
+     "role": "Shake the board: dissolve the crystals"
+    },
+    {
+     "control": "tilt",
+     "role": "Tilt the board: pour into the big beaker"
+    },
+    {
+     "control": "button2",
+     "role": "Pick up dilute sulfuric acid"
+    },
+    {
+     "control": "button3",
+     "role": "Knob press: pick up hydrogen peroxide"
+    }
+   ],
+   "reagents": [
+    {
+     "button": 1,
+     "name": "Potassium permanganate",
+     "color": "#8e24aa",
+     "flame_color": "",
+     "form": "powder"
+    },
+    {
+     "button": 2,
+     "name": "Dilute sulfuric acid",
+     "color": "#e8f4ff",
+     "flame_color": "",
+     "form": "liquid"
+    },
+    {
+     "button": 3,
+     "name": "Hydrogen peroxide",
+     "color": "#eaf6ff",
+     "flame_color": "",
+     "form": "liquid"
+    }
+   ],
+   "reactions": [
+    {
+     "needs": [
+      1
+     ],
+     "color": "#8e24aa",
+     "fx": "none",
+     "note": "A purple solution of potassium permanganate"
+    },
+    {
+     "needs": [
+      1,
+      2
+     ],
+     "color": "#8e24aa",
+     "fx": "none",
+     "note": "Acidified: still purple"
+    },
+    {
+     "needs": [
+      1,
+      3
+     ],
+     "color": "#6d4c41",
+     "fx": "fizz",
+     "note": "Without acid: brown manganese dioxide, and oxygen bubbles"
+    },
+    {
+     "needs": [
+      1,
+      2,
+      3
+     ],
+     "color": "#f3f6f8",
+     "fx": "fizz",
+     "note": "The purple is gone, and oxygen bubbles off"
+    }
+   ],
+   "effects": [
+    {
+     "effect": "reagents",
+     "gate": "always",
+     "params": {
+      "base_color": "#cfe8ff",
+      "mix_time_s": 2.0
+     },
+     "why": "pick, shake, pour"
+    }
+   ],
+   "steps": [
+    "Press button 1, then tilt at once: do the crystals pour? Now shake until they dissolve.",
+    "Pour the purple solution into the big beaker.",
+    "Pour in the sulfuric acid: does anything change?",
+    "Pour in the hydrogen peroxide: watch the colour and the bubbles.",
+    "Wash the beaker out and try peroxide without the acid: the result is brown, not colourless."
+   ],
+   "explanation": "In acid, permanganate (purple, MnO₄⁻) is reduced by hydrogen peroxide to almost colourless Mn²⁺, and oxygen bubbles off: 2KMnO₄ + 5H₂O₂ + 3H₂SO₄ → K₂SO₄ + 2MnSO₄ + 8H₂O + 5O₂↑. Without acid it only gets as far as brown manganese dioxide, MnO₂.",
+   "questions": [
+    "Which substance is oxidised and which is reduced?",
+    "Why does shaking help the crystals dissolve?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The permanganate experiment is ready. Press button one for the crystals, shake to dissolve them, then tilt to pour.",
+   "id": "permanganate",
+   "hands": "pick, shake, pour"
+  },
+  {
+   "title": "Carbon dioxide and limewater",
+   "subject": "chemistry",
+   "summary": "Button 1 puts marble chips in your small beaker: tip them into the big beaker, the flask. Button 2 is dilute hydrochloric acid: pour it in and carbon dioxide fizzes off. The knob press leads the gas through a tube into limewater: watch the limewater turn milky.",
+   "honesty": "Your tipping and pouring are real. Everything chemical is simulated: the fizzing, the gas and the milky limewater are drawn with the colours of the real experiment. Once you press the knob, the big beaker shows the limewater the gas bubbles through.",
+   "setup": [
+    "Label the two buttons and the knob: marble chips, dilute hydrochloric acid, limewater test.",
+    "Hold the board flat, like a flask you do not want to spill.",
+    "In a real lab: wear goggles. Dilute acid and limewater both sting eyes and skin; never taste anything. Limewater is made by shaking builders' lime (calcium hydroxide) with water, letting it settle and pouring off the clear liquid. No marble or acid? Crushed eggshell or limestone with vinegar also gives carbon dioxide, and breathing out gently through a straw into limewater turns it milky too."
+   ],
+   "controls": [
+    {
+     "control": "button1",
+     "role": "Pick up marble chips"
+    },
+    {
+     "control": "button2",
+     "role": "Pick up dilute hydrochloric acid"
+    },
+    {
+     "control": "tilt",
+     "role": "Tilt the board: tip or pour into the big beaker"
+    },
+    {
+     "control": "button3",
+     "role": "Knob press: lead the gas into limewater"
+    },
+    {
+     "control": "shake",
+     "role": "Shake hard with an empty hand: start again"
+    }
+   ],
+   "reagents": [
+    {
+     "button": 1,
+     "name": "Marble chips",
+     "color": "#ece9e2",
+     "flame_color": "",
+     "form": "lumps"
+    },
+    {
+     "button": 2,
+     "name": "Dilute hydrochloric acid",
+     "color": "#e8f4ff",
+     "flame_color": "",
+     "form": "liquid"
+    },
+    {
+     "button": 3,
+     "name": "Limewater test",
+     "color": "#dfefff",
+     "flame_color": "",
+     "form": "flame"
+    }
+   ],
+   "reactions": [
+    {
+     "needs": [
+      1,
+      2
+     ],
+     "color": "#e3eef6",
+     "fx": "fizz",
+     "note": "Marble reacts with the acid: carbon dioxide bubbles off"
+    },
+    {
+     "needs": [
+      3
+     ],
+     "color": "#dfefff",
+     "fx": "none",
+     "note": "No gas is coming: the limewater stays clear"
+    },
+    {
+     "needs": [
+      1,
+      3
+     ],
+     "color": "#dfefff",
+     "fx": "none",
+     "note": "Marble without acid gives no gas: the limewater stays clear"
+    },
+    {
+     "needs": [
+      2,
+      3
+     ],
+     "color": "#dfefff",
+     "fx": "none",
+     "note": "Acid without marble gives no gas: the limewater stays clear"
+    },
+    {
+     "needs": [
+      1,
+      2,
+      3
+     ],
+     "color": "#f2f2ee",
+     "fx": "precipitate",
+     "note": "The gas turns the limewater milky: it is carbon dioxide"
+    }
+   ],
+   "effects": [
+    {
+     "effect": "reagents",
+     "gate": "always",
+     "params": {
+      "base_color": "#dfefff"
+     },
+     "why": "tip in, pour, test the gas"
+    }
+   ],
+   "steps": [
+    "Tip in the marble chips alone: nothing happens.",
+    "Pour in the acid: a stream of bubbles.",
+    "Press the knob to lead the gas into limewater: it turns milky.",
+    "Start again, and lead the gas into limewater before you pour in the acid: what does the limewater show until the acid goes in?"
+   ],
+   "explanation": "CaCO₃ + 2HCl → CaCl₂ + H₂O + CO₂↑. The carbon dioxide reacts with limewater, a solution of calcium hydroxide: Ca(OH)₂ + CO₂ → CaCO₃↓ + H₂O. Tiny white grains of calcium carbonate make it milky. This is the test for carbon dioxide. With much more gas the milkiness clears again, because soluble calcium hydrogencarbonate forms: CaCO₃ + H₂O + CO₂ → Ca(HCO₃)₂ (not shown here).",
+   "questions": [
+    "Why does the limewater stay clear until the acid is poured in?",
+    "Hydrogen and oxygen do not turn limewater milky. How would you test for each of them?",
+    "Limestone buildings are slowly worn away by acid rain. Why?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The carbon dioxide experiment is ready. Tip in the marble chips, pour in the acid, then press the knob to lead the gas into limewater.",
+   "id": "limewater",
+   "hands": "tip in, pour, test the gas"
+  },
+  {
+   "title": "Copper sulfate and sodium hydroxide: a blue precipitate",
+   "subject": "chemistry",
+   "summary": "Pick up copper sulfate crystals, shake the board to dissolve them and pour the blue solution into the big beaker. Pour in sodium hydroxide: a pale blue solid appears. Dilute sulfuric acid dissolves it again.",
+   "honesty": "Your shaking and pouring are real. Everything chemical is simulated, with the colours of the real experiment.",
+   "setup": [
+    "Label the two buttons and the knob: copper sulfate, sodium hydroxide, dilute sulfuric acid.",
+    "Hold the board flat, like a small beaker.",
+    "In a real lab: wear goggles. Sodium hydroxide is corrosive even when dilute and can blind, so an adult pours it, and any splash is washed off at once with plenty of water. Copper sulfate is harmful if swallowed: never taste, and wash your hands. Collect the copper waste in a jar; do not pour it down the drain."
+   ],
+   "controls": [
+    {
+     "control": "button1",
+     "role": "Pick up copper sulfate crystals"
+    },
+    {
+     "control": "shake",
+     "role": "Shake the board: dissolve the crystals"
+    },
+    {
+     "control": "tilt",
+     "role": "Tilt the board: pour into the big beaker"
+    },
+    {
+     "control": "button2",
+     "role": "Pick up sodium hydroxide solution"
+    },
+    {
+     "control": "button3",
+     "role": "Knob press: pick up dilute sulfuric acid"
+    }
+   ],
+   "reagents": [
+    {
+     "button": 1,
+     "name": "Copper sulfate",
+     "color": "#2b8fd6",
+     "flame_color": "",
+     "form": "powder"
+    },
+    {
+     "button": 2,
+     "name": "Sodium hydroxide",
+     "color": "#e8f4ff",
+     "flame_color": "",
+     "form": "liquid"
+    },
+    {
+     "button": 3,
+     "name": "Dilute sulfuric acid",
+     "color": "#e8f4ff",
+     "flame_color": "",
+     "form": "liquid"
+    }
+   ],
+   "reactions": [
+    {
+     "needs": [
+      1
+     ],
+     "color": "#2b8fd6",
+     "fx": "none",
+     "note": "A blue solution of copper sulfate"
+    },
+    {
+     "needs": [
+      1,
+      2
+     ],
+     "color": "#7cc4ea",
+     "fx": "precipitate",
+     "note": "A pale blue precipitate of copper(II) hydroxide"
+    },
+    {
+     "needs": [
+      1,
+      3
+     ],
+     "color": "#2b8fd6",
+     "fx": "none",
+     "note": "Acidified copper sulfate: still blue"
+    },
+    {
+     "needs": [
+      2,
+      3
+     ],
+     "color": "#e8f4ff",
+     "fx": "heat",
+     "note": "Acid and alkali neutralise: a little warmer"
+    },
+    {
+     "needs": [
+      1,
+      2,
+      3
+     ],
+     "color": "#2b8fd6",
+     "fx": "none",
+     "note": "The acid dissolves the precipitate: blue copper sulfate again"
+    }
+   ],
+   "effects": [
+    {
+     "effect": "reagents",
+     "gate": "always",
+     "params": {
+      "base_color": "#dfefff",
+      "mix_time_s": 2.0
+     },
+     "why": "pick, shake, pour"
+    }
+   ],
+   "steps": [
+    "Press button 1 and shake until the crystals dissolve, then pour the blue solution into the big beaker.",
+    "Pour in the sodium hydroxide: a pale blue solid forms and sinks.",
+    "Pour in the sulfuric acid: what happens to the solid?",
+    "Wash the beaker out. Pour in the acid first, then the copper sulfate, then the sodium hydroxide: does a solid form now?"
+   ],
+   "explanation": "CuSO₄ + 2NaOH → Cu(OH)₂↓ + Na₂SO₄. Copper(II) ions meet hydroxide ions and make copper(II) hydroxide, which does not dissolve in water: a pale blue precipitate. The sodium sulfate stays dissolved and is colourless. Copper hydroxide is a base, so acid dissolves it and the blue solution comes back: Cu(OH)₂ + H₂SO₄ → CuSO₄ + 2H₂O. If the acid is there first, it uses up the hydroxide ions and no precipitate forms. The colour of a hydroxide precipitate tells chemists which metal ion is in a solution: blue for copper(II).",
+   "questions": [
+    "Which ions are left in the solution after the precipitate forms?",
+    "Why does no precipitate form when the acid is in the beaker first?",
+    "Iron(III) ions give a red-brown precipitate with sodium hydroxide. How could you use that?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The copper sulfate experiment is ready. Press button one for the crystals, shake to dissolve them, then tilt to pour.",
+   "id": "copper_hydroxide",
+   "hands": "pick, shake, pour"
+  },
+  {
+   "title": "Hydrogen peroxide and a catalyst: oxygen",
+   "subject": "chemistry",
+   "summary": "Pour hydrogen peroxide into the big beaker: almost nothing happens. Tip in a little black manganese(IV) oxide: oxygen fizzes off fast. The knob press puts a glowing splint in: it bursts into flame.",
+   "honesty": "Your pouring and tipping are real. Everything chemical is simulated: the fizzing, the oxygen and the splint lighting up are drawn as in the real experiment.",
+   "setup": [
+    "Label the two buttons and the knob: hydrogen peroxide, manganese(IV) oxide, glowing splint.",
+    "Hold the board flat, like a small beaker.",
+    "In a real lab: wear goggles. Use dilute hydrogen peroxide, 3 to 6 % as sold in pharmacies: stronger peroxide burns skin. The mixture froths and gets hot, so use a tall container and only a pinch of catalyst, and stand back. An adult lights the splint and blows it out, away from hair and paper. Never taste. No manganese(IV) oxide? A slice of raw potato or a little dried yeast works too: both contain catalase, a catalyst made by living things."
+   ],
+   "controls": [
+    {
+     "control": "button1",
+     "role": "Pick up hydrogen peroxide"
+    },
+    {
+     "control": "button2",
+     "role": "Pick up manganese(IV) oxide powder"
+    },
+    {
+     "control": "tilt",
+     "role": "Tilt the board: pour or tip into the big beaker"
+    },
+    {
+     "control": "button3",
+     "role": "Knob press: put in a glowing splint"
+    },
+    {
+     "control": "shake",
+     "role": "Shake hard with an empty hand: start again"
+    }
+   ],
+   "reagents": [
+    {
+     "button": 1,
+     "name": "Hydrogen peroxide",
+     "color": "#eaf6ff",
+     "flame_color": "",
+     "form": "liquid"
+    },
+    {
+     "button": 2,
+     "name": "Manganese(IV) oxide",
+     "color": "#2b2724",
+     "flame_color": "",
+     "form": "lumps"
+    },
+    {
+     "button": 3,
+     "name": "Glowing splint",
+     "color": "#ff7a1a",
+     "flame_color": "",
+     "form": "flame"
+    }
+   ],
+   "reactions": [
+    {
+     "needs": [
+      1
+     ],
+     "color": "#e4f1fb",
+     "fx": "none",
+     "note": "Hydrogen peroxide on its own: only a few tiny bubbles"
+    },
+    {
+     "needs": [
+      2
+     ],
+     "color": "#4a4440",
+     "fx": "none",
+     "note": "The black powder sits in the water: nothing happens"
+    },
+    {
+     "needs": [
+      1,
+      2
+     ],
+     "color": "#3e3833",
+     "fx": "fizz",
+     "note": "With the catalyst, oxygen fizzes off fast, and the beaker gets warm"
+    },
+    {
+     "needs": [
+      1,
+      3
+     ],
+     "color": "#e4f1fb",
+     "fx": "none",
+     "note": "Too little oxygen: the splint only glows"
+    },
+    {
+     "needs": [
+      2,
+      3
+     ],
+     "color": "#4a4440",
+     "fx": "none",
+     "note": "No oxygen is made: the splint only glows"
+    },
+    {
+     "needs": [
+      1,
+      2,
+      3
+     ],
+     "color": "#3e3833",
+     "fx": "flash",
+     "note": "The glowing splint bursts into flame: the gas is oxygen"
+    }
+   ],
+   "effects": [
+    {
+     "effect": "reagents",
+     "gate": "always",
+     "params": {
+      "base_color": "#dfefff"
+     },
+     "why": "pour, tip in, test with a splint"
+    }
+   ],
+   "steps": [
+    "Pour in the hydrogen peroxide. Look closely: hardly any bubbles.",
+    "Tip in the manganese(IV) oxide: a rush of bubbles, and the beaker gets warm.",
+    "Press the knob: the glowing splint bursts into flame.",
+    "Start again and put the splint in before the catalyst: does it light up?"
+   ],
+   "explanation": "2H₂O₂ → 2H₂O + O₂↑. Hydrogen peroxide breaks down into water and oxygen by itself, but very slowly. Manganese(IV) oxide, MnO₂, is a catalyst: it makes the reaction much faster and is not used up. Filter it off and dry it at the end and it has the same mass, ready to be used again. The reaction gives out heat. Oxygen makes a glowing splint burst into flame: that is the test for oxygen.",
+   "questions": [
+    "How would you show that the catalyst is not used up?",
+    "Why does the splint burst into flame in the gas but only glow in air?",
+    "Why do the bubbles slow down and stop after a while?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The catalyst experiment is ready. Pour in the hydrogen peroxide, tip in the black powder, then press the knob to put in a glowing splint.",
+   "id": "catalyst",
+   "hands": "pour, tip in, test with a splint"
+  },
+  {
+   "title": "Starch and iodine: blue-black",
+   "subject": "chemistry",
+   "summary": "Pour starch solution into the big beaker, then iodine solution: the brown iodine turns blue-black. Then pick up a crushed vitamin C tablet, shake the board to dissolve it and pour it in: the colour goes.",
+   "honesty": "Your shaking and pouring are real. Everything chemical is simulated, with the colours of the real experiment.",
+   "setup": [
+    "Label the two buttons and the knob: starch solution, iodine solution, vitamin C tablet.",
+    "Hold the board flat, like a small beaker.",
+    "In a real lab: wear goggles. Iodine stains skin and clothes and is harmful if swallowed: use a few drops of pharmacy iodine in a cup of water, and never taste. For the starch solution an adult boils a pinch of cornflour, cassava or rice starch in water and lets it cool. A slice of potato or bread turns blue-black with iodine too."
+   ],
+   "controls": [
+    {
+     "control": "button1",
+     "role": "Pick up starch solution"
+    },
+    {
+     "control": "button2",
+     "role": "Pick up iodine solution"
+    },
+    {
+     "control": "button3",
+     "role": "Knob press: pick up a crushed vitamin C tablet"
+    },
+    {
+     "control": "shake",
+     "role": "Shake the board: dissolve the tablet"
+    },
+    {
+     "control": "tilt",
+     "role": "Tilt the board: pour into the big beaker"
+    }
+   ],
+   "reagents": [
+    {
+     "button": 1,
+     "name": "Starch solution",
+     "color": "#eef0ec",
+     "flame_color": "",
+     "form": "liquid"
+    },
+    {
+     "button": 2,
+     "name": "Iodine solution",
+     "color": "#c47f2a",
+     "flame_color": "",
+     "form": "liquid"
+    },
+    {
+     "button": 3,
+     "name": "Vitamin C tablet",
+     "color": "#f7f3e6",
+     "flame_color": "",
+     "form": "powder"
+    }
+   ],
+   "reactions": [
+    {
+     "needs": [
+      1
+     ],
+     "color": "#e9ece8",
+     "fx": "none",
+     "note": "Starch in water: cloudy, almost colourless"
+    },
+    {
+     "needs": [
+      2
+     ],
+     "color": "#d9a65a",
+     "fx": "none",
+     "note": "Iodine in water: yellow-brown"
+    },
+    {
+     "needs": [
+      1,
+      2
+     ],
+     "color": "#1b1e4b",
+     "fx": "none",
+     "note": "Starch turns iodine blue-black"
+    },
+    {
+     "needs": [
+      1,
+      3
+     ],
+     "color": "#e9ece8",
+     "fx": "none",
+     "note": "Starch and vitamin C: no colour"
+    },
+    {
+     "needs": [
+      2,
+      3
+     ],
+     "color": "#eef2f0",
+     "fx": "none",
+     "note": "Vitamin C turns the iodine colourless"
+    },
+    {
+     "needs": [
+      1,
+      2,
+      3
+     ],
+     "color": "#e9ece8",
+     "fx": "none",
+     "note": "Enough vitamin C uses up the iodine: the blue-black is gone"
+    }
+   ],
+   "effects": [
+    {
+     "effect": "reagents",
+     "gate": "always",
+     "params": {
+      "base_color": "#dfefff",
+      "mix_time_s": 1.5
+     },
+     "why": "pour, pour, shake, pour"
+    }
+   ],
+   "steps": [
+    "Pour in the starch solution: cloudy, almost colourless.",
+    "Pour in the iodine solution: watch the colour.",
+    "Press the knob, shake until the vitamin C dissolves, and pour it in: watch the blue-black.",
+    "Wash the beaker out and pour in iodine without starch: what colour is it?"
+   ],
+   "explanation": "Iodine fits inside the coiled starch molecule (amylose), and together they absorb almost all visible light: a blue-black colour. This is the test for starch. Vitamin C (ascorbic acid) is a reducing agent: it turns iodine into colourless iodide ions, C₆H₈O₆ + I₂ → C₆H₆O₆ + 2HI, so the blue-black goes, as long as there is enough vitamin C. The board always gives enough; in a real beaker, once the vitamin C is used up, the next drops of iodine turn the starch blue-black again. Counting those drops is how the vitamin C in fruit juice is measured.",
+   "questions": [
+    "Which foods contain starch? How would you test a slice of potato?",
+    "Why does vitamin C take the blue-black colour away?",
+    "If you pour in more iodine than the vitamin C can use up, what will you see?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The starch experiment is ready. Pour in the starch, then the iodine, then dissolve the vitamin C by shaking.",
+   "id": "starch_iodine",
+   "hands": "pour, shake, pour"
+  },
+  {
+   "title": "Red cabbage indicator",
+   "subject": "chemistry",
+   "summary": "Red cabbage juice is purple. Pour it into the big beaker, then vinegar: it turns red-pink. Wash out and start again with baking soda solution: blue-green. Vinegar and baking soda together fizz.",
+   "honesty": "Your pouring is real. Everything chemical is simulated, with the colours of real red cabbage juice.",
+   "setup": [
+    "Label the two buttons and the knob: red cabbage juice, vinegar, baking soda solution.",
+    "Hold the board flat, like a small beaker.",
+    "To make the juice: chop red cabbage, cover it with hot water, wait until the water is purple and pour it off. An adult handles the hot water. Everything comes from the kitchen, but in the lab it is not food: goggles if you have them (vinegar stings the eyes), never taste, and wash your hands."
+   ],
+   "controls": [
+    {
+     "control": "button1",
+     "role": "Pick up red cabbage juice"
+    },
+    {
+     "control": "button2",
+     "role": "Pick up vinegar"
+    },
+    {
+     "control": "button3",
+     "role": "Knob press: pick up baking soda solution"
+    },
+    {
+     "control": "tilt",
+     "role": "Tilt the board: pour into the big beaker"
+    },
+    {
+     "control": "shake",
+     "role": "Shake hard with an empty hand: wash the big beaker out"
+    }
+   ],
+   "reagents": [
+    {
+     "button": 1,
+     "name": "Red cabbage juice",
+     "color": "#6b3fa0",
+     "flame_color": "",
+     "form": "liquid"
+    },
+    {
+     "button": 2,
+     "name": "Vinegar",
+     "color": "#f3f1e8",
+     "flame_color": "",
+     "form": "liquid"
+    },
+    {
+     "button": 3,
+     "name": "Baking soda solution",
+     "color": "#eef3f6",
+     "flame_color": "",
+     "form": "liquid"
+    }
+   ],
+   "reactions": [
+    {
+     "needs": [
+      1
+     ],
+     "color": "#6b3fa0",
+     "fx": "none",
+     "note": "Red cabbage juice: purple"
+    },
+    {
+     "needs": [
+      1,
+      2
+     ],
+     "color": "#d6336c",
+     "fx": "none",
+     "note": "Vinegar is an acid: the juice turns red-pink"
+    },
+    {
+     "needs": [
+      1,
+      3
+     ],
+     "color": "#2a8c96",
+     "fx": "none",
+     "note": "Baking soda is a weak base: the juice turns blue-green"
+    },
+    {
+     "needs": [
+      2,
+      3
+     ],
+     "color": "#eef1ee",
+     "fx": "fizz",
+     "note": "Vinegar and baking soda fizz: carbon dioxide"
+    },
+    {
+     "needs": [
+      1,
+      2,
+      3
+     ],
+     "color": "#9c3f8f",
+     "fx": "fizz",
+     "note": "They neutralise with a fizz: the colour goes back toward red-violet"
+    }
+   ],
+   "effects": [
+    {
+     "effect": "reagents",
+     "gate": "always",
+     "params": {
+      "base_color": "#dfefff"
+     },
+     "why": "pour, compare"
+    }
+   ],
+   "steps": [
+    "Pour in the cabbage juice: purple.",
+    "Pour in vinegar: red-pink.",
+    "Shake to wash the beaker out. Pour in juice, then baking soda solution: blue-green.",
+    "Now pour in vinegar too: it fizzes, and the colour goes back toward red-violet.",
+    "Predict: what colour would soap (pH 9 to 10) or washing soda (pH 11) give?"
+   ],
+   "explanation": "The colour comes from anthocyanins, pigments whose shape, and so their colour, changes with the pH: red in strong acid (pH 1 to 2), red-pink in vinegar (pH about 3), purple when neutral (pH 7), blue to blue-green in baking soda (pH about 8.3), green in stronger bases (pH 10 to 11) and yellow above pH 12. Vinegar (acetic acid) and baking soda (sodium hydrogencarbonate) neutralise each other: CH₃COOH + NaHCO₃ → CH₃COONa + H₂O + CO₂↑. Household vinegar holds more acid than a baking soda solution holds base, so the mixture ends slightly acidic: red-violet.",
+   "questions": [
+    "Why is cabbage juice called a natural indicator?",
+    "Lemon juice, soap, toothpaste: which colour does each give? Try it at home.",
+    "Why does the colour go back toward red-violet when vinegar and baking soda are mixed?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The red cabbage experiment is ready. Pour in the juice, then vinegar or baking soda, and watch the colour.",
+   "id": "cabbage",
+   "hands": "pour, compare"
+  },
+  {
+   "title": "Baking soda and vinegar: fizzing and cold",
+   "subject": "chemistry",
+   "summary": "Tip baking soda into the big beaker, then pour in vinegar: carbon dioxide fizzes up. The knob press puts a thermometer in: the mixture has got colder. This reaction takes heat in.",
+   "honesty": "Your tipping and pouring are real. Everything chemical is simulated, the temperature included.",
+   "setup": [
+    "Label the two buttons and the knob: baking soda, vinegar, thermometer.",
+    "Hold the board flat, like a small beaker.",
+    "In a real lab: use a big cup, the foam can spill over. Goggles if you have them (vinegar stings the eyes), and never taste. No thermometer? Hold the bottom of the cup in your palm before and after."
+   ],
+   "controls": [
+    {
+     "control": "button1",
+     "role": "Pick up baking soda"
+    },
+    {
+     "control": "button2",
+     "role": "Pick up vinegar"
+    },
+    {
+     "control": "tilt",
+     "role": "Tilt the board: tip or pour into the big beaker"
+    },
+    {
+     "control": "button3",
+     "role": "Knob press: put in the thermometer"
+    },
+    {
+     "control": "shake",
+     "role": "Shake hard with an empty hand: start again"
+    }
+   ],
+   "reagents": [
+    {
+     "button": 1,
+     "name": "Baking soda",
+     "color": "#f7f7f5",
+     "flame_color": "",
+     "form": "lumps"
+    },
+    {
+     "button": 2,
+     "name": "Vinegar",
+     "color": "#f3f1e8",
+     "flame_color": "",
+     "form": "liquid"
+    },
+    {
+     "button": 3,
+     "name": "Thermometer",
+     "color": "#b0bec5",
+     "flame_color": "",
+     "form": "flame"
+    }
+   ],
+   "reactions": [
+    {
+     "needs": [
+      1,
+      2
+     ],
+     "color": "#eef1ee",
+     "fx": "fizz",
+     "note": "Baking soda and vinegar fizz: carbon dioxide"
+    },
+    {
+     "needs": [
+      3
+     ],
+     "color": "#dfefff",
+     "fx": "none",
+     "note": "The thermometer reads room temperature"
+    },
+    {
+     "needs": [
+      1,
+      3
+     ],
+     "color": "#e8eef2",
+     "fx": "cool",
+     "note": "Baking soda dissolving in water: a little colder"
+    },
+    {
+     "needs": [
+      2,
+      3
+     ],
+     "color": "#e8ecee",
+     "fx": "none",
+     "note": "Vinegar in water: room temperature"
+    },
+    {
+     "needs": [
+      1,
+      2,
+      3
+     ],
+     "color": "#eef1ee",
+     "fx": "cool",
+     "note": "The thermometer falls: the reaction takes heat in from the water"
+    }
+   ],
+   "effects": [
+    {
+     "effect": "reagents",
+     "gate": "always",
+     "params": {
+      "base_color": "#dfefff"
+     },
+     "why": "tip in, pour, read the thermometer"
+    }
+   ],
+   "steps": [
+    "Tip in the baking soda.",
+    "Pour in the vinegar: it fizzes.",
+    "Press the knob: is the mixture colder or warmer than the room?",
+    "Start again with baking soda in plain water and press the knob: read the note. The board shows no numbers, so compare for real: two cups, one with each, felt with your palm. Which is colder?"
+   ],
+   "explanation": "NaHCO₃ + CH₃COOH → CH₃COONa + H₂O + CO₂↑. This reaction takes in more energy than it gives out, so it takes heat from the water around it: it is endothermic, and the temperature falls by a few degrees. Baking soda dissolving in plain water takes in a little heat too, but less. Burning, and neutralising an acid with an alkali, are the opposite: exothermic, they give heat out.",
+   "questions": [
+    "Is the fizzing reaction exothermic or endothermic? How do you know?",
+    "Why compare with baking soda in plain water?",
+    "Where does the heat the reaction takes in come from?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The baking soda experiment is ready. Tip in the baking soda, pour in the vinegar, then press the knob to read the thermometer.",
+   "id": "baking_soda",
+   "hands": "tip in, pour, read the thermometer"
+  },
+  {
+   "title": "Measuring g with a pendulum",
+   "subject": "physics",
+   "summary": "Hang the board on a string as the bob. The motion sensor times the swings and works out g.",
+   "honesty": "A real measurement: the period comes from the rotation sensor. You measure the string and tell me its length.",
+   "setup": [
+    "Hang the board on about 50 cm of string from a desk edge or a door frame, with slack in the USB cable.",
+    "Measure from the pivot to the middle of the board.",
+    "Pull it aside no more than 10° and let go."
+   ],
+   "controls": [
+    {
+     "control": "shake",
+     "role": "The board itself is the bob"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "pendulum",
+     "gate": "always",
+     "params": {
+      "length_cm": 50.0
+     },
+     "why": "times the period and computes g"
+    }
+   ],
+   "steps": [
+    "Let it swing at least five times and read the period.",
+    "Halve the string and measure again: what is the period now?",
+    "Try a wider swing: does the period change?",
+    "Compare with the textbook's 9.8 m/s²."
+   ],
+   "explanation": "For small swings the period is T = 2π√(L/g): it depends only on the length and on gravity, not on the mass or the size of the swing.",
+   "questions": [
+    "If the length is four times as long, how many times as long is the period?",
+    "Would the same pendulum swing faster or slower on the Moon?"
+   ],
+   "predict": {
+    "ask": "The string is 50 cm long. Predict the period T: the time for one swing there and back.",
+    "read": "Period T",
+    "unit": "s"
+   },
+   "pitfalls": [],
+   "spoken_reply": "The pendulum is ready. Hang the board and let it swing; I will time it.",
+   "id": "pendulum",
+   "hands": "swing"
+  },
+  {
+   "title": "Free fall",
+   "subject": "physics",
+   "summary": "Drop the board from a known height onto something soft. The sensor times how long it is weightless, and h = ½gt² gives the height it fell.",
+   "honesty": "A real measurement. It must land on a pillow or thick clothing, and the USB cable must be long enough (or run the board from a power bank).",
+   "setup": [
+    "Put a pillow on the floor.",
+    "Hold the board flat, about 50 cm up, and let go."
+   ],
+   "controls": [
+    {
+     "control": "shake",
+     "role": "In free fall the total acceleration reads close to 0"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "free_fall",
+     "gate": "always",
+     "params": {},
+     "why": "times the fall"
+    }
+   ],
+   "steps": [
+    "Drop it from 30 cm; read the time and the height worked out from it.",
+    "Drop it from 60 cm: did the time double?",
+    "Toss it gently up and catch it: how long was it weightless?"
+   ],
+   "explanation": "A freely falling body feels only gravity, so the accelerometer reads close to 0 (weightlessness). The height fallen is h = ½gt²: the time goes as the square root of the height.",
+   "questions": [
+    "Why does the accelerometer read 0 while falling, and not 9.8?",
+    "If the height is four times as great, how many times as long is the fall?"
+   ],
+   "predict": {
+    "ask": "Predict how long the board takes to fall 30 cm, in milliseconds (1 s = 1000 ms).",
+    "read": "Fall time t",
+    "unit": "ms"
+   },
+   "pitfalls": [],
+   "spoken_reply": "Free fall is ready. Put a pillow underneath before you let go.",
+   "id": "free_fall",
+   "hands": "drop"
+  },
+  {
+   "title": "Radioactivity and shielding",
+   "subject": "physics",
+   "summary": "Imagine a radioactive source on the wall. The board is a Geiger counter: the nearer it is, the faster it clicks. Holding a button puts paper, aluminium or lead in the way.",
+   "honesty": "Distance is a real measurement. The counts are simulated with an inverse-square law and random (Poisson) timing.",
+   "setup": [
+    "Stick a \"source\" mark on the wall and point the sensor at it.",
+    "Label the two buttons and the knob: paper, aluminium, lead."
+   ],
+   "controls": [
+    {
+     "control": "distance",
+     "role": "Distance to the source"
+    },
+    {
+     "control": "button1",
+     "role": "Hold = a sheet of paper"
+    },
+    {
+     "control": "button2",
+     "role": "Hold = aluminium"
+    },
+    {
+     "control": "button3",
+     "role": "Hold the knob = lead"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "geiger",
+     "gate": "always",
+     "params": {
+      "strength": 20.0,
+      "shields": true
+     },
+     "why": "count rate falls with the square of distance"
+    }
+   ],
+   "steps": [
+    "Note the count rate at 10 cm and at 20 cm.",
+    "Double the distance: what fraction of the rate is left?",
+    "Hold each shield in turn and compare.",
+    "Walk right away: a few clicks remain. That is background radiation."
+   ],
+   "explanation": "Radiation from a point source falls with the square of the distance. Paper stops alpha particles, a few millimetres of aluminium stop beta particles, and gamma rays need thick lead.",
+   "questions": [
+    "Why are the counts random and not evenly spaced?",
+    "Why is there lead in the door of a hospital X-ray room?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The Geiger counter is ready. Move toward the wall and the clicks come faster.",
+   "id": "geiger",
+   "hands": "move, press"
+  },
+  {
+   "title": "A series circuit and Ohm's law",
+   "subject": "physics",
+   "summary": "Buttons 1 and 2 are two switches in series, the light grid is the bulb, and the knob is a variable resistor.",
+   "honesty": "All simulated: the board cannot measure real voltage or current.",
+   "setup": [
+    "Think of buttons 1 and 2 as two switches on the same wire.",
+    "Clockwise on the knob = more resistance in the circuit."
+   ],
+   "controls": [
+    {
+     "control": "button1",
+     "role": "Switch S₁"
+    },
+    {
+     "control": "button2",
+     "role": "Switch S₂"
+    },
+    {
+     "control": "knob",
+     "role": "Variable resistor, 5 Ω per click"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "circuit",
+     "gate": "always",
+     "params": {
+      "mode": "series",
+      "voltage": 3.0,
+      "r_bulb": 10.0,
+      "r_per_click": 5.0,
+      "load": "bulb"
+     },
+     "why": "I = V / R"
+    }
+   ],
+   "steps": [
+    "Close one switch: the bulb stays off.",
+    "Close both: it lights.",
+    "Turn the knob to add resistance and watch the brightness and the current.",
+    "Write down three pairs of R and I and check I = V / R."
+   ],
+   "explanation": "A series circuit has one path, so a break anywhere stops the current everywhere. At a fixed voltage the current is inversely proportional to the resistance.",
+   "questions": [
+    "In parallel, would one closed switch light the bulb?",
+    "If the resistance doubles, what happens to the current?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The circuit is ready. The two buttons are switches in series and the knob is the resistor.",
+   "id": "circuit",
+   "hands": "press, turn"
+  },
+  {
+   "title": "The three states of water",
+   "subject": "chemistry",
+   "summary": "The knob is a burner: each click is 10 °C. The particles on the grid go from a fixed pattern (ice) to flowing (water) to flying about (steam).",
+   "honesty": "All simulated.",
+   "setup": [
+    "Start at −20 °C and turn the knob clockwise to heat."
+   ],
+   "controls": [
+    {
+     "control": "knob",
+     "role": "Heat or cool, 10 °C per click"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "state_of_matter",
+     "gate": "always",
+     "params": {
+      "start_c": -20.0,
+      "step_c": 10.0,
+      "melt_c": 0.0,
+      "boil_c": 100.0
+     },
+     "why": "particle motion follows temperature"
+    }
+   ],
+   "steps": [
+    "Look at how the particles sit at −20 °C.",
+    "Heat past 0 °C: they start to flow.",
+    "Heat past 100 °C: they fly apart.",
+    "Turn the knob back and watch condensing and freezing."
+   ],
+   "explanation": "The hotter a substance, the faster its molecules move. In a solid they vibrate in place, in a liquid they flow past each other, and in a gas they move freely and far apart.",
+   "questions": [
+    "Do the molecules themselves change when the state changes?",
+    "Why does steam take up so much more room than water?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The states of matter are ready. Turn the knob to heat the ice.",
+   "id": "states",
+   "hands": "turn up the heat"
+  },
+  {
+   "title": "Resonance",
+   "subject": "physics",
+   "summary": "The knob sets a driving frequency. As it nears the natural frequency of 440 Hz, the buzz and the brightness shoot up.",
+   "honesty": "All simulated. The amplitude follows the formula for a driven, damped oscillator.",
+   "setup": [
+    "Hold the board to feel it.",
+    "Start at 300 Hz and turn the knob clockwise, 10 Hz per click."
+   ],
+   "controls": [
+    {
+     "control": "knob",
+     "role": "Driving frequency, 10 Hz per click"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "resonance",
+     "gate": "always",
+     "params": {
+      "natural_hz": 440.0,
+      "start_hz": 300.0,
+      "hz_per_click": 10.0,
+      "q": 8.0
+     },
+     "why": "the resonance curve"
+    }
+   ],
+   "steps": [
+    "Raise the frequency slowly and trace the amplitude curve on the chart.",
+    "Find the frequency of the biggest amplitude.",
+    "Keep going: the amplitude drops again."
+   ],
+   "explanation": "When the driving frequency equals a system's natural frequency, the driven vibration is at its largest. That is resonance.",
+   "questions": [
+    "Why do soldiers break step on a bridge?",
+    "What does more damping do to the resonance peak?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "Resonance is ready. Turn the knob to find the frequency with the strongest buzz.",
+   "id": "resonance",
+   "hands": "turn, feel"
+  },
+  {
+   "title": "Hooke's law: an invisible spring",
+   "subject": "physics",
+   "summary": "The gap between the board and a wall is a spring 25 cm long. Push in or pull out: the force grows in step with how far the spring is squeezed or stretched.",
+   "honesty": "The distance is a real measurement. The spring and its force are simulated.",
+   "setup": [
+    "Point the distance sensor at a wall.",
+    "Hold the board 25 cm from the wall: the spring is at rest."
+   ],
+   "controls": [
+    {
+     "control": "distance",
+     "role": "The length of the spring"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "spring",
+     "gate": "always",
+     "params": {
+      "rest_mm": 250.0,
+      "k_n_per_m": 20.0,
+      "max_mm": 200.0
+     },
+     "why": "F = k x"
+    }
+   ],
+   "steps": [
+    "Squeeze the spring by 5 cm and read the force.",
+    "Squeeze it by 10 cm: what is the force now?",
+    "Pull back past 25 cm to stretch it: the force changes direction.",
+    "Fill a table of x and F and work out F / x each time."
+   ],
+   "explanation": "Hooke's law: within its elastic limit, the force of a spring is proportional to how far it is stretched or squeezed, F = k x. The constant k says how stiff the spring is.",
+   "questions": [
+    "If k were twice as large, how would the table change?",
+    "How does a spring balance use this law?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "Hooke's law is ready. Hold the board 25 centimetres from a wall, then push in.",
+   "id": "hooke",
+   "hands": "push, pull"
+  },
+  {
+   "title": "Motion graphs: walk the line",
+   "subject": "physics",
+   "summary": "Walk toward a wall and away from it with the board in your hands. The page draws your distance and your speed against time as you move.",
+   "honesty": "A real measurement.",
+   "setup": [
+    "Point the distance sensor at a wall from about 1.5 m away.",
+    "Hold the board steady at chest height."
+   ],
+   "controls": [
+    {
+     "control": "distance",
+     "role": "Your distance from the wall"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "motion_graph",
+     "gate": "always",
+     "params": {
+      "show": "both"
+     },
+     "why": "distance and speed against time"
+    }
+   ],
+   "steps": [
+    "Stand still: what do the two lines look like?",
+    "Walk slowly and steadily toward the wall: the distance line is straight.",
+    "Walk faster: the line is steeper.",
+    "Challenge: walk so that the distance line makes a letter V."
+   ],
+   "explanation": "On a distance-time graph the steepness of the line is the speed. Steady motion gives a straight line, standing still a flat one. Speed = distance ÷ time.",
+   "questions": [
+    "What does a curved distance line tell you?",
+    "How would the speed line look if you sped up steadily?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "Motion graphs are ready. Point the board at a wall and walk.",
+   "id": "motion",
+   "hands": "walk"
+  },
+  {
+   "title": "Seeing with 64 pixels",
+   "subject": "physics",
+   "summary": "The distance sensor measures 64 distances at once, in an 8 x 8 square: a picture made of distances instead of colours. Hold hands, books and shapes in front of it and find out what it can and cannot see.",
+   "honesty": "A real measurement: each of the 64 numbers is a distance the sensor measured with infrared light, 15 times a second. With no board connected the page makes up a picture (a wall and a ball moved by the sliders) and says so.",
+   "setup": [
+    "Stand the board on a table about 60 cm from a plain wall, distance sensor facing the wall; prop it on books so it stays still.",
+    "Have ready: a ruler or tape measure, a book, a small object (an eraser, a cup), a dark cloth and a small mirror if you have one.",
+    "One student works in front of the sensor; the others watch the picture on the page."
+   ],
+   "controls": [
+    {
+     "control": "distance",
+     "role": "The 64 distances of the depth picture"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "depth_image",
+     "gate": "always",
+     "params": {},
+     "why": "the 8 x 8 picture with the mm in each zone, nearer = brighter"
+    }
+   ],
+   "steps": [
+    "Measure from the sensor to the wall with the ruler. Find the zone in the middle of the picture: does it agree? Do the zones at the corners read the same as the middle?",
+    "Hold a flat hand 20 cm in front of the sensor, then a fist, then two fingers. Which zones change each time? Count the zones in front of the wall.",
+    "Stand a book 30 cm in front of the sensor and put the eraser behind it. Can the sensor see the eraser? Move the eraser out from behind the book.",
+    "Hold the dark cloth in front of the sensor, then the mirror tilted at an angle. Does the picture change? Do any zones show no reading (grey with a cross)?",
+    "Guessing game: one student holds a shape the group cannot see (a cup, a box, a hand making a letter). The others look only at the picture and guess what it is."
+   ],
+   "explanation": "The sensor sends out pulses of invisible infrared light and times how long they take to come back: distance = speed of light × time ÷ 2. It has 64 small receivers in an 8 × 8 square, each looking in a slightly different direction, so it measures 64 distances at once. Each zone reports only the nearest surface in its direction, so whatever is hidden behind that surface is not in the picture. When too little light comes back (a surface too far, too dark, or shiny and tilted so it sends the light elsewhere) the zone has no reading. Robot vacuum cleaners and some phone cameras use the same idea.",
+   "questions": [
+    "Why does your hand cover more zones at 10 cm than at 50 cm?",
+    "Why can a picture of distances not show what is behind the book?",
+    "Would a sensor with more zones have helped in the guessing game? Why?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "Seeing with 64 pixels is ready. Point the board at a wall and put your hand in front of it.",
+   "id": "depth",
+   "hands": "point, hold shapes, guess"
+  },
+  {
+   "title": "Friction on a slope",
+   "subject": "physics",
+   "summary": "Put the board on a book with an eraser beside it and slowly lift one end of the book. At the angle where the eraser starts to slide, press button 1: the tangent of that angle is the friction coefficient.",
+   "honesty": "A real measurement.",
+   "setup": [
+    "Lay the board flat on a hardback book or a plank.",
+    "Put a small object on the same surface: an eraser, a coin, a matchbox."
+   ],
+   "controls": [
+    {
+     "control": "tilt",
+     "role": "The angle of the slope"
+    },
+    {
+     "control": "button1",
+     "role": "Press when the object starts to slide"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "inclinometer",
+     "gate": "always",
+     "params": {
+      "record_button": 1.0
+     },
+     "why": "μ = tan θ at the moment of sliding"
+    }
+   ],
+   "steps": [
+    "Lift one end slowly and watch the angle.",
+    "Press button 1 the moment the object slides.",
+    "Repeat three times and average.",
+    "Try a different object or a different surface: paper, cloth, plastic."
+   ],
+   "explanation": "On a slope gravity pulls an object along it with m g sin θ, and friction can hold back at most μ m g cos θ. Sliding starts when the two are equal, so μ = tan θ: the mass cancels out.",
+   "questions": [
+    "Why does a heavier eraser slide at the same angle?",
+    "Why are icy roads on hills dangerous?"
+   ],
+   "predict": {
+    "ask": "Predict the friction coefficient μ of your object on the book (between 0 and 1).",
+    "read": "Recorded μ",
+    "unit": ""
+   },
+   "pitfalls": [],
+   "spoken_reply": "The friction experiment is ready. Tilt the book slowly and press button one when the object slides.",
+   "id": "friction",
+   "hands": "tilt, press"
+  },
+  {
+   "title": "A ball on a slope",
+   "subject": "physics",
+   "summary": "A ball of light rolls across the grid as you tilt the board, the way a real ball rolls down a ramp: the steeper the tilt, the faster it picks up speed.",
+   "honesty": "The tilt is a real measurement. The ball is simulated.",
+   "setup": [
+    "Hold the board flat with the light grid facing up."
+   ],
+   "controls": [
+    {
+     "control": "tilt",
+     "role": "The slope the ball rolls on"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "tilt_ball",
+     "gate": "always",
+     "params": {
+      "friction": 0.3
+     },
+     "why": "a = g sin θ"
+    }
+   ],
+   "steps": [
+    "Hold the board level: the ball stays where it is.",
+    "Tilt it a little: the ball rolls slowly.",
+    "Tilt it more: it gets across faster.",
+    "Try to balance the ball in the middle of the grid."
+   ],
+   "explanation": "On a slope only part of gravity pulls a ball along it, so its acceleration is a = g sin θ. A steeper slope means more acceleration; on a level surface there is none.",
+   "questions": [
+    "What is the acceleration when the slope is vertical?",
+    "How did Galileo use ramps to study falling?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The slope is ready. Tilt the board and the ball rolls.",
+   "id": "slope",
+   "hands": "tilt"
+  },
+  {
+   "title": "Circular motion",
+   "subject": "physics",
+   "summary": "Sit on a swivel chair holding the board at arm's length and turn. The board measures how fast it goes round and works out its centripetal acceleration.",
+   "honesty": "A real measurement. You tell me the radius: here half a metre, an arm's length.",
+   "setup": [
+    "Sit on a swivel chair and hold the board about 50 cm from your body.",
+    "Turn two turns one way, then two back, so the USB cable does not wind up."
+   ],
+   "controls": [
+    {
+     "control": "shake",
+     "role": "The board itself goes round the circle"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "centripetal",
+     "gate": "always",
+     "params": {
+      "radius_cm": 50.0
+     },
+     "why": "a = ω² r"
+    }
+   ],
+   "steps": [
+    "Turn slowly and read the acceleration.",
+    "Turn twice as fast: how many times larger is it?",
+    "Pull the board in close to your chest (a smaller radius) at the same turning rate and compare."
+   ],
+   "explanation": "Anything moving in a circle is always changing direction, so it is accelerating toward the centre: a = ω² r. Twice the turning rate needs four times the pull toward the centre.",
+   "questions": [
+    "What provides the pull toward the centre for a car on a bend?",
+    "Why do you feel thrown outward on a roundabout?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "Circular motion is ready. Hold the board at arm's length on a swivel chair and turn.",
+   "id": "circular",
+   "hands": "spin"
+  },
+  {
+   "title": "Potential and kinetic energy",
+   "subject": "physics",
+   "summary": "Point the board at the floor and lift it: blue pixels show its potential energy. Move it down fast: red pixels show the kinetic energy it gains.",
+   "honesty": "A real measurement: height from the distance sensor, speed from how fast the height changes.",
+   "setup": [
+    "Hold the board flat with the distance sensor pointing down at the floor.",
+    "Start at knee height."
+   ],
+   "controls": [
+    {
+     "control": "distance",
+     "role": "Height above the floor"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "energy",
+     "gate": "always",
+     "params": {
+      "mass_kg": 0.2,
+      "max_height_cm": 100.0
+     },
+     "why": "m g h and ½ m v²"
+    }
+   ],
+   "steps": [
+    "Lift the board slowly to shoulder height: potential energy rises.",
+    "Hold it still: there is no kinetic energy.",
+    "Lower it quickly: blue turns to red on the way down.",
+    "Compare the potential energy at 50 cm and at 100 cm."
+   ],
+   "explanation": "Potential energy is E = m g h: it grows with height. Kinetic energy is E = ½ m v²: it grows with the square of the speed. As something falls, one turns into the other.",
+   "questions": [
+    "At which point of a swing is the kinetic energy largest?",
+    "If the speed doubles, what happens to the kinetic energy?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The energy experiment is ready. Point the board at the floor and lift it.",
+   "id": "energy",
+   "hands": "lift, lower"
+  },
+  {
+   "title": "Collisions: hard and soft",
+   "subject": "physics",
+   "summary": "Slide the board into a hard book, then into a folded jumper. The board measures the peak of each hit: a soft stop takes longer, so the force is smaller.",
+   "honesty": "A real measurement.",
+   "setup": [
+    "Put a heavy book at the end of a desk as a wall.",
+    "Slide the board gently into it from a hand's width away."
+   ],
+   "controls": [
+    {
+     "control": "shake",
+     "role": "The jolt the board feels when it stops"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "impact",
+     "gate": "always",
+     "params": {
+      "mass_kg": 0.2
+     },
+     "why": "peak acceleration and F = m a"
+    }
+   ],
+   "steps": [
+    "Slide the board into the book and read the peak force.",
+    "Put a folded jumper in front of the book and repeat at the same speed.",
+    "Compare the two peaks.",
+    "Try a faster slide into the jumper."
+   ],
+   "explanation": "Stopping takes a fixed change of momentum, and force × time equals that change. Spread the stop over a longer time and the force is smaller: that is how seat belts, airbags and helmets work.",
+   "questions": [
+    "Why do you bend your knees when you land from a jump?",
+    "Why is a phone more likely to crack on tiles than on carpet?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The collision experiment is ready. Slide the board into something hard, then something soft.",
+   "id": "collision",
+   "hands": "slide, bump"
+  },
+  {
+   "title": "Sound: pitch and loudness",
+   "subject": "physics",
+   "summary": "The knob changes the pitch of a tone one note at a time and shows its frequency. The microphone shows how loud the room is: clap, whisper, shout.",
+   "honesty": "The tone and the loudness reading are real (the laptop's microphone does the listening). The loudness scale is not calibrated in decibels.",
+   "setup": [
+    "Turn the laptop sound on and tick \"Use laptop microphone\" under Sensors.",
+    "Keep the room quiet at the start."
+   ],
+   "controls": [
+    {
+     "control": "knob",
+     "role": "Pitch: one note up or down per click"
+    },
+    {
+     "control": "mic",
+     "role": "Loudness of the room, heard by the laptop"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "tone_generator",
+     "gate": "always",
+     "params": {
+      "base_hz": 220.0,
+      "step": "semitone"
+     },
+     "why": "frequency sets the pitch"
+    },
+    {
+     "effect": "sound_meter",
+     "gate": "always",
+     "params": {
+      "threshold": 70.0
+     },
+     "why": "amplitude sets the loudness"
+    }
+   ],
+   "steps": [
+    "Turn the knob up 12 clicks: the note is an octave higher. What happened to the frequency?",
+    "Whisper, talk and clap: watch the loudness bar.",
+    "Sing the note the board is playing.",
+    "Find the lowest and highest notes you can hear."
+   ],
+   "explanation": "Pitch depends on frequency: more vibrations a second sound higher, and an octave up is twice the frequency. Loudness depends on amplitude: bigger vibrations sound louder.",
+   "questions": [
+    "Can a sound be high and quiet at the same time?",
+    "Why does a short ruler twanged on a desk sound higher than a long one?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The sound experiment is ready. Turn the knob to change the pitch, and make some noise for the loudness bar.",
+   "id": "pitch",
+   "hands": "turn, clap"
+  },
+  {
+   "title": "Beats: two notes almost the same",
+   "subject": "physics",
+   "summary": "Two tones a few hertz apart play together, and the sound swells and fades. The light pulses with it. The knob moves the second tone closer or further.",
+   "honesty": "Real sound: both tones come from the laptop.",
+   "setup": [
+    "Turn the laptop sound on."
+   ],
+   "controls": [
+    {
+     "control": "knob",
+     "role": "Second tone: 1 Hz per click"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "beats",
+     "gate": "always",
+     "params": {
+      "f1_hz": 440.0,
+      "start_diff_hz": 4.0
+     },
+     "why": "beat frequency = |f1 − f2|"
+    }
+   ],
+   "steps": [
+    "Listen: how many swells a second?",
+    "Turn the knob to bring the tones closer: the beats slow down.",
+    "Make the two tones the same: the beats stop.",
+    "Go past and out the other side."
+   ],
+   "explanation": "Two waves of nearly the same frequency drift in and out of step. In step they add, out of step they cancel, and that happens |f1 − f2| times a second.",
+   "questions": [
+    "How do musicians use beats to tune an instrument?",
+    "Tones of 440 Hz and 446 Hz: how many beats a second?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "Beats are ready. Listen to the sound swell and fade, and turn the knob.",
+   "id": "beats",
+   "hands": "turn, listen"
+  },
+  {
+   "title": "The Doppler effect",
+   "subject": "physics",
+   "summary": "The board plays a steady tone. Move it quickly toward a wall and the pitch rises; pull it away and the pitch falls, like a passing siren.",
+   "honesty": "Your hand's speed is a real measurement. The pitch change is exaggerated so that you can hear it.",
+   "setup": [
+    "Point the distance sensor at a wall from about half a metre.",
+    "Turn the laptop sound on."
+   ],
+   "controls": [
+    {
+     "control": "distance",
+     "role": "How fast the board nears the wall"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "doppler",
+     "gate": "always",
+     "params": {
+      "base_hz": 440.0,
+      "exaggeration": 40.0
+     },
+     "why": "pitch follows approach speed"
+    }
+   ],
+   "steps": [
+    "Hold still and listen to the note.",
+    "Push toward the wall: higher.",
+    "Pull away: lower.",
+    "Move back and forth to play a siren."
+   ],
+   "explanation": "When a source of sound moves toward you the waves bunch up, so more arrive each second and the pitch is higher. Moving away stretches them out and the pitch drops.",
+   "questions": [
+    "Does the driver of an ambulance hear the siren change?",
+    "How do astronomers use this effect on light from stars?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The Doppler effect is ready. Move the board toward a wall and away again.",
+   "id": "doppler",
+   "hands": "move fast"
+  },
+  {
+   "title": "Echo ranging",
+   "subject": "physics",
+   "summary": "The board finds the distance to whatever is in front of it and beeps faster as it gets nearer, like a parking sensor. The page shows how long an echo would take to come back.",
+   "honesty": "The distance is a real measurement, made with light. It is shown as sound, which is how bats and sonar do it.",
+   "setup": [
+    "Point the distance sensor at a wall or a hand."
+   ],
+   "controls": [
+    {
+     "control": "distance",
+     "role": "Distance to the target"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "sonar",
+     "gate": "always",
+     "params": {
+      "max_mm": 1500.0
+     },
+     "why": "echo time = 2 d ÷ 343 m/s"
+    }
+   ],
+   "steps": [
+    "Walk toward the wall: the beeps speed up.",
+    "Stop at 1 m and read the echo time.",
+    "Halve the distance: what is the echo time now?",
+    "Close your eyes and stop 20 cm from the wall by ear."
+   ],
+   "explanation": "An echo travels to the target and back, so distance = speed × time ÷ 2. Sound moves at about 343 m/s in air, so 1 m gives an echo after about 6 thousandths of a second.",
+   "questions": [
+    "Why must you stand at least 17 m from a cliff to hear a separate echo?",
+    "How does a ship find the depth of the sea?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "Echo ranging is ready. Point the board at a wall and walk toward it.",
+   "id": "echo",
+   "hands": "walk"
+  },
+  {
+   "title": "Lightning and thunder",
+   "subject": "physics",
+   "summary": "Button 1 makes a lightning flash, and the thunder follows after the time sound takes to arrive. The knob moves the storm nearer or further.",
+   "honesty": "All simulated, with the real speed of sound.",
+   "setup": [
+    "Turn the laptop sound on.",
+    "Dim the lights if you can."
+   ],
+   "controls": [
+    {
+     "control": "button1",
+     "role": "Lightning"
+    },
+    {
+     "control": "knob",
+     "role": "Distance of the storm, 0.5 km per click"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "lightning",
+     "gate": "pulse:1:1",
+     "params": {
+      "km_per_click": 0.5,
+      "start_km": 1.0
+     },
+     "why": "delay = distance ÷ 343 m/s"
+    }
+   ],
+   "steps": [
+    "Press the button and count the seconds until the thunder.",
+    "Work out the distance: seconds × 343 m.",
+    "Move the storm to 3 km and count again.",
+    "A student sets the distance in secret; the class works it out."
+   ],
+   "explanation": "Light arrives almost at once, but sound takes about 3 seconds for each kilometre. Count the seconds between flash and thunder, multiply by 343 m, and you have the distance of the storm.",
+   "questions": [
+    "Why do we see the flash first?",
+    "The gap is 6 seconds: how far away is the storm?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The storm is ready. Press button one for lightning and count until the thunder.",
+   "id": "thunder",
+   "hands": "press, count"
+  },
+  {
+   "title": "Mixing coloured light",
+   "subject": "physics",
+   "summary": "The two buttons and the knob press switch red, green and blue light on and off. Any two make a new colour, and all three make white.",
+   "honesty": "Real light.",
+   "setup": [
+    "Point the light grid at a sheet of white paper, or at the ceiling in a dim room."
+   ],
+   "controls": [
+    {
+     "control": "button1",
+     "role": "Red light"
+    },
+    {
+     "control": "button2",
+     "role": "Green light"
+    },
+    {
+     "control": "button3",
+     "role": "Knob press: blue light"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "color_mixing",
+     "gate": "always",
+     "params": {
+      "mode": "additive"
+     },
+     "why": "red, green and blue light add"
+    }
+   ],
+   "steps": [
+    "Switch on red alone, then green alone.",
+    "Predict red plus green, then try it.",
+    "Find the pairs that give cyan and magenta.",
+    "Switch on all three."
+   ],
+   "explanation": "Red, green and blue are the primary colours of light. Red and green make yellow, green and blue make cyan, red and blue make magenta, and all three make white. Screens make every colour this way.",
+   "questions": [
+    "Why does mixing paints give a different result from mixing lights?",
+    "Look at a phone screen through a drop of water: what do you see?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "Colour mixing is ready. The buttons are red and green, and the knob press is blue.",
+   "id": "colors",
+   "hands": "press"
+  },
+  {
+   "title": "Reaction time",
+   "subject": "physics",
+   "summary": "Press button 1 and wait. When the grid turns green, press again as fast as you can. The page shows your time, and how far a dropped ruler would have fallen in it.",
+   "honesty": "A real measurement.",
+   "setup": [
+    "One student at a time, finger resting on button 1."
+   ],
+   "controls": [
+    {
+     "control": "button1",
+     "role": "Start, then press again on green"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "reaction_time",
+     "gate": "always",
+     "params": {},
+     "why": "time between the light and the press"
+    }
+   ],
+   "steps": [
+    "Try five times and write down each time.",
+    "Work out your average.",
+    "Try with your other hand.",
+    "Compare with the ruler-drop distance the page shows."
+   ],
+   "explanation": "A reaction takes time: the eye sees, the brain decides, the muscle moves, about 0.2 s in all. In that time a falling ruler drops h = ½ g t², about 20 cm.",
+   "questions": [
+    "How far does a car at 20 m/s travel during a 0.2 s reaction?",
+    "Why does tiredness make driving dangerous?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "Reaction time is ready. Press button one, then press again when the light turns green.",
+   "id": "reaction",
+   "hands": "press fast"
+  },
+  {
+   "title": "Boyle's law: squeezing a gas",
+   "subject": "physics",
+   "summary": "Your hand in front of the board is a piston. Move it closer to squeeze the gas: the particles hit the walls more often and the pressure goes up.",
+   "honesty": "The distance is a real measurement. The gas is simulated.",
+   "setup": [
+    "Lay the board flat and hold a hand or a book 40 cm in front of the distance sensor."
+   ],
+   "controls": [
+    {
+     "control": "distance",
+     "role": "The piston: the volume of the gas"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "gas_pressure",
+     "gate": "always",
+     "params": {
+      "volume_source": "distance",
+      "near_mm": 50.0,
+      "far_mm": 400.0
+     },
+     "why": "P = k / V"
+    }
+   ],
+   "steps": [
+    "Read the pressure with the piston at 40 cm.",
+    "Halve the volume: what happens to the pressure?",
+    "Fill a table of volume and pressure and multiply them.",
+    "Listen to the pitch as you squeeze."
+   ],
+   "explanation": "At a fixed temperature the pressure of a gas is inversely proportional to its volume, P V = constant. In half the space the particles hit the walls twice as often.",
+   "questions": [
+    "Why does a bicycle pump get harder to push as you go?",
+    "What happens to a balloon carried up a mountain?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "Boyle's law is ready. Move your hand toward the board to squeeze the gas.",
+   "id": "boyle",
+   "hands": "squeeze"
+  },
+  {
+   "title": "A parallel circuit",
+   "subject": "physics",
+   "summary": "Buttons 1 and 2 are switches on two separate branches. Either one alone lights the bulb. The knob is a variable resistor.",
+   "honesty": "All simulated: the board cannot measure real voltage or current.",
+   "setup": [
+    "Think of the two buttons as switches on two side-by-side wires."
+   ],
+   "controls": [
+    {
+     "control": "button1",
+     "role": "Switch on branch 1"
+    },
+    {
+     "control": "button2",
+     "role": "Switch on branch 2"
+    },
+    {
+     "control": "knob",
+     "role": "Variable resistor, 5 Ω per click"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "circuit",
+     "gate": "always",
+     "params": {
+      "mode": "parallel",
+      "voltage": 3.0,
+      "r_bulb": 10.0,
+      "r_per_click": 5.0,
+      "load": "bulb"
+     },
+     "why": "either branch completes the circuit"
+    }
+   ],
+   "steps": [
+    "Close switch 1 alone: the bulb lights.",
+    "Open it and close switch 2 alone.",
+    "Close both and read the current.",
+    "Compare with the series circuit: there, one open switch stops everything."
+   ],
+   "explanation": "A parallel circuit has more than one path. Each branch works on its own, so opening one switch does not stop the others. That is why the lights in a house are wired in parallel.",
+   "questions": [
+    "Why are the lamps in a house not wired in series?",
+    "What happens to the total current when a second branch is closed?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The parallel circuit is ready. Either button alone lights the bulb.",
+   "id": "parallel",
+   "hands": "press, turn"
+  },
+  {
+   "title": "A seismograph",
+   "subject": "physics",
+   "summary": "Rest the board on a desk and it draws every tremor. Tap the desk near it and far from it, and watch the waves arrive.",
+   "honesty": "A real measurement.",
+   "setup": [
+    "Put the board flat on a desk and take your hands off.",
+    "Wait for the line to settle."
+   ],
+   "controls": [
+    {
+     "control": "shake",
+     "role": "Vibration of the desk"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "seismograph",
+     "gate": "always",
+     "params": {
+      "threshold_g": 0.15
+     },
+     "why": "acceleration of the desk"
+    }
+   ],
+   "steps": [
+    "Tap the desk beside the board.",
+    "Tap with the same strength at the far end of the desk.",
+    "Stamp on the floor: does the wave reach the desk?",
+    "Put the board on a folded jumper and tap again."
+   ],
+   "explanation": "A tap sends a wave through the desk. The wave spreads out and loses energy as it travels, so a distant tap gives a smaller trace. Seismographs record earthquakes the same way.",
+   "questions": [
+    "How can three seismographs locate an earthquake?",
+    "Why did the jumper make the trace smaller?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The seismograph is ready. Put the board on a desk and tap the desk.",
+   "id": "quake",
+   "hands": "tap"
+  },
+  {
+   "title": "Waves: frequency and wavelength",
+   "subject": "physics",
+   "summary": "A wave travels across the light grid. Turn the knob to change its frequency and watch what happens to the wavelength.",
+   "honesty": "All simulated.",
+   "setup": [
+    "Hold the board so that the grid faces you."
+   ],
+   "controls": [
+    {
+     "control": "knob",
+     "role": "Frequency of the wave"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "wave",
+     "gate": "always",
+     "params": {
+      "start_hz": 1.0
+     },
+     "why": "v = f λ"
+    }
+   ],
+   "steps": [
+    "Count how many crests pass the middle of the grid in 10 seconds.",
+    "Turn the frequency up: are the crests closer or further apart?",
+    "Read the frequency and wavelength and multiply them.",
+    "Change the frequency and multiply again."
+   ],
+   "explanation": "For any wave, speed = frequency × wavelength, v = f λ. In the same material the speed stays the same, so a higher frequency means a shorter wavelength.",
+   "questions": [
+    "Radio waves all travel at the same speed: which has the longer wavelength, 100 MHz or 1 MHz?",
+    "What carries the energy in a water wave: the water or the wave?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The wave is ready. Turn the knob to change its frequency.",
+   "id": "waves",
+   "hands": "turn"
+  },
+  {
+   "title": "Balancing a lever",
+   "subject": "physics",
+   "summary": "A beam on a pivot. Button 1 hangs a weight on the left, button 2 hangs one on the right, and the knob slides the right-hand weights along the beam. Make it balance.",
+   "honesty": "All simulated.",
+   "setup": [
+    "The left weights hang 20 cm from the pivot. The right weights start at 10 cm."
+   ],
+   "controls": [
+    {
+     "control": "button1",
+     "role": "Hang a weight on the left, 20 cm out"
+    },
+    {
+     "control": "button2",
+     "role": "Hang a weight on the right"
+    },
+    {
+     "control": "knob",
+     "role": "Slide the right weights, 5 cm per click"
+    },
+    {
+     "control": "button3",
+     "role": "Knob press: clear the beam"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "lever",
+     "gate": "always",
+     "params": {
+      "left_arm_cm": 20.0,
+      "right_arm_cm": 10.0,
+      "cm_per_click": 5.0,
+      "weight_n": 0.5
+     },
+     "why": "balanced when F1 L1 = F2 L2"
+    }
+   ],
+   "steps": [
+    "Hang one weight on the left. How many on the right at 10 cm will balance it?",
+    "Clear the beam. Hang two on the left and one on the right, then slide the right one until it balances.",
+    "Write down force × arm for each side every time it balances.",
+    "Find three different ways to balance three weights on the left."
+   ],
+   "explanation": "A lever balances when the turning effects on the two sides are equal: F1 × L1 = F2 × L2. A small force far from the pivot can balance a large force close to it.",
+   "questions": [
+    "Why is a door handle put far from the hinge?",
+    "How can a child balance an adult on a seesaw?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The lever is ready. Buttons one and two hang weights, and the knob slides the right-hand ones.",
+   "id": "lever",
+   "hands": "press, slide"
+  },
+  {
+   "title": "Buoyancy: Archimedes' principle",
+   "subject": "physics",
+   "summary": "The desk is a tank of water and the board is a block on a spring balance. Lower the board: the balance reading falls as the block goes under, then stops changing once it is fully under.",
+   "honesty": "The depth is a real measurement. The water and the balance are simulated.",
+   "setup": [
+    "Hold the board flat with the distance sensor pointing down at a desk, 40 cm above it.",
+    "The block touches the water when the board is 30 cm above the desk."
+   ],
+   "controls": [
+    {
+     "control": "distance",
+     "role": "How far the block has been lowered"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "buoyancy",
+     "gate": "always",
+     "params": {
+      "depth_source": "distance",
+      "surface_mm": 300.0,
+      "block_height_cm": 10.0,
+      "block_volume_cm3": 200.0,
+      "block_weight_n": 5.0,
+      "liquid": "water"
+     },
+     "why": "F = ρ g V"
+    }
+   ],
+   "steps": [
+    "Read the balance with the block in air.",
+    "Lower it until half is under: how much has the reading dropped?",
+    "Lower it until all of it is under and read again.",
+    "Keep lowering: does the reading still change?"
+   ],
+   "explanation": "A liquid pushes up on anything in it with a force equal to the weight of the liquid pushed aside: F = ρ g V. The force grows as more of the block goes under, and stays the same once all of it is under.",
+   "questions": [
+    "Why does depth make no difference once the block is fully under?",
+    "Would the reading drop more in salt water?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The buoyancy experiment is ready. Point the board down at a desk and lower it slowly.",
+   "id": "buoyancy",
+   "hands": "lower"
+  },
+  {
+   "title": "Electromagnetic induction: make electricity with a magnet",
+   "subject": "physics",
+   "summary": "The board is a bar magnet and a book on the desk is a coil of wire. The page draws the magnet's field lines and counts how many pass through the coil. Push the magnet in and pull it out: current flows only while that number changes. Feel the coil push back against your hand.",
+   "honesty": "Your movement is a real measurement. The field, the coil and the current are simulated with the real law: current = number of turns × how fast the flux changes.",
+   "setup": [
+    "Stand a thick book upright on the desk: it is the coil.",
+    "Hold the board 40 cm away with the distance sensor pointing at the book. The red end of the magnet on the page (N) points at the coil.",
+    "Make sure nothing else is in front of the sensor."
+   ],
+   "controls": [
+    {
+     "control": "distance",
+     "role": "The magnet moving toward and away from the coil"
+    },
+    {
+     "control": "knob",
+     "role": "Coil turns: 50 more per click"
+    },
+    {
+     "control": "button1",
+     "role": "Turn the magnet round (N or S toward the coil)"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "induction",
+     "gate": "always",
+     "params": {
+      "motion": "distance",
+      "turns": 100.0,
+      "turns_per_click": 50.0,
+      "flip_button": 1.0,
+      "sensitivity": 1.0
+     },
+     "why": "current = turns × rate of change of flux"
+    }
+   ],
+   "steps": [
+    "Predict: if you hold a strong magnet still, right next to the coil, does a current flow? Try it.",
+    "Push the magnet in slowly, then quickly. Which gives more current? Watch the flux graph: the current follows its steepness, not its height.",
+    "Pull it out. Which way does the light run round the board now? What does the galvanometer do?",
+    "Feel the board buzz as you push in and as you pull out: the coil fights you both ways. Read which pole its near face becomes.",
+    "Make the same movement far from the coil and close to it. Where is the current bigger, and why?",
+    "Press button 1 to turn the magnet round, and push in again. Add turns with the knob."
+   ],
+   "explanation": "A current flows in a coil only while the magnetic flux through it changes (Faraday's law): current ∝ turns × rate of change of flux. Moving in increases the flux, moving out decreases it, so the current reverses. The induced current always opposes the change that made it (Lenz's law): pushing in, the coil's near face becomes the same pole as the magnet and repels it; pulling out, it becomes the opposite pole and attracts it. That is why you must do work to make electricity: generators in power stations do this.",
+   "questions": [
+    "Why is no current made when the magnet is still, however strong it is?",
+    "Where does the energy of the current come from?",
+    "How would you get more current from the same magnet?"
+   ],
+   "predict": null,
+   "pitfalls": [
+    "Something other than the book is in front of the distance sensor. The sensor reports the nearest thing in its view, so a hand, a leg or the table edge gives a wrong distance. You can spot it when the distance on the page does not change smoothly as you move the board; clear the line and push straight at the book.",
+    "Expecting current from a magnet that is held still, or moved very slowly. The current follows how fast the flux changes, so a held magnet gives none and a slow push gives a small one. If the current graph is flat, look at the flux graph: if that is flat too, the magnet is not moving.",
+    "Starting too far away. Far from the coil the flux hardly changes as the magnet moves, so the current and the buzz in your hand are tiny, and it can look as if the experiment does not work. Start near the book and compare near and far on purpose."
+   ],
+   "spoken_reply": "Induction is ready. Point the board at a book and push it in and pull it out.",
+   "id": "induction",
+   "hands": "push in, pull out, feel it push back",
+   "design": {
+    "title": "Electromagnetic induction: make electricity with a magnet",
+    "subject": "physics",
+    "goal": "A current flows in a coil only while the magnetic flux through it is changing.",
+    "real_lab": "A bar magnet is pushed in and out of a coil of wire joined to a galvanometer; the needle swings one way going in, the other way coming out.",
+    "board_is": "The magnet. A book stands in for the coil.",
+    "hands": "push in, pull out, feel it push back",
+    "setup": [
+     "Stand a thick book upright on the desk: it is the coil.",
+     "Hold the board 40 cm away with the distance sensor pointing at the book. The red end of the magnet on the page (N) points at the coil.",
+     "Make sure nothing else is in front of the sensor."
+    ],
+    "honesty": "Your movement is a real measurement. The field, the coil and the current are simulated with the real law: current = number of turns × how fast the flux changes.",
+    "effects": [
+     {
+      "effect": "induction",
+      "name": "Electromagnetic induction (Faraday, Lenz)"
+     }
+    ],
+    "steps": [
+     {
+      "step": "Predict: if you hold a strong magnet still, right next to the coil, does a current flow? Try it.",
+      "real": "The magnet rests in the coil: the needle stays on zero.",
+      "feedback": [
+       {
+        "channel": "page",
+        "show": "galvanometer at 0, flux high but flat on the graph"
+       },
+       {
+        "channel": "screen",
+        "show": "Coil current 0 mA"
+       }
+      ]
+     },
+     {
+      "step": "Push the magnet in slowly, then quickly. Which gives more current? Watch the flux graph: the current follows its steepness, not its height.",
+      "real": "Pushing in makes the needle swing; faster gives a bigger swing.",
+      "feedback": [
+       {
+        "channel": "page",
+        "show": "needle swings, current graph follows the slope of the flux"
+       },
+       {
+        "channel": "screen",
+        "show": "current in mA"
+       },
+       {
+        "channel": "lights",
+        "show": "light runs round the edge the way the current flows"
+       }
+      ]
+     },
+     {
+      "step": "Pull it out. Which way does the light run round the board now? What does the galvanometer do?",
+      "real": "Pulling out swings the needle the other way.",
+      "feedback": [
+       {
+        "channel": "page",
+        "show": "needle and current graph go negative"
+       },
+       {
+        "channel": "lights",
+        "show": "the light runs the other way round"
+       }
+      ]
+     },
+     {
+      "step": "Feel the board buzz as you push in and as you pull out: the coil fights you both ways. Read which pole its near face becomes.",
+      "real": "Lenz's law: the coil's current makes a pole that opposes the motion; you feel the extra work.",
+      "feedback": [
+       {
+        "channel": "motor",
+        "show": "the board buzzes harder the bigger the current"
+       },
+       {
+        "channel": "page",
+        "show": "the coil's near pole drawn N or S"
+       }
+      ]
+     },
+     {
+      "step": "Make the same movement far from the coil and close to it. Where is the current bigger, and why?",
+      "real": "The field is stronger near the magnet: the same movement close up gives more current.",
+      "feedback": [
+       {
+        "channel": "page",
+        "show": "field lines crowd near the magnet, more lines cross the coil"
+       },
+       {
+        "channel": "screen",
+        "show": "bigger mA close up"
+       }
+      ]
+     },
+     {
+      "step": "Press button 1 to turn the magnet round, and push in again. Add turns with the knob.",
+      "real": "A reversed magnet or more turns of wire change the direction and size of the current.",
+      "feedback": [
+       {
+        "channel": "page",
+        "show": "red/blue ends swap; turn count on the coil"
+       },
+       {
+        "channel": "screen",
+        "show": "sign and size of the current"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "title": "A generator: alternating current",
+   "subject": "physics",
+   "summary": "Spin the board flat on the desk like a turntable: it is a magnet turning next to a coil. Watch the current on the chart swing one way, then the other, twice every turn.",
+   "honesty": "The spinning is a real measurement. The coil and the current are simulated.",
+   "setup": [
+    "Lay the board flat on a smooth desk or a plate.",
+    "Spin it by hand, about one turn a second."
+   ],
+   "controls": [
+    {
+     "control": "spin",
+     "role": "The magnet turning"
+    },
+    {
+     "control": "knob",
+     "role": "Coil turns: 50 more per click"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "induction",
+     "gate": "always",
+     "params": {
+      "motion": "spin",
+      "turns": 100.0,
+      "turns_per_click": 50.0,
+      "flip_button": 0.0
+     },
+     "why": "flux ∝ cos θ, current ∝ sin θ"
+    }
+   ],
+   "steps": [
+    "Spin slowly and watch the chart. How many times does the current change direction each turn?",
+    "Spin faster: what happens to the height of the wave, and to how close together the peaks are?",
+    "Compare the flux line and the current line: where is the current biggest?"
+   ],
+   "explanation": "As the magnet turns, the flux through the coil rises and falls like cos θ. The current follows its rate of change, like sin θ: it reverses twice a turn. That is alternating current. Spinning faster makes the flux change faster, so the current is larger and its frequency higher. Mains electricity is made this way, 50 or 60 turns a second.",
+   "questions": [
+    "Why is the current largest when the flux is zero?",
+    "What sets the frequency of mains electricity?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The generator is ready. Spin the board on the desk.",
+   "id": "generator",
+   "hands": "spin"
+  },
+  {
+   "title": "An electromagnet",
+   "subject": "physics",
+   "summary": "The knob sets the current, button 1 winds more turns on the coil, button 2 unwinds them, and the knob press puts the iron core in or out. Each lit pixel is a paper clip picked up.",
+   "honesty": "All simulated.",
+   "setup": [
+    "Hold the board to feel how hard the electromagnet pulls."
+   ],
+   "controls": [
+    {
+     "control": "knob",
+     "role": "Current: 0.2 A per click"
+    },
+    {
+     "control": "button1",
+     "role": "Wind 10 more turns"
+    },
+    {
+     "control": "button2",
+     "role": "Take 10 turns off"
+    },
+    {
+     "control": "button3",
+     "role": "Knob press: iron core in or out"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "electromagnet",
+     "gate": "always",
+     "params": {
+      "start_turns": 20.0,
+      "amps_per_click": 0.2,
+      "core_factor": 5.0
+     },
+     "why": "strength follows turns × current"
+    }
+   ],
+   "steps": [
+    "Turn the current up from zero and count the paper clips.",
+    "Keep the current fixed and add turns.",
+    "Put the iron core in: what changes?",
+    "Turn the current to zero: the clips drop."
+   ],
+   "explanation": "A current in a coil makes a magnetic field. The field is stronger with more current, more turns, and an iron core. Switch the current off and the magnetism goes: that is what makes it useful.",
+   "questions": [
+    "Why can a scrapyard crane drop a car when it wants to?",
+    "How would you reverse the poles of an electromagnet?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The electromagnet is ready. Turn the knob for more current and press button one for more turns.",
+   "id": "electromagnet",
+   "hands": "turn, press, feel"
+  },
+  {
+   "title": "Convex lens: focus a candle on a screen",
+   "subject": "physics",
+   "summary": "The wall is a candle and the board is a lens with a focal length of 10 cm. There is a screen 45 cm from the candle. Slide the lens between them until the candle's image on the screen is sharp: the board beeps and buzzes. There are exactly two such places. Find both.",
+   "honesty": "The distance to the wall is a real measurement. The rays and the image are worked out with the lens equation, the same as a real lens.",
+   "setup": [
+    "Point the distance sensor at a wall, from about 40 cm away.",
+    "Put a pencil on the floor at 45 cm from the wall: that is the screen. The lens must stay between.",
+    "The light grid on the board shows what the screen shows: a sharp candle, or a blurred smear."
+   ],
+   "controls": [
+    {
+     "control": "distance",
+     "role": "Object distance u, from the candle to the lens"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "lens",
+     "gate": "always",
+     "params": {
+      "u_source": "distance",
+      "focal_cm": 10.0,
+      "screen_cm": 45.0,
+      "aperture_cm": 4.0
+     },
+     "why": "1/u + 1/v = 1/f; sharp when u + v = the screen distance"
+    }
+   ],
+   "steps": [
+    "Start near the screen and move the lens slowly toward the candle until the board beeps. Is the image bigger or smaller than the candle? Which way up?",
+    "Keep going toward the candle until it beeps again. What changed?",
+    "Write down u and v for both places. What do you notice? (Hint: swap them.)",
+    "Move the lens inside 10 cm of the candle: why can the screen catch nothing now?",
+    "Look at the rays on the page: the ray through the centre goes straight on, the ray parallel to the axis bends through F."
+   ],
+   "explanation": "A convex lens bends light from each point of the candle back to one point: the image, at a distance v with 1/u + 1/v = 1/f. On a screen at the wrong place the light of each point is still spread out: a blur. With the screen 45 cm away, u + v = 45 has two answers, u = 15 and u = 30: the two positions swap u and v, one enlarged (×2, a projector) and one reduced (×0.5, a camera or the eye). Closer than f the rays never meet: the image is virtual and only seen by looking through the lens (a magnifying glass).",
+   "questions": [
+    "Why are there two sharp positions and not one?",
+    "What happens if the screen is closer than 4f (40 cm)?",
+    "Which position does your eye use, and which a projector?"
+   ],
+   "predict": {
+    "ask": "f = 10 cm and the screen is 45 cm from the candle. How far from the candle is the lens at the nearer sharp place?",
+    "read": "Object distance u",
+    "unit": "cm"
+   },
+   "pitfalls": [
+    "Sliding the lens too fast. The image is sharp only over a short stretch, so a quick slide passes through both sharp places and you miss the beep. Move a few millimetres at a time and listen.",
+    "Measuring the wrong distance. The sensor must see only the wall (the candle): a leg or a hand in front of it gives a wrong u, and the image distance then does not add up to the screen distance. Check that u + v equals the screen distance at each sharp place.",
+    "Looking for a sharp image inside the focal length, or with the screen too near. There the rays never meet on the screen, so it stays blurred and the board stays silent however you slide: that is the physics, not a fault."
+   ],
+   "spoken_reply": "The lens is ready. Slide the board between the wall and the screen until it beeps.",
+   "id": "lens",
+   "hands": "slide to focus",
+   "design": {
+    "title": "Convex lens: focus a candle on a screen",
+    "subject": "physics",
+    "goal": "A convex lens makes a sharp real image only at certain distances, given by 1/f = 1/u + 1/v.",
+    "real_lab": "A candle, a convex lens and a white screen on a metre rule; the lens is slid until the candle's image on the screen is sharp.",
+    "board_is": "The lens. A wall is the candle, a pencil on the floor marks the screen.",
+    "hands": "slide to focus",
+    "setup": [
+     "Point the distance sensor at a wall, from about 40 cm away.",
+     "Put a pencil on the floor at 45 cm from the wall: that is the screen. The lens must stay between.",
+     "The light grid on the board shows what the screen shows: a sharp candle, or a blurred smear."
+    ],
+    "honesty": "The distance to the wall is a real measurement. The rays and the image are worked out with the lens equation, the same as a real lens.",
+    "effects": [
+     {
+      "effect": "lens",
+      "name": "Convex lens (image formation)"
+     }
+    ],
+    "steps": [
+     {
+      "step": "Start near the screen and move the lens slowly toward the candle until the board beeps. Is the image bigger or smaller than the candle? Which way up?",
+      "real": "Sliding the lens, the image on the screen comes into focus: enlarged and upside down.",
+      "feedback": [
+       {
+        "channel": "speaker",
+        "show": "beep at the sharp place"
+       },
+       {
+        "channel": "motor",
+        "show": "a short buzz there"
+       },
+       {
+        "channel": "page",
+        "show": "the rays meet on the screen, the image is drawn inverted"
+       },
+       {
+        "channel": "screen",
+        "show": "SHARP and the magnification"
+       }
+      ]
+     },
+     {
+      "step": "Keep going toward the candle until it beeps again. What changed?",
+      "real": "A second sharp place nearer the candle gives a smaller image.",
+      "feedback": [
+       {
+        "channel": "speaker",
+        "show": "second beep"
+       },
+       {
+        "channel": "page",
+        "show": "smaller inverted image, both places marked"
+       }
+      ]
+     },
+     {
+      "step": "Write down u and v for both places. What do you notice? (Hint: swap them.)",
+      "real": "u and v are measured with a ruler; the two places swap them.",
+      "feedback": [
+       {
+        "channel": "page",
+        "show": "u and v written for both places"
+       }
+      ]
+     },
+     {
+      "step": "Move the lens inside 10 cm of the candle: why can the screen catch nothing now?",
+      "real": "Inside the focal length no image falls on the screen (a magnifying glass).",
+      "feedback": [
+       {
+        "channel": "page",
+        "show": "rays spread; the virtual image is drawn behind the lens"
+       },
+       {
+        "channel": "lights",
+        "show": "a dim blur"
+       }
+      ]
+     },
+     {
+      "step": "Look at the rays on the page: the ray through the centre goes straight on, the ray parallel to the axis bends through F.",
+      "real": "Ray diagram drawn in the exercise book.",
+      "feedback": [
+       {
+        "channel": "page",
+        "show": "the three principal rays drawn live as the lens moves"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "title": "Refraction: light entering water",
+   "subject": "physics",
+   "summary": "Tilt the board to set the angle at which a ray of light meets water. The page shows the angle of refraction: the ray bends toward the normal as it goes in.",
+   "honesty": "The angle is a real measurement. The ray is worked out with Snell's law.",
+   "setup": [
+    "Hold the board flat: the ray goes straight down into the water.",
+    "Tilt it to one side to change the angle of incidence."
+   ],
+   "controls": [
+    {
+     "control": "tilt",
+     "role": "Angle of incidence"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "refraction",
+     "gate": "always",
+     "params": {
+      "angle_source": "tilt",
+      "medium": "water",
+      "direction": "into"
+     },
+     "why": "sin i = n sin r"
+    }
+   ],
+   "steps": [
+    "Hold the board flat: the ray does not bend.",
+    "Tilt to 30°: read the angle of refraction.",
+    "Tilt to 60°: is the angle of refraction more or less than the angle of incidence?",
+    "Ask for glass, a mirror, or light coming out of water to see total internal reflection."
+   ],
+   "explanation": "Light slows down when it enters water, so it bends toward the normal: sin i = n sin r, with n = 1.33 for water. The angle of refraction is always smaller than the angle of incidence.",
+   "questions": [
+    "Why does a straw in a glass of water look bent?",
+    "Why does a pool look shallower than it is?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "Refraction is ready. Tilt the board to change the angle of the ray.",
+   "id": "refraction",
+   "hands": "tilt"
+  },
+  {
+   "title": "Projectile motion",
+   "subject": "physics",
+   "summary": "Tilt the board to aim a launcher, turn the knob to set the speed, and press button 1 to fire. The ball flies across the grid and the page shows how far it went.",
+   "honesty": "The launch angle is a real measurement. The flight is worked out, with no air resistance.",
+   "setup": [
+    "Hold the board flat, then tilt it to aim: the page shows the launch angle."
+   ],
+   "controls": [
+    {
+     "control": "tilt",
+     "role": "Launch angle"
+    },
+    {
+     "control": "knob",
+     "role": "Launch speed: 1 m/s per click"
+    },
+    {
+     "control": "button1",
+     "role": "Fire"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "projectile",
+     "gate": "always",
+     "params": {
+      "angle_source": "tilt",
+      "start_speed": 5.0,
+      "speed_per_click": 1.0,
+      "fire_button": 1.0,
+      "g": 9.8
+     },
+     "why": "range = v² sin 2θ ÷ g"
+    }
+   ],
+   "steps": [
+    "Fire at 30°, 45° and 60° with the same speed. Which goes furthest?",
+    "Compare the ranges at 30° and 60°.",
+    "Double the speed at 45°: how many times further does it go?",
+    "Find the angle that keeps the ball in the air longest."
+   ],
+   "explanation": "A projectile moves sideways at a steady speed while gravity pulls it down. With no air resistance the range is v² sin 2θ ÷ g: greatest at 45°, and the same for 30° and 60°.",
+   "questions": [
+    "Why do 30° and 60° give the same range?",
+    "How would the flight change on the Moon?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The launcher is ready. Tilt the board to aim, turn the knob for speed, and press button one to fire.",
+   "id": "projectile",
+   "hands": "aim, fire"
+  },
+  {
+   "title": "Newton's second law",
+   "subject": "physics",
+   "summary": "A cart on a track. The knob sets the pull, the buttons add and remove masses, and the knob press lets the cart go. Watch how force and mass change its acceleration.",
+   "honesty": "All simulated.",
+   "setup": [
+    "The empty cart is 0.5 kg, each added mass is 0.5 kg, and the track is 1 m long."
+   ],
+   "controls": [
+    {
+     "control": "knob",
+     "role": "Pulling force: 0.5 N per click"
+    },
+    {
+     "control": "button1",
+     "role": "Add a mass to the cart"
+    },
+    {
+     "control": "button2",
+     "role": "Take a mass off"
+    },
+    {
+     "control": "button3",
+     "role": "Knob press: let the cart go"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "newton2",
+     "gate": "always",
+     "params": {
+      "start_force_n": 1.0,
+      "force_per_click": 0.5,
+      "cart_kg": 0.5,
+      "add_kg": 0.5,
+      "track_m": 1.0
+     },
+     "why": "a = F ÷ m"
+    }
+   ],
+   "steps": [
+    "Let the empty cart go with a 1 N pull and note the acceleration.",
+    "Double the force: what happens to the acceleration?",
+    "Go back to 1 N and add one mass, doubling the total: what now?",
+    "Fill a table and check a = F ÷ m each time."
+   ],
+   "explanation": "Newton's second law: acceleration is proportional to the force and inversely proportional to the mass, a = F ÷ m. Twice the force gives twice the acceleration; twice the mass gives half.",
+   "questions": [
+    "Why does a loaded lorry take longer to get up to speed?",
+    "What force gives a 2 kg cart an acceleration of 3 m/s²?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "Newton's second law is ready. Set the force with the knob, then press the knob to let the cart go.",
+   "id": "newton2",
+   "hands": "turn, press"
+  },
+  {
+   "title": "A mass bouncing on a spring",
+   "subject": "physics",
+   "summary": "Hang the board from a rubber band or a soft spring and set it bouncing. The motion sensor times the bounces and works out how stiff the spring is.",
+   "honesty": "A real measurement. The board with its parts weighs about 150 g: weigh yours if you can.",
+   "setup": [
+    "Loop two or three rubber bands together and hang the board from a desk edge, with slack in the USB cable.",
+    "Pull it down 2 cm and let go."
+   ],
+   "controls": [
+    {
+     "control": "shake",
+     "role": "The board itself is the bouncing mass"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "oscillation",
+     "gate": "always",
+     "params": {
+      "mass_kg": 0.15
+     },
+     "why": "T = 2π√(m ÷ k)"
+    }
+   ],
+   "steps": [
+    "Let it bounce at least five times and read the period.",
+    "Pull it down further: does the period change?",
+    "Use two bands side by side (a stiffer spring) and measure again.",
+    "Tape a few coins to the board and measure again."
+   ],
+   "explanation": "A mass on a spring bounces with period T = 2π√(m ÷ k). A heavier mass bounces more slowly, a stiffer spring more quickly, and the size of the bounce makes no difference.",
+   "questions": [
+    "If the mass is four times as large, how many times as long is the period?",
+    "Would the period change on the Moon?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The spring experiment is ready. Hang the board on a rubber band and let it bounce.",
+   "id": "spring_mass",
+   "hands": "bounce"
+  },
+  {
+   "title": "Heating water and oil",
+   "subject": "physics",
+   "summary": "Two beakers, one of water and one of oil, sit on identical heaters. Button 1 switches the heaters on and off. Watch which one warms faster.",
+   "honesty": "All simulated: the board's ports are full, so the kit's temperature sensor is not plugged in.",
+   "setup": [
+    "The left column of the grid is water and the right column is oil: blue is cold, red is hot.",
+    "Each beaker holds 100 g and each heater gives 500 W."
+   ],
+   "controls": [
+    {
+     "control": "button1",
+     "role": "Heaters on and off"
+    },
+    {
+     "control": "button3",
+     "role": "Knob press: start again"
+    }
+   ],
+   "reagents": [],
+   "reactions": [],
+   "effects": [
+    {
+     "effect": "specific_heat",
+     "gate": "toggle:1",
+     "params": {
+      "substance_a": "water",
+      "substance_b": "oil",
+      "mass_g": 100.0,
+      "power_w": 500.0,
+      "start_c": 20.0,
+      "reset_button": 3.0
+     },
+     "why": "ΔT = P t ÷ (m c)"
+    }
+   ],
+   "steps": [
+    "Switch the heaters on for 20 seconds and read both temperatures.",
+    "Which rose more, and by how many times?",
+    "Carry on until the water reaches 100 °C: what happens to its line on the chart?",
+    "Ask for sand and water to see why a beach gets hot while the sea stays cool."
+   ],
+   "explanation": "The specific heat capacity c is the energy needed to warm 1 kg by 1 °C: Q = c m ΔT. Water's is about 4200 J/(kg·°C), twice that of oil, so on the same heater it warms half as fast.",
+   "questions": [
+    "Why is water used in radiators and car cooling systems?",
+    "Why is the seaside cooler than inland on a hot day?"
+   ],
+   "predict": null,
+   "pitfalls": [],
+   "spoken_reply": "The heating experiment is ready. Press button one to switch the heaters on.",
+   "id": "specific_heat",
+   "hands": "press, watch"
+  }
+ ]
+}
