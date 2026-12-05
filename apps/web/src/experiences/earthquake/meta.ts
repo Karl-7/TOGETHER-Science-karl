@@ -5,8 +5,12 @@ export const meta: ExperienceMeta = {
   id: 'earthquake',
   course: 'earth-space',
   order: 1,
-  title: 'Shake the city',
-  goal: 'Keep every tower standing',
+  title: 'Earthquake tower',
+  prompt: 'Try: shake hard, then turn on the base',
   needs: ['icm40608'],
-  why: { sentence: 'Strong bases stop the sway.', Picture },
+  why: {
+    sentence:
+      'A building sways at its natural frequency, about 10 Hz divided by its storeys. Shaking at that rhythm builds resonance. Base isolators let the ground move without carrying the building along.',
+    Picture,
+  },
 };
