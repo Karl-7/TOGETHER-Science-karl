@@ -6,8 +6,15 @@ A lab is one JSON file (a **LabSpec**) that a generic engine runs. A lab never c
 
 1. Open **Create** (`/create`).
 2. Type or speak what you want to explore, for example "how the length of a pendulum changes its swing".
-3. Watch the lab appear, then refine it by voice or text ("make the ball bigger", "add a gravity slider").
-4. Save it, and publish it to the community when you are happy with it (see [Publishing to the community](#publishing-to-the-community)).
+3. Nothing is built yet. The creator first shows a **plan**:
+   - a **flowchart** of the lesson: what the class does, what a module senses, what the page or the board shows, and any decisions (loops back to an earlier step are drawn up the side);
+   - the **board and ports**: which Atech module goes in which port of the chosen board (14-port unless the plan or you pick another), with USB-C and Restart marked;
+   - the **parts** list: every module, what it is for, and how many.
+4. Give feedback by voice or text ("use the small screen", "add a second button") and a revised plan appears. Repeat as often as needed. The board picker moves the plan to another board without asking the assistant again; if the parts do not fit, the plan says why and offers the smallest board that does.
+5. Press **Build it**. The lab is built from the approved plan (its input is what the planned sensor measures).
+6. Refine the lab by voice or text ("make the ball bigger", "add a gravity slider"). Save it, and publish it to the community when you are happy with it (see [Publishing to the community](#publishing-to-the-community)).
+
+Planning and building both need the lab assistant on the server. Without it the creator says so and offers the ready-made labs; it never invents a plan.
 
 ## 2. As a developer or coding agent: a file in `labs/`
 
@@ -35,7 +42,31 @@ curl -N -X POST http://localhost:8787/api/create-lab \
   -d '{"prompt":"a lab about how a lens focuses light"}'
 ```
 
-Body: `{ "prompt": string, "refine"?: LabSpec }`. Pass `refine` with an existing spec to change it instead of starting over. `GET /api/create-lab` returns `{available, reason?, model, search}`.
+Body: `{ "prompt": string, "refine"?: LabSpec, "plan"?: Plan }`. Pass `refine` with an existing spec to change it instead of starting over. Pass `plan` (an approved plan, below) with a new lab: its steps, modules and ports go into the build prompt, and the lab's `input.kind` must be what one of the planned sensors measures (a lab that does not match goes through the repair round). `GET /api/create-lab` returns `{available, reason?, model, search}`.
+
+### Plans: `"mode": "plan"`
+
+```bash
+curl -N -X POST http://localhost:5190/api/create-lab \
+  -H 'content-type: application/json' \
+  -d '{"prompt":"students move a hand to the sensor and the speaker plays higher notes","mode":"plan"}'
+```
+
+Body: `{ "prompt": string, "mode": "plan", "plan"?: Plan }`. Without `plan` the prompt is the teacher's request; with `plan` the prompt is feedback and the answer is the revised plan. One model call with the same model, effort and speed settings as the lab generator, counted against the same per-IP rate limit and daily call budget; a plan that fails the checks gets one repair call. The stream ends with `{"type":"done","plan":Plan,"ports":PortsResult}`.
+
+```ts
+Plan = {
+  title: string; goal: string;
+  board?: '14port' | '10port' | '8port' | '4port';          // absent: 14port
+  flow: {
+    nodes: { id: string; text: string /* <= 80 chars */; kind: 'start' | 'do' | 'sense' | 'show' | 'decide' | 'end' }[]; // <= 14
+    edges: { from: string; to: string; label?: string }[];
+  };
+  parts: { module: string /* an Atech module id */; purpose: string }[]; // one entry per physical module
+}
+```
+
+The server checks every plan (`packages/labgen/src/plan/plan.ts`, zod): edges point at existing nodes, node ids are unique, there is exactly one start, a decide node has at least two outgoing edges, module ids are known. Ports are never chosen by the model: `assignPorts(board, parts)` (`plan/ports.ts`) places 2-port modules on adjacent pairs with a backtracking search, then 1-port modules in the free ports, and returns `{ok:true, placements, free}` or `{ok:false, why:{kind:'ports'|'pairs', needed, available}, fits?}` where `fits` is the smallest board that holds the parts. Module and board data (`plan/atech.ts`) are copied from the Atech SDK (`atech list-modules`, `atech/catalog/data/boards/*.yaml`); the web app imports the same files as `@together/labgen/plan`.
 
 The response is an NDJSON stream, one JSON event per line:
 
