@@ -15,7 +15,7 @@
         try {
           var t = localStorage.getItem('together.theme');
           if (t === 'dark' || t === 'contrast') d.setAttribute('data-theme', t);
-          if (t === 'dark') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#000000');
+          if (t === 'dark') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#17181b');
           // The app's own theme wins over the OS preference (light is the default for projectors).
           document.querySelector('meta[name="color-scheme"]').setAttribute('content', t === 'dark' ? 'dark' : 'light');
         } catch (e) {}

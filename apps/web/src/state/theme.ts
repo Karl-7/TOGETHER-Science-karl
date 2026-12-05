@@ -23,7 +23,8 @@ export interface SystemPreference { dark: boolean; contrast: boolean }
 export function resolveTheme(choice: ThemeChoice, system: SystemPreference): Theme {
   if (choice !== 'system') return choice;
   if (system.contrast) return 'contrast';
-  return system.dark ? 'dark' : 'light';
+  // Light is the product default; dark is an explicit choice, so a dark OS alone does not switch it.
+  return 'light';
 }
 
 export const isDarkTheme = (t: Theme): boolean => t === 'dark';
@@ -51,7 +52,7 @@ export function applyTheme(theme: Theme, source: 'choice' | 'system' = 'choice')
   root.dataset.theme = theme;
   root.dataset.themeSource = source;
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (meta) meta.content = isDarkTheme(theme) ? '#000000' : '#ffffff';
+  if (meta) meta.content = isDarkTheme(theme) ? '#17181b' : '#f7f6f3';
 }
 
 interface ThemeStore {

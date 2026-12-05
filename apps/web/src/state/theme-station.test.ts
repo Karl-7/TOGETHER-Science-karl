@@ -11,7 +11,7 @@ describe('resolveTheme: one resolved theme', () => {
     expect(resolveTheme('light', os(true, true))).toBe('light');
   });
   it('the OS decides only when nothing was chosen', () => {
-    expect(resolveTheme('system', os(true))).toBe('dark');
+    expect(resolveTheme('system', os(true))).toBe('light');
     expect(resolveTheme('system', os(false))).toBe('light');
     expect(resolveTheme('system', os(false, true))).toBe('contrast');
   });
