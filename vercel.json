@@ -21,11 +21,15 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' ws://127.0.0.1:8787 http://127.0.0.1:8766; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self'; connect-src 'self' ws://127.0.0.1:8787; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        },
+        {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "same-origin"
         },
         {
           "key": "Permissions-Policy",
-          "value": "serial=(self), camera=(), microphone=(), geolocation=()"
+          "value": "serial=(self), usb=(), hid=(), camera=(), microphone=(), geolocation=(), payment=()"
         },
         {
           "key": "X-Content-Type-Options",
@@ -51,11 +55,11 @@
       ]
     },
     {
-      "source": "/library/(.*)",
+      "source": "/((?!assets/|api/).*)",
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=300, stale-while-revalidate=86400"
+          "value": "no-cache"
         }
       ]
     }
