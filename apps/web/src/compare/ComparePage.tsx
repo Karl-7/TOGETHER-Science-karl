@@ -9,7 +9,7 @@ import type { ExperimentManifest, SourceKind } from '@together/protocol';
 import { Button, Disclosure, EmptyState, Segmented, SourceIndicator, Tag, cx, useReportSource } from '../design';
 import { useLocale, useT } from '../i18n';
 import { useLibrary } from '../state';
-import { useRuns } from '../state/runs';
+import { importRunFile, useRuns } from '../state/runs';
 import {
   checkCompatibility, compareConditions, conditionName, COVERAGE_K, dependentVariable, formatNumber,
   overallVerdict, proposeInvestigations, replicationRecord,
@@ -124,9 +124,20 @@ export default function ComparePage() {
     const got: CompareRun[] = [];
     const mans: Record<string, ExperimentManifest> = {};
     for (const f of files) {
-      const r = parseRunFile(await f.text(), f.name);
-      if (r.error) errs.push(r.error);
-      if (r.run) { got.push(r.run); if (r.manifest) mans[r.run.key] = r.manifest; }
+      const text = await f.text();
+      const r = parseRunFile(text, f.name);
+      if (r.error) { errs.push(r.error); continue; }
+      if (!r.run) continue;
+      // A checked together.run file is also saved on this device (idempotent), like the Library import.
+      if (/"format"\s*:\s*"together\.run\/0\.1"/.test(text)) {
+        const saved = await importRunFile(text);
+        if (saved.ok) {
+          const dev = await loadDeviceRun(saved.run.runId).catch(() => undefined);
+          if (dev) { got.push(dev); if (r.manifest) mans[dev.key] = r.manifest; continue; }
+        } else if (saved.code !== 'conflict') { errs.push(`${f.name}: ${saved.reason}`); continue; }
+      }
+      got.push(r.run);
+      if (r.manifest) mans[r.run.key] = r.manifest;
     }
     setProblems(errs);
     addRuns(got, mans, got.length >= 2);
@@ -288,7 +299,7 @@ export default function ComparePage() {
 
         <div className="cmp-main">
           {!a || !b ? (
-            <EmptyState icon={<FlaskConical />} title={t('chooseTwo')}>{t('chooseTwoBody')}</EmptyState>
+            <EmptyState icon={<FlaskConical />} title={t('chooseTwo')} />
           ) : a.key === b.key ? (
             <EmptyState title={t('pickDifferent')} />
           ) : !result ? (
@@ -300,7 +311,6 @@ export default function ComparePage() {
                   <Ban size={20} aria-hidden="true" />
                   <div>
                     <h2 id="cmp-refused" className="cmp-h2">{t('notCompared')}</h2>
-                    <p>{t('notComparedBody')}</p>
                     <ul>{result.compat.refusals.map((r) => <li key={r}>{r}</li>)}</ul>
                   </div>
                 </section>
@@ -385,7 +395,7 @@ export default function ComparePage() {
                       </div>
                       <p className="cmp-method">{align === 'first-event' ? t('method.event') : t('method.start')}</p>
                       <TracePlot traces={traces} channel={channel} method={align} lang={lang} selected={selected} onSelect={select}
-                        labels={{ nameA, nameB, time: t('timeAxis'), evidence: rehearsal ? sourceLabel('synthetic-fixture', lang) : sourceLabel(a.source, lang), trial: trialWord }} />
+                        labels={{ nameA, nameB, time: t('timeAxis'), lineA: t('legend.lineA'), lineB: t('legend.lineB'), evidence: rehearsal ? sourceLabel('synthetic-fixture', lang) : sourceLabel(a.source, lang), trial: trialWord }} />
                       <p className="cmp-legend">
                         <span><svg width="26" height="12" aria-hidden="true"><line className="cmp-trace__line cmp-trace--a-line" x1="0" x2="26" y1="6" y2="6" /></svg>{nameA}</span>
                         <span><svg width="26" height="12" aria-hidden="true"><line className="cmp-trace__line cmp-trace--b-line" x1="0" x2="26" y1="6" y2="6" /></svg>{nameB}</span>

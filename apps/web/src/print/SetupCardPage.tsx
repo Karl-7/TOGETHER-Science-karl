@@ -1,12 +1,16 @@
 // Printable classroom materials generated from the experiment package: setup card, student
-// worksheet and teacher notes. Route: /setup/:experimentId?sheet=student|teacher&lang=sv
+// worksheet and teacher notes. Route: /setup/:experimentId?sheet=student|teacher&lang=sv, plus the
+// Lab's version parameters (v, from, draft, h). On screen it also shows whether an instrument is
+// sending readings and how to get one connected.
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Printer } from 'lucide-react';
 import { prettyUnit } from '@together/units';
 import type { ExperimentManifest, Variable } from '@together/protocol';
-import { Button, Segmented } from '../design';
+import { Button, Disclosure, Segmented, StatusLine, useCompact, type StatusMode } from '../design';
 import { useLocale } from '../i18n';
+import { labHref } from '../library/data/manifests';
+import { useSourceStatus, useStation } from '../state/station';
 import { moduleNeeds, usePrintPackage, type Lang, type PrintPackage } from './source';
 import { STRINGS, type Strings } from './strings';
 import { SetupDiagram, conditionValues, formatValue } from './Diagram';
@@ -22,7 +26,9 @@ export default function SetupCardPage() {
   const { experimentId } = useParams();
   const [params, setParams] = useSearchParams();
   const appLocale = useLocale().locale;
-  const state = usePrintPackage(experimentId);
+  const state = usePrintPackage(experimentId, params);
+  const compact = useCompact();
+  const size = compact ? 'md' : 'sm';
   const sheet: Sheet = isSheet(params.get('sheet')) ? (params.get('sheet') as Sheet) : 'setup';
   const hasSv = state.status === 'ready' && !!state.pkg.content.sv;
   const wanted = params.get('lang') === 'sv' || params.get('lang') === 'en' ? (params.get('lang') as Lang) : appLocale;
@@ -47,11 +53,11 @@ export default function SetupCardPage() {
   }, [title, sheet, t]);
 
   return (
-    <div className="pc-root" lang={lang}>
+    <main className="pc-root" lang={lang}>
       <div className="pc-toolbar" role="toolbar" aria-label={t.sheet}>
         <Segmented
           label={t.sheet}
-          size="sm"
+          size={size}
           value={sheet}
           onChange={(v) => setParam('sheet', v, 'setup')}
           options={SHEETS.map((s) => ({ value: s, label: sheetName(t, s) }))}
@@ -59,7 +65,7 @@ export default function SetupCardPage() {
         {hasSv && (
           <Segmented
             label={t.language}
-            size="sm"
+            size={size}
             value={lang}
             onChange={(v) => setParam('lang', v, appLocale)}
             options={[
@@ -68,7 +74,7 @@ export default function SetupCardPage() {
             ]}
           />
         )}
-        <Button variant="primary" size="sm" icon={<Printer />} onClick={() => window.print()} disabled={state.status !== 'ready'}>
+        <Button variant="primary" size={size} icon={<Printer />} onClick={() => window.print()} disabled={state.status !== 'ready'}>
           {t.print}
         </Button>
       </div>
@@ -79,14 +85,18 @@ export default function SetupCardPage() {
         <div className="pc-sheet pc-sheet--empty">
           <p>{t.invalid}</p>
           <ul>
-            {state.diagnostics.slice(0, 5).map((d, i) => (
-              <li key={i}>
-                <code>{d.path || '/'}</code> {d.message}
-              </li>
+            {state.problems.slice(0, 5).map((d, i) => (
+              <li key={i}>{d}</li>
             ))}
           </ul>
         </div>
       )}
+      {state.status === 'error' && (
+        <p className="pc-sheet pc-sheet--empty">
+          {state.code === 'version-not-found' ? t.versionMissing : state.code === 'hash-mismatch' ? t.hashMismatch : t.unavailable}
+        </p>
+      )}
+      {state.status === 'ready' && <Station pkg={state.pkg} t={t} compact={compact} />}
       {state.status === 'ready' && (
         <article className="pc-sheet" data-sheet={sheet}>
           <Header m={state.pkg.manifest} t={t} sheet={sheet} />
@@ -96,7 +106,46 @@ export default function SetupCardPage() {
           <Footer pkg={state.pkg} t={t} />
         </article>
       )}
-    </div>
+    </main>
+  );
+}
+
+/** Screen only: is an instrument sending readings, and what to do when it is not. Never printed. */
+function Station({ pkg, t, compact }: { pkg: PrintPackage; t: Strings; compact: boolean }) {
+  const { instrument, live } = useSourceStatus();
+  const refresh = useStation((s) => s.refresh);
+  const mode: StatusMode = live ? 'live' : instrument === 'connecting' ? 'checking' : instrument === 'stale' ? 'waiting' : 'none';
+  const only = pkg.resolved.rehearsalOnly;
+  return (
+    <section className="pc-station">
+      <StatusLine
+        mode={mode}
+        action={
+          !live ? (
+            <Button size="sm" variant="quiet" onClick={() => void refresh()}>
+              {t.checkAgain}
+            </Button>
+          ) : undefined
+        }
+      />
+      {(only || !live) && <p className="pc-station__note">{only ? t.rehearsalOnly : t.rehearsalUntil}</p>}
+      <Link className="pc-open" to={labHref(pkg.resolved)}>
+        {t.open}
+      </Link>
+      {!live && (
+        <Disclosure summary={t.notFound}>
+          {compact ? (
+            <p>{t.phoneNote}</p>
+          ) : (
+            <ol className="pc-recover">
+              {t.recover.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ol>
+          )}
+        </Disclosure>
+      )}
+    </section>
   );
 }
 
@@ -385,7 +434,7 @@ function QrCode({ text, label }: { text: string; label: string }) {
 
 function Footer({ pkg, t }: { pkg: PrintPackage; t: Strings }) {
   const m = pkg.manifest;
-  const link = `${window.location.origin}/lab/${m.id}`;
+  const link = `${window.location.origin}${labHref(pkg.resolved)}`;
   return (
     <footer className="pc-foot">
       <dl>

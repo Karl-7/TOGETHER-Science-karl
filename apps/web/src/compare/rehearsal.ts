@@ -98,11 +98,12 @@ export function rehearsalRecord(manifest: ExperimentManifest, plan: StationPlan,
 /** A forked copy of the package with a protocol change, to show how the workbench refuses to pool. */
 export function editedPackage(m: ExperimentManifest): ExperimentManifest {
   const fork = structuredClone(m);
-  fork.version = '0.2.0';
+  const [maj, min] = m.version.split('.').map(Number);
+  fork.version = `${maj}.${(min ?? 0) + 1}.0`;
   fork.acquisition.durationS = 30;
   fork.acquisition.trials.repeats = 2;
-  fork.analysis = fork.analysis.map((n) => (n.id === 'passes' ? { ...n, params: { ...n.params, level: 150 } } : n));
-  fork.provenance.changelog = [...fork.provenance.changelog, { version: '0.2.0', note: 'Longer trials, lower pass threshold.', scope: 'protocol' }];
+  fork.analysis = fork.analysis.map((n) => (n.op === 'threshold_events' && typeof n.params.level === 'number' ? { ...n, params: { ...n.params, level: n.params.level * 0.75 } } : n));
+  fork.provenance.changelog = [...fork.provenance.changelog, { version: fork.version, note: 'Longer trials, lower pass threshold.', scope: 'protocol' }];
   return fork;
 }
 
@@ -122,7 +123,7 @@ export const REHEARSAL_PLANS: { a: StationPlan; b: StationPlan; c: StationPlan }
     calibrations: ['tof-offset-2026-12-03'], seed: 23, dropouts: [5],
   },
   c: {
-    stationId: 'rehearsal-c', label: 'Bench 3, edited package v0.2.0', rateHz: 15, noiseMm: 3, lengthOffsetM: 0, lengthJitterM: 0.003,
+    stationId: 'rehearsal-c', label: 'Bench 3, edited package', rateHz: 15, noiseMm: 3, lengthOffsetM: 0, lengthJitterM: 0.003,
     calibrations: [], seed: 37,
   },
 };

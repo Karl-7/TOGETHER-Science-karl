@@ -1,96 +1,185 @@
-// Proof table: every claim with its status, evidence, method and limitations.
+// Evidence: every claim with its status, the evidence behind it, the method and its limitations.
 // Reads evidence/claims.json when the repo has one, else the starter list next to this file.
+// Evidence files that ship with the app are linked; other references keep their repo path.
+import { Disclosure, Tag, type TagTone } from '../design';
+import { useT, type TFunction } from '../i18n';
 import seed from './claims.seed.json';
-import { Space } from '../library/ui';
-
-type Status = 'live-tested' | 'software-tested' | 'recorded-real' | 'simulated' | 'proposed' | 'blocked';
-interface Claim { id: string; claim: string; status: Status; evidence?: string; method: string; limitations: string }
-interface StationInfo { board?: string; connection?: string; modules?: { module: string; name: string; port: number }[]; firmware?: string; firmwareEmits?: string; observedRate?: string; outOfRange?: string; evidence?: string }
-interface ClaimsFile { updated?: string; station?: StationInfo; claims: Claim[] }
+import { evidenceMessages } from './messages';
+import { evidenceRefs, isStatus, repoPath, statusCounts, type ClaimsFile, type EvidenceRef } from './model';
+import './evidence.css';
 
 const repoClaims = import.meta.glob('../../../../evidence/claims.json', { eager: true, import: 'default' });
-const evidenceFiles = import.meta.glob(['../../../../evidence/**/*', '!../../../../evidence/claims.json'], { eager: true, query: '?url', import: 'default' });
+const served = import.meta.glob(['../../../../evidence/**/*', '!../../../../evidence/claims.json', '../../../../fixtures/recorded/*'], {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
+const FILES: Record<string, string> = Object.fromEntries(Object.entries(served).map(([k, url]) => [repoPath(k), url as string]));
 
-const STATUS_LABEL: Record<Status, string> = {
-  'live-tested': 'Live-tested',
-  'software-tested': 'Software-tested',
-  'recorded-real': 'Recorded (real)',
-  simulated: 'Simulated',
-  proposed: 'Proposed',
-  blocked: 'Blocked',
-};
-const STATUS_CLASS: Record<Status, string> = {
-  'live-tested': 'r-ready',
-  'recorded-real': 'r-ready',
-  'software-tested': 'r-compatible-alternative',
-  simulated: 'r-rehearsal-only',
-  proposed: 'r-rehearsal-only',
-  blocked: 'r-missing-module',
+const TONE: Record<string, TagTone> = {
+  'live-tested': 'ok',
+  'recorded-real': 'ok',
+  'software-tested': 'neutral',
+  simulated: 'neutral',
+  proposed: 'warn',
+  blocked: 'danger',
 };
 
-function load(): { data: ClaimsFile; fromRepo: boolean } {
+function load(): ClaimsFile {
   const repo = Object.values(repoClaims)[0] as ClaimsFile | undefined;
-  if (repo && Array.isArray(repo.claims)) return { data: repo, fromRepo: true };
-  return { data: seed as ClaimsFile, fromRepo: false };
+  return repo && Array.isArray(repo.claims) ? repo : (seed as ClaimsFile);
 }
 
-const fileName = (p: string) => p.replace(/^.*evidence\//, 'evidence/');
+function Refs({ refs, t }: { refs: EvidenceRef[]; t: TFunction<typeof evidenceMessages> }) {
+  return refs.length ? (
+      <ul className="evp-refs">
+        {refs.map((r) => (
+          <li key={r.path}>
+            {r.url ? (
+              <a href={r.url} target="_blank" rel="noreferrer">
+                {r.path}
+                <span className="sr-only"> ({t('opens')})</span>
+              </a>
+            ) : (
+              <span>{r.path}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <span className="evp-muted">{t('notRecorded')}</span>
+    );
+}
 
 export default function EvidencePage() {
-  const { data } = load();
-  const files = Object.entries(evidenceFiles).map(([path, url]) => ({ name: fileName(path), url: url as string }));
-  const counts = data.claims.reduce<Record<string, number>>((acc, c) => ({ ...acc, [c.status]: (acc[c.status] ?? 0) + 1 }), {});
+  const t = useT(evidenceMessages);
+  const data = load();
+  const status = (s: string) => (isStatus(s) ? t(`status.${s}`) : s);
   const st = data.station;
+  const fileList = Object.keys(FILES)
+    .filter((p) => p.startsWith('evidence/'))
+    .sort();
 
   return (
-    <Space title="Evidence" wide>
-      <p className="small muted" style={{ marginTop: -8 }}>
-        {Object.entries(counts).map(([s, n]) => `${n} ${STATUS_LABEL[s as Status].toLowerCase()}`).join(' · ')}
-      </p>
-      <div className="stack">
-        <div className="card table-wrap">
-          <table>
-            <thead><tr><th>Claim</th><th>Status</th><th>Evidence</th><th>Method</th><th>Limitations</th></tr></thead>
-            <tbody>
-              {data.claims.map((c) => (
-                <tr key={c.id}>
-                  <td>{c.claim}</td>
-                  <td><span className={`pill ${STATUS_CLASS[c.status] ?? ''}`}>{STATUS_LABEL[c.status] ?? c.status}</span></td>
-                  <td className="mono small">{c.evidence ?? <span className="muted">—</span>}</td>
-                  <td className="small">{c.method}</td>
-                  <td className="small muted">{c.limitations}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {st && (
-          <div className="card stack">
-            <h2>Station and firmware</h2>
-            <table>
-              <tbody>
-                {st.board && <tr><th>Board</th><td>{st.board}</td></tr>}
-                {st.connection && <tr><th>Connection</th><td>{st.connection}</td></tr>}
-                {st.modules?.map((m) => <tr key={m.module}><th>Port {m.port}</th><td>{m.name} <span className="mono muted">{m.module}</span></td></tr>)}
-                {st.firmware && <tr><th>Firmware</th><td>{st.firmware}</td></tr>}
-                {st.firmwareEmits && <tr><th>Emits</th><td>{st.firmwareEmits}</td></tr>}
-                {st.observedRate && <tr><th>Observed rate</th><td>{st.observedRate}</td></tr>}
-                {st.outOfRange && <tr><th>Out of range</th><td>{st.outOfRange}</td></tr>}
-              </tbody>
-            </table>
-          </div>
+    <main className="evp">
+      <header className="evp-head">
+        <h1>{t('title')}</h1>
+        <p className="evp-counts tnum">
+          {statusCounts(data.claims)
+            .map(([s, n]) => `${n} ${status(s).toLowerCase()}`)
+            .join(' · ')}
+          {data.updated && <span> · {t('updated', { date: data.updated })}</span>}
+        </p>
+        {data.rule && (
+          <Disclosure summary={t('rule')} className="evp-rule">
+            <p>{data.rule}</p>
+          </Disclosure>
         )}
+      </header>
 
-        {files.length > 0 && (
-          <div className="card stack">
-            <h2>Hardware evidence files</h2>
-            <ul className="lineage">
-              {files.map((f) => <li key={f.name}><a className="mono" href={f.url} target="_blank" rel="noreferrer">{f.name.replace(/^.*\//, '').replace(/^\d{4}-\d{2}-\d{2}-/, '')}</a></li>)}
-            </ul>
-          </div>
-        )}
-      </div>
-    </Space>
+      <section aria-labelledby="evp-claims">
+        <h2 id="evp-claims" className="sr-only">
+          {t('claims')}
+        </h2>
+        <table className="evp-table" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">{t('col.claim')}</th>
+              <th scope="col" role="columnheader">{t('col.status')}</th>
+              <th scope="col" role="columnheader">{t('col.evidence')}</th>
+              <th scope="col" role="columnheader">{t('col.method')}</th>
+              <th scope="col" role="columnheader">{t('col.limitations')}</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            {data.claims.map((c, i) => (
+              <tr key={c.id ?? i} role="row">
+                <th scope="row" role="rowheader" className="evp-claim">
+                  {c.claim}
+                </th>
+                <td role="cell" data-label={t('col.status')} className="evp-status">
+                  <Tag tone={TONE[c.status] ?? 'neutral'}>{status(c.status)}</Tag>
+                </td>
+                <td role="cell" data-label={t('col.evidence')} className="evp-mono">
+                  <Refs t={t} refs={evidenceRefs(c.evidence, FILES)} />
+                </td>
+                <td role="cell" data-label={t('col.method')}>{c.method || <span className="evp-muted">{t('notRecorded')}</span>}</td>
+                <td role="cell" data-label={t('col.limitations')} className="evp-limits">
+                  {c.limitations || <span className="evp-muted">{t('none')}</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      {st && (
+        <section className="evp-section" aria-labelledby="evp-station">
+          <h2 id="evp-station">{t('station')}</h2>
+          <dl className="evp-dl">
+            {st.board && (
+              <div>
+                <dt>{t('st.board')}</dt>
+                <dd>{st.board}</dd>
+              </div>
+            )}
+            {st.connection && (
+              <div>
+                <dt>{t('st.connection')}</dt>
+                <dd>{st.connection}</dd>
+              </div>
+            )}
+            {st.modules?.map((m) => (
+              <div key={m.module}>
+                <dt>{t('st.port', { n: m.port })}</dt>
+                <dd>
+                  {m.name} <span className="evp-mono evp-muted">{m.module}</span>
+                </dd>
+              </div>
+            ))}
+            {st.firmware && (
+              <div>
+                <dt>{t('st.firmware')}</dt>
+                <dd>{st.firmware}</dd>
+              </div>
+            )}
+            {st.firmwareEmits && (
+              <div>
+                <dt>{t('st.emits')}</dt>
+                <dd>{st.firmwareEmits}</dd>
+              </div>
+            )}
+            {st.observedRate && (
+              <div>
+                <dt>{t('st.rate')}</dt>
+                <dd>{st.observedRate}</dd>
+              </div>
+            )}
+            {st.outOfRange && (
+              <div>
+                <dt>{t('st.range')}</dt>
+                <dd>{st.outOfRange}</dd>
+              </div>
+            )}
+            {st.evidence && (
+              <div>
+                <dt>{t('col.evidence')}</dt>
+                <dd className="evp-mono">
+                  <Refs t={t} refs={evidenceRefs(st.evidence, FILES)} />
+                </dd>
+              </div>
+            )}
+          </dl>
+        </section>
+      )}
+
+      {fileList.length > 0 && (
+        <section className="evp-section" aria-labelledby="evp-files">
+          <h2 id="evp-files">{t('files')}</h2>
+          <Refs t={t} refs={fileList.map((p) => ({ path: p, url: FILES[p] }))} />
+        </section>
+      )}
+    </main>
   );
 }
+

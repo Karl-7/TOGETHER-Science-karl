@@ -23,7 +23,7 @@ export interface LiveEquationProps {
   onExpressionChange?: (expression: string, valid: boolean) => void;
   /**
    * Compact: the equation and Theory / Measured / Difference on one band, for use beside a scene.
-   * Symbols, sources and Lock/Vary open from a "Symbols and sources" toggle; tapping a symbol in the
+   * Symbols, sources and Lock/Vary open from a "Symbols" toggle; tapping a symbol in the
    * equation still shows its source.
    */
   compact?: boolean;
@@ -120,7 +120,7 @@ export function LiveEquation({ model, values, onSelectSymbol, selected: selected
       <dl className="leq-result" aria-live="polite">
         <div className="leq-result__item leq-result__item--theory">
           <dt><EvidenceSwatch kind="predicted" /> {t('theory')}</dt>
-          <dd>{state.theory !== undefined ? fmt(state.theory, out.unit) : '—'}</dd>
+          <dd>{state.theory !== undefined ? fmt(state.theory, out.unit) : t('noValue')}</dd>
         </div>
         {measured && (
           <div className="leq-result__item">

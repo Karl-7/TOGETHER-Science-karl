@@ -1,0 +1,67 @@
+/* Evidence. A plain reading table: claim first, status as a word, evidence paths as links. */
+.evp {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--gutter) calc(var(--space-6) + var(--dock-space));
+  color: var(--ink);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+.evp *, .evp *::before, .evp *::after { box-sizing: border-box; }
+
+.evp-head { margin-bottom: var(--space-5); max-width: var(--measure); }
+.evp h1 { margin: 0 0 var(--space-1); font-size: var(--text-xl); font-weight: 600; letter-spacing: var(--tracking-tight); line-height: var(--leading-tight); }
+.evp-counts { margin: 0 0 var(--space-3); color: var(--ink-3); }
+.evp-rule p { margin: 0; color: var(--ink-2); }
+.evp-muted { color: var(--ink-3); }
+.evp-mono { font-family: var(--font-mono); font-size: var(--text-xs); overflow-wrap: anywhere; }
+
+.evp-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.evp-table th, .evp-table td { padding: var(--space-3); text-align: left; vertical-align: top; border-bottom: var(--border-width) solid var(--line); }
+.evp-table thead th {
+  font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3);
+  border-bottom: var(--border-width) solid var(--line-strong);
+}
+.evp-table thead th:nth-child(1) { width: 26%; }
+.evp-table thead th:nth-child(2) { width: 12%; }
+.evp-table thead th:nth-child(3) { width: 20%; }
+.evp-table thead th:nth-child(4) { width: 21%; }
+.evp-claim { font-weight: 600; }
+.evp-limits { color: var(--ink-2); }
+.evp-table .ts-tag { white-space: nowrap; }
+
+.evp-refs { list-style: none; margin: 0; padding: 0; }
+.evp-refs li + li { margin-top: var(--space-1); }
+.evp a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.evp a:hover { text-decoration-color: var(--ink); }
+.evp a:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: 2px; }
+
+.evp-section { margin-top: var(--space-7); max-width: var(--measure); }
+.evp-section h2 { margin: 0 0 var(--space-3); font-size: var(--text-md); font-weight: 600; }
+.evp-section .evp-refs { font-family: var(--font-mono); font-size: var(--text-xs); }
+.evp-dl { margin: 0; display: grid; gap: var(--space-2); }
+.evp-dl div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: var(--space-3); }
+.evp-dl dt { font-weight: 600; }
+.evp-dl dd { margin: 0; }
+
+/* Phone and narrow tablet: each claim becomes a block with labelled fields. */
+@media (max-width: 900px) {
+  .evp-table, .evp-table tbody, .evp-table tr, .evp-table th, .evp-table td { display: block; width: auto; }
+  .evp-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .evp-table tr { padding: var(--space-4) 0; border-bottom: var(--border-width) solid var(--line); }
+  .evp-table th, .evp-table td { padding: 0; border: 0; }
+  .evp-claim { font-size: var(--text-md); margin-bottom: var(--space-2); }
+  .evp-table td { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--space-2); margin-top: var(--space-2); }
+  .evp-table td::before { content: attr(data-label); font-family: var(--font-sans); font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); padding-top: 2px; }
+  .evp-table td .ts-tag { justify-self: start; }
+  .evp-table td.evp-status { display: block; }
+  .evp-table td.evp-status::before { display: none; }
+}
+@media (max-width: 700px) {
+  .evp { padding-top: var(--space-4); }
+  .evp-table td { grid-template-columns: 1fr; gap: var(--space-1); }
+  .evp-dl div { grid-template-columns: 1fr; gap: 0; }
+  .evp a { display: inline-block; padding: var(--space-2) 0; }
+}

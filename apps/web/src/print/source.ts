@@ -1,37 +1,37 @@
-// Loads one experiment package from the repo sources (manifest, content Markdown) plus the module
-// registry, so every printed page is generated from the same files the runtime executes.
-import { useEffect, useState } from 'react';
-import { ModuleDescriptor, type CompilerDiagnostic, type ExperimentManifest } from '@together/protocol';
-import { hashManifest, parseManifest } from '@together/compiler';
+// Loads one experiment package for printing. The manifest comes from the same resolver the Lab uses
+// (built library, installed packages, drafts, repo sources), so a printed card matches the version
+// that opens. Teacher notes and other Markdown content are read from the repo package folder.
+import { useEffect, useMemo, useState } from 'react';
+import { ModuleDescriptor, type ExperimentManifest } from '@together/protocol';
+import { parseManifestRef, useManifest, type ManifestErrorCode, type ResolvedManifest } from '../library/data/manifests';
 
-const manifests = import.meta.glob('../../../../experiments/*/experiment.yaml', { query: '?raw', import: 'default' });
 const contents = import.meta.glob('../../../../experiments/*/content/**/*.md', { query: '?raw', import: 'default' });
 const modules = import.meta.glob('../../../../registry/modules/*.json', { import: 'default', eager: true });
 
 export type Lang = 'en' | 'sv';
+export type Content = Partial<Record<Lang, Record<string, string>>>;
 
 export interface PrintPackage {
   manifest: ExperimentManifest;
+  /** Canonical manifest hash, the value runs carry. */
   hash: string;
   /** content[lang][name] = Markdown, e.g. content.en.teacher. */
-  content: Partial<Record<Lang, Record<string, string>>>;
-  diagnostics: CompilerDiagnostic[];
+  content: Content;
+  resolved: ResolvedManifest;
 }
 
 export type LoadState =
   | { status: 'loading' }
   | { status: 'missing' }
-  | { status: 'invalid'; diagnostics: CompilerDiagnostic[] }
+  | { status: 'invalid'; problems: string[] }
+  | { status: 'error'; code: ManifestErrorCode; message: string }
   | { status: 'ready'; pkg: PrintPackage };
 
 const folderOf = (path: string) => path.match(/experiments\/([^/]+)\//)?.[1];
 
-export async function loadPrintPackage(id: string): Promise<LoadState> {
-  const entry = Object.entries(manifests).find(([p]) => folderOf(p) === id);
-  if (!entry || id.startsWith('_')) return { status: 'missing' };
-  const { manifest, diagnostics } = parseManifest((await entry[1]()) as string);
-  if (!manifest) return { status: 'invalid', diagnostics };
-  const content: PrintPackage['content'] = {};
+/** Markdown content shipped in the repo folder of experiment `id`. */
+export async function loadContent(id: string): Promise<Content> {
+  const content: Content = {};
   for (const [path, load] of Object.entries(contents)) {
     if (folderOf(path) !== id) continue;
     const m = path.match(/\/content\/(?:(sv)\/)?([a-z0-9_-]+)\.md$/i);
@@ -39,21 +39,33 @@ export async function loadPrintPackage(id: string): Promise<LoadState> {
     const lang: Lang = m[1] ? 'sv' : 'en';
     (content[lang] ??= {})[m[2]!.toLowerCase()] = (await load()) as string;
   }
-  return { status: 'ready', pkg: { manifest, hash: hashManifest(manifest), content, diagnostics } };
+  return content;
 }
 
-export function usePrintPackage(id: string | undefined): LoadState {
-  const [state, setState] = useState<LoadState>({ status: 'loading' });
+/** The package behind `/setup/:id`, honouring the same `v`, `from`, `draft` and `h` parameters as the Lab. */
+export function usePrintPackage(id: string | undefined, search?: URLSearchParams): LoadState {
+  const query = search?.toString() ?? '';
+  const ref = useMemo(() => (id ? parseManifestRef(id, query) : undefined), [id, query]);
+  const state = useManifest(ref);
+  const [content, setContent] = useState<{ id: string; content: Content }>();
   useEffect(() => {
+    if (!id) return;
     let live = true;
-    setState({ status: 'loading' });
-    if (!id) setState({ status: 'missing' });
-    else void loadPrintPackage(id).then((s) => live && setState(s));
+    void loadContent(id).then((c) => live && setContent({ id, content: c }));
     return () => {
       live = false;
     };
   }, [id]);
-  return state;
+
+  if (!id) return { status: 'missing' };
+  if (!state || state.status === 'loading' || content?.id !== id) return { status: 'loading' };
+  if (state.status === 'error') {
+    const { code, message, problems } = state.error;
+    if (code === 'missing' || code === 'invalid-ref') return { status: 'missing' };
+    if (code === 'invalid') return { status: 'invalid', problems: problems ?? [message] };
+    return { status: 'error', code, message };
+  }
+  return { status: 'ready', pkg: { manifest: state.manifest, hash: state.identity.manifestHash, content: content.content, resolved: state } };
 }
 
 const REGISTRY: ModuleDescriptor[] = Object.values(modules).flatMap((raw) => {

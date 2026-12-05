@@ -126,7 +126,7 @@ export function ConditionPanel({ row, values, unit, quantity, labels, selected, 
 
 export interface TraceInput { run: 'a' | 'b'; trialId: string; index: number; samples: Sample[]; firstEventT?: number }
 
-export interface TraceLabels { nameA: string; nameB: string; time: string; evidence: string; trial: (n: number) => string }
+export interface TraceLabels { nameA: string; nameB: string; time: string; evidence: string; lineA: string; lineB: string; trial: (n: number) => string }
 
 export function TracePlot({ traces, channel, method, labels, selected, onSelect, lang }: {
   traces: TraceInput[]; channel: string; method: AlignMethod; labels: TraceLabels;
@@ -166,7 +166,7 @@ export function TracePlot({ traces, channel, method, labels, selected, onSelect,
   return (
     <div ref={ref} className="cmp-trace-wrap">
       <svg width={TW} height={H} viewBox={`0 0 ${TW} ${H}`} className="cmp-svg" role="group"
-        aria-label={`${labels.evidence}: ${channel} (${unit}); ${labels.nameA} —, ${labels.nameB} - -`}>
+        aria-label={`${labels.evidence}: ${channel} (${unit}); ${labels.nameA}, ${labels.lineA}; ${labels.nameB}, ${labels.lineB}`}>
         {ticks(lo, hi, 4).map((t) => (
           <g key={t}>
             <line className="cmp-grid" x1={PAD.l} x2={TW - PAD.r} y1={y(t)} y2={y(t)} />

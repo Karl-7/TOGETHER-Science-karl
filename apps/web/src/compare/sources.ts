@@ -2,7 +2,9 @@
 // and how each trial becomes one value: the package's own analysis graph, run per trial.
 import type { ExperimentManifest, RunRecord, Sample, SourceKind, Trial } from '@together/protocol';
 import { compile, hashManifest, parseManifest } from '@together/compiler';
-import { DEFAULT_MODULES, executeAnalysis } from '@together/runtime';
+import { checkRunBundle, DEFAULT_MODULES, executeAnalysis, RUN_FILE_LIMITS } from '@together/runtime';
+import { parseJsonSafely } from '@together/library';
+import { Sample as SampleSchema } from '@together/protocol';
 import { refForRun, resolveManifest, type ManifestRef } from '../library/data/manifests';
 import { getRun } from '../state/runs';
 import {
@@ -222,14 +224,20 @@ const SOURCES: SourceKind[] = ['physical-live', 'physical-recorded', 'synthetic-
 
 export interface ParsedFile { run?: CompareRun; manifest?: ExperimentManifest; error?: string }
 
+/**
+ * Reads an imported file with the same checks as the run import (size limit, prototype-safe JSON, schema,
+ * limits and, for together.run files, the checksum). An edited or malformed file never becomes evidence.
+ */
 export function parseRunFile(text: string, fileName: string): ParsedFile {
-  let body: Bag;
-  try { body = JSON.parse(text) as Bag; } catch { return { error: `${fileName} is not JSON.` }; }
+  const parsed = parseJsonSafely(text, { maxBytes: RUN_FILE_LIMITS.bytes });
+  if (!parsed.ok) return { error: `${fileName}: ${parsed.reason}` };
+  const body = parsed.value as Bag;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: `${fileName} is not a run export.` };
   const attached = body.manifest ? parseManifest(body.manifest).manifest : undefined;
-  if (body.format === 'together.run/0.1' && body.run && Array.isArray(body.samples)) {
-    const run = body.run as RunRecord;
-    if (!run.runId || !run.experiment || !Array.isArray(run.trials)) return { error: `${fileName}: the run record is incomplete.` };
-    return { run: fromRunRecord(run, body.samples as Sample[], 'file', `${fileName} · ${run.station?.stationId ?? 'station'}`), ...(attached ? { manifest: attached } : {}) };
+  if (body.format === 'together.run/0.1') {
+    const checked = checkRunBundle(body);
+    if (!checked.ok) return { error: `${fileName}: ${checked.reason}` };
+    return { run: fromRunRecord(checked.run, checked.samples, 'file', `${fileName} · ${checked.run.station.stationId}`), ...(attached ? { manifest: attached } : {}) };
   }
   if (body.format === 'together.notebook/0.1' && Array.isArray(body.trials)) return fromNotebook(body, fileName, attached);
   return { error: `${fileName} is not a run export (expected a together.run or together.notebook file).` };
@@ -245,8 +253,15 @@ function fromNotebook(body: Bag, fileName: string, attached?: ExperimentManifest
   }
   const st = body.station as { stationId?: string; label?: string; transport?: string; configurationHash?: string } | null;
   const firstStation = raw[0]?.station as { label?: string; transport?: string; configurationHash?: string } | null | undefined;
+  let bad: string | undefined;
   const trials: CompareTrial[] = raw.map((t, i) => {
-    const samples = Array.isArray(t.samples) ? (t.samples as Sample[]).map((s) => ({ ...s, quality: s.quality ?? ['ok'] })) : [];
+    const samples: Sample[] = [];
+    for (const [j, x] of (Array.isArray(t.samples) ? (t.samples as Bag[]) : []).entries()) {
+      const s = SampleSchema.safeParse({ quality: ['ok'], ...x });
+      if (!s.success) { bad ??= `trial ${i + 1}, sample ${j + 1}`; continue; }
+      if (s.data.source !== t.source) { bad ??= `trial ${i + 1}, sample ${j + 1} (source)`; continue; }
+      samples.push(s.data);
+    }
     return {
       id: String(t.id ?? `trial-${i + 1}`), index: Number(t.index ?? i + 1), state: (t.state as Trial['state']) ?? 'completed',
       ...(typeof t.exclusionReason === 'string' ? { exclusionReason: t.exclusionReason } : {}),
@@ -254,6 +269,8 @@ function fromNotebook(body: Bag, fileName: string, attached?: ExperimentManifest
       ...(t.derived ? { storedDerived: t.derived as Record<string, unknown> } : {}),
     };
   });
+  if (bad) return { error: `${fileName}: ${bad} is not a valid measurement, so the notebook is not used.` };
+  if (raw.length > RUN_FILE_LIMITS.trials) return { error: `${fileName}: too many trials.` };
   const all = trials.flatMap((t) => t.samples);
   const rate = observedRate(all);
   const run: CompareRun = {

@@ -2,14 +2,20 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseManifest } from '@together/compiler';
 import type { ExperimentManifest } from '@together/protocol';
+import { MemoryRunStore } from '@together/runtime';
 import {
-  checkCompatibility, compareConditions, groupStats, overallVerdict, proposeInvestigations, replicationRecord,
+  checkCompatibility, compareConditions, COVERAGE_K, groupStats, judge, overallVerdict, proposeInvestigations, replicationRecord,
   type CompareRun, type TrialValue,
 } from './model';
-import { computeValues, parseRunFile } from './sources';
-import { rehearsalSet } from './rehearsal';
+import { computeValues, fromRunRecord, parseRunFile } from './sources';
+import { rehearsalRecord, rehearsalSet, REHEARSAL_PLANS } from './rehearsal';
+import { TEXT } from './text';
+import { compareMessages } from './messages';
 
 const manifest = parseManifest(readFileSync(new URL('../../../../experiments/mechanics.pendulum-period/experiment.yaml', import.meta.url), 'utf8')).manifest as ExperimentManifest;
+
+/** A version that is never the package's own: the patch number moved up by `by`. */
+const bump = (v: string, by: number) => { const [a, b, c] = v.split('.').map(Number); return `${a}.${b}.${(c ?? 0) + 100 + by}`; };
 
 function run(over: Partial<CompareRun> = {}): CompareRun {
   return {
@@ -73,16 +79,18 @@ describe('compatibility', () => {
 
   it('refuses a protocol change between versions, but only warns for an analysis change', () => {
     const proto = structuredClone(manifest);
-    proto.version = '0.2.0';
+    proto.version = bump(manifest.version, 1);
     proto.acquisition.durationS = 30;
-    const r1 = checkCompatibility({ ...keys, manifestB: proto, a: run(), b: run({ experiment: { id: manifest.id, version: '0.2.0' }, station: { stationId: 's2', configurationHash: 'h2' } }) });
+    const r1 = checkCompatibility({ ...keys, manifestB: proto, a: run(), b: run({ experiment: { id: manifest.id, version: proto.version }, station: { stationId: 's2', configurationHash: 'h2' } }) });
     expect(r1.canCompare).toBe(false);
     expect(r1.checks.find((c) => c.id === 'version')!.level).toBe('refuse');
 
     const ana = structuredClone(manifest);
-    ana.version = '0.1.1';
-    ana.analysis = ana.analysis.map((n) => (n.id === 'passes' ? { ...n, params: { ...n.params, level: 150 } } : n));
-    const r2 = checkCompatibility({ ...keys, manifestB: ana, a: run(), b: run({ experiment: { id: manifest.id, version: '0.1.1' }, station: { stationId: 's2', configurationHash: 'h2' } }) });
+    ana.version = bump(manifest.version, 2);
+    // Change one parameter of the first analysis step that has parameters, whatever the package calls it.
+    const target = ana.analysis.find((n) => Object.keys(n.params ?? {}).length > 0)!;
+    ana.analysis = ana.analysis.map((n) => (n === target ? { ...n, params: { ...n.params, __probe: 1 } } : n));
+    const r2 = checkCompatibility({ ...keys, manifestB: ana, a: run(), b: run({ experiment: { id: manifest.id, version: ana.version }, station: { stationId: 's2', configurationHash: 'h2' } }) });
     expect(r2.canCompare).toBe(true);
     expect(r2.checks.find((c) => c.id === 'version')!.level).toBe('warn');
   });
@@ -186,5 +194,84 @@ describe('replication record and imports', () => {
   it('rejects a file that mixes evidence sources', () => {
     const bad = { format: 'together.notebook/0.1', experiment: { id: 'a.b', version: '0.1.0' }, trials: [{ source: 'physical-live' }, { source: 'synthetic-fixture' }] };
     expect(parseRunFile(JSON.stringify(bad), 'mixed.json').error).toMatch(/mixes evidence sources/);
+  });
+});
+
+describe('refusals, heuristic and languages', () => {
+  const keys = { condKeysA: ['length=0.4'], condKeysB: ['length=0.4'], unitA: 's', unitB: 's', manifestA: manifest, manifestB: manifest };
+  const sample = (channelId: string) => ({ stationId: 's', channelId, t: 0, clockDomain: 'host-monotonic' as const, value: 80, unit: 'mm', source: 'physical-recorded' as const, quality: ['ok' as const] });
+  const trialWith = (channelId: string): CompareRun['trials'][number] => ({ id: 't1', index: 1, state: 'completed', conditions: { length: 0.4 }, manual: {}, samples: [sample(channelId)] });
+
+  it('refuses runs whose result comes from different sensor channels', () => {
+    // The pendulum accepts tof.min_distance only; B recorded the zone grid instead, so its result has no source channel.
+    const c = checkCompatibility({ ...keys, a: run({ trials: [trialWith('tof.min_distance')] }), b: run({ station: { stationId: 's2', configurationHash: 'h2' }, trials: [trialWith('tof.zones')] }) });
+    expect(c.canCompare).toBe(false);
+    expect(c.checks.find((x) => x.id === 'instrument')!.detail[0]).toMatch(/A recorded tof.min_distance; B recorded –/);
+    // Same channel plus an extra module stream: not a configuration difference.
+    const ok = checkCompatibility({ ...keys, a: run({ trials: [trialWith('tof.min_distance')] }), b: run({ station: { stationId: 's2', configurationHash: 'h2' }, trials: [{ ...trialWith('tof.min_distance'), samples: [sample('tof.min_distance'), sample('aht20.temperature')] }] }) });
+    expect(ok.checks.find((x) => x.id === 'instrument')).toBeUndefined();
+  });
+
+  it('lists every reason when several checks refuse', () => {
+    const c = checkCompatibility({ ...keys, a: run(), b: run({ source: 'synthetic-fixture', experiment: { id: 'kinematics.constant-speed', version: '0.1.0' }, station: { stationId: 's2', configurationHash: 'h2' } }) });
+    expect(c.refusals.length).toBeGreaterThanOrEqual(2);
+    expect(c.refusals.join(' ')).toMatch(/Different experiments/);
+    expect(c.refusals.join(' ')).toMatch(/Rehearsal and physical runs mixed/);
+  });
+
+  it('defines "within" as at most two combined standard errors, inclusive', () => {
+    expect(COVERAGE_K).toBe(2);
+    const se = 0.03;
+    const combined = Math.sqrt(2) * se;
+    expect(judge(2 * combined, se, se).verdict).toBe('within');
+    expect(judge(2 * combined * 1.0001, se, se).verdict).toBe('outside');
+    expect(judge(-2 * combined, se, se).verdict).toBe('within');
+  });
+
+  it('writes the summary, refusals and investigations in Swedish with decimal commas', () => {
+    const vals = [tv('a', 1.40), tv('a', 1.41), tv('a', 1.42), tv('b', 1.44), tv('b', 1.45), tv('b', 1.46)];
+    const sv = { ...ctx, nameA: 'Mätning A', nameB: 'Mätning B', lang: 'sv' as const };
+    const [row] = compareConditions(vals, ['length=0.5'], sv);
+    expect(row!.sentence).toMatch(/^Mätning B fick 2,8 % längre värden än Mätning A vid L = 0,500 m; skillnaden ligger utanför/);
+    expect(overallVerdict([row!], sv)).toMatch(/^0 av 1 villkor/);
+    const c = checkCompatibility({ ...keys, lang: 'sv', a: run(), b: run({ source: 'synthetic-fixture', station: { stationId: 's2', configurationHash: 'h2' } }) });
+    expect(c.refusal).toMatch(/Övningsdata kan inte replikera/);
+    const inv = proposeInvestigations({ rows: [row!], compat: c, manifest, a: run(), b: run(), lang: 'sv' });
+    expect(inv.map((i) => i.text).join(' ')).not.toMatch(/\b(the|and|with)\b/);
+  });
+
+  it('keeps English and Swedish text tables in step', () => {
+    expect(Object.keys(TEXT.sv).sort()).toEqual(Object.keys(TEXT.en).sort());
+    expect(Object.keys(compareMessages.sv).sort()).toEqual(Object.keys(compareMessages.en).sort());
+  });
+});
+
+describe('runs saved on this device', () => {
+  it('round-trips a saved run through the run store and compares it with a second saved run', async () => {
+    const store = new MemoryRunStore();
+    for (const plan of [REHEARSAL_PLANS.a, REHEARSAL_PLANS.b]) {
+      const { record, samples } = rehearsalRecord(manifest, plan);
+      await store.putRun(record);
+      await store.appendSamples(record.runId, 0, samples);
+    }
+    const list = await store.listRuns();
+    expect(list).toHaveLength(2);
+    const [x, y] = await Promise.all(list.map(async (s) => fromRunRecord((await store.getRun(s.runId))!, await store.getSamples(s.runId), 'device')));
+    expect(x!.source).toBe('synthetic-fixture');
+    const va = computeValues(x!, 'a', manifest);
+    const vb = computeValues(y!, 'b', manifest);
+    const compat = checkCompatibility({ a: x!, b: y!, manifestA: manifest, manifestB: manifest, unitA: va.unit, unitB: vb.unit, condKeysA: [...new Set(va.values.map((v) => v.condKey))], condKeysB: [...new Set(vb.values.map((v) => v.condKey))] });
+    expect(compat.canCompare).toBe(true);
+    expect(compareConditions([...va.values, ...vb.values], compat.sharedConditions, ctx)).toHaveLength(3);
+  });
+
+  it('never exports a run id built from an imported file name', () => {
+    const r = run({ key: 'file:alva-bench2.json:2026', label: 'alva-bench2.json · Bench 2' });
+    const rec = replicationRecord({
+      a: r, b: { ...r, key: 'other' }, compat: checkCompatibility({ a: r, b: r, unitA: 's', unitB: 's', condKeysA: [], condKeysB: [] }),
+      rows: [], values: [], verdict: 'x', investigations: [], align: 'first-event', unit: 's', quantity: 'period', approvedForSharing: false,
+    });
+    expect(JSON.stringify(rec)).not.toMatch(/alva/);
+    expect(rec.method.agreement).toMatch(/not a significance test/);
   });
 });

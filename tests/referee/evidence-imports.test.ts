@@ -30,10 +30,9 @@ describe('Compare file import', () => {
     expect(r.run).toBeTruthy();
   });
 
-  // FINDINGS tools: apps/web/src/compare/sources.ts parseRunFile uses raw JSON.parse and casts, skipping
-  // checkRunBundle. A run file whose samples were edited after export (checksum no longer matches) is
-  // accepted for comparison; the Library/Lab import refuses the same file.
-  it.fails('refuses a run file edited after export (checksum mismatch), like the run import does', () => {
+  // Regression (was a finding): Compare's parseRunFile now applies the same prototype-safe parse and
+  // checkRunBundle as the Library/Lab run import, so an edited or malformed file is refused.
+  it('refuses a run file edited after export (checksum mismatch), like the run import does', () => {
     const b = bundle();
     b.samples[1].value = 150;
     expect(checkRunBundle(b).ok).toBe(false);
@@ -42,7 +41,7 @@ describe('Compare file import', () => {
     expect(r.error).toBeTruthy();
   });
 
-  it.fails('refuses a run file whose samples are not valid samples', () => {
+  it('refuses a run file whose samples are not valid samples', () => {
     const b = bundle();
     b.samples = [{ value: 'not a number', source: 'physical-recorded' }];
     const r = parseRunFile(JSON.stringify(b), 'junk.json');

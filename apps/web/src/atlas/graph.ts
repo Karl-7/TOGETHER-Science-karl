@@ -128,7 +128,7 @@ export function buildAtlas(manifests: ExperimentManifest[], registry: AtlasModul
     m.learning.curriculum.forEach((c, i) => {
       const cur = addNode({ id: `cur:${c.framework}|${c.code}`, kind: 'curriculum', label: c.code, detail: c.framework, ...(c.sourceUrl ? { url: c.sourceUrl } : {}) });
       // A curriculum mapping is a proposal until an educator reviews it; the package says which it is.
-      addEdge('curriculum', cur, exp, `${at} learning.curriculum[${i}]: ${c.code} (${c.version}) "${c.note}"`, c.reviewed !== true);
+      addEdge('curriculum', cur, exp, `${at} learning.curriculum[${i}] (${c.version}) "${c.note}"`, c.reviewed !== true);
     });
 
     m.learning.prerequisites.forEach((p, i) => {

@@ -3,8 +3,9 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { ExperimentManifest, ModuleDescriptor } from '@together/protocol';
-import { availability, buildAtlas, focusOf, namesExperiment, normalizeConcept } from './graph';
-import { layoutAtlas, wrap } from './layout';
+import { availability, buildAtlas, focusOf, methodLabel, namesExperiment, normalizeConcept } from './graph';
+import { FONT, MIN_SCALE, layoutAtlas, wrap } from './layout';
+import { atlasMessages } from './messages';
 
 const root = join(__dirname, '../../../..');
 const manifests = readdirSync(join(root, 'experiments'))
@@ -78,6 +79,36 @@ describe('atlas graph', () => {
     const xs = a.columns.map((c) => c.kind);
     expect(xs.indexOf('experiment')).toBeGreaterThan(xs.indexOf('concept'));
     expect(xs.indexOf('experiment')).toBeLessThan(xs.indexOf('module'));
+  });
+
+  it('keeps curriculum links marked unreviewed unless every declaration is reviewed', () => {
+    const cur = graph.edges.filter((e) => e.kind === 'curriculum');
+    expect(cur.length).toBeGreaterThan(0);
+    for (const e of cur) {
+      const exp = graph.byId.get(e.to)!.manifest ?? graph.byId.get(e.from)!.manifest;
+      const node = graph.byId.get(e.from)!.kind === 'curriculum' ? graph.byId.get(e.from)! : graph.byId.get(e.to)!;
+      const decl = exp!.learning.curriculum.filter((c) => `cur:${c.framework}|${c.code}` === node.id);
+      expect(e.unreviewed).toBe(decl.some((c) => c.reviewed !== true));
+    }
+    const m = manifests.find((x) => x.learning.curriculum.length > 0)!;
+    const reviewed = buildAtlas([{ ...m, learning: { ...m.learning, curriculum: m.learning.curriculum.map((c) => ({ ...c, reviewed: true })) } }], registry);
+    expect(reviewed.edges.filter((e) => e.kind === 'curriculum').every((e) => !e.unreviewed)).toBe(true);
+    const flipped = buildAtlas([{ ...m, learning: { ...m.learning, curriculum: m.learning.curriculum.map((c) => ({ ...c, reviewed: false })) } }], registry);
+    expect(flipped.edges.filter((e) => e.kind === 'curriculum').every((e) => e.unreviewed)).toBe(true);
+  });
+
+  it('names methods in words, not operator ids', () => {
+    expect(methodLabel('residual')).toBe('Difference from model');
+    for (const n of graph.nodes.filter((x) => x.kind === 'method')) expect(n.label).not.toMatch(/^[a-z_]+$/);
+  });
+
+  it('never draws graph text below 12px on screen', () => {
+    expect(FONT * MIN_SCALE).toBeGreaterThanOrEqual(12);
+  });
+
+  it('has Swedish text for every interface string', () => {
+    expect(Object.keys(atlasMessages.sv).sort()).toEqual(Object.keys(atlasMessages.en).sort());
+    for (const v of Object.values(atlasMessages.sv)) expect(v.trim()).not.toBe('');
   });
 
   it('wraps to the line limit with an ellipsis', () => {

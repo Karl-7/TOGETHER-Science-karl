@@ -31,14 +31,16 @@ export const FONT = 15;
 const LINE = 19;
 const PAD_Y = 7;
 const ROW_GAP = 10;
-const GAP = 68;
+const GAP = 44;
 const MARGIN = 16;
 export const HEADER = 40;
+/** The graph never draws smaller than this, so 15px text stays at or above 12px on screen. */
+export const MIN_SCALE = 0.8;
 
-const COL_W: Record<NodeKind, number> = { curriculum: 128, concept: 236, method: 156, experiment: 262, quantity: 168, module: 214 };
-const MAX_LINES: Record<NodeKind, number> = { curriculum: 1, concept: 2, method: 1, experiment: 2, quantity: 1, module: 2 };
-/** Approximate glyph width in em (mono for methods). */
-const EM: Record<NodeKind, number> = { curriculum: 0.6, concept: 0.53, method: 0.6, experiment: 0.53, quantity: 0.55, module: 0.53 };
+const COL_W: Record<NodeKind, number> = { curriculum: 128, concept: 236, method: 170, experiment: 262, quantity: 168, module: 214 };
+const MAX_LINES: Record<NodeKind, number> = { curriculum: 1, concept: 2, method: 2, experiment: 2, quantity: 1, module: 2 };
+/** Approximate glyph width in em. */
+const EM: Record<NodeKind, number> = { curriculum: 0.6, concept: 0.53, method: 0.53, experiment: 0.53, quantity: 0.55, module: 0.53 };
 
 /** Greedy word wrap to `maxLines`, ellipsis on overflow. Pure and deterministic. */
 export function wrap(text: string, maxChars: number, maxLines: number): string[] {

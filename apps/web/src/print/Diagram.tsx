@@ -1,7 +1,7 @@
 // Setup diagrams drawn from manifest data only: the scene template picks the layout; variable labels,
 // units and trial values label the dimensions; setup step ids number the parts. Nothing here carries
 // measured geometry, so every diagram is marked "not to scale".
-import { useId, type ReactNode } from 'react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
 import { prettyUnit } from '@together/units';
 import type { ExperimentManifest, Variable } from '@together/protocol';
 import type { Strings } from './strings';
@@ -97,8 +97,8 @@ function Step({ x, y, n }: { x: number; y: number; n?: number }) {
   if (!n) return null;
   return (
     <g className="pc-step">
-      <circle cx={x} cy={y} r={7.5} />
-      <text x={x} y={y + 3.5} textAnchor="middle">
+      <circle cx={x} cy={y} r={8.5} />
+      <text x={x} y={y + 3.8} textAnchor="middle">
         {n}
       </text>
     </g>
@@ -127,7 +127,7 @@ function Cone({ x, y, toX, spread }: { x: number; y: number; toX: number; spread
 
 function Frame({ title, note, children, viewBox, label }: { title: string; note: string; children: ReactNode; viewBox: string; label: string }) {
   return (
-    <figure className="pc-figure">
+    <figure className="pc-figure" style={{ '--vbw': viewBox.split(' ')[2] } as CSSProperties}>
       <svg viewBox={viewBox} role="img" aria-label={label} className="pc-svg">
         {children}
       </svg>
@@ -158,7 +158,7 @@ function PendulumDiagram({ m, t }: { m: ExperimentManifest; t: Strings }) {
   const dy = py + Math.cos(ang) * sl;
   return (
     <div className="pc-diagram">
-      <Frame title={t.frontView} note="" viewBox="0 0 300 250" label={aria}>
+      <Frame title={t.frontView} note="" viewBox="0 0 300 270" label={aria}>
         <Markers id={id} />
         <rect x={60} y={py - 12} width={120} height={12} fill={`url(#${id}-h)`} className="pc-thin" />
         <line x1={60} y1={py} x2={180} y2={py} className="pc-thick" />
@@ -170,7 +170,7 @@ function PendulumDiagram({ m, t }: { m: ExperimentManifest; t: Strings }) {
         <circle cx={px} cy={by} r={1.6} className="pc-ink" />
         <line x1={px} y1={py} x2={dx} y2={dy} className="pc-ghost" />
         <circle cx={dx} cy={dy} r={11} className="pc-ghost" />
-        <text x={px - 16} y={by + 4} textAnchor="end">{t.bob}</text>
+        <text x={px - 16} y={by - 8} textAnchor="end">{t.bob}</text>
         <text x={px} y={by + 24} textAnchor="middle" className="pc-small">{t.lowest}</text>
         {L && (
           <>
@@ -189,7 +189,7 @@ function PendulumDiagram({ m, t }: { m: ExperimentManifest; t: Strings }) {
             <Dim x1={px} y1={by + 40} x2={dx} y2={by + 40} id={id} side="below">
               {''}
             </Dim>
-            <text x={px - 8} y={by + 44} textAnchor="end" className="pc-small">
+            <text x={150} y={by + 64} textAnchor="middle" className="pc-small">
               {`${release.label} (${prettyUnit(release.unit)})`}
             </text>
             <line x1={dx} y1={dy + 12} x2={dx} y2={by + 46} className="pc-thin pc-dash" />
@@ -197,13 +197,13 @@ function PendulumDiagram({ m, t }: { m: ExperimentManifest; t: Strings }) {
           </>
         )}
       </Frame>
-      <Frame title={t.sideView} note={t.notToScale} viewBox="0 0 300 250" label={aria}>
+      <Frame title={t.sideView} note={t.notToScale} viewBox="0 0 300 270" label={aria}>
         <Markers id={`${id}s`} />
         <line x1={10} y1={226} x2={290} y2={226} className="pc-thick" />
         <text x={14} y={242} className="pc-small">{t.table}</text>
         <rect x={30} y={196} width={34} height={30} className="pc-thin" fill={`url(#${id}s-h)`} />
         <SensorGlyph x={64} y={186} facing="right" label={sensorName} />
-        <Step x={30} y={160} n={stepFor(m, 'sensor')} />
+        <Step x={16} y={211} n={stepFor(m, 'sensor')} />
         <Cone x={64} y={186} toX={hasBackstop ? 246 : 230} spread={34} />
         <text x={196} y={148} textAnchor="middle" className="pc-small">{t.fieldOfView}</text>
         <line x1={140} y1={20} x2={140} y2={175} className="pc-line" />
