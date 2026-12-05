@@ -923,8 +923,10 @@ var catalog_generated_default = {
     "colour-mixer",
     "earthquake",
     "magnets",
+    "magnets-3d",
     "marble-run",
     "melt-and-boil",
+    "pour-3d",
     "see-sound",
     "thirsty-plant"
   ]
