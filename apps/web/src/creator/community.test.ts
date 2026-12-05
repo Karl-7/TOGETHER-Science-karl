@@ -26,7 +26,7 @@ let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
-  useCreatorStore.setState({ role: 'creator', mine: [], published: [], votes: {}, remote: {}, server: [], serverStatus: 'idle' });
+  useCreatorStore.setState({ role: 'creator', mine: [], published: [], votes: {}, remote: {}, server: [], serverStatus: 'idle', shared: {} });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -167,6 +167,7 @@ describe('store with the shared community', () => {
 
   it('loads server labs and stars them with the shared count, undoing on failure', async () => {
     fetchMock.mockResolvedValueOnce(json({ labs: [{ id: 'shared-abc123', spec: lab('x'), author: '', stars: 7, createdAt: 9 }], next: null }));
+    fetchMock.mockResolvedValueOnce(json({ stars: {}, starred: [] }));
     await useCreatorStore.getState().loadServer();
     expect(useCreatorStore.getState().serverStatus).toBe('ready');
 
@@ -174,12 +175,33 @@ describe('store with the shared community', () => {
     await useCreatorStore.getState().star('shared-abc123');
     let item = communityItems(useCreatorStore.getState()).find((i) => i.id === 'shared-abc123')!;
     expect(item).toMatchObject({ votes: 8, voted: true });
-    expect(JSON.parse(fetchMock.mock.calls[1]![1].body as string)).toEqual({ id: 'shared-abc123', on: true });
+    expect(JSON.parse(fetchMock.mock.calls[2]![1].body as string)).toEqual({ id: 'shared-abc123', on: true });
 
     fetchMock.mockResolvedValueOnce(json({ error: 'unavailable', message: 'down' }, 503));
     await useCreatorStore.getState().star('shared-abc123');
     item = communityItems(useCreatorStore.getState()).find((i) => i.id === 'shared-abc123')!;
     expect(item).toMatchObject({ votes: 8, voted: true });
+  });
+
+  it('stars featured labs through the shared count and remembers stars from other visits', async () => {
+    const featured = EXAMPLE_LABS[0]!.id;
+    fetchMock.mockResolvedValueOnce(json({ labs: [], next: null }));
+    fetchMock.mockResolvedValueOnce(json({ stars: { [`featured:${featured}`]: 4, 'starter:x': 2 }, starred: ['starter:x'] }));
+    await useCreatorStore.getState().loadServer();
+    expect(communityItems(useCreatorStore.getState()).find((i) => i.id === featured)).toMatchObject({ votes: 4, voted: false });
+    expect(useCreatorStore.getState().votes['starter:x']).toBe(true);
+
+    fetchMock.mockResolvedValueOnce(json({ id: `featured:${featured}`, stars: 5, on: true }));
+    await useCreatorStore.getState().star(featured);
+    expect(JSON.parse(fetchMock.mock.calls[2]![1].body as string)).toEqual({ id: `featured:${featured}`, on: true });
+    expect(communityItems(useCreatorStore.getState()).find((i) => i.id === featured)).toMatchObject({ votes: 5, voted: true });
+  });
+
+  it('keeps a featured star on the device when the community is offline', async () => {
+    const featured = EXAMPLE_LABS[0]!.id;
+    fetchMock.mockRejectedValueOnce(new TypeError('network'));
+    await useCreatorStore.getState().star(featured);
+    expect(communityItems(useCreatorStore.getState()).find((i) => i.id === featured)).toMatchObject({ votes: 1, voted: true });
   });
 
   it('reports the gallery offline without breaking it', async () => {

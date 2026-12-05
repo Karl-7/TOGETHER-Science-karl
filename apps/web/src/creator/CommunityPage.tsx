@@ -78,10 +78,12 @@ function Spotlight() {
         <Link to={href} className="lb-spot__title">
           {top.title}
         </Link>
-        <span className="lb-spot__stars tnum" aria-label={`${top.votes} ${top.votes === 1 ? 'star' : 'stars'}`}>
-          <Star size={14} strokeWidth={1.75} aria-hidden="true" />
-          {top.votes}
-        </span>
+        {top.votes > 0 && (
+          <span className="lb-spot__stars tnum" aria-label={`${top.votes} ${top.votes === 1 ? 'star' : 'stars'}`}>
+            <Star size={14} strokeWidth={1.75} aria-hidden="true" />
+            {top.votes}
+          </span>
+        )}
       </figcaption>
     </figure>
   );

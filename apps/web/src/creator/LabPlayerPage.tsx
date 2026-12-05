@@ -16,7 +16,7 @@ import { findLab, useCreatorStore, type LabSource } from './store';
 import { fetchLab } from './community';
 import { useConversation } from './useConversation';
 import { FailureNote } from './FailureNote';
-import { Ticker } from './LabGallery';
+import { Count, LabMenu, useRemixTitle, type MenuExtra } from './LabGallery';
 import './creator.css';
 import './gallery.css';
 
@@ -120,6 +120,11 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
   const stars = shared ?? (voted ? 1 : 0);
   const star = useCreatorStore((s) => s.star);
   const [pop, setPop] = useState(0);
+  const onServer = useCreatorStore((s) => !!starId && s.server.some((l) => l.id === starId));
+  const remixOf = useCreatorStore((s) =>
+    starId ? (s.server.find((l) => l.id === starId)?.remixOf ?? s.mine.find((l) => l.spec.id === starId)?.remixOf) : undefined,
+  );
+  const remixed = useRemixTitle(remixOf);
   const remix = useCreatorStore((s) => s.remix);
   useEffect(() => {
     const s = useCreatorStore.getState();
@@ -169,6 +174,17 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
   };
 
   const title = spec.title || 'Untitled lab';
+  const hasWhy = !!spec.why || spec.facts.length > 0;
+  const canRemix = role === 'creator' && !ownId.current;
+  const doRemix = () => {
+    const id = remix(conv.spec ?? initial.spec, conv.sources);
+    navigate(`/lab/${encodeURIComponent(id)}`);
+  };
+  // On phones Why and Remix move into the More menu so the title keeps its room.
+  const extras: MenuExtra[] = [
+    ...(hasWhy ? [{ label: 'Why', icon: <Info size={16} strokeWidth={1.75} aria-hidden="true" />, onSelect: () => setWhy(true) }] : []),
+    ...(canRemix ? [{ label: 'Remix', icon: <Copy size={16} strokeWidth={1.75} aria-hidden="true" />, onSelect: doRemix }] : []),
+  ];
 
   return (
     <main className="lv">
@@ -179,14 +195,17 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
             <Link to="/community" className="lv-btn" aria-label="Back to labs">
               <ArrowLeft size={18} strokeWidth={1.75} aria-hidden="true" />
             </Link>
-            <h1 className="lv-title" title={title}>
-              {title}
-            </h1>
+            <div className="lv-titles">
+              <h1 className="lv-title" title={title}>
+                {title}
+              </h1>
+              {remixed && <p className="lv-sub">Remix of {remixed}</p>}
+            </div>
           </div>
           <div className="lv-group">
             <PhoneTap />
-            {(spec.why || spec.facts.length > 0) && (
-              <button type="button" className="lv-btn" aria-label="Why" title="Why" onClick={() => setWhy(true)}>
+            {hasWhy && (
+              <button type="button" className="lv-btn lv-wide" aria-label="Why" title="Why" onClick={() => setWhy(true)}>
                 <Info size={18} strokeWidth={1.75} aria-hidden="true" />
               </button>
             )}
@@ -207,24 +226,20 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
                 </span>
                 {stars > 0 && (
                   <span aria-hidden="true">
-                    <Ticker value={stars} />
+                    <Count value={stars} />
                   </span>
                 )}
               </button>
             )}
-            {role === 'creator' && !ownId.current && (
-              <button
-                type="button"
-                className="lv-btn"
-                aria-label="Remix"
-                title="Remix"
-                onClick={() => {
-                  const id = remix(conv.spec ?? initial.spec, conv.sources);
-                  navigate(`/lab/${encodeURIComponent(id)}`);
-                }}
-              >
+            {canRemix && (
+              <button type="button" className="lv-btn lv-wide" aria-label="Remix" title="Remix" onClick={doRemix}>
                 <Copy size={18} strokeWidth={1.75} aria-hidden="true" />
               </button>
+            )}
+            {(onServer || extras.length > 0) && (
+              <span className={onServer ? undefined : 'lv-narrow'}>
+                <LabMenu id={onServer ? starId : undefined} title={title} className="lv-btn" extra={extras} onDeleted={() => navigate('/community')} />
+              </span>
             )}
             <button type="button" className="lv-btn lv-btn--label" onClick={() => void share()}>
               {copied === 'copied' ? <Check size={18} strokeWidth={1.75} aria-hidden="true" /> : <Link2 size={18} strokeWidth={1.75} aria-hidden="true" />}

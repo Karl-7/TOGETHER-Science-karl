@@ -1,14 +1,15 @@
 // The lab gallery: search, filter by collection, topic and sensor, star labs and sort. Used by Community and Home.
 import { useEffect, useId, useMemo, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { Link, useNavigate, type NavigateFunction } from 'react-router-dom';
-import { Check, Copy, Search, SlidersHorizontal, Star, X } from 'lucide-react';
-import { Button, Segmented, Sheet } from '../design';
+import { Link, useNavigate, useSearchParams, type NavigateFunction } from 'react-router-dom';
+import { Check, Copy, Flag, MoreHorizontal, Search, SlidersHorizontal, Star, Trash2, X } from 'lucide-react';
+import { Button, Dialog, Segmented, Sheet, revealStyle, useCountUp, useReveal } from '../design';
 import { COURSES, EXPERIENCES, type CourseId } from '../experiences/registry';
 import { Safe } from '../course/Safe';
 import { LabPreview } from './engine/LabCanvas';
 import { TOPICS, type InputKind, type LabTopic } from './spec';
 import { FEATURED_LABS } from './featured';
+import { canEditLab } from './community';
 import { communityItems, sortItems, useCreatorStore, type CommunityItem, type CommunitySort } from './store';
 import './gallery.css';
 
@@ -66,6 +67,57 @@ const toggle = <T,>(set: Set<T>, v: T) => {
   return n;
 };
 
+interface Filters {
+  query: string;
+  collection: Collection;
+  topics: Set<LabTopic>;
+  sensors: Set<InputKind>;
+  sort: CommunitySort;
+}
+const NO_FILTERS: Filters = { query: '', collection: 'all', topics: new Set(), sensors: new Set(), sort: 'votes' };
+const COLLECTION_IDS = COLLECTIONS.map(([c]) => c);
+const SENSOR_IDS = Object.keys(SENSOR_LABEL) as InputKind[];
+const list = (v: string | null) => (v ? v.split(',').filter(Boolean) : []);
+
+function readFilters(p: URLSearchParams): Filters {
+  const c = p.get('in') as Collection | null;
+  return {
+    query: p.get('q') ?? '',
+    collection: c && COLLECTION_IDS.includes(c) ? c : 'all',
+    topics: new Set(list(p.get('topic')).filter((t): t is LabTopic => (TOPICS as readonly string[]).includes(t))),
+    sensors: new Set(list(p.get('sensor')).filter((k): k is InputKind => (SENSOR_IDS as string[]).includes(k))),
+    sort: p.get('sort') === 'new' ? 'newest' : 'votes',
+  };
+}
+
+function writeFilters(f: Filters, prev: URLSearchParams): URLSearchParams {
+  const p = new URLSearchParams(prev);
+  const put = (k: string, v: string) => (v ? p.set(k, v) : p.delete(k));
+  put('q', f.query);
+  put('in', f.collection === 'all' ? '' : f.collection);
+  put('topic', [...f.topics].join(','));
+  put('sensor', [...f.sensors].join(','));
+  put('sort', f.sort === 'newest' ? 'new' : '');
+  return p;
+}
+
+type FilterPatch = Partial<Filters> | ((f: Filters) => Partial<Filters>);
+
+/** Search, filters and sort. On the full gallery they live in the address, so Back and shared links keep them. */
+function useFilters(inUrl: boolean): [Filters, (patch: FilterPatch) => void] {
+  const [params, setParams] = useSearchParams();
+  const [local, setLocal] = useState(NO_FILTERS);
+  const key = params.toString();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const fromUrl = useMemo(() => readFilters(params), [key]);
+  const apply = (cur: Filters, patch: FilterPatch): Filters => ({ ...cur, ...(typeof patch === 'function' ? patch(cur) : patch) });
+  const set = (patch: FilterPatch) => {
+    if (inUrl) setParams((prev) => writeFilters(apply(readFilters(prev), patch), prev), { replace: true });
+    else setLocal((cur) => apply(cur, patch));
+  };
+  return [inUrl ? fromUrl : local, set];
+}
+
 export function LabGallery({ starters = true, limit, compact }: LabGalleryProps) {
   const role = useCreatorStore((s) => s.role);
   const published = useCreatorStore((s) => s.published);
@@ -74,36 +126,19 @@ export function LabGallery({ starters = true, limit, compact }: LabGalleryProps)
   const remote = useCreatorStore((s) => s.remote);
   const status = useCreatorStore((s) => s.serverStatus);
   const loadServer = useCreatorStore((s) => s.loadServer);
-  const [query, setQuery] = useState('');
-  const [collection, setCollection] = useState<Collection>('all');
-  const [topics, setTopics] = useState<Set<LabTopic>>(new Set());
-  const [sensors, setSensors] = useState<Set<InputKind>>(new Set());
-  const [sort, setSort] = useState<CommunitySort>('votes');
+  const [{ query, collection, topics, sensors, sort }, setFilters] = useFilters(!compact && !limit);
+  const setQuery = (query: string) => setFilters({ query });
+  const setCollection = (collection: Collection) => setFilters({ collection });
+  const setSort = (sort: CommunitySort) => setFilters({ sort });
   const [sheet, setSheet] = useState(false);
 
-  const listRef = useRef<HTMLUListElement>(null);
+  const listRef = useReveal<HTMLUListElement>({ threshold: 0.05, rootMargin: '0px 0px -4% 0px' });
   const uid = useId();
 
   useEffect(() => {
     void loadServer();
   }, [loadServer]);
 
-  // "/" jumps to the search field, unless the person is already typing somewhere.
-  useEffect(() => {
-    if (compact || limit) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      const field = [...document.querySelectorAll<HTMLInputElement>('.lb-search input')].find((el) => el.offsetParent !== null);
-      if (!field) return;
-      e.preventDefault();
-      field.focus();
-      field.select();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [compact, limit]);
 
   const all = useMemo(() => communityItems({ published, votes, server, remote }, starters ? STARTERS : []), [published, votes, server, remote, starters]);
   const q = query.trim().toLowerCase();
@@ -115,15 +150,9 @@ export function LabGallery({ starters = true, limit, compact }: LabGalleryProps)
     sort,
   );
   const shown = limit ? items.slice(0, limit) : items;
-  useReveal(listRef, shown.map((i) => i.id).join('|'));
   const active = (collection !== 'all' ? 1 : 0) + topics.size + sensors.size;
   const filtered = active > 0 || !!q;
-  const clear = () => {
-    setQuery('');
-    setCollection('all');
-    setTopics(new Set());
-    setSensors(new Set());
-  };
+  const clear = () => setFilters({ query: '', collection: 'all', topics: new Set(), sensors: new Set() });
   // Shared labs are still on their way: hold their place with quiet skeleton rows.
   const waiting = status !== 'ready' && status !== 'offline' && server.length === 0 && (collection === 'all' || collection === 'community') && !q;
 
@@ -131,7 +160,7 @@ export function LabGallery({ starters = true, limit, compact }: LabGalleryProps)
     <label className="lb-search">
       <Search size={16} strokeWidth={1.75} aria-hidden="true" />
       <span className="visually-hidden">Search labs</span>
-      <input type="search" placeholder="Search labs" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <input type="search" data-search placeholder="Search labs" value={query} onChange={(e) => setQuery(e.target.value)} />
       {!query && (
         <kbd className="lb-search__kbd" aria-hidden="true">
           /
@@ -168,7 +197,7 @@ export function LabGallery({ starters = true, limit, compact }: LabGalleryProps)
             label={TOPIC_LABEL[t]}
             count={base.filter((i) => i.topic === t).length}
             checked={topics.has(t)}
-            onChange={() => setTopics((s) => toggle(s, t))}
+            onChange={() => setFilters((f) => ({ topics: toggle(f.topics, t) }))}
           />
         ))}
       </Group>
@@ -180,7 +209,7 @@ export function LabGallery({ starters = true, limit, compact }: LabGalleryProps)
             label={SENSOR_LABEL[k]}
             count={base.filter((i) => i.sensor === k).length}
             checked={sensors.has(k)}
-            onChange={() => setSensors((s) => toggle(s, k))}
+            onChange={() => setFilters((f) => ({ sensors: toggle(f.sensors, k) }))}
           />
         ))}
       </Group>
@@ -201,10 +230,10 @@ export function LabGallery({ starters = true, limit, compact }: LabGalleryProps)
         )}
       </div>
     ) : (
-      <ul className="lb-list" ref={listRef} aria-busy={waiting || undefined} onPointerMove={glow}>
+      <ul className="lb-list" ref={listRef} aria-busy={waiting || undefined}>
         {waiting && <SkeletonRows />}
-        {shown.map((it) => (
-          <LabRow key={it.id} item={it} creator={role === 'creator'} />
+        {shown.map((it, i) => (
+          <LabRow key={it.id} item={it} index={i} creator={role === 'creator'} />
         ))}
       </ul>
     );
@@ -227,7 +256,7 @@ export function LabGallery({ starters = true, limit, compact }: LabGalleryProps)
         <div className="lb-phonesearch">{search}</div>
         <div className="lb-toolbar">
           <p className="lb-total" aria-live="polite">
-            <Ticker value={items.length} /> {items.length === 1 ? 'lab' : 'labs'}
+            <Count value={items.length} /> {items.length === 1 ? 'lab' : 'labs'}
           </p>
           <div className="lb-toolbar__end">
             <Segmented label="Sort" size="sm" options={SORTS} value={sort} onChange={setSort} className="lb-sort" />
@@ -318,11 +347,11 @@ function SkeletonRows() {
       <li className="visually-hidden">Loading shared labs</li>
       {[0, 1, 2].map((i) => (
         <li key={i} className="lb-row lb-row--skeleton" aria-hidden="true">
-          <span className="lb-thumb" />
+          <span className="lb-thumb skeleton" />
           <span className="lb-text">
-            <span className="lb-bone lb-bone--title" />
-            <span className="lb-bone lb-bone--line" />
-            <span className="lb-bone lb-bone--meta" />
+            <span className="skeleton lb-bone lb-bone--title" />
+            <span className="skeleton lb-bone lb-bone--line" />
+            <span className="skeleton lb-bone lb-bone--meta" />
           </span>
         </li>
       ))}
@@ -330,62 +359,183 @@ function SkeletonRows() {
   );
 }
 
-/** Rows rise into place as they scroll into view, a few at a time. Off for reduced motion and without JS. */
-function useReveal(list: React.RefObject<HTMLUListElement>, key: string) {
-  useEffect(() => {
-    const ul = list.current;
-    if (!ul || typeof IntersectionObserver === 'undefined') return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const rows = [...ul.querySelectorAll<HTMLElement>('.lb-row:not([data-in])')];
-    if (rows.length === 0) return;
-    ul.classList.add('lb-list--reveal');
-    const io = new IntersectionObserver(
-      (entries) => {
-        let k = 0;
-        for (const e of entries) {
-          if (!e.isIntersecting) continue;
-          const el = e.target as HTMLElement;
-          el.style.setProperty('--lb-delay', `${Math.min(k++, 8) * 45}ms`);
-          el.dataset.in = '';
-          io.unobserve(el);
-        }
-      },
-      { rootMargin: '0px 0px -6% 0px' },
-    );
-    rows.forEach((r) => io.observe(r));
-    return () => io.disconnect();
-  }, [list, key]);
+/** A number that ticks to its new value. */
+export function Count({ value }: { value: number }) {
+  const shown = useCountUp(value, { from: value, duration: 420 });
+  return <span className="tnum">{shown}</span>;
 }
 
-/** A soft highlight follows the pointer across the row under it. */
-function glow(e: React.PointerEvent<HTMLUListElement>) {
-  if (e.pointerType !== 'mouse') return;
-  const row = (e.target as HTMLElement).closest<HTMLElement>('.lb-row');
-  if (!row) return;
-  const r = row.getBoundingClientRect();
-  row.style.setProperty('--mx', `${e.clientX - r.left}px`);
-  row.style.setProperty('--my', `${e.clientY - r.top}px`);
-}
-
-/** A number that rolls to its new value: the old figure slides out as the new one slides in. */
-export function Ticker({ value }: { value: number }) {
-  const prev = useRef(value);
-  const [shown, setShown] = useState({ now: value, was: value, dir: 0, n: 0 });
-  useEffect(() => {
-    if (value === prev.current) return;
-    setShown((s) => ({ now: value, was: prev.current, dir: value > prev.current ? 1 : -1, n: s.n + 1 }));
-    prev.current = value;
-  }, [value]);
+/** Title of the lab a remix came from, when it is known here. */
+export function useRemixTitle(remixOf: string | undefined): string | undefined {
+  const server = useCreatorStore((s) => s.server);
+  const mine = useCreatorStore((s) => s.mine);
+  if (!remixOf) return undefined;
   return (
-    <span className="lb-tick tnum" data-dir={shown.dir > 0 ? 'up' : shown.dir < 0 ? 'down' : undefined}>
-      {shown.dir !== 0 && (
-        <span key={`was${shown.n}`} className="lb-tick__was" aria-hidden="true" onAnimationEnd={() => setShown((s) => ({ ...s, dir: 0 }))}>
-          {shown.was}
+    server.find((l) => l.id === remixOf)?.spec.title ??
+    FEATURED_LABS.find((l) => l.id === remixOf)?.title ??
+    mine.find((l) => l.spec.id === remixOf)?.spec.title
+  );
+}
+
+export interface MenuExtra {
+  label: string;
+  icon: ReactNode;
+  onSelect: () => void;
+}
+
+/**
+ * More actions for a lab. For a shared lab (`id`): Delete (with a confirm) when this device published it, Report
+ * otherwise. `extra` items come first. `onDeleted` runs after the lab has left the community.
+ */
+export function LabMenu({
+  id,
+  title,
+  className,
+  extra = [],
+  onDeleted,
+}: {
+  id?: string;
+  title: string;
+  className: string;
+  extra?: MenuExtra[];
+  onDeleted?: () => void;
+}) {
+  const deleteShared = useCreatorStore((s) => s.deleteShared);
+  const reportShared = useCreatorStore((s) => s.reportShared);
+  const owned = !!id && canEditLab(id);
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const wrap = useRef<HTMLSpanElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    wrap.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const onDown = (e: PointerEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const remove = async () => {
+    if (!id) return;
+    setBusy(true);
+    setError('');
+    const r = await deleteShared(id);
+    setBusy(false);
+    if (!r.ok) {
+      setError(r.message);
+      return;
+    }
+    setConfirm(false);
+    onDeleted?.();
+  };
+
+  return (
+    <span className="lb-menu" ref={wrap}>
+      <button
+        ref={button}
+        type="button"
+        className={className}
+        aria-label={`More for ${title}`}
+        title="More"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <MoreHorizontal size={18} strokeWidth={1.75} aria-hidden="true" />
+      </button>
+      {open && (
+        <span className="lb-menu__list" role="menu" id={menuId} aria-label={`More for ${title}`}>
+          {extra.map((x) => (
+            <button
+              key={x.label}
+              type="button"
+              role="menuitem"
+              className="lb-menu__item lb-menu__item--extra"
+              onClick={() => {
+                setOpen(false);
+                x.onSelect();
+              }}
+            >
+              {x.icon}
+              {x.label}
+            </button>
+          ))}
+          {!id ? null : owned ? (
+            <button
+              type="button"
+              role="menuitem"
+              className="lb-menu__item lb-menu__item--danger"
+              onClick={() => {
+                setOpen(false);
+                setConfirm(true);
+              }}
+            >
+              <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
+              Delete
+            </button>
+          ) : (
+            <button
+              type="button"
+              role="menuitem"
+              className="lb-menu__item"
+              disabled={note === 'Reported'}
+              onClick={async () => {
+                setOpen(false);
+                button.current?.focus();
+                setNote((await reportShared(id)) ? 'Reported' : 'Could not report right now');
+              }}
+            >
+              <Flag size={16} strokeWidth={1.75} aria-hidden="true" />
+              {note === 'Reported' ? 'Reported' : 'Report'}
+            </button>
+          )}
         </span>
       )}
-      <span key={`now${shown.n}`} className="lb-tick__now">
-        {shown.now}
+      <span className="visually-hidden" role="status">
+        {note}
       </span>
+      {owned && (
+        <Dialog
+          open={confirm}
+          onClose={() => setConfirm(false)}
+          title="Delete this lab?"
+          description="It leaves Labs for everyone and stays saved on this device."
+          size="sm"
+          footer={
+            <>
+              <Button variant="quiet" onClick={() => setConfirm(false)}>
+                Cancel
+              </Button>
+              <Button variant="primary" className="lb-danger" disabled={busy} onClick={() => void remove()}>
+                {busy ? 'Deleting' : 'Delete'}
+              </Button>
+            </>
+          }
+        >
+          {error && (
+            <p className="lb-menu__error" role="alert">
+              {error}
+            </p>
+          )}
+        </Dialog>
+      )}
     </span>
   );
 }
@@ -400,11 +550,13 @@ function useThumb() {
   const ref = useRef<HTMLLIElement>(null);
   const [near, setNear] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [seen, setSeen] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     if (typeof IntersectionObserver === 'undefined') {
       setNear(true);
+      setSeen(true);
       return;
     }
     const nearIo = new IntersectionObserver(([e]) => {
@@ -414,6 +566,14 @@ function useThumb() {
       }
     }, { rootMargin: '300px 0px' });
     nearIo.observe(el);
+    // The settling moment runs once the row is actually on screen (canvases do not draw off-screen).
+    const seenIo = new IntersectionObserver(([e]) => {
+      if (e?.isIntersecting) {
+        setSeen(true);
+        seenIo.disconnect();
+      }
+    }, { threshold: 0.25 });
+    seenIo.observe(el);
     let centerIo: IntersectionObserver | null = null;
     const on = () => setPlaying(true);
     const off = () => setPlaying(false);
@@ -428,6 +588,7 @@ function useThumb() {
     }
     return () => {
       nearIo.disconnect();
+      seenIo.disconnect();
       centerIo?.disconnect();
       el.removeEventListener('pointerenter', on);
       el.removeEventListener('pointerleave', off);
@@ -438,11 +599,11 @@ function useThumb() {
   // A short warm-up once mounted lets the scene settle into a representative still frame.
   const [warm, setWarm] = useState(false);
   useEffect(() => {
-    if (!near) return;
+    if (!seen) return;
     setWarm(true);
     const t = window.setTimeout(() => setWarm(false), 1400);
     return () => window.clearTimeout(t);
-  }, [near]);
+  }, [seen]);
   return { ref, near, playing: playing || warm, hot: playing };
 }
 
@@ -467,7 +628,7 @@ function openWithTransition(e: MouseEvent<HTMLAnchorElement>, href: string, thum
   vt.finished.catch(reset);
 }
 
-function LabRow({ item, creator }: { item: CommunityItem; creator: boolean }) {
+function LabRow({ item, index, creator }: { item: CommunityItem; index: number; creator: boolean }) {
   const navigate = useNavigate();
   const star = useCreatorStore((s) => s.star);
   const remix = useCreatorStore((s) => s.remix);
@@ -476,10 +637,12 @@ function LabRow({ item, creator }: { item: CommunityItem; creator: boolean }) {
   const [pop, setPop] = useState(0);
   const href = item.kind === 'lab' ? `/lab/${encodeURIComponent(item.id)}` : item.href;
   const Poster = item.kind === 'starter' ? STARTER_ART[item.id] : undefined;
+  const shared = useCreatorStore((s) => item.kind === 'lab' && s.server.some((l) => l.id === item.id));
+  const remixed = useRemixTitle(item.kind === 'lab' ? item.remixOf : undefined);
   const by = item.kind === 'lab' ? (item.mine ? 'Yours' : item.author ? `by ${item.author}` : item.community ? '' : 'Featured') : 'Starter pack';
 
   return (
-    <li className="lb-row" ref={ref} data-playing={hot || undefined}>
+    <li className="lb-row spot reveal" style={revealStyle(index % 12)} ref={ref} data-playing={hot || undefined}>
       <span className={`lb-thumb${item.kind === 'starter' ? ' lb-thumb--starter' : ''}`} ref={thumb} aria-hidden="true">
         {near &&
           (item.kind === 'lab' ? (
@@ -504,6 +667,7 @@ function LabRow({ item, creator }: { item: CommunityItem; creator: boolean }) {
           <span className="lb-tag">{TOPIC_LABEL[item.topic]}</span>
           {item.sensor && <span>{SENSOR_LABEL[item.sensor]}</span>}
           {by && <span>{by}</span>}
+          {remixed && <span className="lb-meta__remix">Remix of {remixed}</span>}
         </span>
       </span>
       <span className="lb-actions">
@@ -535,8 +699,9 @@ function LabRow({ item, creator }: { item: CommunityItem; creator: boolean }) {
           <span key={pop} className="lb-star__icon" aria-hidden="true">
             <Star size={16} strokeWidth={1.75} fill={item.voted ? 'currentColor' : 'none'} />
           </span>
-          {item.votes > 0 && <Ticker value={item.votes} />}
+          {item.votes > 0 && <Count value={item.votes} />}
         </button>
+        {shared && <LabMenu id={item.id} title={item.title} className="lb-act" />}
       </span>
     </li>
   );
