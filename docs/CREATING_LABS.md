@@ -7,7 +7,7 @@ A lab is one JSON file (a **LabSpec**) that a generic engine runs. A lab never c
 1. Open **Create** (`/create`).
 2. Type or speak what you want to explore, for example "how the length of a pendulum changes its swing".
 3. Watch the lab appear, then refine it by voice or text ("make the ball bigger", "add a gravity slider").
-4. Save it, and publish it to the community when you are happy with it.
+4. Save it, and publish it to the community when you are happy with it (see [Publishing to the community](#publishing-to-the-community)).
 
 ## 2. As a developer or coding agent: a file in `labs/`
 
@@ -49,6 +49,31 @@ The response is an NDJSON stream, one JSON event per line:
 Add `?stream=0` for a single JSON response instead of a stream. Checks that need no network (method, content type, body, rate, budget) answer with plain JSON and an HTTP status before the stream starts. Locally the endpoint is served by `scripts/api-dev.mjs`; the implementation is in `packages/labgen/src`.
 
 Environment variables (server side only, never commit them): `ANTHROPIC_API_KEY` (required), `TAVILY_API_KEY` (optional, adds web sources), `LABGEN_MODEL`, `LABGEN_EFFORT`, `LABGEN_MAX_TOKENS` (default 8000), `LABGEN_TIMEOUT_S` (default 150), `LABGEN_RATE_PER_MIN` (10), `LABGEN_RATE_PER_DAY` (100), `LABGEN_DAILY_CALLS` (200 total per day), `LABGEN_ALLOWED_ORIGINS`, `LABGEN_OFF` (kill switch).
+
+## Publishing to the community
+
+**Publish** in the creator sends the saved lab to the shared community gallery, so every device sees it and can star it. The lab also stays saved on the device that made it; if publishing fails (offline, rate limit, server off) the creator says so plainly and nothing is lost. Committed files in `labs/` are separate: they ship with the app as **Featured** and need no publishing.
+
+Endpoints (implementation in `packages/community/src`, served by `api/labs.ts`, `api/labs/star.ts` and locally by `scripts/api-dev.mjs`):
+
+| Request | Answer |
+|---|---|
+| `GET /api/labs?sort=stars\|new&q=&topic=&cursor=` | `{labs: [{id, spec, author, stars, createdAt}], next}`. 24 per page; pass `next` back as `cursor`; `next` is `null` on the last page. `q` searches title, summary, topic and author; `topic` is a LabSpec topic. |
+| `GET /api/labs?id=<id>` | One lab, or 404. `/lab/<id>` in the app opens it on any device. |
+| `GET /api/labs?health=1` | `{store: "redis"\|"memory", available}`. |
+| `POST /api/labs` `{spec, author?}` | `201 {id}`. The spec must pass `validateLabSpec`; the server gives it a new id (title slug plus a short random suffix). Body at most 60 KB. |
+| `POST /api/labs/star` `{id, on}` with header `x-device: <token>` | `{id, stars, on}`. Each device token counts once per lab; the app keeps a random token in localStorage. |
+
+```bash
+curl -X POST http://localhost:5190/api/labs -H 'content-type: application/json' \
+  -d "{\"spec\": $(cat labs/pendulum-length-and-period.json), \"author\": \"Ada\"}"
+curl -X POST http://localhost:5190/api/labs/star -H 'content-type: application/json' \
+  -H 'x-device: 0b7c1f2e-demo-device' -d '{"id":"<id from above>","on":true}'
+```
+
+Storage: with `KV_REST_API_URL` and `KV_REST_API_TOKEN` (Vercel KV / Upstash Redis integration; `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` also work) labs live in Redis: a hash per lab, sorted sets for "new" and "stars", and a set per lab of the devices that starred it. Without them the server keeps labs in memory, which is right for local development and tests but forgets everything on restart; `?health=1` reports which one is active.
+
+Limits and switches: `COMMUNITY_PUBLISH_PER_HOUR` (publishes per IP per hour, default 10), `COMMUNITY_STARS_PER_MIN` (stars per IP per minute, default 60), `COMMUNITY_MAX_LABS` (total, default 5000), `COMMUNITY_ALLOWED_ORIGINS` (extra origins allowed to POST), `COMMUNITY_OFF=1` (kill switch: reads and writes answer 503). Writes from other sites are refused, as for `/api/create-lab`.
 
 ## LabSpec reference
 
