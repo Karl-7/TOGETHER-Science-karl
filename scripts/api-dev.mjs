@@ -31,13 +31,12 @@ const loaded = loadEnvFile(`${root}.env.local`);
 register();
 
 // The same handlers the Vercel functions serve, loaded from source so edits apply on restart without a bundle step.
-const { authorHttpHandler, healthHttpHandler } = await import(pathToFileURL(`${root}packages/authoring/src/http.ts`).href);
+const { default: healthHandler } = await import(pathToFileURL(`${root}api/health.ts`).href);
 const { createLabHttpHandler } = await import(pathToFileURL(`${root}packages/labgen/src/http.ts`).href);
 const { communityHttpHandler, communityStarHttpHandler, communityReportHttpHandler } = await import(pathToFileURL(`${root}packages/community/src/http.ts`).href);
 const routes = {
-  '/api/author': (req, res) => authorHttpHandler(req, res, process.env),
   '/api/create-lab': (req, res) => createLabHttpHandler(req, res, process.env),
-  '/api/health': (req, res) => healthHttpHandler(req, res, process.env),
+  '/api/health': (req, res) => healthHandler(req, res),
   '/api/labs': (req, res) => communityHttpHandler(req, res, process.env),
   '/api/labs/star': (req, res) => communityStarHttpHandler(req, res, process.env),
   '/api/labs/report': (req, res) => communityReportHttpHandler(req, res, process.env),

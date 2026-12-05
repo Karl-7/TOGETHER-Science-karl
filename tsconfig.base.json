@@ -38,20 +38,8 @@
       "@together/library": [
         "packages/library/src/index.ts"
       ],
-      "@together/planner": [
-        "packages/planner/src/index.ts"
-      ],
       "@together/scene": [
         "packages/scene/src/index.ts"
-      ],
-      "@together/authoring": [
-        "packages/authoring/src/index.ts"
-      ],
-      "@together/discovery": [
-        "packages/discovery/src/index.ts"
-      ],
-      "@together/conformance": [
-        "packages/conformance/src/index.ts"
       ],
       "@together/labspec": [
         "packages/labspec/src/index.ts"

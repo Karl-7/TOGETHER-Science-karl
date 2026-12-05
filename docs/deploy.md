@@ -1,8 +1,6 @@
 # Deploying TOGETHER Science
 
-> Parts of this page describe the retired library and authoring studio (`api/author.ts`, `ANTHROPIC_API_KEY` for authoring). The current platform is mapped in [AGENTS.md](../AGENTS.md).
-
-The hosted site is the public, read-only and rehearsal experience: browse the library, run experiments on recorded or synthetic data (always labelled), and use the authoring studio. The device-connected mode, where the page reads a real Atech board, runs locally (see below).
+The hosted site is the public, read-only and rehearsal experience: the labs, the Creator and the starter pack. The device-connected mode, where the page reads a real Atech board, runs locally (see below).
 
 ## Deploy on Vercel
 
@@ -22,11 +20,12 @@ The hosted site is the public, read-only and rehearsal experience: browse the li
 
 | Name | Purpose |
 |---|---|
-| `ANTHROPIC_API_KEY` | Key for the authoring endpoint (`api/author.ts`). Server-side only; never exposed to the browser. |
-| `AUTHORING_DAILY_CAP_USD` | Hard daily spend cap for authoring calls, in US dollars. Set a small value. |
-| `AUTHORING_OFF` | Set to `1` to disable the authoring endpoint entirely (the rest of the site keeps working). |
+| `ANTHROPIC_API_KEY` | Key for the lab assistant (`api/create-lab.ts`). Server-side only; never exposed to the browser. |
+| `LABGEN_DAILY_CALLS` | Most lab-assistant calls per server instance per UTC day (default 200). |
+| `LABGEN_MAX_USD` | Most one lab request may cost, in US dollars (default 5). |
+| `LABGEN_OFF` | Set to `1` to disable the lab assistant (the rest of the site keeps working). |
 
-Without a key the site still works; authoring simply reports itself as unavailable. CI runs with these blank.
+Without a key the site still works; the lab assistant reports itself as unavailable (GET `/api/create-lab`). CI runs with these blank.
 
 ## Install scripts
 
@@ -42,16 +41,9 @@ Redirects run before Vercel looks for a file. The retired `/library` page, and a
 
 Web Serial (USB) works directly from the https site in desktop Chromium browsers, with no bridge. For other desktop browsers, run the bridge on the computer the board is plugged into (`npm run bridge`). A hosted https page reaching `ws://127.0.0.1:8787` relies on the browser treating loopback addresses as secure contexts, which Chromium-based browsers and Firefox do and Safari does not. The bridge accepts browser connections only from its origin allowlist, so a self-hosted copy adds its own address with `--allow-origin https://your-site`. The hosted site only contacts the bridge after the user presses Connect kit, so a visitor without a kit sees no local network prompt ([SENSORS.md](SENSORS.md#when-the-app-connects-to-the-bridge)).
 
-## Authoring endpoint: limits and build
+## Function bundles
 
-`/api/author` drafts a manifest with a hosted model, then runs the compiler on the draft and returns its report with it. Safeguards, all set through the environment variables above:
-
-- `AUTHORING_OFF=1` switches it off; without `ANTHROPIC_API_KEY` it reports itself unavailable. Either way the Studio falls back to manual authoring.
-- `AUTHORING_DAILY_CAP_USD` (default 2) caps spend per server instance per UTC day, reserving each call's worst case before it starts. Serverless platforms can run several instances at once, so this is a safety net, not the real ceiling. **The real cap is the spend limit set on the API key at the provider.** Set that limit before adding the key.
-- Each client IP gets 10 drafts a minute and 60 a day (`AUTHORING_RATE_PER_MIN`, `AUTHORING_RATE_PER_DAY`). The IP is read from `x-vercel-forwarded-for`, which the Vercel edge sets and clients cannot supply.
-- Requests must be `application/json` (415 otherwise) and come from the site's own origin or one listed in `AUTHORING_ALLOWED_ORIGINS` (403 otherwise). Intents are capped at 1,000 characters. Only the teacher's intent, the station profile and the teacher's own base manifest are sent, with provenance and status removed first.
-
-The functions in `api/` import one bundled module, `api/_lib/handlers.mjs`, because the workspace packages are TypeScript that Node cannot load directly. Rebuild it after changing `packages/authoring`, `compiler`, `operators` or `protocol`:
+The functions in `api/` import bundled modules under `api/_lib/`, because the workspace packages are TypeScript that Node cannot load directly. `npm run build` rebuilds them; after changing `packages/labgen` or `packages/community` alone:
 
 ```
 node api/_build.mjs

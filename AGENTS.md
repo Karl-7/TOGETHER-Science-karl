@@ -12,20 +12,13 @@ TOGETHER Science is a lab platform: community labs, a Creator you talk to, a sta
 
 ## Repository map
 
-**Current** (routed in `apps/web/src/shell/App.tsx` or reached from it):
+Everything below is routed in `apps/web/src/shell/App.tsx` or reached from it:
 
-- `apps/web/src/`: `shell`, `creator` (Labs gallery `/community`, Creator `/create`, lab player `/lab/:id`), `player` and `course` (starter pack `/play/:id`), `experiences`, `props` (inputs), `sims/kit`, `state`, `design`, `i18n`, `offline`
-- `packages/`: `labspec`, `labgen`, plus `protocol`, `runtime`, `library`, `compiler`, `operators`, `units`, `scene`, which current code imports (directly or through each other)
-- `labs/*.json`, `api/create-lab.ts` (and `api/health.ts`), `bridge/` (sensor bridge), `registry/modules`
+- `apps/web/src/`: `shell`, `creator` (Labs gallery `/community`, Creator `/create`, lab player `/lab/:id`), `player` and `course` (starter pack `/play/:id`), `experiences`, `props` (inputs), `sims/kit` (canvas hooks), `state`, `design`, `i18n`, `offline`
+- `packages/`: `labspec`, `labgen`, `community`, plus `protocol`, `runtime`, `library`, `compiler`, `operators`, `units`, `scene`, which current code imports (directly or through each other)
+- `labs/*.json`, `api/create-lab.ts`, `api/labs.ts` (and `api/health.ts`), `bridge/` (sensor bridge), `registry/modules`
 
-**Retired** (not routed, kept for reference; each folder holds a `RETIRED.md`):
-
-- `apps/web/src/`: `atlas`, `classroom`, `compare`, `equations`, `evidence`, `kits`, `lab`, `library`, `print`, `studio`, `virtual`, `discovery`, `scene` (`lab/adapters.ts` and `library/data/manifests.ts` are still imported by current code and must keep working)
-- `packages/`: `planner`, `discovery`, `conformance`, `authoring`
-- `api/author.ts`
-- `docs/legacy/`: documents that describe the retired version
-
-Rule: new features go only into the current folders. Current code must not import from retired folders, and nothing new may start depending on them.
+The earlier version (Atlas, Studio, Library pages, Classroom, Kits, the planner, discovery, conformance and authoring packages, `api/author.ts`) was removed; its routes redirect to Home. It is in git history before the `port-cleanup` merge if you need it.
 
 ## Adding a lab
 

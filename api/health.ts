@@ -1,7 +1,7 @@
-// GET /api/health: liveness plus whether assisted authoring is available (never exposes secrets).
+// GET /api/health: liveness. Whether the lab assistant is available is GET /api/create-lab.
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { healthHttpHandler } from './_lib/handlers.mjs';
 
-export default function handler(req: VercelRequest, res: VercelResponse): void {
-  healthHttpHandler(req, res);
+export default function handler(_req: VercelRequest, res: VercelResponse): void {
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).json({ ok: true });
 }
