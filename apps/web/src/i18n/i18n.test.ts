@@ -7,6 +7,7 @@ import { statusMessages } from '../design/StatusLine';
 import { creatorMessages, localizeRuntime, runtimeMessages } from '../creator/messages';
 import { courseMessages } from '../course/messages';
 import { propsMessages } from '../props/messages';
+import { titrationMessages } from '../experiences/titration-3d/messages';
 
 const dict = defineDictionary(
   { 'a.hello': 'Hello {name}', 'a.period': 'Period {T}' },
@@ -67,6 +68,7 @@ describe('dictionaries', () => {
     ['runtime', runtimeMessages],
     ['course', courseMessages],
     ['props', propsMessages],
+    ['titration-3d', titrationMessages],
   ] as const)('%s has the same keys and no empty text in every locale', (_name, d) => {
     expect(Object.keys(d.sv).sort()).toEqual(Object.keys(d.en).sort());
     for (const v of [...Object.values(d.en), ...Object.values(d.sv)]) expect(v.trim()).not.toBe('');
@@ -74,7 +76,7 @@ describe('dictionaries', () => {
 
   it('keeps placeholders identical across locales', () => {
     const vars = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
-    for (const d of [shellMessages, common, designMessages, statusMessages, creatorMessages, runtimeMessages, courseMessages, propsMessages] as Dictionary[]) {
+    for (const d of [shellMessages, common, designMessages, statusMessages, creatorMessages, runtimeMessages, courseMessages, propsMessages, titrationMessages] as Dictionary[]) {
       for (const k of Object.keys(d.en)) expect(vars((d.sv as Record<string, string>)[k]!)).toEqual(vars(d.en[k]!));
     }
   });
