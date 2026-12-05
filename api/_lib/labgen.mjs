@@ -32970,8 +32970,8 @@ var init_client = __esm({
           const given = { apiKey, authToken, ...opts };
           const passed = CREDENTIAL_OPTIONS.filter((name) => given[name] != null);
           if (passed.length > 1) {
-            const list3 = (names) => names.map((name) => `\`${name}\``).join(", ");
-            throw new TypeError(`Pass at most one of ${list3(CREDENTIAL_OPTIONS)}. Received ${list3(passed)}.`);
+            const list2 = (names) => names.map((name) => `\`${name}\``).join(", ");
+            throw new TypeError(`Pass at most one of ${list2(CREDENTIAL_OPTIONS)}. Received ${list2(passed)}.`);
           }
           const [passedName] = passed;
           const env = passedName != null ? null : {
@@ -35368,7 +35368,7 @@ var ZodError = class _ZodError extends Error {
   get errors() {
     return this.issues;
   }
-  constructor(issues) {
+  constructor(issues2) {
     super();
     this.issues = [];
     this.addIssue = (sub) => {
@@ -35384,7 +35384,7 @@ var ZodError = class _ZodError extends Error {
       this.__proto__ = actualProto;
     }
     this.name = "ZodError";
-    this.issues = issues;
+    this.issues = issues2;
   }
   format(_mapper) {
     const mapper = _mapper || function(issue) {
@@ -35454,8 +35454,8 @@ var ZodError = class _ZodError extends Error {
     return this.flatten();
   }
 };
-ZodError.create = (issues) => {
-  const error = new ZodError(issues);
+ZodError.create = (issues2) => {
+  const error = new ZodError(issues2);
   return error;
 };
 
@@ -37845,7 +37845,7 @@ var ZodUnion = class extends ZodType {
       })).then(handleResults);
     } else {
       let dirty = void 0;
-      const issues = [];
+      const issues2 = [];
       for (const option of options) {
         const childCtx = {
           ...ctx,
@@ -37866,14 +37866,14 @@ var ZodUnion = class extends ZodType {
           dirty = { result, ctx: childCtx };
         }
         if (childCtx.common.issues.length) {
-          issues.push(childCtx.common.issues);
+          issues2.push(childCtx.common.issues);
         }
       }
       if (dirty) {
         ctx.common.issues.push(...dirty.ctx.common.issues);
         return dirty.result;
       }
-      const unionErrors = issues.map((issues2) => new ZodError(issues2));
+      const unionErrors = issues2.map((issues3) => new ZodError(issues3));
       addIssueToContext(ctx, {
         code: ZodIssueCode.invalid_union,
         unionErrors
@@ -39137,60 +39137,42 @@ var coerce = {
 var NEVER = INVALID;
 
 // packages/labgen/src/plan/plan.ts
-var PLAN_LIMITS = { nodes: 14, nodeText: 80 };
-var NODE_KINDS = ["start", "do", "sense", "show", "decide", "end"];
 var MAX_PARTS = Math.max(...BOARDS.map((b) => b.ports.length));
 var optional = (t) => external_exports.preprocess((v) => v === "" || v === null ? void 0 : v, t.optional());
 var text = external_exports.string().trim().min(1);
-var PlanNode = external_exports.object({ id: text, text: text.max(PLAN_LIMITS.nodeText), kind: external_exports.enum(NODE_KINDS) });
-var PlanEdge = external_exports.object({ from: text, to: text, label: optional(text.max(PLAN_LIMITS.nodeText)) });
 var PlanPart = external_exports.object({ module: external_exports.enum(MODULE_IDS), purpose: text });
 var PlanSchema = external_exports.object({
   title: text.max(LIMITS.titleChars),
   goal: text,
   board: optional(external_exports.enum(BOARD_IDS)),
-  flow: external_exports.object({ nodes: external_exports.array(PlanNode).max(PLAN_LIMITS.nodes), edges: external_exports.array(PlanEdge) }),
   parts: external_exports.array(PlanPart).max(MAX_PARTS)
-}).superRefine((plan, ctx) => {
-  const issue = (path4, message) => ctx.addIssue({ code: external_exports.ZodIssueCode.custom, path: path4, message });
-  const ids = /* @__PURE__ */ new Set();
-  plan.flow.nodes.forEach((n, i) => {
-    if (ids.has(n.id)) issue(["flow", "nodes", i, "id"], `duplicate node id "${n.id}"`);
-    ids.add(n.id);
-  });
-  const starts = plan.flow.nodes.filter((n) => n.kind === "start").length;
-  if (starts !== 1) issue(["flow", "nodes"], `needs exactly one start node, found ${starts}`);
-  plan.flow.edges.forEach((e, i) => {
-    if (!ids.has(e.from)) issue(["flow", "edges", i, "from"], `unknown node "${e.from}"`);
-    if (!ids.has(e.to)) issue(["flow", "edges", i, "to"], `unknown node "${e.to}"`);
-  });
-  plan.flow.nodes.forEach((n, i) => {
-    const out = plan.flow.edges.filter((e) => e.from === n.id).length;
-    if (n.kind === "decide" && out < 2) issue(["flow", "nodes", i], `decide node "${n.id}" needs at least two outgoing edges, found ${out}`);
-  });
 });
+var PlanTurnSchema = PlanSchema.extend({ reply: text });
+var issues = (e) => e.issues.map((i) => `${i.path.join(".") || "plan"}: ${i.message}`);
 function checkPlan(raw) {
   const r = PlanSchema.safeParse(raw);
-  if (r.success) return { ok: true, plan: r.data };
-  return { ok: false, errors: r.error.issues.map((i) => `${i.path.join(".") || "plan"}: ${i.message}`) };
+  return r.success ? { ok: true, plan: r.data } : { ok: false, errors: issues(r.error) };
+}
+function checkPlanTurn(raw) {
+  const r = PlanTurnSchema.safeParse(raw);
+  if (!r.success) return { ok: false, errors: issues(r.error) };
+  const { reply, ...plan } = r.data;
+  return { ok: true, reply, plan };
 }
 var planBoard = (plan) => plan.board ?? DEFAULT_BOARD;
 function plannedInputKinds(plan) {
   return [...new Set(plan.parts.flatMap((p) => moduleById(p.module)?.senses ?? []))];
 }
+var ChatLineSchema = external_exports.object({ role: external_exports.enum(["teacher", "assistant"]), text });
 var obj2 = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 var str2 = { type: "string" };
 var oneOf2 = (values) => ({ type: "string", enum: [...values] });
-var list2 = (items) => ({ type: "array", items });
 var PLAN_OUTPUT_SCHEMA = obj2({
+  reply: str2,
   title: str2,
   goal: str2,
   board: oneOf2(["", ...BOARD_IDS]),
-  flow: obj2({
-    nodes: list2(obj2({ id: str2, text: str2, kind: oneOf2(NODE_KINDS) })),
-    edges: list2(obj2({ from: str2, to: str2, label: str2 }))
-  }),
-  parts: list2(obj2({ module: oneOf2(MODULE_IDS), purpose: str2 }))
+  parts: { type: "array", items: obj2({ module: oneOf2(MODULE_IDS), purpose: str2 }) }
 });
 
 // packages/labgen/src/plan/ports.ts
@@ -39246,58 +39228,45 @@ var moduleLines = ATECH_MODULES.map((m) => {
   return `- ${m.id} (${m.ports} ${m.ports === 1 ? "port" : "ports"}): ${m.name}. ${m.about}${input}`;
 }).join("\n");
 var boardLines = [...BOARDS].sort((a, b) => a.ports.length - b.ports.length).map((b) => `- ${b.id}: ${b.name}, ${b.ports.length} module ports, room for at most ${pairCapacity(b)} two-port modules.`).join("\n");
-var PLAN_SYSTEM_PROMPT = `You plan hands-on science experiments for school classes that use the Atech kit: a microcontroller board with numbered ports and plug-in modules (sensors, buttons, knobs, displays, lights, speakers, motors). A teacher describes an experiment, often spoken, informal and brief. You analyse it and reply with a plan the teacher checks before anything is built. After the teacher approves it, software builds a lab page from the plan: an animated scene on screen that follows one live input from the board, with a few readouts; the board's own displays, lights and speaker can show results too.
+var PLAN_SYSTEM_PROMPT = `You help teachers set up hands-on science experiments for school classes that use the Atech kit: a microcontroller board with numbered ports and plug-in modules (sensors, buttons, knobs, displays, lights, speakers, motors). You talk with the teacher, who usually speaks, informally and briefly, until you both know what the class will do and which modules go on the board. Your reply is read aloud to the teacher. When the teacher is happy, software builds a lab page from the plan: an animated scene on screen that follows one live input from the board, with a few readouts; the board's own screen, lights and speaker can show results too.
 
 # Modules (id, ports it takes, what it is)
 ${moduleLines}
 
 # Boards
 ${boardLines}
-A two-port module needs two adjacent ports. Software assigns the ports; you only choose the board.
+A two-port module needs two adjacent ports. Software assigns the ports and shows the teacher where each module goes; you only choose the board.
 
-# Plan
-- title: a short name for the experiment.
+# Each turn
+Reply with one JSON object:
+- reply: what you say to the teacher, one to three short spoken sentences in English. Ask the one question that matters most when something is unclear (what the students measure, what the board should show, how many of something); otherwise sum up the setup in plain words and say the lab can be opened. No lists, no markdown, no em dashes, no exclamation marks.
+- title: a short name for the experiment, a working title while it is still open.
 - goal: one or two sentences: what the class finds out and how.
 - board: the smallest board that holds every part, or "" to use the ${DEFAULT_BOARD} board.
-- flow: a flowchart of the lesson as the class lives it. nodes (at most ${PLAN_LIMITS.nodes}) in the order the class meets them, each { id, text, kind }. id is short (n1, n2, ...). text is at most ${PLAN_LIMITS.nodeText} characters of plain classroom language. kind is one of ${NODE_KINDS.join(", ")}: start (exactly one, the first node), do (what the students do), sense (what a module measures), show (what the page or the board shows: screen, lights, sound), decide (a question whose answer picks the next step), end.
-- edges: { from, to, label } between node ids. label is "" except on the branches of a decide node, which has at least two outgoing edges labelled with the answers. A loop back to an earlier step is allowed, for example to repeat a measurement.
-- parts: one entry per physical module (two buttons are two entries), each { module, purpose } with the module id and what it does in this experiment in a few words. Use only modules from the list. Include every module the flowchart senses or shows with, and nothing it does not use. When the lab page follows a measured quantity, include the module whose live input is that quantity.
-
-# Revising
-When the message gives the current plan and the teacher's feedback, return the whole revised plan: change what the feedback asks for and what it implies, and keep the rest.
-
-# Style
-Plain sentences, no em dashes, no exclamation marks. Write the title, goal, node text, edge labels and purposes in the language the teacher used.
+- parts: the plan so far, one entry per physical module (two buttons are two entries), each { module, purpose } with the module id and what it does in this experiment in a few words. Use only modules from the list. Include every module the experiment senses or shows with, and nothing it does not use. When the lab page follows a measured quantity, include the module whose live input is that quantity. Keep the parts the teacher agreed to unless they ask for a change.
+Write title, goal and purposes in English too.
 
 # Output
-Reply with only the JSON object { title, goal, board, flow: { nodes, edges }, parts }.`;
-function buildPlanMessage(prompt) {
-  return `The teacher's request (it may be spoken, informal or brief; interpret it sensibly):
-${prompt}
-
-Reply with the plan.`;
-}
-function buildRevisePlanMessage(feedback, plan) {
-  return `Here is the current plan:
-${JSON.stringify(plan)}
-
-The teacher's feedback (it may be spoken, informal or brief; interpret it sensibly):
-${feedback}
-
-Reply with the whole revised plan.`;
+Reply with only the JSON object { reply, title, goal, board, parts }.`;
+function buildPlanMessage(said, history, plan) {
+  const parts = [];
+  if (history.length) parts.push(`The conversation so far:
+${history.map((l) => `${l.role === "teacher" ? "Teacher" : "You"}: ${l.text}`).join("\n")}`);
+  if (plan) parts.push(`The current plan:
+${JSON.stringify(plan)}`);
+  parts.push(`The teacher now says (it may be spoken, informal or brief; interpret it sensibly):
+${said}`);
+  parts.push("Reply with the JSON object for this turn.");
+  return parts.join("\n\n");
 }
 function buildPlanRepairMessage(errors) {
-  return `That plan did not pass the checks:
+  return `That reply did not pass the checks:
 ${errors.map((e) => `- ${e}`).join("\n")}
 
-Return the complete corrected plan as one JSON object.`;
+Return the complete corrected JSON object.`;
 }
 function planBrief(plan) {
-  const lines = [`The teacher approved this plan. Build the lab so it follows it.`, `Plan: ${plan.title}. ${plan.goal}`, "Steps:"];
-  for (const n of plan.flow.nodes) {
-    const out = plan.flow.edges.filter((e) => e.from === n.id).map((e) => e.label ? `${e.to} (${e.label})` : e.to);
-    lines.push(`- ${n.id} [${n.kind}] ${n.text}${out.length ? ` -> ${out.join(", ")}` : ""}`);
-  }
+  const lines = [`The teacher agreed this plan. Build the lab so it follows it.`, `Plan: ${plan.title}. ${plan.goal}`];
   const board = planBoard(plan);
   const ports = assignPorts(board, plan.parts);
   lines.push(`Modules on the ${boardById(board)?.name ?? board}:`);
@@ -39307,7 +39276,6 @@ function planBrief(plan) {
   });
   const kinds = plannedInputKinds(plan);
   if (kinds.length) lines.push(`The lab's input.kind must be ${kinds.length === 1 ? kinds[0] : `one of ${kinds.join(", ")}`}: what the planned sensor measures.`);
-  lines.push("Show in the scene and readouts what the sense and show steps describe.");
   return lines.join("\n");
 }
 
@@ -39470,18 +39438,18 @@ var RateLimiter = class {
   take(key) {
     const t = this.now();
     const dayAgo = t - 864e5;
-    const list3 = (this.hits.get(key) ?? []).filter((h) => h > dayAgo);
-    const lastMinute = list3.filter((h) => h > t - 6e4);
+    const list2 = (this.hits.get(key) ?? []).filter((h) => h > dayAgo);
+    const lastMinute = list2.filter((h) => h > t - 6e4);
     if (lastMinute.length >= this.perMinute) {
-      this.hits.set(key, list3);
+      this.hits.set(key, list2);
       return Math.max(1, Math.ceil((lastMinute[0] + 6e4 - t) / 1e3));
     }
-    if (list3.length >= this.perDay) {
-      this.hits.set(key, list3);
-      return Math.max(1, Math.ceil((list3[0] + 864e5 - t) / 1e3));
+    if (list2.length >= this.perDay) {
+      this.hits.set(key, list2);
+      return Math.max(1, Math.ceil((list2[0] + 864e5 - t) / 1e3));
     }
-    list3.push(t);
-    this.hits.set(key, list3);
+    list2.push(t);
+    this.hits.set(key, list2);
     if (this.hits.size > 1e4) {
       for (const [k, v] of this.hits) if (!v.some((h) => h > dayAgo)) this.hits.delete(k);
     }
@@ -39875,21 +39843,31 @@ function parseRequest(body) {
   if (b.mode !== void 0 && b.mode !== "plan") return bad('"mode" is "plan" or left out.');
   const mode = b.mode === "plan" ? "plan" : void 0;
   let plan;
-  if (b.plan !== void 0 && b.plan !== null) {
+  let history;
+  const given = (v) => v !== void 0 && v !== null;
+  if (given(b.plan) || given(b.history)) {
     let size2 = 0;
     try {
-      size2 = JSON.stringify(b.plan).length;
+      size2 = JSON.stringify([b.plan ?? null, b.history ?? null]).length;
     } catch {
-      return bad("The plan is not valid JSON.");
+      return bad("The plan or the conversation is not valid JSON.");
     }
-    if (size2 > MAX_REFINE_JSON_CHARS) return bad("The plan is too large.");
+    if (size2 > MAX_REFINE_JSON_CHARS) return bad("The conversation is too long. Start over or open the lab.");
+  }
+  if (given(b.plan)) {
     const checked2 = checkPlan(b.plan);
     if (!checked2.ok) return { ...bad("The plan did not pass the checks."), errors: checked2.errors.slice(0, 20) };
     plan = checked2.plan;
   }
+  if (given(b.history)) {
+    if (mode !== "plan") return bad('"history" belongs to plan mode.');
+    const lines = ChatLineSchema.array().safeParse(b.history);
+    if (!lines.success) return bad('"history" is a list of {role: "teacher" | "assistant", text}.');
+    history = lines.data;
+  }
   if (mode === "plan" || plan) {
-    if (b.refine !== void 0 && b.refine !== null) return bad('A plan is for a new lab: leave out "refine".');
-    return { prompt, mode, plan };
+    if (given(b.refine)) return bad('A plan is for a new lab: leave out "refine".');
+    return { prompt, mode, plan, history };
   }
   if (b.refine === void 0 || b.refine === null) return { prompt };
   let size = 0;
@@ -40035,7 +40013,7 @@ async function runJob(req, cfg, env, state, ctx, emit) {
   const checkLab = (doc) => {
     const c = validateLabSpec(finish(doc, req.refine));
     if (!c.ok || kinds.length === 0 || kinds.includes(c.spec.input.kind)) return c;
-    return { ok: false, errors: [`input.kind: the approved plan's sensors measure ${kinds.join(" or ")}, not ${c.spec.input.kind}`] };
+    return { ok: false, errors: [`input.kind: the agreed plan's sensors measure ${kinds.join(" or ")}, not ${c.spec.input.kind}`] };
   };
   try {
     let snippets = [];
@@ -40199,8 +40177,8 @@ async function runJob(req, cfg, env, state, ctx, emit) {
 async function runPlanJob(req, cfg, env, state, ctx, emit) {
   const { secrets, deadline, safeEmit, takeCall, params, callModel, debug, close } = openSession(cfg, env, state, ctx, emit);
   try {
-    safeEmit({ type: "status", text: req.plan ? "Revising the plan" : "Analysing the request" });
-    const messages = [{ role: "user", content: req.plan ? buildRevisePlanMessage(req.prompt, req.plan) : buildPlanMessage(req.prompt) }];
+    safeEmit({ type: "status", text: "Thinking it through" });
+    const messages = [{ role: "user", content: buildPlanMessage(req.prompt, req.history ?? [], req.plan) }];
     let useFormat = true;
     let repaired = false;
     let errors = [];
@@ -40219,8 +40197,11 @@ async function runPlanJob(req, cfg, env, state, ctx, emit) {
       if (msg.stop_reason === "refusal") return fail(422, DECLINED);
       const text2 = readText(msg);
       const raw = parseOutput(text2);
-      const checked = checkPlan(raw);
-      if (checked.ok) return { status: 200, body: { plan: checked.plan, ports: assignPorts(planBoard(checked.plan), checked.plan.parts) } };
+      const checked = checkPlanTurn(raw);
+      if (checked.ok) {
+        const { reply, plan } = checked;
+        return { status: 200, body: { reply, plan, ports: assignPorts(planBoard(plan), plan.parts) } };
+      }
       errors = raw === void 0 ? ["plan: the reply was not a JSON object"] : checked.errors;
       if (debug) console.log(`labgen: plan failed the checks (${errors.length}): ${errors.slice(0, 3).join(" | ")}`);
       if (repaired || msg.stop_reason === "max_tokens") break;
