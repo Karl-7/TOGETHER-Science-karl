@@ -1,15 +1,13 @@
-// The plan a teacher checks before a lab is built: a flowchart of the lesson, the board with each module in its
-// port, and the parts list with counts. Ports come from assignPorts (code), never from the model.
-import { useMemo } from 'react';
-import { Hammer, RotateCcw } from 'lucide-react';
-import {
-  BOARDS, assignPorts, moduleById, partCounts, planBoard, NODE_KINDS,
-  type BoardDef, type BoardId, type NodeKind, type Plan, type PortsResult,
-} from '@together/labgen/plan';
-import { Button, Segmented } from '../design';
+// Planning a new lab: the conversation with the lab assistant, then how to install the modules on the board (each
+// module in its port) and the parts list with counts. Ports come from assignPorts (code), never from the model.
+import { useEffect, useMemo, useRef } from 'react';
+import { ArrowUpRight, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { BOARDS, assignPorts, moduleById, partCounts, planBoard, type BoardDef, type BoardId, type Plan, type PortsResult } from '@together/labgen/plan';
+import { Button, IconButton, Segmented } from '../design';
 import { useT } from '../i18n';
 import { creatorMessages } from './messages';
-import { LABEL_FONT, LINE_H, layoutFlow, wrapText, type FlowBox } from './flowLayout';
+import type { ChatTurn } from './planFlow';
+import { SPEECH_LANG } from './useSpeech';
 
 /** A module's name without the part number in brackets. */
 const shortName = (id: string) => (moduleById(id)?.name ?? id).split(' (')[0]!;
@@ -18,73 +16,118 @@ const slot = (port: string) => port.replace(/^port_/, '');
 /** Ports the board's name counts: module ports plus reserved ones. */
 const portCount = (b: BoardDef) => b.ports.length + b.reserved.length;
 
-export interface PlanViewProps {
-  plan: Plan;
-  onBoard: (board: BoardId) => void;
-  onBuild: () => void;
-  onStartOver: () => void;
-  /** A plan or a build is on its way: the actions wait. */
-  busy?: boolean;
+/** Module names in a port cell: font size, and the width of an average Latin character in ems. */
+const LABEL_FONT = 11;
+const CHAR_EM = 0.56;
+
+/** Break text at spaces into lines of at most `chars` characters (a longer word keeps its own line). */
+export function wrapWords(text: string, chars: number): string[] {
+  const lines: string[] = [];
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const last = lines[lines.length - 1];
+    if (last !== undefined && (last + ' ' + word).length <= chars) lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
+  }
+  return lines.length ? lines : [''];
 }
 
-export function PlanView({ plan, onBoard, onBuild, onStartOver, busy }: PlanViewProps) {
+export interface PlanChatProps {
+  turns: ChatTurn[];
+  plan: Plan | null;
+  /** The assistant is answering. */
+  thinking: boolean;
+  /** The lab is being built: everything waits. */
+  building: boolean;
+  muted: boolean;
+  /** Offer the mute toggle (the browser can speak). */
+  canSpeak: boolean;
+  onMute: (muted: boolean) => void;
+  onBoard: (board: BoardId) => void;
+  onOpen: () => void;
+  onStartOver: () => void;
+}
+
+export function PlanChat({ turns, plan, thinking, building, muted, canSpeak, onMute, onBoard, onOpen, onStartOver }: PlanChatProps) {
+  const t = useT(creatorMessages);
+  const end = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [turns.length, thinking]);
+  const waiting = thinking || building;
+  return (
+    <article className="pc" aria-label={t('plan.eyebrow')}>
+      <header className="pc-head">
+        <div className="pc-head__text">
+          <p className="pv-eyebrow">{t('plan.eyebrow')}</p>
+          <h2 className="pv-title">{plan?.title ?? t('studio.newLab')}</h2>
+          {plan && <p className="pv-goal">{plan.goal}</p>}
+        </div>
+        <div className="pc-head__actions">
+          {canSpeak && (
+            <IconButton
+              label={muted ? t('plan.unmute') : t('plan.mute')}
+              icon={muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+              aria-pressed={muted}
+              onClick={() => onMute(!muted)}
+            />
+          )}
+          <Button variant="secondary" icon={<RotateCcw size={16} />} disabled={building} onClick={onStartOver}>
+            {t('plan.startOver')}
+          </Button>
+          <Button variant="primary" iconEnd={<ArrowUpRight size={16} />} disabled={!plan || waiting} onClick={onOpen}>
+            {t('plan.open')}
+          </Button>
+        </div>
+      </header>
+      <ol className="pc-chat" aria-label={t('plan.chatLabel')} aria-live="polite">
+        {turns.map((turn) => (
+          <li key={turn.id} className="pc-line" data-role={turn.role} data-state={turn.state} lang={turn.role === 'assistant' ? SPEECH_LANG : undefined}>
+            <span className="visually-hidden">{turn.role === 'teacher' ? t('plan.you') : t('plan.assistant')}: </span>
+            {turn.text}
+          </li>
+        ))}
+        {thinking && (
+          <li className="pc-line pc-line--typing" data-role="assistant" aria-label={t('plan.thinking')}>
+            <span />
+            <span />
+            <span />
+          </li>
+        )}
+        <li ref={end} className="pc-end" aria-hidden="true" />
+      </ol>
+      {plan && <BoardInstall plan={plan} onBoard={onBoard} busy={waiting} />}
+    </article>
+  );
+}
+
+/** Which module goes in which port of the plan's board, and the parts with counts. */
+export function BoardInstall({ plan, onBoard, busy }: { plan: Plan; onBoard: (board: BoardId) => void; busy?: boolean }) {
   const t = useT(creatorMessages);
   const boardId = planBoard(plan);
   const board = BOARDS.find((b) => b.id === boardId)!;
   const ports = useMemo(() => assignPorts(boardId, plan.parts), [boardId, plan.parts]);
   return (
-    <article className="pv" aria-label={t('plan.eyebrow')}>
-      <header className="pv-head">
-        <div className="pv-head__text">
-          <p className="pv-eyebrow">{t('plan.eyebrow')}</p>
-          <h2 className="pv-title">{plan.title}</h2>
-          <p className="pv-goal">{plan.goal}</p>
+    <div className="pv-body">
+      <section className="pv-card">
+        <div className="pv-card__head">
+          <h3 className="pv-h">{t('plan.board')}</h3>
+          <Segmented
+            size="sm"
+            label={t('plan.boardPick')}
+            value={boardId}
+            onChange={(v) => onBoard(v)}
+            options={[...BOARDS].sort((a, b) => portCount(a) - portCount(b)).map((b) => ({ value: b.id, label: t('plan.boardShort', { n: String(portCount(b)) }), disabled: busy }))}
+          />
         </div>
-        <div className="pv-head__actions">
-          <Button variant="secondary" icon={<RotateCcw size={16} />} disabled={busy} onClick={onStartOver}>
-            {t('plan.startOver')}
-          </Button>
-          <Button variant="primary" icon={<Hammer size={16} />} disabled={busy} onClick={onBuild}>
-            {t('plan.build')}
-          </Button>
-        </div>
-      </header>
-      <div className="pv-body">
-        <section className="pv-card pv-card--flow">
-          <h3 className="pv-h">{t('plan.flow')}</h3>
-          <FlowChart flow={plan.flow} />
-          <ul className="pv-legend" aria-label={t('plan.legend')}>
-            {NODE_KINDS.filter((k) => k !== 'start' && k !== 'end').map((k) => (
-              <li key={k} data-kind={k}>
-                <span className="pv-legend__swatch" aria-hidden="true" />
-                {t(`plan.kind.${k}`)}
-              </li>
-            ))}
-          </ul>
-        </section>
-        <div className="pv-side">
-          <section className="pv-card">
-            <div className="pv-card__head">
-              <h3 className="pv-h">{t('plan.board')}</h3>
-              <Segmented
-                size="sm"
-                label={t('plan.boardPick')}
-                value={boardId}
-                onChange={(v) => onBoard(v)}
-                options={[...BOARDS].sort((a, b) => portCount(a) - portCount(b)).map((b) => ({ value: b.id, label: t('plan.boardShort', { n: String(portCount(b)) }), disabled: busy }))}
-              />
-            </div>
-            <p className="pv-board-name">{board.name}</p>
-            {!ports.ok && <NoFit ports={ports} onBoard={onBoard} />}
-            <BoardDiagram board={board} ports={ports} />
-          </section>
-          <section className="pv-card">
-            <h3 className="pv-h">{t('plan.parts')}</h3>
-            <PartsList plan={plan} ports={ports} board={board} />
-          </section>
-        </div>
-      </div>
-    </article>
+        <p className="pv-board-name">{board.name}</p>
+        {!ports.ok && <NoFit ports={ports} onBoard={onBoard} />}
+        <BoardDiagram board={board} ports={ports} />
+      </section>
+      <section className="pv-card">
+        <h3 className="pv-h">{t('plan.parts')}</h3>
+        <PartsList plan={plan} ports={ports} board={board} />
+      </section>
+    </div>
   );
 }
 
@@ -102,62 +145,6 @@ function NoFit({ ports, onBoard }: { ports: Extract<PortsResult, { ok: false }>;
           {t('plan.useBoard', { board: fits.name })}
         </Button>
       )}
-    </div>
-  );
-}
-
-function boxShape(b: FlowBox) {
-  const { x, y, w, h } = b;
-  if (b.kind === 'decide') {
-    const k = Math.min(18, h / 2);
-    return <polygon points={`${x + k},${y} ${x + w - k},${y} ${x + w},${y + h / 2} ${x + w - k},${y + h} ${x + k},${y + h} ${x},${y + h / 2}`} />;
-  }
-  const r = b.kind === 'start' || b.kind === 'end' ? h / 2 : 8;
-  return <rect x={x} y={y} width={w} height={h} rx={r} ry={r} />;
-}
-
-export function FlowChart({ flow }: { flow: Plan['flow'] }) {
-  const t = useT(creatorMessages);
-  const layout = useMemo(() => layoutFlow(flow), [flow]);
-  const m = 6;
-  return (
-    <div className="pv-flow">
-      <svg
-        className="pv-flow__svg"
-        viewBox={`${-m} ${-m} ${layout.width + 2 * m} ${layout.height + 2 * m}`}
-        width={layout.width + 2 * m}
-        role="img"
-        aria-label={t('plan.flowLabel')}
-      >
-        <defs>
-          <marker id="pv-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0,0 L10,5 L0,10 z" className="pv-arrowhead" />
-          </marker>
-        </defs>
-        {layout.arrows.map((a, i) => (
-          <polyline key={`e${i}`} className="pv-edge" data-back={a.back || undefined} points={a.points.map((p) => p.join(',')).join(' ')} markerEnd="url(#pv-arrow)" />
-        ))}
-        {layout.boxes.map((b) => (
-          <g key={b.id} className="pv-node" data-kind={b.kind}>
-            <title>{`${t(`plan.kind.${b.kind}` as `plan.kind.${NodeKind}`)}: ${b.lines.join(' ')}`}</title>
-            {boxShape(b)}
-            <text x={b.x + b.w / 2} y={b.y + b.h / 2 - ((b.lines.length - 1) * LINE_H) / 2} dominantBaseline="central" textAnchor="middle">
-              {b.lines.map((l, i) => (
-                <tspan key={i} x={b.x + b.w / 2} dy={i === 0 ? 0 : LINE_H}>
-                  {l}
-                </tspan>
-              ))}
-            </text>
-          </g>
-        ))}
-        {layout.arrows.map((a, i) =>
-          a.label ? (
-            <text key={`l${i}`} className="pv-edge-label" x={a.labelAt[0]} y={a.labelAt[1]} textAnchor={a.labelAnchor} dominantBaseline="central" fontSize={LABEL_FONT}>
-              {a.label}
-            </text>
-          ) : null,
-        )}
-      </svg>
     </div>
   );
 }
@@ -195,7 +182,7 @@ export function BoardDiagram({ board, ports }: { board: BoardDef; ports: PortsRe
       : spots.map((s) => rect(s.r, s.c));
     const name = shortName(p.module);
     return boxes.map((bx, k) => {
-      const lines = wrapText(name, (bx.w - 10) / 11).slice(0, 2);
+      const lines = wrapWords(name, (bx.w - 10) / (LABEL_FONT * CHAR_EM)).slice(0, 2);
       return (
         <g key={`m${i}-${k}`} className="pv-port pv-port--used" data-module={p.module}>
           <title>{`${p.ports.map(slot).join('+')}: ${moduleById(p.module)?.name ?? p.module}`}</title>
@@ -265,6 +252,7 @@ function PartsList({ plan, ports, board }: { plan: Plan; ports: PortsResult; boa
       : '';
   return (
     <>
+      {counts.length === 0 && <p className="pv-total">{t('plan.noParts')}</p>}
       <ul className="pv-parts">
         {counts.map((c) => (
           <li key={c.module} className="pv-part">

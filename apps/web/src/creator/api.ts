@@ -1,14 +1,14 @@
 // Client for POST /api/create-lab. The answer streams as one JSON event per line (NDJSON or SSE `data:` lines):
 // status text, partial specs while the lab is written, then the finished spec and its sources. In plan mode the
-// finished event carries a plan instead, checked here with the server's own rules.
-import { checkPlan, type Plan } from '@together/labgen/plan';
+// finished event carries the assistant's reply and the plan so far instead, checked here with the server's own rules.
+import { checkPlanTurn, type ChatLine, type Plan } from '@together/labgen/plan';
 import { sanitizePartialLabSpec, validateLabSpec, type LabSpec } from './spec';
 import type { LabSource } from './store';
 
 export type CreateEvent =
   | { type: 'status'; text: string }
   | { type: 'partial'; spec: unknown }
-  | { type: 'done'; spec?: unknown; sources?: LabSource[]; plan?: unknown }
+  | { type: 'done'; spec?: unknown; sources?: LabSource[]; plan?: unknown; reply?: unknown }
   | { type: 'error'; error: string; message?: string };
 
 export type FailureKind = 'unavailable' | 'error' | 'invalid';
@@ -32,9 +32,18 @@ export interface CreateRequest {
 }
 
 export interface PlanRequest {
+  /** What the teacher just said. */
   prompt: string;
-  /** The plan to revise with the feedback in `prompt`. */
+  /** The conversation before it. */
+  history?: ChatLine[];
+  /** The plan so far. */
   plan?: Plan;
+}
+
+/** The assistant's answer to one turn: what it says and the plan so far. */
+export interface PlanTurn {
+  reply: string;
+  plan: Plan;
 }
 
 export interface CreateHandlers {
@@ -158,13 +167,15 @@ export function createLab(req: CreateRequest, h: CreateHandlers = {}): Promise<C
   return post(body, h, (ev) => finish(ev.spec, ev.sources));
 }
 
-/** Ask for a plan, or for a revision of `plan` with the feedback in `prompt`. Resolves with a checked plan. */
-export async function requestPlan(req: PlanRequest, h: CreateHandlers = {}): Promise<Plan> {
+/** One turn of the planning conversation. Resolves with a checked reply and plan. */
+export async function requestPlan(req: PlanRequest, h: CreateHandlers = {}): Promise<PlanTurn> {
+  const body = { prompt: req.prompt, mode: 'plan', ...(req.history?.length ? { history: req.history } : {}), ...(req.plan ? { plan: req.plan } : {}) };
   try {
-    return await post(req.plan ? { prompt: req.prompt, mode: 'plan', plan: req.plan } : { prompt: req.prompt, mode: 'plan' }, h, (ev) => {
-      const r = checkPlan(ev.plan);
+    return await post(body, h, (ev) => {
+      const plan = ev.plan && typeof ev.plan === 'object' ? ev.plan : {};
+      const r = checkPlanTurn({ ...plan, reply: ev.reply });
       if (!r.ok) throw new CreateLabError('invalid', 'The plan that came back did not pass the checks.', r.errors.slice(0, 6));
-      return r.plan;
+      return { reply: r.reply, plan: r.plan };
     });
   } catch (e) {
     // There is no plan without the server: say so plainly rather than make one up.

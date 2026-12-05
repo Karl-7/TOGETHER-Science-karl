@@ -1,7 +1,8 @@
 // Build a lab by describing it, then shape it by asking for changes. Creators only; others see the pitch.
-// A new lab starts as a plan (flowchart, parts, board ports) that the teacher revises until pressing "Build it".
+// A new lab starts as a conversation with the lab assistant (replies read aloud) that settles which modules go in
+// which port; "Open the lab" builds it, saves it and opens it in the lab player.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useStore } from 'zustand';
 import { ArrowUpRight, Check, ExternalLink, Info, Link2, MoreHorizontal, PencilLine, Redo2, Undo2 } from 'lucide-react';
 import { Button, IconButton, Sheet, useCompact } from '../design';
@@ -15,9 +16,10 @@ import { validateLabSpec, type LabControl, type LabReadout, type LabSpec } from 
 import { useCreatorStore, type LabSource } from './store';
 import { FEATURED_LABS } from './featured';
 import { useConversation, type Turn } from './useConversation';
-import { requestPlan } from './api';
+import { createLab, requestPlan } from './api';
 import { createPlanFlow } from './planFlow';
-import { PlanView } from './PlanView';
+import { PlanChat } from './PlanChat';
+import { useSpeak } from './useSpeak';
 import { shareUrl } from './share';
 import { cachedLab, canEditLab, CommunityError, publishLab, updateLab } from './community';
 import { StageFx, TypedText } from './StageFx';
@@ -83,8 +85,19 @@ export function Studio() {
   const t = useT(creatorMessages);
   const say = useRuntimeText();
   const conv = useConversation();
-  const [flow] = useState(() => createPlanFlow({ plan: requestPlan, build: ({ prompt, plan }) => conv.ask(prompt, { plan }) }));
+  const navigate = useNavigate();
+  const [flow] = useState(() =>
+    createPlanFlow({
+      plan: requestPlan,
+      // The lab is saved on this device, so the lab player can open it by id.
+      build: async (req, h) => {
+        const r = await createLab(req, h);
+        return useCreatorStore.getState().saveLab(r.spec, r.sources);
+      },
+    }),
+  );
   const pf = useStore(flow);
+  const voice = useSpeak();
   const compact = useCompact();
   const ref = useFitToViewport();
   const stage = useRef<HTMLDivElement>(null);
@@ -94,19 +107,34 @@ export function Studio() {
   const [origin, setOrigin] = useState<string>();
   const detailsGroup = useRef('');
   const shown = conv.shown;
-  // Planning: no lab yet and none being built, with a plan on screen or on its way.
-  const planning = !conv.spec && !conv.busy && (!!pf.plan || pf.busy);
+  // Planning: no lab on screen and the conversation about a new one has started.
+  const planning = !conv.spec && !conv.busy && pf.turns.length > 0;
   const empty = !conv.spec && !conv.busy && !shown && !planning;
-  const busy = conv.busy || pf.busy;
-  // Until there is a lab (or one is being built), the requests on record are the plan's.
-  const labTurns = !!conv.spec || conv.busy;
-  const turns = labTurns ? conv.turns : pf.turns;
+  // Work that the stage shows progress for: building or changing a lab.
+  const busy = conv.busy || pf.building;
   const failure = conv.failure ?? (conv.spec ? null : pf.failure);
   const dismiss = () => {
     conv.dismiss();
     pf.dismiss();
   };
-  const ask = (text: string) => void (conv.spec ? conv.ask(text) : pf.ask(text));
+  const ask = (text: string) => {
+    voice.stop();
+    void (conv.spec ? conv.ask(text) : pf.ask(text));
+  };
+  const open = async () => {
+    voice.stop();
+    const id = await pf.build();
+    if (id) navigate(`/lab/${encodeURIComponent(id)}`);
+  };
+
+  // Each new reply from the assistant is read aloud (unless muted).
+  const spoken = useRef(0);
+  const lastReply = [...pf.turns].reverse().find((x) => x.role === 'assistant');
+  useEffect(() => {
+    if (!lastReply || lastReply.id <= spoken.current) return;
+    spoken.current = lastReply.id;
+    voice.speak(lastReply.text);
+  }, [lastReply, voice]);
   const pick = (s: LabSpec) => {
     flow.getState().reset();
     setOrigin(s.id);
@@ -135,7 +163,7 @@ export function Studio() {
 
   // A request that failed goes back into the composer, ready to rephrase.
   const [refill, setRefill] = useState<{ text: string; n: number }>();
-  const lastTurn = turns[turns.length - 1];
+  const lastTurn = planning ? [...pf.turns].reverse().find((x) => x.role === 'teacher') : conv.turns[conv.turns.length - 1];
   useEffect(() => {
     if (failure && lastTurn?.state === 'failed') setRefill((r) => ({ text: lastTurn.text, n: (r?.n ?? 0) + 1 }));
   }, [failure, lastTurn]);
@@ -150,11 +178,11 @@ export function Studio() {
   }, [conv.busy, shown]);
 
   return (
-    <main ref={ref} className="cr cr--studio" data-empty={empty || undefined}>
-      {!empty && (
+    <main ref={ref} className="cr cr--studio" data-empty={empty || undefined} data-planning={planning || undefined}>
+      {!empty && !planning && (
         <StudioBar
           spec={conv.spec}
-          draftTitle={conv.draft?.title ?? pf.plan?.title}
+          draftTitle={conv.draft?.title}
           sources={conv.sources}
           remixOf={origin}
           busy={conv.busy}
@@ -180,14 +208,22 @@ export function Studio() {
           <Safe key={conv.busy ? 'draft' : `lab:${conv.spec?.id ?? ''}`} fallback={<div className="cr-skeleton" aria-hidden="true" />}>
             <LabCanvas spec={shown} animateNewObjects />
           </Safe>
-        ) : planning && pf.plan ? (
-          <div className="cr-plan" data-busy={pf.busy || undefined}>
-            <PlanView
+        ) : planning ? (
+          <div className="cr-plan" data-busy={pf.building || undefined}>
+            <PlanChat
+              turns={pf.turns}
               plan={pf.plan}
-              busy={busy || pf.building}
+              thinking={pf.busy}
+              building={pf.building}
+              muted={voice.muted}
+              canSpeak={voice.supported}
+              onMute={voice.setMuted}
               onBoard={pf.setBoard}
-              onBuild={() => void pf.build()}
-              onStartOver={pf.reset}
+              onOpen={() => void open()}
+              onStartOver={() => {
+                voice.stop();
+                pf.reset();
+              }}
             />
           </div>
         ) : busy ? (
@@ -213,13 +249,13 @@ export function Studio() {
           <>
             {conv.busy && <StageFx objects={conv.draft?.scene?.objects} host={stage} />}
             <span className="cr-stage__sweep" aria-hidden="true" />
-            <div className="cr-status" data-centered={(!shown && !(planning && pf.plan)) || undefined}>
+            <div className="cr-status" data-centered={(!shown && !planning) || undefined}>
               <p className="cr-status__line" role="status">
                 <span className="cr-spinner" aria-hidden="true" />
                 {conv.busy ? (
                   <TypedText text={conv.status ? say(conv.status) : t('studio.building')} />
                 ) : (
-                  <TypedText text={pf.status ? say(pf.status) : t('plan.analysing')} />
+                  <TypedText text={pf.status ? say(pf.status) : t('plan.building')} />
                 )}
               </p>
               {slow && !shown && <p className="cr-status__hint">{t('studio.slow')}</p>}
@@ -234,15 +270,16 @@ export function Studio() {
             {failure.kind === 'unavailable' && !conv.spec && <ExamplePicker onPick={pick} />}
           </FailureNote>
         )}
-        {turns.length > (labTurns ? 1 : 0) && <TurnLog turns={turns} />}
+        {!planning && conv.turns.length > 1 && <TurnLog turns={conv.turns} />}
         <AskBar
           size={empty ? 'hero' : 'dock'}
           onAsk={ask}
-          busy={busy || pf.building}
+          onListen={voice.stop}
+          busy={conv.busy || pf.busy || pf.building}
           showStatus={false}
           onCancel={conv.busy ? conv.cancel : pf.cancel}
           refill={refill}
-          placeholder={conv.spec ? t('studio.askChange') : pf.plan ? t('plan.feedback') : t('studio.describe')}
+          placeholder={conv.spec ? t('studio.askChange') : planning ? t('plan.feedback') : t('studio.describe')}
           autoFocus={!conv.spec && !compact}
         />
       </div>

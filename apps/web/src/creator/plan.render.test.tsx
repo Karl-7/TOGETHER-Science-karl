@@ -1,30 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Plan } from '@together/labgen/plan';
-import { PlanView } from './PlanView';
+import { PlanChat, type PlanChatProps } from './PlanChat';
 
 const noop = () => {};
 const kit: Plan = {
   title: 'Distance and sound',
   goal: 'Students move a hand towards the sensor and hear the pitch rise.',
-  flow: {
-    nodes: [
-      { id: 'n1', text: 'Start', kind: 'start' },
-      { id: 'n2', text: 'Move your hand towards the sensor', kind: 'do' },
-      { id: 'n3', text: 'The sensor measures the distance', kind: 'sense' },
-      { id: 'n4', text: 'The speaker plays a higher note', kind: 'show' },
-      { id: 'n5', text: 'Closer than 10 cm?', kind: 'decide' },
-      { id: 'n6', text: 'Write down the result', kind: 'end' },
-    ],
-    edges: [
-      { from: 'n1', to: 'n2' },
-      { from: 'n2', to: 'n3' },
-      { from: 'n3', to: 'n4' },
-      { from: 'n4', to: 'n5' },
-      { from: 'n5', to: 'n2', label: 'no' },
-      { from: 'n5', to: 'n6', label: 'yes' },
-    ],
-  },
   parts: [
     { module: 'button', purpose: 'Start' },
     { module: 'button', purpose: 'Stop' },
@@ -37,15 +19,33 @@ const kit: Plan = {
     { module: 'neopixel', purpose: 'Far light' },
   ],
 };
+const props = (over: Partial<PlanChatProps> = {}): PlanChatProps => ({
+  turns: [
+    { id: 1, role: 'teacher', text: 'Hand distance plays higher notes', state: 'done' },
+    { id: 2, role: 'assistant', text: 'The distance sensor goes in port 10 and the speaker in ports 5 and 6.', state: 'done' },
+  ],
+  plan: kit,
+  thinking: false,
+  building: false,
+  muted: false,
+  canSpeak: true,
+  onMute: noop,
+  onBoard: noop,
+  onOpen: noop,
+  onStartOver: noop,
+  ...over,
+});
 
-describe('plan view (render)', () => {
-  it('draws the flowchart, the 14-port board with every module in a port, and the parts with counts', () => {
-    const html = renderToStaticMarkup(<PlanView plan={kit} onBoard={noop} onBuild={noop} onStartOver={noop} />);
+describe('planning conversation (render)', () => {
+  it('shows the chat, the 14-port board with every module in a port, the parts with counts and Open the lab', () => {
+    const html = renderToStaticMarkup(<PlanChat {...props()} />);
     expect(html).toContain('Distance and sound');
-    expect(html).toContain('Build it');
-    expect(html).toContain('aria-label="Flowchart of the experiment"');
-    expect(html).toContain('Move your hand towards');
-    expect(html).toContain('>no</text>');
+    expect(html).toContain('Open the lab');
+    expect(html).toContain('Mute the voice');
+    expect(html).toContain('data-role="teacher"');
+    expect(html).toContain('data-role="assistant" data-state="done" lang="en-US"');
+    expect(html).toContain('speaker in ports 5 and 6');
+    expect(html).not.toContain('<polyline');
     expect(html).toContain('aria-label="Ports of the Atech 14-Port Board"');
     expect(html).toContain('USB-C');
     expect(html).toContain('Restart');
@@ -56,8 +56,15 @@ describe('plan view (render)', () => {
   });
 
   it('says why the parts do not fit and offers the smallest board that does', () => {
-    const html = renderToStaticMarkup(<PlanView plan={{ ...kit, board: '4port' }} onBoard={noop} onBuild={noop} onStartOver={noop} />);
+    const html = renderToStaticMarkup(<PlanChat {...props({ plan: { ...kit, board: '4port' } })} />);
     expect(html).toContain('These parts need 12 ports and this board has 3.');
     expect(html).toContain('Use the Atech 14-Port Board');
+  });
+
+  it('waits for the first reply without a board, and cannot open a lab yet', () => {
+    const html = renderToStaticMarkup(<PlanChat {...props({ plan: null, thinking: true, turns: [props().turns[0]!] })} />);
+    expect(html).toContain('The lab assistant is thinking');
+    expect(html).not.toContain('Ports of the');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Open the lab/);
   });
 });
