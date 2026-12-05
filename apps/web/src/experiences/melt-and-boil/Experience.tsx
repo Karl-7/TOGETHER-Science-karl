@@ -141,7 +141,6 @@ export default function Experience({ running }: ExperienceProps) {
             stir,
             bubbles: Math.max(boilStrength(sim.s), nucleation(sim.s)),
             time,
-            rand: Math.random(),
             event: sim.event,
           }),
         );

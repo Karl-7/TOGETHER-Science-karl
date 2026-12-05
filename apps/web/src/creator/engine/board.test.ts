@@ -84,11 +84,31 @@ describe('a lab board section', () => {
     expect(beeps).toEqual([false, false, false, true, false, false, false, true]);
   });
 
+  it('plays a once-sound each time its when turns true, never on the first frame, at its level and size', () => {
+    const s = lab({ board: { sounds: [{ effect: 'thud', when: 'input > 50', level: 'input / 100', size: '2' }] } });
+    const fb = labBoardFeedback(buildModel(s));
+    const got = [60, 60, 40, 60, 70, 40, 80].map((x) => fb(scopeOf(s, x)).sounds);
+    expect(got.map((x) => (x ? x.length : 0))).toEqual([0, 0, 0, 1, 0, 0, 1]);
+    expect(got[3]).toEqual([{ effect: 'thud', level: 0.6, size: 1 }]);
+  });
+
+  it('a level sound sounds at its level, while its when is true, and not at level 0', () => {
+    const s = lab({ board: { sounds: [{ effect: 'pour', level: 'input > 20 ? input / 100 : 0', when: 'input < 50' }, { effect: 'flame', level: 'input / 50' }] } });
+    const fb = labBoardFeedback(buildModel(s));
+    expect(fb(scopeOf(s, 30)).sounds).toEqual([
+      { effect: 'pour', level: 0.3, size: 0.5 },
+      { effect: 'flame', level: 0.6, size: 0.5 },
+    ]);
+    expect(fb(scopeOf(s, 55)).sounds).toEqual([{ effect: 'flame', level: 1, size: 0.5 }]);
+    expect(fb(scopeOf(s, 10)).sounds).toEqual([{ effect: 'flame', level: 0.2, size: 0.5 }]);
+  });
+
   it('parts left out keep their defaults', () => {
     const r = resolveBoard(buildModel(lab({ board: { tone: '440' } })));
     expect(r.title).toBe(EXAMPLE_LABS[0]!.title.slice(0, 20));
     expect(r.readout).toBe(0);
     expect(r.beepWhen).toBe(null);
+    expect(r.sounds).toEqual([]);
     expect(r.level({ input: EXAMPLE_LABS[0]!.input.max })).toBe(1);
   });
 });

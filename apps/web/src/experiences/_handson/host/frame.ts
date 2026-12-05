@@ -1,7 +1,7 @@
 // The board's outputs, ported from the lab's app.js (`screenTokens`, `writeFrame` and their helpers): one `;`-joined
 // token string per frame at most, carrying only what changed since the last one sent. The small screen's picture (g)
 // when it changes, its text (d) at most four times a second, the one-shot events (e) in order.
-import { FX_MAX_CHARS } from '@together/protocol';
+import { BOARD_SOUNDS, FX_MAX_CHARS, type BoardSound } from '@together/protocol';
 import { LabBoardScreen, type LabOut, type RGB } from '../engine/lab';
 
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
@@ -89,6 +89,47 @@ export function screenTokens(O: LabOut): ScreenTokens {
 }
 
 
+/** The size the board's noise (O.noise, a rumble) is played at: the hiss effect at its biggest, lowest. */
+export const NOISE_SIZE = 1;
+
+/**
+ * The sound effects of each frame as fx tokens (firmware/labbase `s`), only what changed: a sound that plays once
+ * each time it is asked for, a sound at a level when its level or size changes (in whole percent), and l=0 once
+ * when no longer asked for. The board's noise (O.noise) is the hiss effect at NOISE_SIZE. The board's writer and
+ * the laptop's player each keep one, so the laptop plays what the board is sent.
+ */
+export class SoundWriter {
+  private sent: Partial<Record<BoardSound, string>> = {};
+
+  forget() {
+    this.sent = {};
+  }
+
+  tokens(O: Pick<LabOut, 'sfx' | 'noise'>): string[] {
+    const pct = (v: number) => Math.round(clamp(Number.isFinite(v) ? v : 0, 0, 1) * 100);
+    const out: string[] = [];
+    const level: Partial<Record<BoardSound, { l: number; s: number }>> = {};
+    const want = (name: BoardSound, l: number, s: number) => {
+      if (l > 0 && l > (level[name]?.l ?? 0)) level[name] = { l, s };
+    };
+    for (const x of O.sfx) {
+      const name = x.name as BoardSound;
+      const l = pct(x.level);
+      const sz = pct(x.size);
+      if (BOARD_SOUNDS[name] === 'once' && l > 0) out.push(`s${name},l=${l},s=${sz}`);
+      else if (BOARD_SOUNDS[name] === 'level') want(name, l, sz);
+    }
+    want('hiss', pct(O.noise), pct(NOISE_SIZE));
+    for (const name of new Set([...Object.keys(this.sent), ...Object.keys(level)]) as Set<BoardSound>) {
+      const w = level[name];
+      const tok = w ? `s${name},l=${w.l},s=${w.s}` : `s${name},l=0`;
+      if (tok !== (this.sent[name] ?? `s${name},l=0`)) out.push(tok);
+      this.sent[name] = tok;
+    }
+    return out;
+  }
+}
+
 interface Sent {
   z?: string;
   px?: string;
@@ -106,6 +147,7 @@ interface Sent {
 /** What has been sent to the board, so each frame carries only what changed (app.js `board.sent`). */
 export class FrameWriter {
   private s: Sent = {};
+  private sounds = new SoundWriter();
   /** Events waiting in order for the next line that goes out (app.js `board.events`). */
   private events: string[] = [];
   /** When the last line went out, seconds (app.js `board.busyAt`). */
@@ -115,6 +157,7 @@ export class FrameWriter {
   forget() {
     this.s = {};
     this.events = [];
+    this.sounds.forget();
   }
 
   /**
@@ -172,12 +215,6 @@ export class FrameWriter {
         s.tone = f;
         s.toneAt = now;
       }
-    } else if (O.noise > 0.1) {
-      if (now - (s.toneAt || 0) > 0.05) {
-        tok.push('t' + Math.round(70 + Math.random() * 260) + ',60');
-        s.tone = -1;
-        s.toneAt = now;
-      }
     } else if (O.clicks) {
       tok.push('t2400,8');
       s.tone = -1;
@@ -186,6 +223,8 @@ export class FrameWriter {
       tok.push('t0,0');
       s.tone = 0;
     }
+
+    tok.push(...this.sounds.tokens(O));
 
     const ring = O.ring ? hexOf(O.ring) : null;
     if (ring && ring !== s.ring) {
@@ -242,6 +281,7 @@ export function quietFrame(): LabOut {
     clicks: 0,
     noise: 0,
     beeps: [],
+    sfx: [],
     reads: [],
     plots: {},
     ring: null,

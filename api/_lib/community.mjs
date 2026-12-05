@@ -9,6 +9,21 @@ var MATERIALS = ["metal", "glass", "wood", "rubber", "plastic", "water", "matte"
 var BACKDROPS = ["bench", "floor", "grid", "none"];
 var PARTICLE_STYLES = ["ball", "bubble", "glow"];
 var SCENE_OBJECT_TYPES = ["body", "line", "field", "wave", "particles", "liquid", "gauge", "trail"];
+var LAB_SOUNDS = {
+  drip: "once",
+  splash: "once",
+  pop: "once",
+  clink: "once",
+  thud: "once",
+  whoosh: "once",
+  pour: "level",
+  bubble: "level",
+  fizz: "level",
+  hiss: "level",
+  crackle: "level",
+  flame: "level",
+  scrape: "level"
+};
 var LIMITS = {
   idChars: 48,
   identChars: 32,
@@ -30,7 +45,8 @@ var LIMITS = {
   /** The board screen's title line holds 20 characters. */
   boardTitleChars: 20,
   /** A text line under the board's picture holds 26 characters. */
-  boardTextChars: 26
+  boardTextChars: 26,
+  boardSounds: 3
 };
 var PALETTE = {
   white: "#f5f7fa",
@@ -627,6 +643,8 @@ function parseBoard(v, c, names, readouts) {
   }
   if (v.tone !== void 0) out.tone = c.expr(v.tone, "board.tone", names);
   if (v.beepWhen !== void 0) out.beepWhen = c.expr(v.beepWhen, "board.beepWhen", names);
+  const sounds = parseSounds(v.sounds, c, names);
+  if (sounds.length) out.sounds = sounds;
   if (isObj(v.screen)) {
     const screen = {};
     const title = cleanText(v.screen.title, LIMITS.boardTitleChars);
@@ -636,6 +654,22 @@ function parseBoard(v, c, names, readouts) {
     if (Object.keys(screen).length) out.screen = screen;
   }
   return Object.keys(out).length ? out : void 0;
+}
+function parseSounds(v, c, names) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const x of v.slice(0, LIMITS.boardSounds)) {
+    if (!isObj(x) || typeof x.effect !== "string" || !Object.prototype.hasOwnProperty.call(LAB_SOUNDS, x.effect)) continue;
+    const effect = x.effect;
+    if (LAB_SOUNDS[effect] === "once" ? x.when === void 0 : x.level === void 0) continue;
+    const path = `board.sounds[${out.length}]`;
+    const s = { effect };
+    if (x.level !== void 0) s.level = c.expr(x.level, `${path}.level`, names);
+    if (x.when !== void 0) s.when = c.expr(x.when, `${path}.when`, names);
+    if (x.size !== void 0) s.size = c.expr(x.size, `${path}.size`, names);
+    out.push(s);
+  }
+  return out;
 }
 function validateLabSpec(x) {
   return check(x, false);
@@ -763,6 +797,7 @@ var pendulum = {
     { label: "Period", expr: "period", unit: "s", digits: 2 },
     { label: "Frequency", expr: "1 / period", unit: "Hz", digits: 2 }
   ],
+  board: { lights: { level: "abs(theta) / (amplitude * pi / 180)", color: "copper" }, beepWhen: "theta > 0", screen: { title: "Pendulum", readout: 1 } },
   why: "For small swings, a pendulum's period is T = 2\u03C0\u221A(L/g). It depends on the length and on gravity, not on the mass of the bob. Because of the square root, making the pendulum four times longer only doubles the time for one swing. Try lowering gravity to the Moon's value of 1.6 m/s\xB2 and the same pendulum swings about two and a half times slower.",
   facts: [
     { text: "A pendulum about 0.994 m long has a period of almost exactly 2 seconds, which is why it is called a seconds pendulum." },
@@ -807,6 +842,7 @@ var standingWave = {
     { label: "Wave speed", expr: "waveSpeed", unit: "m/s", digits: 0 },
     { label: "Nodes", expr: "n + 1", digits: 0 }
   ],
+  board: { lights: { level: "drive", color: "violet" }, tone: "drive > 0 ? freq : 0", screen: { title: "Standing wave", readout: 0 } },
   why: "A string fixed at both ends can only vibrate in patterns that fit a whole number of half-wavelengths between its ends. These standing waves have still points, called nodes, and the n-th harmonic has n + 1 of them. Its frequency is f = (n / 2L)\xB7\u221A(T/\u03BC): tighter strings and higher harmonics sound higher. The motion is slowed down here so you can see it; the real string vibrates hundreds of times per second.",
   facts: [
     { text: "The speed of a wave on a stretched string is \u221A(T/\u03BC), where T is the tension and \u03BC the mass per unit length." },

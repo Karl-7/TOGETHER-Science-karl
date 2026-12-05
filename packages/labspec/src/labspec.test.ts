@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { EXAMPLE_LABS, compileExpr, compileLab, exprError, sanitizePartialLabSpec, validateLabSpec, type LabSpec } from './index';
+import { BOARD_SOUNDS } from '@together/protocol';
+import { EXAMPLE_LABS, LAB_SOUNDS, LIMITS, compileExpr, compileLab, exprError, sanitizePartialLabSpec, validateLabSpec, type LabSpec } from './index';
 
 const ev = (src: string, scope: Record<string, number> = {}) => compileExpr(src, Object.keys(scope))(scope);
 
@@ -290,6 +291,37 @@ describe('board section', () => {
     expect(check({ vessel: { color: 'red' } }).ok && (check({ vessel: { color: 'red' } }) as { spec: { board?: unknown } }).spec.board).toBe(undefined);
     const bad = check({ vessel: { level: 'input +' } });
     expect(!bad.ok && bad.errors.some((e) => e.startsWith('board.vessel.level'))).toBe(true);
+  });
+
+  it('keeps sound effects, dropping unknown ones, a once-sound without its moment and a level sound without its level', () => {
+    const r = check({
+      sounds: [
+        { effect: 'drip', when: 'input > 50', size: '0.2' },
+        { effect: 'pour', level: 'input / 100', when: 'input > 10', extra: 1 },
+        { effect: 'boom', when: '1' },
+        { effect: 'thud', level: '1' },
+        { effect: 'flame', when: '1' },
+        { effect: 'constructor', level: '1' },
+        'fizz',
+        { effect: 'crackle', level: 0.5 },
+      ],
+    });
+    expect(r.ok && r.spec.board).toEqual({
+      sounds: [
+        { effect: 'drip', when: 'input > 50', size: '0.2' },
+        { effect: 'pour', level: 'input / 100', when: 'input > 10' },
+      ],
+    });
+    const capped = check({ sounds: Array.from({ length: 5 }, () => ({ effect: 'hiss', level: '1' })) });
+    expect(capped.ok && capped.spec.board?.sounds?.length).toBe(LIMITS.boardSounds);
+    expect(check({ sounds: 'drip' }).ok && (check({ sounds: 'drip' }) as { spec: { board?: unknown } }).spec.board).toBe(undefined);
+    const bad = check({ sounds: [{ effect: 'clink', when: 'input >' }] });
+    expect(!bad.ok && bad.errors.some((e) => e.startsWith('board.sounds[0].when'))).toBe(true);
+  });
+
+  it('names the same sounds as the board protocol, once-sounds first', () => {
+    expect(LAB_SOUNDS).toEqual(BOARD_SOUNDS);
+    expect(Object.keys(LAB_SOUNDS)).toEqual(Object.keys(BOARD_SOUNDS));
   });
 
   it('reports an expression that does not parse, with its path', () => {

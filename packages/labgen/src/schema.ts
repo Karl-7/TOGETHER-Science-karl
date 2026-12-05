@@ -11,7 +11,7 @@
  * SCENE_OBJECTS or SCENE_FIELDS below with its schema and a one-line doc. The schema, the prompt's field list
  * and the examples' key order all follow from these tables.
  */
-import { BACKDROPS, BACKGROUNDS, FIELD_KINDS, INPUT_KINDS, MATERIALS, PARTICLE_STYLES, TOPICS } from '@together/labspec';
+import { BACKDROPS, BACKGROUNDS, FIELD_KINDS, INPUT_KINDS, LAB_SOUNDS, MATERIALS, PARTICLE_STYLES, TOPICS } from '@together/labspec';
 
 type Schema = Record<string, unknown>;
 
@@ -109,6 +109,7 @@ const TOP: Record<(typeof WIRE_ORDER)[number], Schema> = {
     vessel: obj({ level: str, color: str, label: str }),
     tone: str,
     beepWhen: str,
+    sounds: { type: 'array', items: obj({ effect: oneOf(Object.keys(LAB_SOUNDS)), level: str, when: str, size: str }) },
     screen: obj({ title: str, readout: int }),
   }),
   why: str,
@@ -136,6 +137,8 @@ export function cleanWireBoard(v: unknown): Record<string, unknown> | undefined 
   if (vessel) out.vessel = vessel;
   if (given(b.tone)) out.tone = b.tone;
   if (given(b.beepWhen)) out.beepWhen = b.beepWhen;
+  const sounds = Array.isArray(b.sounds) ? b.sounds.map((x) => part(x, (o) => 'effect' in o)).filter((x) => x) : [];
+  if (sounds.length) out.sounds = sounds;
   if (screen) out.screen = screen;
   return Object.keys(out).length ? out : undefined;
 }

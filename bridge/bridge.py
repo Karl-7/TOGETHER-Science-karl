@@ -525,6 +525,14 @@ class LabbaseDecoder:
 
 _HEX6 = r"[0-9A-Fa-f]{6}"
 _TEXT = r"[ !#-:<-\[\]-{}~]"  # printable ASCII except ; | " \ (the wire's separators and escapes)
+_PERCENT = r"(100|[1-9]?[0-9])"  # a whole number 0..100, no leading zero (a sound's level and size)
+# The speaker's sound effects in the firmware's order (project.yaml lab_sfx_names; @together/protocol BOARD_SOUNDS):
+# "once" plays one sound each time it is sent, "level" sounds at the level last sent until l=0.
+BOARD_SOUNDS = {
+    "drip": "once", "splash": "once", "pop": "once", "clink": "once", "thud": "once", "whoosh": "once",
+    "pour": "level", "bubble": "level", "fizz": "level", "hiss": "level", "crackle": "level", "flame": "level",
+    "scrape": "level",
+}
 _FX_TOKEN = {  # token letter -> (argument pattern, what it is), from the firmware's fx handler
     "z": (r"[01]", "z0 or z1"),
     "p": (_HEX6 * 9, "p and 54 hex digits"),
@@ -535,7 +543,14 @@ _FX_TOKEN = {  # token letter -> (argument pattern, what it is), from the firmwa
     "b": (r"[12]" + _HEX6, "b1 or b2 and 6 hex digits"),
     "d": (_HEX6 + r"[0-9]{2}\|" + _TEXT + r"{0,20}\|" + _TEXT + r"{0,10}\|" + _TEXT + r"{0,20}",
           "d, 6 hex digits, 2 digit level, then |title(20)|big(10)|note(20)"),
+    "s": ("(" + "|".join(BOARD_SOUNDS) + ")(,l=" + _PERCENT + ")?(,s=" + _PERCENT + ")?",
+          "s and a sound (" + " ".join(BOARD_SOUNDS) + "), then ,l=0..100 and ,s=0..100 if given"),
 }
+
+
+def _sound_once(tok: str) -> bool:
+    """A sound token that plays once (drip, thud...): kept like an event when frames merge."""
+    return tok[:1] == "s" and BOARD_SOUNDS.get(tok[1:].split(",")[0]) == "once"
 
 # The board screen's picture (g) and events (e), as boardscreen.js encode / encodeEvent write them and
 # the firmware's lab_take reads them: values are a number with up to 3 decimals, a word a-z or a colour
@@ -582,7 +597,7 @@ def fx_error(value: Any) -> Optional[str]:
             continue
         spec = _FX_TOKEN.get(tok[:1])
         if spec is None:
-            return f"fx token {tok[:12]!r} is not one of z p m t v r b d g e"
+            return f"fx token {tok[:12]!r} is not one of z p m t v r b d g e s"
         if re.fullmatch(spec[0], tok[1:]) is None:
             return f"fx token {tok[:12]!r} must be {spec[1]}"
         if tok[0] == "m" and abs(int(tok[1:])) > 255:
@@ -592,15 +607,15 @@ def fx_error(value: Any) -> Optional[str]:
 
 def fx_merge(pending: Optional[str], new: str) -> str:
     """Two frames that both wait for the board become one: the newest token of each kind wins
-    (kind = the letter, plus the button number), so a token meant for something else is not lost.
-    Events (e) are one-shot: every one is kept, in order; if the merged frame would not fit one line,
-    the oldest events go first (as the Hands-on Lab page's queue)."""
+    (kind = the letter, plus the button number or the sound's name), so a token meant for something
+    else is not lost. Events (e) and sounds that play once are one-shot: every one is kept, in order;
+    if the merged frame would not fit one line, the oldest go first (as the Hands-on Lab page's queue)."""
     def kind(tok: str) -> str:
-        return tok[:2] if tok[0] == "b" else tok[0]
+        return tok[:2] if tok[0] == "b" else tok.split(",")[0] if tok[0] == "s" else tok[0]
     merged: dict[str, str] = {}
     events: list[str] = []
     for tok in ((pending or "").split(";") if pending else []) + new.split(";"):
-        if tok[0] == "e":
+        if tok[0] == "e" or _sound_once(tok):
             events.append(tok)
             continue
         merged.pop(kind(tok), None)

@@ -242,6 +242,20 @@ describe('create and refine', () => {
     expect((LABSPEC_OUTPUT_SCHEMA.properties as Record<string, unknown>).board).toBeDefined();
   });
 
+  it('keeps the sound effects the model wrote, without their "" parts', async () => {
+    const sounds = [
+      { effect: 'drip', level: '', when: 'input > 5', size: '' },
+      { effect: 'pour', level: 'input / 10', when: '', size: '0.3' },
+    ];
+    const wire = { ...toWire(lab), board: { lights: { level: '', color: '' }, vessel: { level: '', color: '', label: '' }, tone: '', beepWhen: '', sounds, screen: { title: '', readout: -1 } } };
+    const { client } = fakeClient([{ text: JSON.stringify(wire) }]);
+    const r = await handleCreateLab({ prompt: 'pendulum length versus period' }, ENV, ctx(client));
+    if (!('spec' in r.body)) throw new Error('no spec');
+    expect(r.body.spec.board).toEqual({ sounds: [{ effect: 'drip', when: 'input > 5' }, { effect: 'pour', level: 'input / 10', size: '0.3' }] });
+    const board = (LABSPEC_OUTPUT_SCHEMA.properties as Record<string, { properties: Record<string, { items: { properties: { effect: { enum: string[] } } } }> }>).board!;
+    expect(board.properties.sounds!.items.properties.effect.enum).toContain('crackle');
+  });
+
   it('keeps each request under the dollar cap', async () => {
     const tight = { ...ENV, LABGEN_MAX_USD: '0.2' };
     const { client, calls } = fakeClient([{ text: labJson }]);

@@ -475,6 +475,27 @@ export type BridgeMessage = z.infer<typeof BridgeMessage>;
 export const FIRMWARE_LINE_MAX = 4096;
 /** The longest fx value whose action line, `{"action":"fx","value":"..."}`, fits that line. */
 export const FX_MAX_CHARS = FIRMWARE_LINE_MAX - JSON.stringify({ action: 'fx', value: '' }).length;
+/**
+ * The labbase speaker's sound effects, in the firmware's order (project.yaml `lab_sfx_names`; fx token
+ * `s<name>[,l=<0..100>][,s=<0..100>]`, l the level, s the size). A `once` effect plays one sound each time it is sent;
+ * a `level` effect keeps sounding at the level last sent, until l=0.
+ */
+export const BOARD_SOUNDS = {
+  drip: 'once',
+  splash: 'once',
+  pop: 'once',
+  clink: 'once',
+  thud: 'once',
+  whoosh: 'once',
+  pour: 'level',
+  bubble: 'level',
+  fizz: 'level',
+  hiss: 'level',
+  crackle: 'level',
+  flame: 'level',
+  scrape: 'level',
+} as const;
+export type BoardSound = keyof typeof BOARD_SOUNDS;
 
 export const BridgeCommand = z.discriminatedUnion('type', [
   z.object({ type: z.literal('describe') }),

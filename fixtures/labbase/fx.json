@@ -185,6 +185,51 @@
   "ok": true
  },
  {
+  "name": "ok: sdrip",
+  "value": "sdrip",
+  "ok": true
+ },
+ {
+  "name": "ok: sdrip,l=80",
+  "value": "sdrip,l=80",
+  "ok": true
+ },
+ {
+  "name": "ok: sclink,s=0",
+  "value": "sclink,s=0",
+  "ok": true
+ },
+ {
+  "name": "ok: sthud,l=100,s=100",
+  "value": "sthud,l=100,s=100",
+  "ok": true
+ },
+ {
+  "name": "ok: swhoosh,l=0,s=50",
+  "value": "swhoosh,l=0,s=50",
+  "ok": true
+ },
+ {
+  "name": "ok: spour,l=40",
+  "value": "spour,l=40",
+  "ok": true
+ },
+ {
+  "name": "ok: sflame,l=0",
+  "value": "sflame,l=0",
+  "ok": true
+ },
+ {
+  "name": "ok: sscrape,l=7,s=93",
+  "value": "sscrape,l=7,s=93",
+  "ok": true
+ },
+ {
+  "name": "ok: pff0000ff0000ff0000ff000",
+  "value": "pff0000ff0000ff0000ff0000ff0000ff0000ff0000ff0000ff0000;t330,60;sbubble,l=60,s=30;spop,l=20",
+  "ok": true
+ },
+ {
   "name": "empty",
   "value": "",
   "ok": false
@@ -552,6 +597,66 @@
  {
   "name": "too long: one character more than the firmware's line holds",
   "value": "m10;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0;z0",
+  "ok": false
+ },
+ {
+  "name": "bad: no sound",
+  "value": "s",
+  "ok": false
+ },
+ {
+  "name": "bad: a sound the board does not have",
+  "value": "sboom",
+  "ok": false
+ },
+ {
+  "name": "bad: names are lower case",
+  "value": "sDrip",
+  "ok": false
+ },
+ {
+  "name": "bad: level above 100",
+  "value": "spour,l=101",
+  "ok": false
+ },
+ {
+  "name": "bad: negative level",
+  "value": "spour,l=-1",
+  "ok": false
+ },
+ {
+  "name": "bad: a leading zero",
+  "value": "spour,l=07",
+  "ok": false
+ },
+ {
+  "name": "bad: not a whole number",
+  "value": "spour,l=4.5",
+  "ok": false
+ },
+ {
+  "name": "bad: size before level",
+  "value": "spour,s=1,l=2",
+  "ok": false
+ },
+ {
+  "name": "bad: level twice",
+  "value": "spour,l=1,l=2",
+  "ok": false
+ },
+ {
+  "name": "bad: a key the board does not read",
+  "value": "spour,x=1",
+  "ok": false
+ },
+ {
+  "name": "bad: a trailing comma",
+  "value": "spour,",
+  "ok": false
+ },
+ {
+  "name": "bad: a space",
+  "value": "spour l=1",
   "ok": false
  }
 ]

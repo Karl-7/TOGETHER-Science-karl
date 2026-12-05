@@ -218,6 +218,39 @@ export interface LabFact {
  * from the lab itself: the input's position in its range fills the lights in the first scene colour, and the
  * screen shows the lab title over the first readout. There is no default tone or beep.
  */
+/**
+ * The sound effects of the board's speaker, synthesized on the board (firmware/labbase; the same table as
+ * @together/protocol BOARD_SOUNDS, which a test keeps equal). A `once` sound plays each time its `when` turns true;
+ * a `level` sound keeps sounding at its level.
+ */
+export const LAB_SOUNDS = {
+  drip: 'once',
+  splash: 'once',
+  pop: 'once',
+  clink: 'once',
+  thud: 'once',
+  whoosh: 'once',
+  pour: 'level',
+  bubble: 'level',
+  fizz: 'level',
+  hiss: 'level',
+  crackle: 'level',
+  flame: 'level',
+  scrape: 'level',
+} as const;
+export type LabSoundEffect = keyof typeof LAB_SOUNDS;
+
+/** One sound effect of the board, for an event or a process the scene shows (a drop, an impact, a flame). */
+export interface LabSound {
+  effect: LabSoundEffect;
+  /** A `level` sound's strength each frame, 0..1 (0 or less is silent; required); a `once` sound's loudness, default 1. */
+  level?: Expr;
+  /** A `once` sound plays each time this turns true (non-zero; required). A `level` sound sounds only while it is true. */
+  when?: Expr;
+  /** 0..1, small to big (default 0.5): a bigger drop, glass, object or bubble sounds lower and slower. */
+  size?: Expr;
+}
+
 export interface LabBoard {
   /** The nine lights as a bar graph: level 0..1 lights that share of them, bottom row first, in color. */
   lights?: { level: Expr; color?: Color };
@@ -225,6 +258,8 @@ export interface LabBoard {
   tone?: Expr;
   /** One short beep each time this expression turns true (non-zero): a bounce, a crossing, a threshold. */
   beepWhen?: Expr;
+  /** Sound effects (at most LIMITS.boardSounds); there is none by default. */
+  sounds?: LabSound[];
   /**
    * A beaker the board draws on its small screen instead of the text, filled to level 0..1 with color; the board
    * tips it by its own motion sensor, so the liquid's surface stays level in the hand. Only for a lab about a
@@ -278,6 +313,7 @@ export const LIMITS = {
   boardTitleChars: 20,
   /** A text line under the board's picture holds 26 characters. */
   boardTextChars: 26,
+  boardSounds: 3,
 } as const;
 
 /** Named colors accepted in specs, mapped to the hex a renderer should use. */

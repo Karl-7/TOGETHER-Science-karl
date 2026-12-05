@@ -55,13 +55,20 @@ One action, `{"action":"fx","value":"<tokens>"}`, tokens separated by `;`:
 | `z0` / `z1` | depth picture off (4x4, 30 Hz) / on (8x8, 15 Hz) |
 | `p<54 hex>` | 3x3 light grid, 9 pixels of `RRGGBB` |
 | `m<-255..255>` | motor speed |
-| `t<hz>,<ms>` | tone; `t0,0` stops |
-| `v<0..1>` | speaker volume |
+| `t<hz>,<ms>` | tone; `t0,0` stops, `ms` 0 or less plays until stopped |
+| `v<0..1>` | speaker volume (tones and sound effects alike) |
+| `s<name>(,l=<0..100>)?(,s=<0..100>)?` | a sound effect synthesized on the board, level `l` (default 100) and size `s` (default 50: bigger sounds lower and slower). Played once: `drip` `splash` `pop` `clink` `thud` `whoosh`. Sounding at the level last sent until `l=0`: `pour` `bubble` `fizz` `hiss` `crackle` `flame` `scrape`; they stop when the page is gone (1.5 s without an action) |
 | `r<RRGGBB>` | knob ring colour |
 | `b1<RRGGBB>` / `b2<RRGGBB>` | button lights |
 | `d<RRGGBB><LL>\|<title>\|<big>\|<note>` | small screen text: vessel colour, level `00`..`99`, texts of at most 20, 10 and 20 characters (printable ASCII without `; \| " \`) |
 | `g<K>(,<key>=<val>)*(\|<k><text>){0,2}` | a picture of kind `K` held on the small screen (`V` vessel, `F` field, `P` gas), drawn by the board with its own tilt, distance and clock; up to 24 keys of 1-2 letters, values of at most 12 characters, up to two lines of a kind letter (`m c s u`) and 26 characters; `g0`: no picture, the text again |
 | `e<name>(,<key>=<val>)*` | a one-shot event the picture animates (`edrop,n=,r=`) |
+
+The speaker's sounds, tone included, come from one small synthesizer (`lab_sfx` in `project.yaml`, 16 kHz, filtered
+noise, decaying sines, random bubble and click trains; no audio files) in a task of its own on core 0, so the telemetry
+and the drawing on core 1 do not wait for it; it adds about 50 ms of latency. The page's copy of it
+(`apps/web/src/experiences/_handson/host/sfx.ts`) plays the same sounds on the laptop; a test compiles the C and
+compares the two.
 
 An action line is at most 4096 characters (the SDK's line buffer), so a value is at most 4070. The board acknowledges each action; wait for the ack before sending the next. The board drops a held picture when no action has come for 1.5 s (the page gone); the page sends a still picture again every 0.5 s. The bridge and the
 browser (Web Serial) both check tokens against this grammar before writing. Holding the knob for 2 s

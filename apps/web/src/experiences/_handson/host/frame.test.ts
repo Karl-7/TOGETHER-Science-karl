@@ -68,6 +68,28 @@ describe('writeFrame tokens', () => {
     expect(build(w, quietFrame(), 3)).toBe('m0');
   });
 
+  it('sends a once-sound each time, a level sound when its level or size changes, and l=0 once when it goes', () => {
+    const w = new FrameWriter();
+    build(w, frame(), 0);
+    const snd = (name: string, level: number, size = 0.5) => ({ name, level, size });
+    expect(build(w, frame({ sfx: [snd('drip', 1), snd('drip', 0.5, 0)] }), 1)).toBe('sdrip,l=100,s=50;sdrip,l=50,s=0');
+    expect(build(w, frame({ sfx: [snd('pour', 0.4)] }), 2)).toBe('spour,l=40,s=50');
+    expect(build(w, frame({ sfx: [snd('pour', 0.404)] }), 3)).toBe(''); // the same in whole percent
+    expect(build(w, frame({ sfx: [snd('pour', 0.2), snd('pour', 0.6, 1), snd('thud', 0)] }), 4)).toBe('spour,l=60,s=100'); // the loudest wins; level 0 plays nothing
+    expect(build(w, frame(), 5)).toBe('spour,l=0');
+    expect(build(w, frame(), 6)).toBe('');
+    expect(build(w, frame({ sfx: [snd('boom', 1)] }), 7)).toBe(''); // a sound the board does not have
+    expect(fxError(build(w, frame({ sfx: [snd('flame', 0.77, 0.123), snd('clink', 2, -1)] }), 8))).toBeUndefined();
+  });
+
+  it('plays the noise as the hiss at its biggest size, not as random tones, and the quiet frame stops it', () => {
+    const w = new FrameWriter();
+    build(w, frame(), 0);
+    expect(build(w, frame({ noise: 0.5 }), 1)).toBe('shiss,l=50,s=100');
+    expect(build(w, frame({ noise: 0.5 }), 2)).toBe('');
+    expect(build(w, quietFrame(), 3)).toBe('shiss,l=0');
+  });
+
   it('asks for the depth picture only while wanted, and starts over after forget()', () => {
     const w = new FrameWriter();
     const off = vi.fn();
