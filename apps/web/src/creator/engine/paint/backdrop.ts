@@ -18,6 +18,18 @@ export interface Stage {
 export const FLOOR_BACK = SCENE_H * 0.86;
 
 /** Backgrounds that are dark whatever the app theme. */
+/**
+ * Every lab is shown on the blueprint stage (navy wall, blue measuring grid) so 2D previews match the 3D studio.
+ * Water and space keep their own scenery, which is already dark.
+ */
+export function blueprintBackground(bg: LabBackground): LabBackground {
+  return bg === 'water' || bg === 'space' ? bg : 'dark';
+}
+export function blueprintBackdrop(bg: LabBackground, backdrop: Backdrop | undefined): Backdrop {
+  if (bg !== 'dark') return resolveBackdrop(bg, backdrop);
+  return backdrop === 'none' ? 'none' : 'grid';
+}
+
 export function isDarkStage(bg: LabBackground, appDark: boolean) {
   return bg === 'dark' || bg === 'space' || bg === 'water' || (bg === 'lab' && appDark);
 }
@@ -118,9 +130,9 @@ function paintWall(ctx: Ctx, s: Stage, bg: LabBackground, dark: boolean, backdro
   if (bg === 'lab' || bg === 'dark') {
     const g = ctx.createLinearGradient(0, 0, 0, h);
     if (dark) {
-      g.addColorStop(0, '#26272b');
-      g.addColorStop(0.7, '#1c1d20');
-      g.addColorStop(1, '#151618');
+      g.addColorStop(0, '#0a1630');
+      g.addColorStop(0.7, '#060d20');
+      g.addColorStop(1, '#03050d');
     } else {
       g.addColorStop(0, '#f7f8fa');
       g.addColorStop(0.7, '#eceef2');
@@ -414,9 +426,9 @@ function paintFloor(ctx: Ctx, s: Stage, bg: LabBackground, dark: boolean) {
 function paintGrid(ctx: Ctx, s: Stage, bg: LabBackground, dark: boolean) {
   const onDark = isDarkStage(bg, dark);
   const warm = bg === 'paper';
-  const minor = warm ? (dark ? 'rgba(255,240,210,0.05)' : 'rgba(120,96,60,0.09)') : onDark ? 'rgba(255,255,255,0.035)' : 'rgba(30,60,110,0.05)';
-  const major = warm ? (dark ? 'rgba(255,240,210,0.11)' : 'rgba(120,96,60,0.2)') : onDark ? 'rgba(255,255,255,0.08)' : 'rgba(30,60,110,0.11)';
-  gridLines(ctx, s, s.u >= 6 ? 1 : 2.5, minor);
+  const minor = warm ? (dark ? 'rgba(255,240,210,0.05)' : 'rgba(120,96,60,0.09)') : onDark ? 'rgba(76,141,255,0.09)' : 'rgba(30,60,110,0.05)';
+  const major = warm ? (dark ? 'rgba(255,240,210,0.11)' : 'rgba(120,96,60,0.2)') : onDark ? 'rgba(76,141,255,0.22)' : 'rgba(30,60,110,0.11)';
+  gridLines(ctx, s, onDark && !warm ? 5 : s.u >= 6 ? 1 : 2.5, minor);
   gridLines(ctx, s, 10, major);
   // Scale ticks along the stage's left and bottom edges.
   const { u, ox, oy } = s;

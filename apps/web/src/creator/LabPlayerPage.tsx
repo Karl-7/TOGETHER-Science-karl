@@ -7,7 +7,7 @@ import { usePhoneTap } from '../props/phoneNeeds';
 import { phoneLikely } from '../player/phoneLikely';
 import { ButtonLink, Sheet } from '../design';
 import { LabCanvas } from './engine/LabCanvas';
-import { LAB_3D, hasLab3D } from './three/registry';
+import { GENERIC_3D, LAB_3D, hasLab3D } from './three/registry';
 import { QualityPanel, labQuality } from './QualityPanel';
 import { AskBar } from './AskBar';
 import { CreatorPitch } from './CreatorPitch';
@@ -183,8 +183,8 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
   const title = spec.title || t('player.untitled');
   // The Lab Standard, worked out here so every lab shows it the same way, wherever it came from.
   const quality = useMemo(() => labQuality(conv.spec ?? initial.spec), [conv.spec, initial.spec]);
-  // A photoreal 3D view for the labs that have one.
-  const view3d = hasLab3D(spec.id) ? LAB_3D[spec.id] : undefined;
+  // A 3D view for every lab: a hand-built scene where one exists, otherwise the lab's own objects in the 3D studio.
+  const view3d = hasLab3D(spec.id) ? LAB_3D[spec.id] : GENERIC_3D;
   const hasWhy = !!spec.why || spec.facts.length > 0;
   const canRemix = role === 'creator' && !ownId.current;
   const doRemix = () => {

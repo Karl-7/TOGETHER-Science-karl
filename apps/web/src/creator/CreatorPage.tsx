@@ -58,7 +58,7 @@ function Hero3D() {
               className="cr-3d__card"
             >
               <span className="cr-3d__thumb" aria-hidden="true">
-                <LabPreview spec={l} />
+                <img src={`/labs3d/${l.id}.jpg`} alt="" loading="lazy" decoding="async" />
               </span>
               <span className="cr-3d__name">{l.title}</span>
             </Link>
@@ -69,19 +69,15 @@ function Hero3D() {
   );
 }
 
-const PITCH_LAB = FEATURED_LABS.find((l) => l.id === 'standing-wave-on-a-string') ?? FEATURED_LABS[0];
-
 export default function CreatorPage() {
   const role = useCreatorStore((s) => s.role);
   if (role !== 'creator') {
     return (
       <main className="cr cr--pitch">
         <CreatorPitch />
-        {PITCH_LAB && (
-          <div className="cr-pitch-media" aria-hidden="true">
-            <LabPreview spec={PITCH_LAB} />
-          </div>
-        )}
+        <div className="cr-pitch-media" aria-hidden="true">
+          <img src="/labs3d/magnetic-field-of-a-bar-magnet.jpg" alt="" decoding="async" />
+        </div>
         <Hero3D />
       </main>
     );

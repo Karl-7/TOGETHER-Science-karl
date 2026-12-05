@@ -84,19 +84,24 @@ interface View3DHostProps {
   reducedMotion: boolean;
   onTick: (scope: Record<string, number>, dt: number) => void;
   onFrame?: (scope: Record<string, number>) => void;
+  /** Called once if the view cannot hold a usable frame rate, so the lab can switch to the 2D stage. */
+  onSlow?: () => void;
 }
+
+/** Below this many frames per second, measured over a few seconds after warm-up, a 3D view hands over to 2D. */
+const MIN_3D_FPS = 20;
 
 /**
  * Runs the lab's own frame loop for a 3D view: computes the scope each frame, keeps the readouts and the board
  * fed, and hands the scene a `frame()` that returns one reused object (no allocation per call).
  */
-function View3DHost({ View3D, spec, getInput, controls, running, reducedMotion, onTick, onFrame }: View3DHostProps) {
+function View3DHost({ View3D, spec, getInput, controls, running, reducedMotion, onTick, onFrame, onSlow }: View3DHostProps) {
   const runtime = useMemo(() => compileLab(spec), [spec]);
   const live = useRef<LabFrame>({ t: 0, input: 0, controls, vars: {} });
   const ctl = useRef(controls);
   ctl.current = controls;
-  const cb = useRef({ getInput, onTick, onFrame });
-  cb.current = { getInput, onTick, onFrame };
+  const cb = useRef({ getInput, onTick, onFrame, onSlow });
+  cb.current = { getInput, onTick, onFrame, onSlow };
   const frame = useMemo(() => () => live.current, []);
   // Fill the first frame before the scene mounts, so its first read is real.
   if (live.current.t === 0 && Object.keys(live.current.vars).length === 0) {
@@ -111,9 +116,25 @@ function View3DHost({ View3D, spec, getInput, controls, running, reducedMotion, 
     let last = performance.now();
     let acc = 0;
     const f = live.current;
+    // Frame-rate probe: after 1.5 s of warm-up (shaders compiling), count frames for 3 s. A long gap means the
+    // tab was hidden, so the probe starts over instead of counting it.
+    const mounted = last;
+    let probeStart = 0;
+    let probeFrames = 0;
+    let probed = false;
     const loop = (now: number) => {
-      const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+      const gap = now - last;
+      const dt = Math.min(0.1, Math.max(0, gap / 1000));
       last = now;
+      if (!probed && now - mounted > 1500) {
+        if (!probeStart || gap > 5000) {
+          probeStart = now;
+          probeFrames = 0;
+        } else if (++probeFrames && now - probeStart >= 3000) {
+          probed = true;
+          if ((probeFrames * 1000) / (now - probeStart) < MIN_3D_FPS) cb.current.onSlow?.();
+        }
+      }
       f.t += dt;
       const scope = runtime.scope(cb.current.getInput(), ctl.current, f.t);
       f.input = scope.input ?? 0;
@@ -211,7 +232,7 @@ export function LabScene({ model, getInput, controls, running = true, lite, onTi
       const m = modelRef.current;
       const scope = m.evaluate(getInput(), ctl.current, f.time);
       const lk = look.current;
-      lk.dark = pal.dark;
+      lk.dark = true; // the blueprint stage is always dark
       lk.font = pal.font;
       lk.lite = lite;
       lk.animateNew = animateNewObjects;
@@ -238,7 +259,7 @@ export function LabPreview({ spec, playing = true }: { spec: PartialSpec | LabSp
     const t = ((typeof performance !== 'undefined' ? performance.now() : 0) - start.current) / 1000;
     return inputValue(model.spec, 0.5 + 0.42 * Math.sin(t * 0.7));
   };
-  const dark = isDarkStage(model.spec.scene.background, usePalette().dark);
+  const dark = true; // every lab sits on the dark blueprint stage
   return (
     <div className="lc-preview" data-dark={dark || undefined}>
       <LabScene model={model} getInput={getInput} controls={controls} running={playing} lite resetKey={model.spec.id} />
@@ -274,7 +295,7 @@ export function LabCanvas({ spec, running = true, bare, overlay, className, anim
   const stage = useRef<HTMLDivElement>(null);
   const [touched, setTouched] = useState(false);
   const pal = usePalette();
-  const dark = isDarkStage(s.scene.background, pal.dark);
+  const dark = true; // every lab sits on the dark blueprint stage
 
   // Readouts: values ease toward their targets so they tick rather than jump.
   const chipVals = useRef<(HTMLSpanElement | null)[]>([]);
@@ -349,6 +370,7 @@ export function LabCanvas({ spec, running = true, bare, overlay, className, anim
                 reducedMotion={reducedMotion}
                 onTick={onTick}
                 onFrame={onBoardFrame}
+                onSlow={() => setFailed3d(true)}
               />
             </Suspense>
           </View3DBoundary>

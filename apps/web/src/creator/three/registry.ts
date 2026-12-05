@@ -11,4 +11,7 @@ export const LAB_3D: Record<string, LazyExoticComponent<Lab3DComponent>> = {
   'pouring-liquids-of-different-density': lazy(() => import('./pour/PourScene')),
 };
 
+/** The studio view for any lab without its own scene: renders the lab's LabSpec objects in 3D. */
+export const GENERIC_3D: LazyExoticComponent<Lab3DComponent> = lazy(() => import('./generic/LabSpecScene'));
+
 export const hasLab3D = (id: string | undefined): id is string => !!id && id in LAB_3D;

@@ -1,12 +1,12 @@
 /**
- * Development harness for the 3D labs: /three-harness.html?lab=<id>&input=<value>&t=<seconds>&<control>=<value>
+ * Development harness for the 3D labs: /three-harness.html?lab=<id>&input=<value>&t=<seconds>&<control>=<value>[&generic=1]
  * Renders one lab's 3D scene with its real LabSpec expressions, an input slider, and a frozen time when `t` is
- * given (for repeatable screenshots). Not part of the built app.
+ * given (for repeatable screenshots). `generic=1` shows the studio view every lab can use. Not part of the built app.
  */
 import { StrictMode, Suspense, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { compileLab, validateLabSpec, type LabSpec } from '@together/labspec';
-import { LAB_3D } from './registry';
+import { GENERIC_3D, LAB_3D } from './registry';
 import type { LabFrame } from './types';
 
 const files = import.meta.glob<{ default: unknown }>('../../../../../labs/*.json', { eager: true });
@@ -20,7 +20,7 @@ function Harness() {
   const q = new URLSearchParams(location.search);
   const id = q.get('lab') ?? 'pendulum-length-and-period';
   const spec = labs[id];
-  const Scene = LAB_3D[id];
+  const Scene = q.has('generic') ? GENERIC_3D : LAB_3D[id];
   const frozenT = q.has('t') ? Number(q.get('t')) : null;
   const [input, setInput] = useState(() => (q.has('input') ? Number(q.get('input')) : spec ? (spec.input.min + spec.input.max) / 2 : 0));
   const inputRef = useRef(input);

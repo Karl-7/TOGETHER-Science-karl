@@ -3,7 +3,7 @@
 // path reuses its buffers.
 import { SCENE_H, SCENE_W } from '@together/labspec';
 import type { CompiledObject, LabModel } from './model';
-import { hasFloor, isDarkStage, paintStage, resolveBackdrop, type Stage } from './paint/backdrop';
+import { blueprintBackdrop, blueprintBackground, hasFloor, isDarkStage, paintStage, type Stage } from './paint/backdrop';
 import { easeOut } from './paint/color';
 import { LabelBoard } from './labels';
 import {
@@ -131,8 +131,8 @@ export class LabRenderer {
 
   draw(ctx: Ctx, w: number, h: number, dt: number, time: number, model: LabModel, scope: Scope, look: Look, dpr = 1) {
     this.sync(model, time);
-    const bg = model.spec.scene.background;
-    const backdrop = resolveBackdrop(bg, model.spec.scene.backdrop);
+    const bg = blueprintBackground(model.spec.scene.background);
+    const backdrop = blueprintBackdrop(bg, model.spec.scene.backdrop);
     const dark = isDarkStage(bg, look.dark);
     const u = Math.min(w / SCENE_W, h / SCENE_H);
     const ox = (w - SCENE_W * u) / 2;
