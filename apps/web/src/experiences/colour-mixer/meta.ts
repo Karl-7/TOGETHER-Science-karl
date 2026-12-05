@@ -5,7 +5,7 @@ export const meta: ExperienceMeta = {
   id: 'colour-mixer',
   course: 'sound-waves',
   title: 'Mix the light',
-  goal: 'Match the target colour',
+  prompt: 'Try making yellow from two lights',
   needs: ['rotary_encoder', 'button', 'neopixel'],
   why: { sentence: 'Red, green and blue light make every colour.', Picture },
   order: 2,
