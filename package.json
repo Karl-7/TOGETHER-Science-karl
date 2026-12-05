@@ -27,6 +27,9 @@
     "conformance": "node --import tsx scripts/conformance.mjs"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "@vercel/node": "^36.0.0",

@@ -1,0 +1,26 @@
+{
+  "project": "labbase",
+  "chip": "esp32s3",
+  "bytes": 540752,
+  "md5": "416f0d24b3a82a7e0fe671c76209edff",
+  "source": "28c7055d0cb81e58",
+  "sdk": "atech 1.0.0a16",
+  "images": [
+    {
+      "offset": "0x0000",
+      "file": "bootloader.bin"
+    },
+    {
+      "offset": "0x8000",
+      "file": "partitions.bin"
+    },
+    {
+      "offset": "0xe000",
+      "file": "boot_app0.bin"
+    },
+    {
+      "offset": "0x10000",
+      "file": "firmware.bin"
+    }
+  ]
+}

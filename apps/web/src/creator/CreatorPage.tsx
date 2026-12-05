@@ -218,6 +218,9 @@ export function Studio() {
               muted={voice.muted}
               canSpeak={voice.supported}
               onMute={voice.setMuted}
+              voices={voice.voices}
+              voice={voice.voice}
+              onVoice={voice.setVoice}
               onBoard={pf.setBoard}
               onOpen={() => void open()}
               onStartOver={() => {

@@ -125,6 +125,19 @@ export async function connectSerial(): Promise<void> {
   notify();
 }
 
+/** Let go of the USB port (the firmware installer needs it to itself); the next connectSerial opens it again. */
+export async function releaseSerial(): Promise<void> {
+  const held = serial;
+  serialOff?.();
+  serialOff = undefined;
+  serial = undefined;
+  if (held) {
+    await held.close();
+    kitHub.reset();
+    notify();
+  }
+}
+
 export { webSerialAvailable };
 
 /**

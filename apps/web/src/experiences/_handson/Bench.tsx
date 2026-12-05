@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type MutableRefObject, type PointerEvent a
 import { kitHub } from '../../props/kitHub';
 import { acquireKit, kitLinkState, sendFx } from '../../props/kitLink';
 import { useKitStatus } from '../../props/useKitStatus';
+import { FirmwareInstall } from '../../firmware/FirmwareInstall';
 import { LabBoardScreen, LabEngine, LabScenes, SCENE_H, SCENE_W, type LabOut, type LabRaw, type LabRead } from './engine/lab';
 import { CATALOG, planUsesMic, planWantsZones, type LabPlan } from './presets';
 import { BoardLink, SENDS_NOTHING, ingestSamples } from './host/board';
@@ -563,6 +564,7 @@ function LinkPill({ state }: { state: LinkState }) {
           Connect board
         </button>
       )}
+      {kit.canUsb && <FirmwareInstall className="ho-small" />}
       {kit.error && <span className="ho-muted">{kit.error}</span>}
     </span>
   );
