@@ -12,13 +12,6 @@ export interface PlannedExperiment {
 }
 
 export const PLANNED: PlannedExperiment[] = [
-  { id: 'careful-pour', course: 'mixing-matter', title: 'Careful Pour', needs: ['icm40608'], order: 1 },
-  { id: 'melt-and-boil', course: 'mixing-matter', title: 'Melt and boil', needs: ['aht20'], order: 2 },
-  { id: 'see-sound', course: 'sound-waves', title: 'See Sound', needs: ['microphone'], order: 1 },
-  { id: 'colour-mixer', course: 'sound-waves', title: 'Colour Mixer', needs: ['rotary_encoder', 'neopixel'], order: 2 },
-  { id: 'thirsty-plant', course: 'air-life', title: 'Thirsty Plant', needs: ['soil_sensor'], order: 2 },
-  { id: 'earthquake', course: 'earth-space', title: 'Shake the City', needs: ['icm40608'], order: 1 },
-  { id: 'marble-run', course: 'earth-space', title: 'Roll the Marble', needs: ['icm40608'], order: 2 },
 ];
 
 export interface CatalogItem {

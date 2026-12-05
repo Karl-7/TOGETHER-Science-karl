@@ -3,9 +3,9 @@
 // the app shell (lazy experience chunks included), so none of these loads should fail.
 import { expect, test, type Page } from '../support/fixtures';
 
-const COURSE = '/course/air-life';
+const COURSE = '/course/mixing-matter';
 // Neither experiment is visited while online: the offline run depends on the precache alone.
-const EXPERIMENTS = ['/play/thirsty-plant', '/play/marble-run'];
+const EXPERIMENTS = ['/play/pour-3d', '/play/titration-3d'];
 
 /** Resolves once the service worker controls this page (it claims clients only after precaching finishes). */
 async function waitForWorkerControl(page: Page) {

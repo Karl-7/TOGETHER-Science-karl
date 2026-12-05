@@ -8,6 +8,5 @@ export const meta: ExperienceMeta = {
   title: 'Chemical traffic light',
   prompt: 'Try: tip the board slowly for red, then pour fast for green',
   needs: ['icm40608'],
-  seeAlso: ['careful-pour'],
   why: { sentence: 'A fast pour drags air into the liquid, and the more oxygen the dye takes in, the further it turns from yellow through red to green.', Picture },
 };

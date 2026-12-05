@@ -15,8 +15,6 @@ import './home.css';
 /** The 3D hero scene (three.js) loads on demand; its still drawing shows meanwhile and cross-fades into it. */
 const HeroScene = lazy(() => import('./hero/HeroScene'));
 
-/** The lab whose still reads best at thumbnail size, where it is not the area's first lab. */
-const THUMB_IDS: Partial<Record<CourseId, string>> = { 'mixing-matter': 'melt-and-boil' };
 
 /** Home: a hero with a live scene, the starter areas as an indexed list, then community and creator. */
 export default function Home() {
@@ -28,7 +26,7 @@ export default function Home() {
       <section aria-labelledby="home-starter" className="home-starter home-wrap">
         <h2 id="home-starter" className="home-h2 reveal">{t('home.starter')}</h2>
         <ol className="home-areas">
-          {COURSES.map((c, i) => (
+          {COURSES.filter((c) => courseCount(c.id) > 0).map((c, i) => (
             <AreaRow key={c.id} course={c.id} index={i + 1} />
           ))}
         </ol>
@@ -109,7 +107,7 @@ function AreaRow({ course, index }: { course: CourseId; index: number }) {
   const t = useT(shellMessages);
   const [active, setActive] = useState(false);
   const labs = experiencesIn(course);
-  const lead = labs.find((e) => e.id === THUMB_IDS[course]) ?? labs[0];
+  const lead = labs[0];
   const Card = lead?.Card;
   const n = courseCount(course);
   const name = t(`course.${course}` as 'course.forces-fields');

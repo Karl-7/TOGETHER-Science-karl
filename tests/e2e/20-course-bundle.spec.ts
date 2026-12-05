@@ -8,7 +8,6 @@ import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, REPO_ROOT, test, type Page } from './support/fixtures';
-import { LAB_COURSES } from '../../apps/web/src/experiences/_handson/data/courses';
 
 const EXPERIENCES_DIR = path.join(REPO_ROOT, 'apps', 'web', 'src', 'experiences');
 const REGISTRY = path.join(EXPERIENCES_DIR, 'registry.ts');
@@ -47,7 +46,8 @@ const experiments = discover();
  * The Hands-on Lab's experiments, all from one folder, by course. Course pages link them; they are not in the journey
  * below because many lab scenes rest until a hand (or a simulator slider) moves, as on the lab's own page.
  */
-const labIn = (course: string): string[] => [...((LAB_COURSES as Record<string, readonly string[]>)[course] ?? [])];
+/** The courses the home page lists: those with at least one experiment (an empty course is not shown). */
+const shownIds = courseIds.filter((id) => experiments.some((e) => e.course === id));
 const viewportName = () => test.info().project.name;
 
 async function settle(page: Page, ms = 1200) {
@@ -62,11 +62,11 @@ async function surfaceOf(page: Page) {
 }
 
 test.describe('Course bundle: courses', () => {
-  test('home lists every course and each course page opens', async ({ page }) => {
+  test('home lists every course that has an experiment, and each course page opens', async ({ page }) => {
     await page.goto('/');
     const starter = page.getByRole('main').getByRole('region', { name: 'Starter pack' });
-    await expect(starter.getByRole('link')).toHaveCount(courseIds.length);
-    for (const id of courseIds) {
+    await expect(starter.getByRole('link')).toHaveCount(shownIds.length);
+    for (const id of shownIds) {
       await page.goto('/');
       const row = starter.locator(`a[href="/course/${id}"]`);
       await expect(row).toHaveCount(1);
@@ -80,7 +80,7 @@ test.describe('Course bundle: courses', () => {
     test(`course ${courseId} links every experiment folder in it`, async ({ page }) => {
       await page.goto(`/course/${courseId}`);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      const expected = [...experiments.filter((e) => e.course === courseId).map((e) => e.id), ...labIn(courseId)];
+      const expected = experiments.filter((e) => e.course === courseId).map((e) => e.id);
       for (const id of expected) await expect(page.locator(`a.xcard[href="/play/${id}"]`)).toHaveCount(1);
       const playLinks = await page.locator('a.xcard').evaluateAll((els) => els.map((a) => a.getAttribute('href')));
       expect(playLinks.sort()).toEqual(expected.map((id) => `/play/${id}`).sort());
@@ -110,8 +110,6 @@ for (const exp of experiments) {
 
     // Touch is selected by default and Start applies it, so no source click is needed.
     await page.getByRole('button', { name: 'Start' }).click();
-    // The earthquake tower rests until the learner applies a shake.
-    if (exp.id === 'earthquake') await page.getByRole('slider', { name: 'Shake' }).click();
 
     // The stage draws and keeps moving: two frames a moment apart must differ.
     const surface = await surfaceOf(page);

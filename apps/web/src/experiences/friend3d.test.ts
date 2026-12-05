@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { COURSES, experienceById } from './registry';
 
 const NEW = [
-  { id: 'pour-3d', course: 'mixing-matter', old: 'careful-pour' },
-  { id: 'titration-3d', course: 'mixing-matter', old: 'titration' },
+  { id: 'pour-3d', course: 'mixing-matter' },
+  { id: 'titration-3d', course: 'mixing-matter' },
 ] as const;
 
 describe('the live 3D experiments', () => {
-  for (const { id, course, old } of NEW) {
-    it(`${id} is registered in ${course} with valid meta, beside the 2D ${old}`, () => {
+  for (const { id, course } of NEW) {
+    it(`${id} is registered in ${course} with valid meta`, () => {
       const e = experienceById(id);
       expect(e, `${id} is not registered`).toBeDefined();
       expect(e!.course).toBe(course);
@@ -22,8 +22,6 @@ describe('the live 3D experiments', () => {
       expect(e!.Experience).toBeDefined();
       expect(e!.Card).toBeTypeOf('function');
       for (const m of e!.needs) expect(existsSync(new URL(`../../../../registry/modules/${m}.json`, import.meta.url)), `module ${m}`).toBe(true);
-      expect(e!.seeAlso).toContain(old);
-      expect(experienceById(old)?.seeAlso).toContain(id);
     });
   }
 });

@@ -2,13 +2,8 @@
 // Elements are found by role and accessible name, so a restyle does not break the journey.
 import { expect, test, type Page } from './support/fixtures';
 
-const COURSES = [
-  { id: 'forces-fields', name: 'Forces & Fields' },
-  { id: 'mixing-matter', name: 'Mixing & Matter' },
-  { id: 'sound-waves', name: 'Sound & Waves' },
-  { id: 'air-life', name: 'Air & Life' },
-  { id: 'earth-space', name: 'Earth & Motion' },
-];
+/** The areas that hold an experiment (Home leaves out an empty area). */
+const COURSES = [{ id: 'mixing-matter', name: 'Mixing & Matter' }];
 
 const HEADLINE = 'Science you can hold.';
 
@@ -45,12 +40,12 @@ test.describe('Home', () => {
 
   test('a starter row opens its area, and a lab there opens the player', async ({ page }) => {
     await page.goto('/');
-    await areaRow(page, 'Earth & Motion').click();
-    await expect(page).toHaveURL(/\/course\/earth-space$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Earth & Motion' })).toBeVisible();
+    await areaRow(page, 'Mixing & Matter').click();
+    await expect(page).toHaveURL(/\/course\/mixing-matter$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Mixing & Matter' })).toBeVisible();
 
-    await page.getByRole('main').getByRole('link', { name: 'Play Earthquake tower' }).click();
-    await expect(page).toHaveURL(/\/play\/earthquake$/);
+    await page.getByRole('main').getByRole('link', { name: 'Play Titration in 3D' }).click();
+    await expect(page).toHaveURL(/\/play\/titration-3d$/);
     await expect(page.getByRole('button', { name: 'Start' })).toBeVisible({ timeout: 20_000 });
   });
 
