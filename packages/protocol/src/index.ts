@@ -476,5 +476,11 @@ export const BridgeCommand = z.discriminatedUnion('type', [
   z.object({ type: z.literal('indicate'), state: z.enum(['ready', 'recording', 'done', 'off']) }),
   /** Light every pixel of the station's neopixel module with one colour. The bridge allows about 20 a second and keeps the newest. */
   z.object({ type: z.literal('led'), r: z.number().int().min(0).max(255), g: z.number().int().min(0).max(255), b: z.number().int().min(0).max(255) }),
+  /**
+   * One output frame for the labbase firmware (firmware/labbase): ';'-separated tokens (light grid, motor,
+   * tone, ring, button lights, small screen, depth-picture switch). The bridge checks every token against
+   * the allowlisted grammar and forwards it as the board's `fx` action only when a labbase station is on.
+   */
+  z.object({ type: z.literal('fx'), value: z.string().max(400) }),
 ]);
 export type BridgeCommand = z.infer<typeof BridgeCommand>;

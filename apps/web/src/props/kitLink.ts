@@ -109,6 +109,16 @@ function ledWrite(c: [number, number, number]): boolean {
   return true;
 }
 
+/**
+ * One labbase output frame (see the `fx` BridgeCommand). Callers send only what changed; the bridge keeps
+ * one action in flight and the newest waiting. Returns false when no bridge is open.
+ */
+export function sendFx(value: string): boolean {
+  if (!value || !ws || ws.readyState !== WebSocket.OPEN) return false;
+  ws.send(JSON.stringify({ type: 'fx', value }));
+  return true;
+}
+
 /** Returns whether the colour was sent now or queued for the next slot (false: no open bridge). */
 export function sendLed(r: number, g: number, b: number): boolean {
   if (!LED_COMMAND_SUPPORTED || !ws || ws.readyState !== WebSocket.OPEN) return false;

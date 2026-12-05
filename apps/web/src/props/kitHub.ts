@@ -22,11 +22,16 @@ export class KitHub {
   private lastAny = -Infinity;
   private lastShake = -Infinity;
   private listeners = new Set<() => void>();
+  private sampleListeners = new Set<(samples: readonly Sample[]) => void>();
   /** Samples ignored because they were synthetic or recorded. */
   ignored = 0;
 
   ingest(samples: readonly Sample[], now: number): void {
     let any = false;
+    if (this.sampleListeners.size) {
+      const live = samples.filter((s) => s.source === 'physical-live');
+      if (live.length) this.sampleListeners.forEach((l) => l(live));
+    }
     for (const s of samples) {
       if (s.source !== 'physical-live') { this.ignored += 1; continue; }
       if (typeof s.value !== 'number' || Number.isNaN(s.value)) continue;
@@ -87,6 +92,15 @@ export class KitHub {
   subscribe(cb: () => void): () => void {
     this.listeners.add(cb);
     return () => { this.listeners.delete(cb); };
+  }
+
+  /**
+   * Every live physical sample batch as it arrives, any value shape (vectors, grids), in arrival order.
+   * For consumers that must see each sample (press counters, device clocks), not only the latest number.
+   */
+  subscribeSamples(cb: (samples: readonly Sample[]) => void): () => void {
+    this.sampleListeners.add(cb);
+    return () => { this.sampleListeners.delete(cb); };
   }
 }
 
