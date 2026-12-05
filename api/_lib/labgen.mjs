@@ -10716,7 +10716,7 @@ function betaGlobTool(ctx) {
       }
       const root = searchPath ? await refusedBy("glob", resolvePath(ctx, searchPath)) : path3.resolve(ctx.workdir);
       const realRoot = searchPath ? root : await canonicalize(root);
-      const matches = [];
+      const matches2 = [];
       let remaining = WALK_MAX_ENTRIES;
       try {
         for await (const entry of fsGlob(pattern, {
@@ -10742,15 +10742,15 @@ function betaGlobTool(ctx) {
             mtime = (await fs4.stat(full)).mtimeMs;
           } catch {
           }
-          matches.push({ path: full, mtime });
+          matches2.push({ path: full, mtime });
         }
       } catch (e) {
         throw new ToolError(`glob: ${e instanceof Error ? e.message : String(e)}`);
       }
-      if (matches.length === 0)
+      if (matches2.length === 0)
         return "no matches";
-      matches.sort((a, b) => b.mtime - a.mtime);
-      return matches.slice(0, GLOB_RESULT_LIMIT).map((m) => m.path).join("\n");
+      matches2.sort((a, b) => b.mtime - a.mtime);
+      return matches2.slice(0, GLOB_RESULT_LIMIT).map((m) => m.path).join("\n");
     }
   });
 }
@@ -35092,6 +35092,12 @@ ${instruction}
 
 This time return the complete updated lab as one JSON object, not a patch. Change what the request asks for, fix anything that is clearly broken, and keep everything else as it is.`;
 }
+function buildPatchRepairMessage(errors) {
+  return `That lab did not pass validation:
+${errors.map((e) => `- ${e}`).join("\n")}
+
+Reply with a patch, as in Editing a lab, that fixes these problems. Paths point into the lab you just wrote. For an unknown name, define the missing variable (add it to /variables at a position before anything that uses it) or correct the expression.`;
+}
 function buildRepairMessage(errors) {
   return `That lab did not pass validation:
 ${errors.map((e) => `- ${e}`).join("\n")}
@@ -35162,8 +35168,122 @@ var DailyCounter = class {
 
 // packages/labgen/src/search.ts
 var SEARCH_URL = "https://api.tavily.com/search";
-var SEARCH_TIMEOUT_MS = 1e3;
+var SEARCH_TIMEOUT_MS = 1500;
+var MAX_SOURCES = 3;
+var SEARCH_RESULTS = 8;
+var PREFERRED_DOMAINS = [
+  "wikipedia.org",
+  "britannica.com",
+  "hyperphysics.phy-astr.gsu.edu",
+  "physicsclassroom.com",
+  "openstax.org",
+  "khanacademy.org",
+  "phet.colorado.edu",
+  "libretexts.org",
+  "physics.info",
+  "ck12.org",
+  "nasa.gov",
+  "noaa.gov",
+  "usgs.gov",
+  "nist.gov",
+  "energy.gov",
+  "epa.gov",
+  "metoffice.gov.uk",
+  "si.edu",
+  "exploratorium.edu",
+  "iop.org",
+  "rsc.org",
+  "acs.org",
+  "nature.com",
+  "physicsworld.com",
+  "scientificamerican.com",
+  "nationalgeographic.com",
+  "bbc.co.uk",
+  "sciencelearn.org.nz"
+];
+var EXCLUDED_DOMAINS = [
+  "instagram.com",
+  "facebook.com",
+  "tiktok.com",
+  "twitter.com",
+  "x.com",
+  "threads.net",
+  "pinterest.com",
+  "tumblr.com",
+  "reddit.com",
+  "linkedin.com",
+  "youtube.com",
+  "medium.com",
+  "quora.com",
+  "answers.com",
+  "reference.com",
+  "ask.com",
+  "yahoo.com",
+  "stackexchange.com",
+  "physicsforums.com",
+  "socratic.org",
+  "brainly.com",
+  "brainly.in",
+  "chegg.com",
+  "coursehero.com",
+  "studocu.com",
+  "scribd.com",
+  "quizlet.com",
+  "slideshare.net",
+  "wikihow.com",
+  "ehow.com",
+  "sciencing.com",
+  "bartleby.com",
+  "gauthmath.com",
+  "numerade.com",
+  "cliffsnotes.com",
+  "sparknotes.com",
+  "byjus.com",
+  "vedantu.com",
+  "toppr.com",
+  "doubtnut.com"
+];
 var isHttp = (u) => typeof u === "string" && /^https?:\/\//i.test(u) && u.length <= 500;
+function hostOf(url) {
+  try {
+    return new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+var matches = (host, domain) => host === domain || host.endsWith(`.${domain}`);
+function sourceTier(url) {
+  const host = hostOf(url);
+  if (!host || EXCLUDED_DOMAINS.some((d) => matches(host, d))) return void 0;
+  if (PREFERRED_DOMAINS.some((d) => matches(host, d))) return 0;
+  if (/\.(edu|gov)$/.test(host) || /\.(ac|edu|gov)\.[a-z]{2}$/.test(host)) return 1;
+  return 2;
+}
+function cleanTitle(title, url) {
+  if (typeof title !== "string") return void 0;
+  const t = title.replace(/\s+/g, " ").replace(/^[\s|:–-]+|[\s|:–-]+$/g, "").trim();
+  if (t.length < 4 || t === url || /^https?:\/\//i.test(t) || /^untitled\b/i.test(t) || /\.(pdf|docx?|pptx?|txt|html?)$/i.test(t)) return void 0;
+  return t.slice(0, 160);
+}
+function pickSources(results) {
+  const seen = /* @__PURE__ */ new Set();
+  const titles = /* @__PURE__ */ new Set();
+  const ranked = [];
+  results.forEach((r, order) => {
+    if (!r || typeof r !== "object") return;
+    const { title, url, content } = r;
+    if (!isHttp(url) || seen.has(url)) return;
+    const tier = sourceTier(url);
+    const name = cleanTitle(title, url);
+    if (tier === void 0 || !name || titles.has(name.toLowerCase())) return;
+    seen.add(url);
+    titles.add(name.toLowerCase());
+    ranked.push({ tier, order, snippet: { title: name, url, content: typeof content === "string" ? content.replace(/\s+/g, " ").trim().slice(0, 600) : "" } });
+  });
+  ranked.sort((a, b) => a.tier - b.tier || a.order - b.order);
+  const good = ranked.filter((r) => r.tier < 2);
+  return (good.length ? good : ranked.slice(0, 2)).slice(0, MAX_SOURCES).map((r) => r.snippet);
+}
 async function searchSources(query, key, fetchFn, timeoutMs = SEARCH_TIMEOUT_MS) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -35171,24 +35291,13 @@ async function searchSources(query, key, fetchFn, timeoutMs = SEARCH_TIMEOUT_MS)
     const res = await fetchFn(SEARCH_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ query: query.slice(0, 400), search_depth: "basic", max_results: 5 }),
+      body: JSON.stringify({ query: query.slice(0, 400), search_depth: "basic", max_results: SEARCH_RESULTS, include_domains: [...PREFERRED_DOMAINS] }),
       signal: ctrl.signal
     });
     if (!res.ok) return [];
     const data = await res.json();
     if (!Array.isArray(data.results)) return [];
-    const out = [];
-    for (const r of data.results.slice(0, 5)) {
-      if (!r || typeof r !== "object") continue;
-      const { title, url, content } = r;
-      if (!isHttp(url)) continue;
-      out.push({
-        title: typeof title === "string" && title.trim() ? title.trim().slice(0, 160) : url,
-        url,
-        content: typeof content === "string" ? content.replace(/\s+/g, " ").trim().slice(0, 600) : ""
-      });
-    }
-    return out;
+    return pickSources(data.results.slice(0, 20));
   } catch {
     return [];
   } finally {
@@ -35412,6 +35521,7 @@ function prepareCreateLab(body, env, ctx = {}) {
 function isCapacityError(err) {
   return err instanceof Anthropic.RateLimitError || err instanceof Anthropic.APIError && err.status === 529;
 }
+var MAX_CALLS = 4;
 var PATCH_MAX_TOKENS = 4e3;
 var DECLINED = { error: "declined", message: "This request cannot be turned into a lab. Try describing a science topic." };
 async function runJob(req, cfg, env, state, ctx, emit) {
@@ -35444,12 +35554,13 @@ async function runJob(req, cfg, env, state, ctx, emit) {
     safeEmit({ type: "status", text: req.refine ? "Updating the lab" : "Designing the lab" });
     const client = ctx.client ?? new Anthropic({ apiKey: key, maxRetries: 1 });
     let counted = true;
+    let made = 0;
     const takeCall = () => {
-      if (counted) {
-        counted = false;
-        return true;
-      }
-      return state.calls.take(cfg.dailyCalls);
+      if (made >= MAX_CALLS) return false;
+      if (counted) counted = false;
+      else if (!state.calls.take(cfg.dailyCalls)) return false;
+      made++;
+      return true;
     };
     const request = (messages2, format, maxTokens) => ({
       model: cfg.model,
@@ -35546,7 +35657,7 @@ async function runJob(req, cfg, env, state, ctx, emit) {
     let useFormat = true;
     let repaired = false;
     let lastErrors = [];
-    for (let call = 1; call <= 3; call++) {
+    for (let call = 1; call <= MAX_CALLS; call++) {
       if (!takeCall()) {
         if (call === 1) return fail(503, unavailable("daily-cap"));
         break;
@@ -35595,10 +35706,28 @@ async function runJob(req, cfg, env, state, ctx, emit) {
         return fail(502, { error: "incomplete", message: "The lab was too large to finish. Try a simpler request." });
       }
       lastErrors = raw === void 0 ? ["spec: the reply was not a JSON object"] : checked.errors;
+      if (debug) console.log(`labgen: validation failed (${lastErrors.length}): ${lastErrors.slice(0, 3).join(" | ")}`);
       if (repaired) break;
       repaired = true;
       safeEmit({ type: "status", text: "Checking the details" });
       messages.push({ role: "assistant", content: text || "{}" });
+      if (raw && typeof raw === "object" && !Array.isArray(raw) && takeCall()) {
+        let fix;
+        try {
+          fix = await callModel(request([...messages, { role: "user", content: buildPatchRepairMessage(lastErrors.slice(0, 20)) }], false, Math.min(cfg.maxTokens, PATCH_MAX_TOKENS)), () => {
+          });
+        } catch (err) {
+          if (deadline.signal.aborted) return upstreamFailure(err, secrets, true);
+        }
+        if (fix?.stop_reason === "refusal") return fail(422, DECLINED);
+        if (fix && fix.stop_reason !== "max_tokens") {
+          const reply = readPatchReply(parseOutput(readText(fix)));
+          const r = reply.kind === "ops" ? applyPatch(raw, reply.ops) : reply.kind === "lab" ? { ok: true, doc: reply.lab } : void 0;
+          const fixed = r?.ok ? validateLabSpec(finish(r.doc, req.refine)) : void 0;
+          if (fixed?.ok) return success(fixed.spec);
+          if (debug) console.log(`labgen: patch repair did not validate (${r && !r.ok ? r.error : fixed && !fixed.ok ? fixed.errors.slice(0, 2).join(" | ") : reply.kind})`);
+        }
+      }
       messages.push({ role: "user", content: buildRepairMessage(lastErrors.slice(0, 20)) });
     }
     return fail(422, { error: "invalid-spec", message: "The lab did not pass the checks. Try rephrasing the request.", errors: lastErrors.slice(0, 20) });

@@ -6,7 +6,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { sanitizePartialLabSpec, validateLabSpec, type LabSpec } from '@together/labspec';
 import { parsePartialJson } from './partial';
-import { LABGEN_SYSTEM_PROMPT, buildCreateMessage, buildPatchMessage, buildRefineMessage, buildRepairMessage, toWire, type SearchSnippet } from './prompt';
+import { LABGEN_SYSTEM_PROMPT, buildCreateMessage, buildPatchMessage, buildPatchRepairMessage, buildRefineMessage, buildRepairMessage, toWire, type SearchSnippet } from './prompt';
 import { LABSPEC_OUTPUT_SCHEMA } from './schema';
 import { DailyCounter, RateLimiter } from './limits';
 import { SEARCH_TIMEOUT_MS, searchSources, type FetchFn } from './search';
@@ -275,6 +275,9 @@ function isCapacityError(err: unknown): boolean {
   return err instanceof Anthropic.RateLimitError || (err instanceof Anthropic.APIError && err.status === 529);
 }
 
+/** Model calls one request may make: the draft or patch, a retry or fallback, and a repair. */
+const MAX_CALLS = 4;
+
 /** A patch is a few hundred tokens; this only bounds a reply that goes wrong. */
 const PATCH_MAX_TOKENS = 4000;
 
@@ -314,14 +317,15 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
     safeEmit({ type: 'status', text: req.refine ? 'Updating the lab' : 'Designing the lab' });
 
     const client: LabClient = ctx.client ?? (new Anthropic({ apiKey: key, maxRetries: 1 }) as unknown as LabClient);
-    // prepareCreateLab counted the first call; every later call counts again.
+    // prepareCreateLab counted the first call; every later call counts again. At most MAX_CALLS per request.
     let counted = true;
+    let made = 0;
     const takeCall = () => {
-      if (counted) {
-        counted = false;
-        return true;
-      }
-      return state.calls.take(cfg.dailyCalls);
+      if (made >= MAX_CALLS) return false;
+      if (counted) counted = false;
+      else if (!state.calls.take(cfg.dailyCalls)) return false;
+      made++;
+      return true;
     };
     const request = (messages: MessageParam[], format: boolean, maxTokens: number): Omit<StreamParams, 'stream'> => ({
       model: cfg.model,
@@ -428,7 +432,7 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
     let repaired = false;
     let lastErrors: string[] = [];
 
-    for (let call = 1; call <= 3; call++) {
+    for (let call = 1; call <= MAX_CALLS; call++) {
       if (!takeCall()) {
         if (call === 1) return fail(503, unavailable('daily-cap'));
         break;
@@ -481,11 +485,29 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
         return fail(502, { error: 'incomplete', message: 'The lab was too large to finish. Try a simpler request.' });
       }
       lastErrors = raw === undefined ? ['spec: the reply was not a JSON object'] : checked.errors;
+      if (debug) console.log(`labgen: validation failed (${lastErrors.length}): ${lastErrors.slice(0, 3).join(' | ')}`);
       if (repaired) break;
       repaired = true;
-      // One repair round, showing the model what failed.
+      // One repair round, showing the model what failed: first as a quick patch against the lab just written,
+      // then, if that does not validate, as a whole corrected lab.
       safeEmit({ type: 'status', text: 'Checking the details' });
       messages.push({ role: 'assistant', content: text || '{}' });
+      if (raw && typeof raw === 'object' && !Array.isArray(raw) && takeCall()) {
+        let fix: BetaMessage | undefined;
+        try {
+          fix = await callModel(request([...messages, { role: 'user', content: buildPatchRepairMessage(lastErrors.slice(0, 20)) }], false, Math.min(cfg.maxTokens, PATCH_MAX_TOKENS)), () => {});
+        } catch (err) {
+          if (deadline.signal.aborted) return upstreamFailure(err, secrets, true);
+        }
+        if (fix?.stop_reason === 'refusal') return fail(422, DECLINED);
+        if (fix && fix.stop_reason !== 'max_tokens') {
+          const reply = readPatchReply(parseOutput(readText(fix)));
+          const r = reply.kind === 'ops' ? applyPatch(raw as Record<string, unknown>, reply.ops) : reply.kind === 'lab' ? { ok: true as const, doc: reply.lab } : undefined;
+          const fixed = r?.ok ? validateLabSpec(finish(r.doc, req.refine)) : undefined;
+          if (fixed?.ok) return success(fixed.spec);
+          if (debug) console.log(`labgen: patch repair did not validate (${r && !r.ok ? r.error : (fixed && !fixed.ok ? fixed.errors.slice(0, 2).join(' | ') : reply.kind)})`);
+        }
+      }
       messages.push({ role: 'user', content: buildRepairMessage(lastErrors.slice(0, 20)) });
     }
 

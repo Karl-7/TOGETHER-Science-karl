@@ -133,6 +133,11 @@ export function buildRefineMessage(instruction: string, current: LabSpec): strin
   return `Here is the current lab:\n${JSON.stringify(toWire(current))}\n\nChange request (it may be spoken, informal or brief; interpret it sensibly):\n${instruction}\n\nThis time return the complete updated lab as one JSON object, not a patch. Change what the request asks for, fix anything that is clearly broken, and keep everything else as it is.`;
 }
 
+/** Repair answered with a patch against the lab just written (the fast path). */
+export function buildPatchRepairMessage(errors: string[]): string {
+  return `That lab did not pass validation:\n${errors.map((e) => `- ${e}`).join('\n')}\n\nReply with a patch, as in Editing a lab, that fixes these problems. Paths point into the lab you just wrote. For an unknown name, define the missing variable (add it to /variables at a position before anything that uses it) or correct the expression.`;
+}
+
 export function buildRepairMessage(errors: string[]): string {
   return `That lab did not pass validation:\n${errors.map((e) => `- ${e}`).join('\n')}\n\nReturn the complete corrected lab as one JSON object.`;
 }

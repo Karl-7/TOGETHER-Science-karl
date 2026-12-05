@@ -99,7 +99,7 @@ describe('parsePartialJson', () => {
 describe('config and caps', () => {
   it('defaults', () => {
     const c = labgenConfig(ENV);
-    expect(c).toMatchObject({ available: true, model: 'claude-opus-5-5', effort: 'low', fast: true, search: false, searchMs: 1000, dailyCalls: 200, maxTokens: 8000 });
+    expect(c).toMatchObject({ available: true, model: 'claude-opus-5-5', effort: 'low', fast: true, search: false, searchMs: 1500, dailyCalls: 200, maxTokens: 8000 });
     expect(labgenConfig({ ...ENV, LABGEN_MAX_TOKENS: '999999' }).maxTokens).toBe(16000);
     expect(labgenConfig({ ...ENV, LABGEN_FAST: '0' }).fast).toBe(false);
     expect(labgenConfig({ ...ENV, LABGEN_FAST: 'off' }).fast).toBe(false);
@@ -173,11 +173,25 @@ describe('create and refine', () => {
     expect(msgs[2]!.content).toMatch(/variables\[0\]\.expr: Unknown name "nope"/);
   });
 
-  it('gives up after one repair', async () => {
-    const { client, calls } = fakeClient([{ text: '{"title":"x"}' }, { text: 'not json' }]);
+  it('repairs with a patch against the lab just written', async () => {
+    const broken = JSON.stringify({ ...JSON.parse(labJson), readouts: [{ label: 'Length', expr: 'len', unit: 'm', digits: 2 }] });
+    const fix = JSON.stringify({ ops: [{ op: 'replace', path: '/readouts/0/expr', value: 'L' }] });
+    const { client, calls } = fakeClient([{ text: broken }, { text: fix }]);
+    const result = await handleCreateLab({ prompt: 'pendulum' }, ENV, ctx(client));
+    expect(result).toMatchObject({ status: 200, body: { spec: { readouts: [{ expr: 'L' }] } } });
+    expect(calls).toHaveLength(2);
+    expect((calls[1]!.output_config as { format?: unknown }).format).toBeUndefined();
+    const msgs = calls[1]!.messages as { role: string; content: string }[];
+    expect(msgs.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
+    expect(msgs[2]!.content).toMatch(/readouts\[0\]\.expr: Unknown name "len"[\s\S]*Reply with a patch/);
+  });
+
+  it('gives up after a patch repair and a full repair', async () => {
+    const { client, calls } = fakeClient([{ text: '{"title":"x"}' }, { text: 'not json' }, { text: 'not json' }]);
     const result = await handleCreateLab({ prompt: 'pendulum' }, ENV, ctx(client));
     expect(result).toMatchObject({ status: 422, body: { error: 'invalid-spec' } });
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
+    expect((calls[2]!.output_config as { format?: { type: string } }).format?.type).toBe('json_schema');
   });
 
   it('edits an existing lab and keeps its id', async () => {
@@ -244,7 +258,9 @@ describe('create and refine', () => {
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, { headers: Record<string, string>; body: string }];
     expect(url).toBe('https://api.tavily.com/search');
     expect(init.headers.Authorization).toBe('Bearer tvly-secret');
-    expect(JSON.parse(init.body)).toMatchObject({ search_depth: 'basic', max_results: 5 });
+    const sent = JSON.parse(init.body) as { include_domains: string[] };
+    expect(sent).toMatchObject({ query: 'pendulum', search_depth: 'basic', max_results: 8 });
+    expect(sent.include_domains).toContain('wikipedia.org');
     expect((calls[0]!.messages as { content: string }[])[0]!.content).toContain('https://example.org/pendulum');
     if (!('spec' in result.body)) throw new Error('no spec');
     expect(result.body.sources).toEqual([{ title: 'Pendulum', url: 'https://example.org/pendulum' }]);
