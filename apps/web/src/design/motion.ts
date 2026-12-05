@@ -57,8 +57,10 @@ export function useReveal<T extends HTMLElement = HTMLElement>(options: RevealOp
       },
       { threshold, rootMargin },
     );
+    // Pending elements are observed again on every run (observe is a no-op for an element already watched),
+    // so a re-run of this effect, as under StrictMode, never leaves them hidden.
     const watch = (el: HTMLElement) => {
-      if (el.dataset.reveal) return;
+      if (el.dataset.reveal === 'in') return;
       el.dataset.reveal = 'pending';
       io.observe(el);
     };
