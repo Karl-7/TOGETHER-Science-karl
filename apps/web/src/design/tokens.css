@@ -53,19 +53,19 @@
 
   /* Neutral surfaces and ink. */
   /* Warm paper and near-black ink: bright and high contrast on projectors and cheap screens. */
-  --bg: #fbfcff;
-  --bg-subtle: #eef2fb;
+  --bg: #f7f6f3;
+  --bg-subtle: #efede8;
   --surface: #ffffff;
   --surface-raised: #ffffff;
-  --ink: #15171c;
-  --ink-2: #3a3e46;
-  --ink-3: #585d66;
-  --line: #e1e6f2;
+  --ink: #1a1c21;
+  --ink-2: #41454d;
+  --ink-3: #5c6069;
+  --line: #e6e3dc;
   --line-strong: #857e72; /* control boundaries: 3:1 on every light surface */
-  --bar-bg: rgb(251 252 255 / 0.88);
+  --bar-bg: rgb(247 246 243 / 0.86);
   --overlay: rgb(0 0 0 / 0.32);
-  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.06), 0 1px 1px rgb(0 0 0 / 0.04);
-  --shadow-2: 0 10px 30px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.06);
+  --shadow-1: 0 1px 2px rgb(28 25 20 / 0.05), 0 1px 1px rgb(28 25 20 / 0.03);
+  --shadow-2: 0 10px 30px rgb(28 25 20 / 0.09), 0 2px 6px rgb(28 25 20 / 0.04);
 
   /* Primary action is ink, not accent: colour stays meaningful for data. */
   --action-bg: #15171c;
@@ -159,8 +159,8 @@
   --course-earth-ink: #9c1c49;
   --course-earth-soft: #ffe6ef;
   --radius-card: 28px;
-  --shadow-soft: 0 2px 4px rgb(30 50 110 / 0.04), 0 14px 36px rgb(30 50 110 / 0.1);
-  --shadow-lift: 0 4px 8px rgb(30 50 110 / 0.06), 0 24px 52px rgb(30 50 110 / 0.16);
+  --shadow-soft: 0 1px 2px rgb(28 25 20 / 0.04), 0 8px 24px rgb(28 25 20 / 0.06);
+  --shadow-lift: 0 2px 6px rgb(28 25 20 / 0.06), 0 16px 40px rgb(28 25 20 / 0.1);
   --text-hero: clamp(2.75rem, 1.6rem + 3.4vw, 4.75rem);
 
   /* Motion. Durations collapse to 0 when the user asks for reduced motion. */
@@ -257,21 +257,21 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #000000;
-  --bg-subtle: #111113;
-  --surface: #161618;
-  --surface-raised: #1d1d20;
+  --bg: #17181b;
+  --bg-subtle: #1d1e22;
+  --surface: #222328;
+  --surface-raised: #2a2b31;
   --ink: #f5f5f7;
   --ink-2: #c7c7cc;
   --ink-3: #98989f;
-  --line: #2e2e33;
+  --line: #34353b;
   --line-strong: #6e6e76; /* 3:1 on dark surfaces */
-  --bar-bg: rgb(0 0 0 / 0.72);
+  --bar-bg: rgb(23 24 27 / 0.82);
   --overlay: rgb(0 0 0 / 0.6);
-  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.5);
-  --shadow-2: 0 12px 34px rgb(0 0 0 / 0.6);
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-2: 0 12px 34px rgb(0 0 0 / 0.4);
   --action-bg: #f5f5f7;
-  --action-ink: #000000;
+  --action-ink: #17181b;
   --action-bg-hover: #d9d9de;
   --signal: #5aa2ff;
   --signal-soft: rgb(90 162 255 / 0.16);
@@ -301,8 +301,8 @@
   --course-sound: #a58bff; --course-sound-ink: #c8b9ff; --course-sound-soft: rgb(165 139 255 / 0.16);
   --course-air: #4cd08a; --course-air-ink: #8fe6b6; --course-air-soft: rgb(76 208 138 / 0.16);
   --course-earth: #f06595; --course-earth-ink: #ff9bbb; --course-earth-soft: rgb(240 101 149 / 0.16);
-  --shadow-soft: 0 10px 30px rgb(0 0 0 / 0.5);
-  --shadow-lift: 0 18px 44px rgb(0 0 0 / 0.6);
+  --shadow-soft: 0 8px 24px rgb(0 0 0 / 0.3);
+  --shadow-lift: 0 16px 40px rgb(0 0 0 / 0.4);
   --scene-is-dark: 1;
   --scene-bg: #141416;
   --scene-bench: #0b0b0c;
