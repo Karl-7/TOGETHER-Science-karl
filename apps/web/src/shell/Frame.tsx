@@ -5,7 +5,7 @@ import { Kbd } from '../design';
 import { usePresentation, useStation } from '../state';
 import { useT } from '../i18n';
 import { shellMessages } from './messages';
-import { BottomNav, TopBar } from './TopBar';
+import { Footer, TopBar } from './TopBar';
 // Tokens first so shell styles layer on top of the design system.
 import '../design/tokens.css';
 import './shell.css';
@@ -16,7 +16,7 @@ function isTyping(el: EventTarget | null): boolean {
 }
 
 /**
- * App frame: slim top bar + the current space; on phones (<=700px) a bottom nav replaces the top-bar links.
+ * App frame: a slim top bar, the page, a quiet footer. The player is full screen and brings its own controls.
  * Presentation mode hides the chrome.
  */
 export function Frame() {
@@ -26,6 +26,7 @@ export function Frame() {
   const startStation = useStation((s) => s.start);
   const { pathname } = useLocation();
   const t = useT(shellMessages);
+  const fullscreen = pathname.startsWith('/play/');
 
   useEffect(() => startStation(), [startStation]);
 
@@ -50,13 +51,13 @@ export function Frame() {
   }, [pathname]);
 
   return (
-    <div className="shell" data-present={present || undefined}>
+    <div className="shell" data-present={present || undefined} data-fullscreen={fullscreen || undefined}>
       <a className="skip-link" href="#main-content">{t('frame.skip')}</a>
-      {!present && <TopBar />}
+      {!present && !fullscreen && <TopBar />}
       <div id="main-content" className="shell-content" tabIndex={-1}>
         <Outlet />
       </div>
-      {!present && <BottomNav />}
+      {!present && !fullscreen && <Footer />}
       {present && (
         <button type="button" className="shell-exit-present" onClick={() => setPresent(false)}>
           <Minimize2 size={14} aria-hidden="true" />

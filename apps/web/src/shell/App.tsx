@@ -7,6 +7,8 @@ import { useT } from '../i18n';
 import { shellMessages } from './messages';
 
 const Home = lazy(() => import('./Home'));
+const Course = lazy(() => import('../course/CoursePage'));
+const Player = lazy(() => import('../player/PlayerPage'));
 const Lab = lazy(() => import('../lab/LabPage'));
 const Studio = lazy(() => import('../studio/StudioPage'));
 const Library = lazy(() => import('../library/LibraryPage'));
@@ -25,6 +27,8 @@ export function App() {
       <Routes>
         <Route element={<Frame />}>
           <Route path="/" element={<Page><Home /></Page>} />
+          <Route path="/course/:courseId" element={<Page><Course /></Page>} />
+          <Route path="/play/:experimentId" element={<Page><Player /></Page>} />
           <Route path="/lab/:experimentId?" element={<Page><Lab /></Page>} />
           <Route path="/studio/:experimentId?" element={<Page><Studio /></Page>} />
           <Route path="/library" element={<Page><Library /></Page>} />

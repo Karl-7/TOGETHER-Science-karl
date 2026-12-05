@@ -1,7 +1,8 @@
 /*
  * TOGETHER Science design tokens.
- * Light is the default (bright classroom projectors). Dark and high contrast are opt-in via
- * <html data-theme="dark|contrast">. One accent colour, --signal, is reserved for measured data.
+ * Light is the default for everyone (sunny classrooms, projectors, cheap screens). Dark and high contrast are
+ * opt-in via <html data-theme="dark|contrast">. --signal is reserved for measured data; subject accents
+ * (--subj-*) tell lessons apart and always appear beside the subject's name.
  */
 @import './base.css';
 @import './components.css';
@@ -12,13 +13,15 @@
   /* Type: Inter when installed, otherwise the platform's UI face. No web font download. */
   --font-sans: 'Inter', 'InterVariable', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI',
     Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* Headings: a rounder, friendlier face where the platform has one. */
+  --font-display: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', 'Trebuchet MS', 'Segoe UI Variable Display', 'Segoe UI', var(--font-sans);
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
 
   /* Type scale (rem). Display sizes are fluid. */
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
-  --text-md: 1rem;
-  --text-lg: 1.1875rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.25rem;
   --text-xl: 1.5rem;
   --text-2xl: clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem);
   --text-display: clamp(2.25rem, 1.3rem + 3.4vw, 4rem);
@@ -41,7 +44,7 @@
 
   --radius-sm: 6px;
   --radius-md: 10px;
-  --radius-lg: 16px;
+  --radius-lg: 18px;
   --radius-pill: 999px;
 
   --bar-height: 52px;
@@ -49,24 +52,25 @@
   --gutter: clamp(1rem, 0.6rem + 2vw, 2rem);
 
   /* Neutral surfaces and ink. */
-  --bg: #ffffff;
-  --bg-subtle: #f5f5f7;
+  /* Warm paper and near-black ink: bright and high contrast on projectors and cheap screens. */
+  --bg: #fbfcff;
+  --bg-subtle: #eef2fb;
   --surface: #ffffff;
   --surface-raised: #ffffff;
-  --ink: #1d1d1f;
-  --ink-2: #48484d;
-  --ink-3: #6e6e73;
-  --line: #d9d9de;
-  --line-strong: #8a8a91; /* control boundaries: 3:1 on every light surface */
-  --bar-bg: rgb(255 255 255 / 0.82);
+  --ink: #15171c;
+  --ink-2: #3a3e46;
+  --ink-3: #585d66;
+  --line: #e1e6f2;
+  --line-strong: #857e72; /* control boundaries: 3:1 on every light surface */
+  --bar-bg: rgb(251 252 255 / 0.88);
   --overlay: rgb(0 0 0 / 0.32);
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.06), 0 1px 1px rgb(0 0 0 / 0.04);
   --shadow-2: 0 10px 30px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.06);
 
   /* Primary action is ink, not accent: colour stays meaningful for data. */
-  --action-bg: #1d1d1f;
+  --action-bg: #15171c;
   --action-ink: #ffffff;
-  --action-bg-hover: #3a3a3e;
+  --action-bg-hover: #353841;
 
   /* The measured signal. Also used for the focus ring so keyboard focus is unmistakable. */
   --signal: #0a5ad4;
@@ -118,7 +122,43 @@
   --ok-soft: rgb(31 122 61 / 0.1);
   --warn-soft: rgb(154 91 0 / 0.1);
   --danger-soft: rgb(192 38 45 / 0.08);
-  --radius-xl: 22px;
+  --radius-xl: 24px;
+
+  /*
+   * Subject accents: gentle colour that tells lessons apart at a glance (always paired with the subject name).
+   * --subj-*-ink is text-safe on --subj-*-soft and on the page.
+   */
+  --subj-motion: #e8590c;
+  --subj-motion-ink: #b23f00;
+  --subj-motion-soft: #fff0e2;
+  --subj-waves: #7048e8;
+  --subj-waves-ink: #5432c4;
+  --subj-waves-soft: #f1ecff;
+  --subj-sensing: #0c8599;
+  --subj-sensing-ink: #086778;
+  --subj-sensing-soft: #e1f5f7;
+  --subj-air: #d6336c;
+  --subj-air-ink: #a8174c;
+  --subj-air-soft: #ffe9f0;
+
+
+  /* Course accents: each course has a colour, a deep ink for text and a soft wash for backgrounds. */
+  --course-forces: #3b5bdb;
+  --course-forces-ink: #2b44b0;
+  --course-forces-soft: #e7ecff;
+  --course-matter: #f0650c;
+  --course-matter-ink: #a84300;
+  --course-matter-soft: #fff0e0;
+  --course-sound: #7048e8;
+  --course-sound-ink: #5432c4;
+  --course-sound-soft: #f0eaff;
+  --course-air: #1f9d55;
+  --course-air-ink: #12703a;
+  --course-air-soft: #e3f8ea;
+  --radius-card: 28px;
+  --shadow-soft: 0 2px 4px rgb(30 50 110 / 0.04), 0 14px 36px rgb(30 50 110 / 0.1);
+  --shadow-lift: 0 4px 8px rgb(30 50 110 / 0.06), 0 24px 52px rgb(30 50 110 / 0.16);
+  --text-hero: clamp(2.75rem, 1.6rem + 3.4vw, 4.75rem);
 
   /* Motion. Durations collapse to 0 when the user asks for reduced motion. */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -240,6 +280,25 @@
   --warn-soft: rgb(240 179 80 / 0.14);
   --danger-soft: rgb(255 107 107 / 0.14);
 
+  --subj-motion: #ff8a3d;
+  --subj-motion-ink: #ffb07a;
+  --subj-motion-soft: rgb(255 138 61 / 0.14);
+  --subj-waves: #a08bff;
+  --subj-waves-ink: #c3b6ff;
+  --subj-waves-soft: rgb(160 139 255 / 0.15);
+  --subj-sensing: #3bc9db;
+  --subj-sensing-ink: #8ce4ee;
+  --subj-sensing-soft: rgb(59 201 219 / 0.14);
+  --subj-air: #f06595;
+  --subj-air-ink: #ffa3c2;
+  --subj-air-soft: rgb(240 101 149 / 0.14);
+
+  --course-forces: #7c93ff; --course-forces-ink: #aebcff; --course-forces-soft: rgb(124 147 255 / 0.16);
+  --course-matter: #ff9248; --course-matter-ink: #ffb985; --course-matter-soft: rgb(255 146 72 / 0.16);
+  --course-sound: #a58bff; --course-sound-ink: #c8b9ff; --course-sound-soft: rgb(165 139 255 / 0.16);
+  --course-air: #4cd08a; --course-air-ink: #8fe6b6; --course-air-soft: rgb(76 208 138 / 0.16);
+  --shadow-soft: 0 10px 30px rgb(0 0 0 / 0.5);
+  --shadow-lift: 0 18px 44px rgb(0 0 0 / 0.6);
   --scene-is-dark: 1;
   --scene-bg: #141416;
   --scene-bench: #0b0b0c;
@@ -288,6 +347,14 @@
   --ok-soft: transparent;
   --warn-soft: transparent;
   --danger-soft: transparent;
+  --subj-motion-ink: #7a2800;
+  --subj-waves-ink: #3a1d9e;
+  --subj-sensing-ink: #04505c;
+  --subj-air-ink: #7d0f37;
+  --subj-motion-soft: #ffffff;
+  --subj-waves-soft: #ffffff;
+  --subj-sensing-soft: #ffffff;
+  --subj-air-soft: #ffffff;
 
   --scene-is-dark: 0;
   --scene-bg: #ffffff;
