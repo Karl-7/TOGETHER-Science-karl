@@ -2,13 +2,14 @@
 // module in its port) and the parts list with counts. Ports come from assignPorts (code), never from the model.
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
-import { BOARDS, assignPorts, moduleById, partCounts, planBoard, type BoardDef, type BoardId, type Plan, type PortsResult } from '@together/labgen/plan';
+import { BOARDS, assignPorts, facesModule, propById, moduleById, partCounts, planBoard, stageTarget, type BoardDef, type BoardId, type Plan, type PortsResult, type Stage } from '@together/labgen/plan';
 import { Button, IconButton, Segmented, Select } from '../design';
 import { prefersReducedMotion } from '../design/motion';
 import { Safe } from '../course/Safe';
-import { useT } from '../i18n';
+import { useT, type TFunction } from '../i18n';
 import { handAction, moduleColour, type Pose } from './boardPose';
 import { creatorMessages } from './messages';
+import { StageDrawing } from './StageDrawing';
 import type { ChatTurn } from './planFlow';
 import { SPEECH_LANG } from './useSpeech';
 
@@ -123,8 +124,61 @@ export function PlanChat({ turns, plan, thinking, building, muted, canSpeak, onM
         )}
         <li ref={end} className="pc-end" aria-hidden="true" />
       </ol>
+      {plan?.stage && <StageView plan={plan} stage={plan.stage} />}
       {plan && <BoardInstall plan={plan} onBoard={onBoard} busy={waiting} />}
     </article>
+  );
+}
+
+const cm = (n: number) => String(Math.round(n * 10) / 10);
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The stage in words: how the board sits, how it moves and what is round it. Shown under the drawing and read as its label. */
+export function stageText(stage: Stage, t: TFunction<typeof creatorMessages>): string {
+  const prop = (id: string) => t(`stage.prop.${id}` as Parameters<typeof t>[0]);
+  const module = stage.module ? shortName(stage.module) : t('stage.board');
+  const target = stage.props[stageTarget(stage.props)];
+  const motion = t(`stage.motion.${stage.motion}`, { amount: cm(stage.amount), target: target ? prop(target.prop) : '' });
+  const things = stage.props.map((p) => {
+    const name = facesModule(p.prop) ? t('stage.from', { prop: prop(p.prop), cm: cm(p.distance), module }) : prop(p.prop);
+    return propById(p.prop)?.real ? name : `${name} (${t('stage.drawn')})`;
+  });
+  return [t(`stage.pose.${stage.board}`), capital(motion), things.length ? t('stage.with', { list: things.join(', ') }) : ''].filter(Boolean).join(' ');
+}
+
+/** What the experiment looks like in the classroom: a side view with the motion, and the same in words beneath. */
+export function StageView({ plan, stage }: { plan: Plan; stage: Stage }) {
+  const t = useT(creatorMessages);
+  const boardId = planBoard(plan);
+  const board = BOARDS.find((b) => b.id === boardId)!;
+  const ports = useMemo(() => assignPorts(boardId, plan.parts), [boardId, plan.parts]);
+  // The drawing moves by CSS, which stops by itself under reduced motion; the toggle shows once that is known.
+  const [canMove, setCanMove] = useState(false);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => setCanMove(!prefersReducedMotion()), []);
+  const text = stageText(stage, t);
+  const prop = (id: string) => t(`stage.prop.${id}` as Parameters<typeof t>[0]);
+  return (
+    <section className="pv-card pv-stage" data-stage={stage.board}>
+      <div className="pv-card__head">
+        <h3 className="pv-h">{t('stage.title')}</h3>
+        {canMove && stage.motion !== 'still' && (
+          <IconButton size="sm" label={paused ? t('stage.play') : t('stage.pause')} icon={paused ? <Play size={16} /> : <Pause size={16} />} pressed={!paused} onClick={() => setPaused(!paused)} />
+        )}
+      </div>
+      <StageDrawing
+        board={board}
+        ports={ports}
+        stage={stage}
+        propName={(id) => capital(prop(id))}
+        moduleName={shortName}
+        drawn={t('stage.drawn')}
+        cm={(v) => t('stage.cm', { n: cm(v) })}
+        label={t('stage.label', { text })}
+        paused={paused}
+      />
+      <p className="pv-stage-text">{text}</p>
+    </section>
   );
 }
 

@@ -69,6 +69,37 @@ describe('planning conversation (render)', () => {
     expect(html).toContain('Use the Atech 14-Port Board');
   });
 
+  it('draws the staged experiment from the side above the board, with the same in words; no stage, no drawing', () => {
+    const none = renderToStaticMarkup(<PlanChat {...props()} />);
+    expect(none).not.toContain('pv-stage');
+    expect(none).not.toContain('The experiment');
+    const plan: Plan = {
+      ...kit,
+      stage: { module: 'distance_sensor', board: 'upright', motion: 'approach', amount: 25, props: [{ prop: 'wall', size: 250, distance: 40 }, { prop: 'flask', size: 15, distance: 5 }] },
+    };
+    const html = renderToStaticMarkup(<PlanChat {...props({ plan })} />);
+    expect(html).toContain('The experiment');
+    expect(html).toContain('data-stage="upright"');
+    expect(html).toContain(
+      'The board stands on its edge, its modules facing sideways. It moves 25 cm toward a wall and back. With a wall 40 cm from the Distance Sensor, a flask (drawn by the app).',
+    );
+    expect(html.indexOf('pv-stage')).toBeLessThan(html.indexOf('Ports of the'));
+    // The side view: the wall solid, the flask dashed and tagged as drawn, the sensor marked, its beam and distance.
+    expect(html).toContain('class="st-svg"');
+    expect(html).toMatch(/class="st-prop" data-prop="wall"/);
+    expect(html).toMatch(/class="st-prop is-drawn" data-prop="flask"/);
+    expect(html).toContain('A flask (drawn by the app)');
+    expect(html).toMatch(/class="st-mod is-sensing"[^>]*data-module="distance_sensor"/);
+    expect(html).toContain('class="st-beam"');
+    expect(html).toContain('>40 cm</text>');
+    // The motion: a faint copy at its far end, an arrow, and keyframes that stop under reduced motion.
+    expect(html).toContain('class="st-ghost"');
+    expect(html).toContain('class="st-arrow"');
+    expect(html).toMatch(/@media \(prefers-reduced-motion:reduce\)/);
+    // The pause toggle waits until the page knows motion is welcome.
+    expect(html).not.toContain('Stop the motion');
+  });
+
   it('waits for the first reply without a board, and cannot open a lab yet', () => {
     const html = renderToStaticMarkup(<PlanChat {...props({ plan: null, thinking: true, turns: [props().turns[0]!] })} />);
     expect(html).toContain('The lab assistant is thinking');
