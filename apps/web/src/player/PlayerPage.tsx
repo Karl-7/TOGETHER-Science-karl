@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Fragment, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Hand, Info, Pause, Play, Plug, RotateCcw, X } from 'lucide-react';
 import { Button, ButtonLink } from '../design';
@@ -165,6 +165,7 @@ function Player({ entryId }: { entryId: string }) {
               <p className="ts-eyebrow start__eyebrow">{courseName}</p>
               <h1 id="intro-title" className="start__title">{entry.title}</h1>
               {entry.prompt && <p className="start__line">{entry.prompt}</p>}
+              <AlsoTry ids={entry.seeAlso} />
               <ActionPictogram needs={entry.needs} />
               <div className="start__controls">
                 {sourceCount >= 2 && (
@@ -221,6 +222,7 @@ function Player({ entryId }: { entryId: string }) {
             <div className="why">
               {WhyPicture && <div className="why__pic"><WhyPicture /></div>}
               <p className="why__text">{entry.why.sentence}</p>
+              <AlsoTry ids={entry.seeAlso} />
               <Button ref={whyClose} variant="secondary" size="lg" icon={<X size={16} />} onClick={() => setWhy(false)}>
                 {t('play.close')}
               </Button>
@@ -230,6 +232,24 @@ function Player({ entryId }: { entryId: string }) {
       </div>
 
     </main>
+  );
+}
+
+/** Links to other experiences that show the same science. */
+function AlsoTry({ ids }: { ids?: string[] }) {
+  const t = useT(shellMessages);
+  const items = (ids ?? []).flatMap((id) => findPlayable(id) ?? []);
+  if (!items.length) return null;
+  return (
+    <p className="player__also">
+      {t('play.alsoTry')}:{' '}
+      {items.map((e, i) => (
+        <Fragment key={e.id}>
+          {i > 0 && ', '}
+          <Link to={`/play/${e.id}`}>{e.title}</Link>
+        </Fragment>
+      ))}
+    </p>
   );
 }
 

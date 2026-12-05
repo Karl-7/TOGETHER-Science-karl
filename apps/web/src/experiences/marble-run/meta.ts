@@ -8,5 +8,6 @@ export const meta: ExperienceMeta = {
   title: 'Roll the marble',
   prompt: 'Try: tilt gently, then tilt hard',
   needs: ['icm40608'],
+  seeAlso: ['slope'],
   why: { sentence: 'Steeper slopes make gravity pull harder.', Picture },
 };

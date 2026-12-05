@@ -230,3 +230,7 @@
 }
 :root[data-reduced-motion] .start > *, :root[data-reduced-motion] .pause, :root[data-reduced-motion] .why,
 :root[data-reduced-motion] .player__veil, :root[data-reduced-motion] .uses__icon svg { animation: none !important; }
+
+/* ---------- Also try ---------- */
+.player__also { margin: 0; font-size: var(--text-sm); color: var(--ink-2); text-align: center; }
+.player__also a { color: var(--ink); font-weight: 600; }
