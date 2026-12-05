@@ -10,7 +10,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import magnet from './magnet.glb?url'
-import { FieldLines, LINE_PTS, MAG_L, MAG_W, MAG_Y, N_LINES, World } from './physics'
+import { ATTRACT_HEX, REPEL_HEX } from './colours'
+import { FieldLines, LINE_PTS, MAG_L, MAG_W, MAG_Y, N_LINES, World, clackStrength } from './physics'
 
 export type Telemetry = {
   gap: number // metres between the faces, as simulated
@@ -23,8 +24,8 @@ export type Telemetry = {
 }
 
 const S = 100 // scene units are centimetres
-const ATTRACT = new THREE.Color('#4dffc3')
-const REPEL = new THREE.Color('#ff4d7a')
+const ATTRACT = new THREE.Color(ATTRACT_HEX)
+const REPEL = new THREE.Color(REPEL_HEX)
 const N_PARTICLES = 1100
 const ARCS = 4
 const ARC_SEG = 14
@@ -317,7 +318,7 @@ export class MagnetScene {
     const w = this.world
     w.step(dt)
     if (w.clack > 0.05) {
-      this.shake = this.calm ? 0 : Math.min(1, w.clack * 1.4)
+      this.shake = this.calm ? 0 : clackStrength(w.clack)
       this.onClack(w.clack)
     }
     this.lines.trace(w)

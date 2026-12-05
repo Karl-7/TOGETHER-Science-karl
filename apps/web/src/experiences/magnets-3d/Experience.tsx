@@ -5,13 +5,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from '../../design/media';
 import { useProp } from '../../props';
+import { useBoard } from '../_handson/board/useBoard';
 import type { ExperienceProps } from '../registry';
 import '../_friend3d/lab.css';
+import { magnets3dFeedback } from './feedback';
+import { MAX_GAP } from './physics';
 import { type Point, drawPlot } from './plot';
 import { MagnetScene, type Telemetry } from './scene';
 import { Sound } from './sound';
 
-const MAX_GAP = 0.3; // metres: the farthest the magnets are drawn apart, and the range the distance sensor is read over
 const rad = (deg: number) => (deg * Math.PI) / 180;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
@@ -58,6 +60,8 @@ function Stage({ running }: ExperienceProps) {
   const audio = useRef<Sound | null>(null);
   const history = useRef<Point[]>([]);
   const latest = useRef<Telemetry | null>(null);
+  // The board shows the force too: lights, hum, buzz and the clink (see feedback.ts).
+  const { show, off } = useBoard();
 
   useEffect(() => {
     const sc = new MagnetScene(canvas.current!, (t) => {
@@ -84,6 +88,7 @@ function Stage({ running }: ExperienceProps) {
       const delta = Math.atan2(Math.sin(target - w.handTh[1]!), Math.cos(target - w.handTh[1]!));
       w.handTh[1]! += delta * 0.2;
       audio.current?.set(t.force);
+      show(magnets3dFeedback({ gap: t.gap, force: t.force, touching: t.touching, clack: w.clack }));
       const pts = history.current;
       const prev = pts[pts.length - 1];
       const f = Math.abs(t.force);
@@ -158,6 +163,7 @@ function Stage({ running }: ExperienceProps) {
     scene.current?.run(running);
     if (!running) {
       audio.current?.set(0);
+      off();
       return;
     }
     const id = setInterval(() => {
@@ -166,7 +172,7 @@ function Stage({ running }: ExperienceProps) {
       if (plot.current) drawPlot(plot.current, history.current, latest.current);
     }, 90);
     return () => clearInterval(id);
-  }, [running]);
+  }, [running, off]);
 
   const toggleSound = () => {
     if (audio.current) {

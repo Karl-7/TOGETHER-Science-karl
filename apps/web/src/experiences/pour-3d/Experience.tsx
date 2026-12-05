@@ -4,9 +4,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from '../../design/media';
 import { useProp } from '../../props';
+import { useBoard } from '../_handson/board/useBoard';
 import type { ExperienceProps } from '../registry';
 import '../_friend3d/lab.css';
 import './pour.css';
+import { pourFeedback } from './feedback';
 import { PLOT_S, drawPlot, type Sample } from './plot';
 import { MAX_TILT, VIAL, type Shade, type Target } from './pourPhysics';
 import { PourScene, type PourTelemetry } from './pourScene';
@@ -57,6 +59,8 @@ function Stage({ running }: ExperienceProps) {
   const history = useRef<Sample[]>([]);
   const again = useRef(() => {});
   const latest = useRef<PourTelemetry | null>(null);
+  // The board shows the pour too: the flask on the lights, the stream on the speaker (see feedback.ts).
+  const { show, off } = useBoard();
 
   useEffect(() => {
     let prev = performance.now();
@@ -100,6 +104,7 @@ function Stage({ running }: ExperienceProps) {
       }
       w.hand = h.tilt;
       audio.current?.set(t.q);
+      show(pourFeedback(t, targetOf(h.round)));
       const pts = history.current;
       pts.push({ t: now / 1000, q: t.q, shade: t.shade });
       while (pts.length && pts[0]!.t < now / 1000 - PLOT_S) pts.shift();
@@ -175,6 +180,7 @@ function Stage({ running }: ExperienceProps) {
     scene.current?.run(running);
     if (!running) {
       audio.current?.set(0);
+      off();
       return;
     }
     const id = setInterval(() => {
@@ -185,7 +191,7 @@ function Stage({ running }: ExperienceProps) {
       if (plot.current) drawPlot(plot.current, history.current, performance.now() / 1000, targetOf(hand.current.round));
     }, 60);
     return () => clearInterval(id);
-  }, [running]);
+  }, [running, off]);
 
   const toggleSound = () => {
     if (audio.current) {

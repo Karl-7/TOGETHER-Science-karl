@@ -32,7 +32,7 @@ export const FLASK = {
   start: 30,
 }
 const WEIR = 12
-const Q_DRIP = 0.3 // below this the liquid leaves in drops
+export const Q_DRIP = 0.3 // below this the liquid leaves in drops
 const DROP_ML = 0.05
 export const MAX_TILT = (140 * Math.PI) / 180
 

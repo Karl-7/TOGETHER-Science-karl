@@ -10,6 +10,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import glassware from './glassware.glb?url'
+import { DYE, dyeMix } from './dye'
 import { FLASK, MAX_DROPS, MAX_NODES, PIVOT, PourWorld, VIAL, CHEM, aeration, flaskInner, streamRadius, type PourState, type Shade } from './pourPhysics'
 
 export type PourTelemetry = {
@@ -20,25 +21,14 @@ export type PourTelemetry = {
   poured: number // ml that have landed in the flask
   shade: Shade // the colour the flask is closest to
   oxygen: number // dissolved oxygen in the flask, 0 to 1
+  dye: [number, number, number] // shares of the yellow, red and green forms
+  fill: number // how high the liquid stands in the flask, 0 (floor) to 1 (rim)
+  landed: number // parcels and drops that reached the flask this frame
 }
 
-// linear colours of the three forms of the dye
-const COL_YELLOW = new THREE.Color(1.0, 0.6, 0.02)
-const COL_RED = new THREE.Color(0.8, 0.025, 0.02)
-const COL_GREEN = new THREE.Color(0.02, 0.5, 0.07)
+const COL_YELLOW = new THREE.Color(...DYE.yellow)
 const COL_AIR = new THREE.Color(0.9, 0.95, 1.0)
-// The colour of a mix of the three. The largest share is given extra weight, the way the eye reads a flask.
-function dyeColor(out: THREE.Color, y: number, r: number, g: number) {
-  const a = y ** 1.6
-  const b = r ** 1.6
-  const c = g ** 1.6
-  const n = a + b + c || 1
-  return out.setRGB(
-    (COL_YELLOW.r * a + COL_RED.r * b + COL_GREEN.r * c) / n,
-    (COL_YELLOW.g * a + COL_RED.g * b + COL_GREEN.g * c) / n,
-    (COL_YELLOW.b * a + COL_RED.b * b + COL_GREEN.b * c) / n,
-  )
-}
+const dyeColor = (out: THREE.Color, y: number, r: number, g: number) => out.setRGB(...dyeMix(y, r, g))
 const SIDES = 10
 const MAX_P = 600
 
@@ -466,7 +456,7 @@ export class PourScene {
     this.camera.position.set(cx + Math.sin(az) * Math.cos(el) * dist, cy + Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist)
     this.camera.lookAt(cx, cy, 0)
 
-    this.onFrame({ q: w.qs, state: w.state, tilt: (w.theta * 180) / Math.PI, left: Math.max(0, w.vol), poured: w.delivered, shade: w.shade, oxygen: w.o2 })
+    this.onFrame({ q: w.qs, state: w.state, tilt: (w.theta * 180) / Math.PI, left: Math.max(0, w.vol), poured: w.delivered, shade: w.shade, oxygen: w.o2, dye: [w.yellow, w.red, w.green], fill: (w.level - FLASK.floor) / (FLASK.top - FLASK.floor), landed: w.hits.length })
   }
 
   /** Starts or pauses the loop (the page is paused while the experiment is). */

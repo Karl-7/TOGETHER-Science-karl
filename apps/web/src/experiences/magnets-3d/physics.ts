@@ -5,6 +5,8 @@
 // spread over a 2 x 2 grid of points. Field, force and torque all come from the same inverse-square law.
 // Units are SI throughout: metres, newtons, tesla.
 
+/** The farthest the magnets are drawn apart (metres), and the range the distance sensor is read over. */
+export const MAX_GAP = 0.3
 export const MAG_L = 0.06 // bar length
 export const MAG_W = 0.015 // bar width and height
 export const MAG_Y = 0.032 // height of the bar centre above the table
@@ -46,6 +48,12 @@ export class World {
   touching = false
   private t = 0
   private shownGap = 0.14
+
+  /** Force and torque for the magnets where they stand now, without moving anything. */
+  measure() {
+    this.place()
+    this.interact()
+  }
 
   pose(i: number): Pose {
     return { x: this.x[i]!, th: this.handTh[i]! + this.twist[i]! }
@@ -183,6 +191,19 @@ export class World {
 }
 
 // ---- field lines -------------------------------------------------------------------------
+
+/** The force on magnet B (N, negative pulls) with the magnets held still at this face-to-face gap, B turned by `turn`. */
+export function heldForce(gap: number, turn = 0): number {
+  const w = new World()
+  w.handGap = gap
+  w.handTh = [0, turn]
+  for (let i = 0; i < N_MAG; i++) w.x[i] = w.target(i)
+  w.measure()
+  return w.force
+}
+
+/** How hard a collision at this closing speed (m/s) hits, 0..1: the picture's shake and the board's clink. */
+export const clackStrength = (speed: number) => Math.min(1, speed * 1.4)
 
 export const LINE_PTS = 280
 const RINGS: [number, number][] = [
