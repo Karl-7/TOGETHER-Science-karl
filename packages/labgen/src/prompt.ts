@@ -57,6 +57,11 @@ Top level, in this order: ${WIRE_ORDER.join(', ')}.
 - scene: { ${sceneFieldDocs()}, objects }. objects (at most ${LIMITS.objects}, usually 6 to 20) are drawn in order, later on top. Write the scene before the variables: first the setting with fixed numbers, then the moving parts, whose expressions may use variable ids that you define right after the scene.
 - variables: up to ${LIMITS.variables} derived quantities { id, label, expr, unit }, computed in order before every frame. Define every variable id the scene uses. Keep them to what the lab needs; write fixed layout numbers directly in the scene instead of as variables.
 - readouts: 2 to 4 live numbers { label, expr, unit, digits } with real units.
+- board: what the kit's board shows while the lab plays: { lights: { level, color }, vessel: { level, color, label }, tone, beepWhen, screen: { title, readout } }. Write "" for any part you leave out (a negative readout leaves the screen's reading to the default).
+  - lights.level is an expression from 0 to 1: the quantity the lab is about divided by a maximum the lab can actually reach (from its input range or controls), not a guess. color is a palette colour that suits it.
+  - vessel is only for a lab about a liquid: the board draws a beaker filled to level (0 to 1, normally the scene's liquid level) that the person tilts by hand. label is at most ${LIMITS.boardTextChars} characters.
+  - tone is in Hz. Use it only when the quantity is a pitch or a rate; otherwise "". beepWhen is a comparison that becomes true at a meaningful event (a bounce, a landing, crossing a threshold); it beeps once each time it becomes true.
+  - screen.title is at most ${LIMITS.boardTitleChars} characters; screen.readout is the index of the readout shown big.
 - why: 60 to 150 words explaining the science behind what the person sees, with the key formula in plain text.
 - facts: 2 to 4 short, accurate facts { text, source }. source is the URL of the reference material the fact comes from, or "" when none.
 Write "" for any label or unit you do not need.

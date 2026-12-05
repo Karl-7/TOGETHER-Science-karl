@@ -233,6 +233,15 @@ describe('create and refine', () => {
     expect((calls[1]!.output_config as { format?: unknown }).format).toBeUndefined();
   });
 
+  it('keeps the board parts the model filled in and drops the ones written as ""', async () => {
+    const wire = { ...toWire(lab), board: { lights: { level: 'input / 10', color: 'red' }, vessel: { level: '', color: '', label: '' }, tone: '', beepWhen: '', screen: { title: '', readout: -1 } } };
+    const { client } = fakeClient([{ text: JSON.stringify(wire) }]);
+    const r = await handleCreateLab({ prompt: 'pendulum length versus period' }, ENV, ctx(client));
+    if (!('spec' in r.body)) throw new Error('no spec');
+    expect(r.body.spec.board).toEqual({ lights: { level: 'input / 10', color: 'red' } });
+    expect((LABSPEC_OUTPUT_SCHEMA.properties as Record<string, unknown>).board).toBeDefined();
+  });
+
   it('keeps each request under the dollar cap', async () => {
     const tight = { ...ENV, LABGEN_MAX_USD: '0.2' };
     const { client, calls } = fakeClient([{ text: labJson }]);

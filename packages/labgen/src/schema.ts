@@ -87,7 +87,7 @@ export const SCENE_FIELDS: Record<string, FieldDef> = {
 };
 
 /** Top-level keys in writing order. */
-export const WIRE_ORDER = ['title', 'summary', 'topic', 'input', 'controls', 'scene', 'variables', 'readouts', 'why', 'facts'] as const;
+export const WIRE_ORDER = ['title', 'summary', 'topic', 'input', 'controls', 'scene', 'variables', 'readouts', 'board', 'why', 'facts'] as const;
 
 const fieldSchemas = (fields: Record<string, FieldDef>) => Object.fromEntries(Object.entries(fields).map(([k, d]) => [k, d.schema]));
 
@@ -104,9 +104,41 @@ const TOP: Record<(typeof WIRE_ORDER)[number], Schema> = {
   scene: obj({ ...fieldSchemas(SCENE_FIELDS), objects: { type: 'array', items: sceneObject } }),
   variables: { type: 'array', items: obj({ id: str, label: str, expr: str, unit: str }) },
   readouts: { type: 'array', items: obj({ label: str, expr: str, unit: str, digits: int }) },
+  board: obj({
+    lights: obj({ level: str, color: str }),
+    vessel: obj({ level: str, color: str, label: str }),
+    tone: str,
+    beepWhen: str,
+    screen: obj({ title: str, readout: int }),
+  }),
   why: str,
   facts: { type: 'array', items: obj({ text: str, source: str }) },
 };
+
+/**
+ * The model writes every board key; "" (or a negative readout) means "left out". Returns the board without those
+ * parts, or undefined when nothing is left, so the player falls back to its default.
+ */
+export function cleanWireBoard(v: unknown): Record<string, unknown> | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const given = (x: unknown) => x !== undefined && x !== null && !(typeof x === 'string' && x.trim() === '');
+  const part = (x: unknown, keep: (o: Record<string, unknown>) => boolean) => {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return undefined;
+    const o = Object.fromEntries(Object.entries(x as Record<string, unknown>).filter(([k, y]) => given(y) && !(k === 'readout' && typeof y === 'number' && y < 0)));
+    return keep(o) ? o : undefined;
+  };
+  const b = v as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  const lights = part(b.lights, (o) => 'level' in o);
+  const vessel = part(b.vessel, (o) => 'level' in o);
+  const screen = part(b.screen, (o) => Object.keys(o).length > 0);
+  if (lights) out.lights = lights;
+  if (vessel) out.vessel = vessel;
+  if (given(b.tone)) out.tone = b.tone;
+  if (given(b.beepWhen)) out.beepWhen = b.beepWhen;
+  if (screen) out.screen = screen;
+  return Object.keys(out).length ? out : undefined;
+}
 
 export const LABSPEC_OUTPUT_SCHEMA: Schema = obj(Object.fromEntries(WIRE_ORDER.map((k) => [k, TOP[k]])));
 

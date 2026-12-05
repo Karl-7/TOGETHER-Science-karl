@@ -7,7 +7,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { sanitizePartialLabSpec, validateLabSpec, type LabSpec } from '@together/labspec';
 import { parsePartialJson } from './partial';
 import { LABGEN_SYSTEM_PROMPT, buildCreateMessage, buildPatchMessage, buildPatchRepairMessage, buildRefineMessage, buildRepairMessage, toWire, type SearchSnippet } from './prompt';
-import { LABSPEC_OUTPUT_SCHEMA } from './schema';
+import { LABSPEC_OUTPUT_SCHEMA, cleanWireBoard } from './schema';
 import { DailyCounter, RateLimiter } from './limits';
 import { SEARCH_TIMEOUT_MS, searchSources, type FetchFn } from './search';
 import { applyPatch, readOps, readPatchReply } from './patch';
@@ -273,6 +273,11 @@ function finish(raw: unknown, refine: LabSpec | undefined): unknown {
   const o: Record<string, unknown> = { ...(raw as Record<string, unknown>), version: 1 };
   if (refine) o.id = refine.id;
   else delete o.id;
+  if ('board' in o) {
+    const board = cleanWireBoard(o.board);
+    if (board) o.board = board;
+    else delete o.board;
+  }
   return o;
 }
 

@@ -36,6 +36,7 @@ const pendulum: LabSpec = {
     { label: 'Period', expr: 'period', unit: 's', digits: 2 },
     { label: 'Frequency', expr: '1 / period', unit: 'Hz', digits: 2 },
   ],
+  board: { lights: { level: 'abs(theta) / (amplitude * pi / 180)', color: 'copper' }, beepWhen: 'theta > 0', screen: { title: 'Pendulum', readout: 1 } },
   why: 'For small swings, a pendulum\'s period is T = 2π√(L/g). It depends on the length and on gravity, not on the mass of the bob. Because of the square root, making the pendulum four times longer only doubles the time for one swing. Try lowering gravity to the Moon\'s value of 1.6 m/s² and the same pendulum swings about two and a half times slower.',
   facts: [
     { text: 'A pendulum about 0.994 m long has a period of almost exactly 2 seconds, which is why it is called a seconds pendulum.' },
@@ -81,6 +82,7 @@ const standingWave: LabSpec = {
     { label: 'Wave speed', expr: 'waveSpeed', unit: 'm/s', digits: 0 },
     { label: 'Nodes', expr: 'n + 1', digits: 0 },
   ],
+  board: { lights: { level: 'drive', color: 'violet' }, tone: 'drive > 0 ? freq : 0', screen: { title: 'Standing wave', readout: 0 } },
   why: 'A string fixed at both ends can only vibrate in patterns that fit a whole number of half-wavelengths between its ends. These standing waves have still points, called nodes, and the n-th harmonic has n + 1 of them. Its frequency is f = (n / 2L)·√(T/μ): tighter strings and higher harmonics sound higher. The motion is slowed down here so you can see it; the real string vibrates hundreds of times per second.',
   facts: [
     { text: 'The speed of a wave on a stretched string is √(T/μ), where T is the tension and μ the mass per unit length.' },

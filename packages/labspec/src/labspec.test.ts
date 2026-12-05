@@ -273,7 +273,8 @@ describe('board section', () => {
   const check = (board: unknown) => validateLabSpec({ ...base(), board });
 
   it('is optional: a lab without one has no board key', () => {
-    const r = validateLabSpec(base());
+    const { board: _board, ...noBoard } = base();
+    const r = validateLabSpec(noBoard);
     expect(r.ok && r.spec.board).toBe(undefined);
   });
 

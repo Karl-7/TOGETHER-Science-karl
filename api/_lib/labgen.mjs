@@ -33948,7 +33948,11 @@ var LIMITS = {
   readouts: 6,
   facts: 6,
   particles: 400,
-  numberAbs: 1e6
+  numberAbs: 1e6,
+  /** The board screen's title line holds 20 characters. */
+  boardTitleChars: 20,
+  /** A text line under the board's picture holds 26 characters. */
+  boardTextChars: 26
 };
 var PALETTE = {
   white: "#f5f7fa",
@@ -34528,6 +34532,33 @@ function parseFact(v) {
   const source = toHttpUrl(o.source);
   return source ? { text: text2, source } : { text: text2 };
 }
+function parseBoard(v, c, names, readouts) {
+  if (!isObj2(v)) return void 0;
+  const out = {};
+  if (isObj2(v.lights) && v.lights.level !== void 0) {
+    const lights = { level: c.expr(v.lights.level, "board.lights.level", names) };
+    if (v.lights.color !== void 0) lights.color = toColor(v.lights.color);
+    out.lights = lights;
+  }
+  if (isObj2(v.vessel) && v.vessel.level !== void 0) {
+    const vessel = { level: c.expr(v.vessel.level, "board.vessel.level", names) };
+    if (v.vessel.color !== void 0) vessel.color = toColor(v.vessel.color, "water");
+    const label = cleanText(v.vessel.label, LIMITS.boardTextChars);
+    if (label) vessel.label = label;
+    out.vessel = vessel;
+  }
+  if (v.tone !== void 0) out.tone = c.expr(v.tone, "board.tone", names);
+  if (v.beepWhen !== void 0) out.beepWhen = c.expr(v.beepWhen, "board.beepWhen", names);
+  if (isObj2(v.screen)) {
+    const screen = {};
+    const title = cleanText(v.screen.title, LIMITS.boardTitleChars);
+    if (title) screen.title = title;
+    const r = toNum(v.screen.readout);
+    if (r !== void 0 && readouts > 0) screen.readout = Math.round(Math.min(readouts - 1, Math.max(0, r)));
+    if (Object.keys(screen).length) out.screen = screen;
+  }
+  return Object.keys(out).length ? out : void 0;
+}
 function validateLabSpec(x) {
   return check(x, false);
 }
@@ -34600,6 +34631,7 @@ function check(x, lenient) {
     if (r) readouts.push(r);
   });
   const facts = list(x.facts, LIMITS.facts).map(parseFact).filter((f2) => f2 !== null);
+  const board = item(() => parseBoard(x.board, c, names, readouts.length) ?? null) ?? void 0;
   if (c.errors.length && !lenient) return { ok: false, errors: c.errors.slice(0, 40) };
   return {
     ok: true,
@@ -34615,7 +34647,8 @@ function check(x, lenient) {
       scene: { background: toEnum(sceneIn.background, BACKGROUNDS) ?? "lab", ...backdrop ? { backdrop } : {}, objects },
       readouts,
       why,
-      facts
+      facts,
+      ...board ? { board } : {}
     }
   };
 }
@@ -34656,6 +34689,7 @@ var pendulum = {
     { label: "Period", expr: "period", unit: "s", digits: 2 },
     { label: "Frequency", expr: "1 / period", unit: "Hz", digits: 2 }
   ],
+  board: { lights: { level: "abs(theta) / (amplitude * pi / 180)", color: "copper" }, beepWhen: "theta > 0", screen: { title: "Pendulum", readout: 1 } },
   why: "For small swings, a pendulum's period is T = 2\u03C0\u221A(L/g). It depends on the length and on gravity, not on the mass of the bob. Because of the square root, making the pendulum four times longer only doubles the time for one swing. Try lowering gravity to the Moon's value of 1.6 m/s\xB2 and the same pendulum swings about two and a half times slower.",
   facts: [
     { text: "A pendulum about 0.994 m long has a period of almost exactly 2 seconds, which is why it is called a seconds pendulum." },
@@ -34700,6 +34734,7 @@ var standingWave = {
     { label: "Wave speed", expr: "waveSpeed", unit: "m/s", digits: 0 },
     { label: "Nodes", expr: "n + 1", digits: 0 }
   ],
+  board: { lights: { level: "drive", color: "violet" }, tone: "drive > 0 ? freq : 0", screen: { title: "Standing wave", readout: 0 } },
   why: "A string fixed at both ends can only vibrate in patterns that fit a whole number of half-wavelengths between its ends. These standing waves have still points, called nodes, and the n-th harmonic has n + 1 of them. Its frequency is f = (n / 2L)\xB7\u221A(T/\u03BC): tighter strings and higher harmonics sound higher. The motion is slowed down here so you can see it; the real string vibrates hundreds of times per second.",
   facts: [
     { text: "The speed of a wave on a stretched string is \u221A(T/\u03BC), where T is the tension and \u03BC the mass per unit length." },
@@ -34945,7 +34980,7 @@ var SCENE_FIELDS = {
   background: f(oneOf(BACKGROUNDS), BACKGROUNDS.join(", ")),
   backdrop: look(BACKDROPS)
 };
-var WIRE_ORDER = ["title", "summary", "topic", "input", "controls", "scene", "variables", "readouts", "why", "facts"];
+var WIRE_ORDER = ["title", "summary", "topic", "input", "controls", "scene", "variables", "readouts", "board", "why", "facts"];
 var fieldSchemas = (fields) => Object.fromEntries(Object.entries(fields).map(([k, d]) => [k, d.schema]));
 var sceneObject = {
   anyOf: Object.entries(SCENE_OBJECTS).map(([type, def]) => obj({ type: tag(type), ...fieldSchemas(def.fields) }))
@@ -34959,9 +34994,36 @@ var TOP = {
   scene: obj({ ...fieldSchemas(SCENE_FIELDS), objects: { type: "array", items: sceneObject } }),
   variables: { type: "array", items: obj({ id: str, label: str, expr: str, unit: str }) },
   readouts: { type: "array", items: obj({ label: str, expr: str, unit: str, digits: int }) },
+  board: obj({
+    lights: obj({ level: str, color: str }),
+    vessel: obj({ level: str, color: str, label: str }),
+    tone: str,
+    beepWhen: str,
+    screen: obj({ title: str, readout: int })
+  }),
   why: str,
   facts: { type: "array", items: obj({ text: str, source: str }) }
 };
+function cleanWireBoard(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return void 0;
+  const given = (x) => x !== void 0 && x !== null && !(typeof x === "string" && x.trim() === "");
+  const part = (x, keep) => {
+    if (!x || typeof x !== "object" || Array.isArray(x)) return void 0;
+    const o = Object.fromEntries(Object.entries(x).filter(([k, y]) => given(y) && !(k === "readout" && typeof y === "number" && y < 0)));
+    return keep(o) ? o : void 0;
+  };
+  const b = v;
+  const out = {};
+  const lights = part(b.lights, (o) => "level" in o);
+  const vessel = part(b.vessel, (o) => "level" in o);
+  const screen = part(b.screen, (o) => Object.keys(o).length > 0);
+  if (lights) out.lights = lights;
+  if (vessel) out.vessel = vessel;
+  if (given(b.tone)) out.tone = b.tone;
+  if (given(b.beepWhen)) out.beepWhen = b.beepWhen;
+  if (screen) out.screen = screen;
+  return Object.keys(out).length ? out : void 0;
+}
 var LABSPEC_OUTPUT_SCHEMA = obj(Object.fromEntries(WIRE_ORDER.map((k) => [k, TOP[k]])));
 function sceneObjectDocs() {
   return Object.entries(SCENE_OBJECTS).map(([type, def]) => {
@@ -39291,6 +39353,11 @@ Top level, in this order: ${WIRE_ORDER.join(", ")}.
 - scene: { ${sceneFieldDocs()}, objects }. objects (at most ${LIMITS.objects}, usually 6 to 20) are drawn in order, later on top. Write the scene before the variables: first the setting with fixed numbers, then the moving parts, whose expressions may use variable ids that you define right after the scene.
 - variables: up to ${LIMITS.variables} derived quantities { id, label, expr, unit }, computed in order before every frame. Define every variable id the scene uses. Keep them to what the lab needs; write fixed layout numbers directly in the scene instead of as variables.
 - readouts: 2 to 4 live numbers { label, expr, unit, digits } with real units.
+- board: what the kit's board shows while the lab plays: { lights: { level, color }, vessel: { level, color, label }, tone, beepWhen, screen: { title, readout } }. Write "" for any part you leave out (a negative readout leaves the screen's reading to the default).
+  - lights.level is an expression from 0 to 1: the quantity the lab is about divided by a maximum the lab can actually reach (from its input range or controls), not a guess. color is a palette colour that suits it.
+  - vessel is only for a lab about a liquid: the board draws a beaker filled to level (0 to 1, normally the scene's liquid level) that the person tilts by hand. label is at most ${LIMITS.boardTextChars} characters.
+  - tone is in Hz. Use it only when the quantity is a pitch or a rate; otherwise "". beepWhen is a comparison that becomes true at a meaningful event (a bounce, a landing, crossing a threshold); it beeps once each time it becomes true.
+  - screen.title is at most ${LIMITS.boardTitleChars} characters; screen.readout is the index of the readout shown big.
 - why: 60 to 150 words explaining the science behind what the person sees, with the key formula in plain text.
 - facts: 2 to 4 short, accurate facts { text, source }. source is the URL of the reference material the fact comes from, or "" when none.
 Write "" for any label or unit you do not need.
@@ -39855,6 +39922,11 @@ function finish(raw, refine) {
   const o = { ...raw, version: 1 };
   if (refine) o.id = refine.id;
   else delete o.id;
+  if ("board" in o) {
+    const board = cleanWireBoard(o.board);
+    if (board) o.board = board;
+    else delete o.board;
+  }
   return o;
 }
 function upstreamFailure(err, secrets, aborted) {
