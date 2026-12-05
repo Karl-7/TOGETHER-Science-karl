@@ -17,6 +17,7 @@ import {
   SCENE_OBJECT_TYPES,
   TOPICS,
   type Color,
+  type LabBoard,
   type LabControl,
   type LabFact,
   type LabInput,
@@ -329,6 +330,32 @@ function parseFact(v: unknown): LabFact | null {
   return source ? { text, source } : { text };
 }
 
+/**
+ * The optional board section. Wrong shapes and unknown keys are dropped quietly (the player then uses its default
+ * for that part); an expression that does not parse is an error like any other. Returns undefined when nothing is
+ * left, so a lab without board feedback of its own stays without the key.
+ */
+function parseBoard(v: unknown, c: Ctx, names: ReadonlySet<string>, readouts: number): LabBoard | undefined {
+  if (!isObj(v)) return undefined;
+  const out: LabBoard = {};
+  if (isObj(v.lights) && v.lights.level !== undefined) {
+    const lights: NonNullable<LabBoard['lights']> = { level: c.expr(v.lights.level, 'board.lights.level', names) };
+    if (v.lights.color !== undefined) lights.color = toColor(v.lights.color);
+    out.lights = lights;
+  }
+  if (v.tone !== undefined) out.tone = c.expr(v.tone, 'board.tone', names);
+  if (v.beepWhen !== undefined) out.beepWhen = c.expr(v.beepWhen, 'board.beepWhen', names);
+  if (isObj(v.screen)) {
+    const screen: NonNullable<LabBoard['screen']> = {};
+    const title = cleanText(v.screen.title, LIMITS.boardTitleChars);
+    if (title) screen.title = title;
+    const r = toNum(v.screen.readout);
+    if (r !== undefined && readouts > 0) screen.readout = Math.round(Math.min(readouts - 1, Math.max(0, r)));
+    if (Object.keys(screen).length) out.screen = screen;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** Validate and sanitize an untrusted LabSpec. */
 export function validateLabSpec(x: unknown): ValidationResult {
   return check(x, false);
@@ -420,6 +447,8 @@ function check(x: unknown, lenient: boolean): ValidationResult {
     .map(parseFact)
     .filter((f): f is LabFact => f !== null);
 
+  const board = item(() => parseBoard(x.board, c, names, readouts.length) ?? null) ?? undefined;
+
   if (c.errors.length && !lenient) return { ok: false, errors: c.errors.slice(0, 40) };
   return {
     ok: true,
@@ -436,6 +465,7 @@ function check(x: unknown, lenient: boolean): ValidationResult {
       readouts,
       why,
       facts,
+      ...(board ? { board } : {}),
     },
   };
 }
