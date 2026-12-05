@@ -45678,7 +45678,9 @@ var BridgeCommand = external_exports.discriminatedUnion("type", [
   external_exports.object({ type: external_exports.literal("start"), runId: external_exports.string(), channels: external_exports.array(external_exports.string()) }),
   external_exports.object({ type: external_exports.literal("stop"), runId: external_exports.string() }),
   /** Only bounded, allowlisted feedback actions (e.g. LED state). Never arbitrary firmware. */
-  external_exports.object({ type: external_exports.literal("indicate"), state: external_exports.enum(["ready", "recording", "done", "off"]) })
+  external_exports.object({ type: external_exports.literal("indicate"), state: external_exports.enum(["ready", "recording", "done", "off"]) }),
+  /** Light every pixel of the station's neopixel module with one colour. The bridge allows about 20 a second and keeps the newest. */
+  external_exports.object({ type: external_exports.literal("led"), r: external_exports.number().int().min(0).max(255), g: external_exports.number().int().min(0).max(255), b: external_exports.number().int().min(0).max(255) })
 ]);
 
 // packages/compiler/src/parse.ts
