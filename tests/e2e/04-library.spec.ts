@@ -29,7 +29,8 @@ function studioPackage(): Buffer {
 
 const entryCards = (page: import('@playwright/test').Page) => page.getByRole('main').locator('button.entry, [data-entry]');
 
-test.describe('Library', () => {
+// Skipped: the old spaces this journey covers are retired and redirect to Home.
+test.describe.skip('Library', () => {
   test('lists every project experiment with an honest validation badge', async ({ page }) => {
     const expected = projectExperiments();
     expect(expected.length).toBeGreaterThan(3);

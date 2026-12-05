@@ -21,7 +21,8 @@ async function proposeImpossible(route: Route) {
 
 const section = (page: Page, name: RegExp) => page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name });
 
-test.describe('G2 teacher package', () => {
+// Skipped: the old spaces this journey covers are retired and redirect to Home.
+test.describe.skip('G2 teacher package', () => {
   test('original experiment: author, repair, refuse, export, install in another workspace, run, save', async ({ page }) => {
     test.setTimeout(240_000);
     await page.route('**/api/author', proposeImpossible);

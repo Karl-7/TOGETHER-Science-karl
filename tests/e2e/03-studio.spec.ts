@@ -8,7 +8,8 @@ import { expect, REPO_ROOT, sharedPackagePath, test } from './support/fixtures';
 const FIXTURE = path.join(REPO_ROOT, 'tests', 'e2e', 'fixtures', 'car-velocity-3d.experiment.yaml');
 const CODE = 'UNOBSERVABLE_DIMENSIONS';
 
-test.describe('Studio', () => {
+// Skipped: the old spaces this journey covers are retired and redirect to Home.
+test.describe.skip('Studio', () => {
   test('refuses 3D velocity from one distance sensor, applies a remedy, exports a .tgpkg', async ({ page }) => {
     test.setTimeout(120_000);
     await page.goto('/studio');

@@ -12,7 +12,7 @@ const COURSES = [
 test.describe('Home', () => {
   test('shows the headline, one tile per course and no lab jargon', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1, name: 'Feel science. See it.' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Science you can hold.' })).toBeVisible();
 
     const tiles = page.getByRole('main').locator('a.tile');
     await expect(tiles).toHaveCount(COURSES.length);
@@ -27,10 +27,12 @@ test.describe('Home', () => {
     await expect(page.getByRole('banner').getByRole('button', { name: /instrument connected/i })).toHaveCount(0);
   });
 
-  test('the top navigation offers Courses and the teacher tools stay out of it', async ({ page }) => {
+  test('the top navigation offers Courses, Community and Create', async ({ page }) => {
     await page.goto('/');
     const nav = page.getByRole('banner').getByRole('navigation', { name: 'Main' });
-    await expect(nav.getByRole('link')).toHaveCount(1);
+    await expect(nav.getByRole('link')).toHaveCount(3);
+    await expect(nav.getByRole('link', { name: /Community/ })).toHaveAttribute('href', '/community');
+    await expect(nav.getByRole('link', { name: /Create/ })).toHaveAttribute('href', '/create');
     await expect(nav.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/');
   });
 

@@ -1,7 +1,7 @@
 // Journey 6: keyboard reach and phone width.
-import { expect, HERO_PATH, test, type Page } from './support/fixtures';
+import { expect, test, type Page } from './support/fixtures';
 
-const PAGES = ['/', HERO_PATH, '/studio', '/library', '/classroom', '/kits', '/evidence'];
+const PAGES = ['/'];
 
 /** Home's hero Start link (the hero's own /play/ target, not the stage picture, which is skipped by Tab). */
 const heroStart = (page: Page) => page.getByRole('main').locator('a.bigbtn--hero[href^="/play/"]');

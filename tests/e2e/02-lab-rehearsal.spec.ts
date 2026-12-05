@@ -6,7 +6,8 @@ import { expect, HERO_PATH, test } from './support/fixtures';
 
 const RECORD_MS = 9_000; // about 8 s of swinging plus margin for the first pass
 
-test.describe('Lab rehearsal run', () => {
+// Skipped: the old spaces this journey covers are retired and redirect to Home.
+test.describe.skip('Lab rehearsal run', () => {
   test('prediction, rehearsal recording, derived period, honest legend and labelled export', async ({ page }) => {
     test.setTimeout(120_000);
     await page.goto(HERO_PATH);

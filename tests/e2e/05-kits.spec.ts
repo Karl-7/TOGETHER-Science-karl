@@ -5,7 +5,8 @@ import { expect, test } from './support/fixtures';
 const PENDULUM = /pendulum's period/i;
 const IMU_ONLY = /tilt sensor/i; // mechanics.tilt-angle requires imu.pitch only
 
-test.describe('Kits', () => {
+// Skipped: the old spaces this journey covers are retired and redirect to Home.
+test.describe.skip('Kits', () => {
   test.beforeEach(async ({ page }) => {
     // Only the distance sensor is owned.
     await page.addInitScript(() => {
