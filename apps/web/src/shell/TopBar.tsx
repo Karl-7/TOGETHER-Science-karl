@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { FlaskConical, PackageOpen, PlusCircle, Settings2 } from 'lucide-react';
-import { IconButton, Segmented, Sheet } from '../design';
+import { FlaskConical, PackageOpen, PlusCircle, Search, Settings2 } from 'lucide-react';
+import { IconButton, Kbd, Segmented, Sheet } from '../design';
 import { LOCALE_NAME, LOCALES, useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import { THEMES, usePresentation, useTheme, type Theme } from '../state';
 import { shellMessages } from './messages';
+import { openPalette, searchMessages } from './palette';
 
 type Key = MessageKey<typeof shellMessages>;
 
@@ -41,6 +42,7 @@ export function TopBar() {
           </NavLink>
         </nav>
         <div className="topbar__tools">
+          <SearchButton />
           <SettingsButton />
         </div>
       </div>
@@ -77,6 +79,20 @@ export function Footer() {
       <Link to="/community" className="footer__link">{t('nav.community')}</Link>
       <Link to="/create" className="footer__link">{t('nav.create')}</Link>
     </footer>
+  );
+}
+
+const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+/** Opens the command palette (also Ctrl/Cmd+K). Shows the shortcut on wide screens. */
+function SearchButton() {
+  const t = useT(searchMessages);
+  return (
+    <button type="button" className="topbar__search" onClick={openPalette} aria-haspopup="dialog" aria-label={t('search')}>
+      <Search size={16} strokeWidth={1.75} aria-hidden="true" />
+      <span className="topbar__search-text" aria-hidden="true">{t('search')}</span>
+      <Kbd>{isMac() ? '⌘K' : 'Ctrl K'}</Kbd>
+    </button>
   );
 }
 

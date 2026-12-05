@@ -528,3 +528,125 @@
 .ts-toolbar--end { justify-content: flex-end; }
 .ts-toolbar--between > .ts-toolbar__group:last-child { margin-left: auto; }
 .ts-toolbar__group { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+
+/* =====================================================================================================
+ * Motion and depth utilities (shared by every page). Plain class names so pages can compose them.
+ * ===================================================================================================== */
+
+/* ---------- Mega headline and gradient ink ---------- */
+.ts-mega {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-mega);
+  font-weight: 600;
+  line-height: var(--leading-mega);
+  letter-spacing: var(--tracking-mega);
+  text-wrap: balance;
+}
+/* Ink that fades softly toward the baseline. Use on one headline (or one phrase in it) per page. */
+.text-gradient {
+  background: linear-gradient(180deg, var(--ink) 20%, color-mix(in srgb, var(--ink) 52%, var(--bg)) 115%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+.text-gradient--accent {
+  background-image: linear-gradient(100deg, var(--ink) 10%, var(--accent) 60%, color-mix(in srgb, var(--accent) 60%, var(--course-sound)) 100%);
+}
+:root[data-theme='contrast'] .text-gradient { background: none; color: var(--ink); -webkit-text-fill-color: currentColor; }
+
+/* ---------- Reveal (pair with useReveal) ----------
+ * <li className="reveal" style={revealStyle(i)}>: fades and rises in when scrolled into view, staggered by --i.
+ * .reveal--fade (opacity only), .reveal--scale (from 96%), .reveal--blur (also unblurs; use on few, large items).
+ */
+.reveal[data-reveal] {
+  transition: opacity var(--dur-reveal) var(--ease-out), transform var(--dur-reveal) var(--ease-out), filter var(--dur-reveal) var(--ease-out);
+  transition-delay: calc(min(var(--i, 0), 12) * var(--stagger));
+}
+.reveal[data-reveal='pending'] { opacity: 0; transform: translate3d(0, var(--reveal-distance), 0); }
+.reveal--fade[data-reveal='pending'] { transform: none; }
+.reveal--scale[data-reveal='pending'] { transform: scale(0.96); }
+.reveal--blur[data-reveal='pending'] { filter: blur(8px); }
+.reveal[data-reveal='in'] { opacity: 1; transform: none; filter: none; }
+
+/* ---------- Grain: fine noise over a large surface (hero, page background, big media) ---------- */
+.grain { position: relative; isolation: isolate; }
+.grain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  background-image: var(--grain);
+  background-size: 160px 160px;
+  opacity: var(--grain-opacity);
+  mix-blend-mode: var(--grain-blend);
+  filter: invert(var(--grain-invert));
+}
+
+/* ---------- Glass: translucent, blurred, with a 1px highlight ---------- */
+.glass {
+  background: var(--glass-bg);
+  border: var(--border-width) solid var(--glass-border);
+  box-shadow: var(--highlight), var(--shadow-soft);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+/* ---------- Media depth ---------- */
+.media-depth { border-radius: var(--radius-media); box-shadow: var(--shadow-media); overflow: hidden; }
+
+/* ---------- Spotlight: a soft highlight that follows the cursor across an interactive row ----------
+ * Add class "spot" to a row or link; the frame tracks the pointer and sets --mx/--my on it. Uses ::before.
+ */
+.spot { position: relative; isolation: isolate; }
+.spot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease-out);
+}
+.spot:hover::before { opacity: 1; }
+@media (hover: none) { .spot::before { display: none; } }
+:root[data-theme='contrast'] .spot::before { display: none; }
+
+/* ---------- Spring lift on hover (media, rows) ---------- */
+.lift { transition: transform var(--dur-slow) var(--ease-spring), box-shadow var(--dur-slow) var(--ease-out); }
+@media (hover: hover) { .lift:hover { transform: translateY(-3px); box-shadow: var(--shadow-float); } }
+.lift:active { transform: translateY(0) scale(0.99); transition-duration: var(--dur-fast); }
+
+/* ---------- Skeleton shimmer for loading states ---------- */
+.skeleton {
+  display: block;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--hover) 0%, var(--press) 40%, var(--hover) 80%) 0 0 / 300% 100%;
+  animation: ts-shimmer 1.6s var(--ease-in-out) infinite;
+}
+.skeleton--text { height: 0.9em; margin: 0.35em 0; }
+.skeleton--title { height: 2.4em; width: min(60%, 520px); border-radius: var(--radius-md); }
+.skeleton--media { aspect-ratio: 16 / 9; border-radius: var(--radius-media); }
+@keyframes ts-shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+/* ---------- Route view transitions (withViewTransition / the frame's link handling) ---------- */
+@keyframes ts-page-out { to { opacity: 0; transform: translate3d(0, -6px, 0); } }
+@keyframes ts-page-in { from { opacity: 0; transform: translate3d(0, 10px, 0); } }
+::view-transition-old(root) { animation: ts-page-out calc(var(--dur-page) * 0.7) var(--ease-in-out) both; }
+::view-transition-new(root) { animation: ts-page-in var(--dur-page) var(--ease-out) both; }
+/* The bars stay put while the page underneath changes. */
+::view-transition-group(ts-topbar),
+::view-transition-group(ts-bottomnav) { animation: none; }
+::view-transition-old(ts-topbar),
+::view-transition-old(ts-bottomnav) { display: none; }
+::view-transition-new(ts-topbar),
+::view-transition-new(ts-bottomnav) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

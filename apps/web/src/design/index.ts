@@ -24,5 +24,7 @@ export type { ToolbarProps } from './Layout';
 export { useCompact, useMedium, useMediaQuery, useReducedMotion, COMPACT_QUERY, MEDIUM_QUERY, REDUCED_MOTION_QUERY } from './media';
 export { SourceIndicator, EvidenceTag, EvidenceSwatch, EVIDENCE_STYLE, evidenceColor } from './evidence';
 export type { SourceIndicatorProps } from './evidence';
+export { useReveal, revealStyle, useCountUp, withViewTransition, prefersReducedMotion } from './motion';
+export type { RevealOptions } from './motion';
 export { cx } from './cx';
 export { designMessages } from './messages';
