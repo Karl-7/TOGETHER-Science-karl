@@ -1,0 +1,212 @@
+{
+  "version": 1,
+  "id": "gas-laws-in-a-piston",
+  "title": "Gas laws in a piston",
+  "summary": "Heat and squeeze a trapped gas.",
+  "topic": "matter",
+  "input": {
+    "kind": "touch",
+    "label": "Temperature",
+    "min": -80,
+    "max": 120,
+    "unit": "°C"
+  },
+  "controls": [
+    {
+      "id": "load",
+      "label": "Load",
+      "min": 0,
+      "max": 40,
+      "step": 1,
+      "value": 10,
+      "unit": "kg"
+    },
+    {
+      "id": "n",
+      "label": "Amount of gas",
+      "min": 0.01,
+      "max": 0.05,
+      "step": 0.005,
+      "value": 0.04,
+      "unit": "mol"
+    }
+  ],
+  "variables": [
+    {
+      "id": "T",
+      "label": "Temperature",
+      "expr": "input + 273.15",
+      "unit": "K"
+    },
+    {
+      "id": "p",
+      "label": "Pressure",
+      "expr": "101325 + load * 9.81 / 0.01",
+      "unit": "Pa"
+    },
+    {
+      "id": "Vol",
+      "label": "Volume",
+      "expr": "n * 8.314 * T / p",
+      "unit": "m³"
+    },
+    {
+      "id": "h",
+      "label": "Gas column height",
+      "expr": "Vol / 0.01 * 100",
+      "unit": "cm"
+    },
+    {
+      "id": "pistonY",
+      "expr": "56 - h * 2.6 - 1.5"
+    },
+    {
+      "id": "loadH",
+      "expr": "0.8 + load * 0.25"
+    },
+    {
+      "id": "hot",
+      "expr": "clamp((input - 20) / 100, 0, 1)"
+    },
+    {
+      "id": "cold",
+      "expr": "clamp((20 - input) / 100, 0, 1)"
+    }
+  ],
+  "scene": {
+    "background": "lab",
+    "objects": [
+      {
+        "type": "field",
+        "kind": "heat",
+        "source": [
+          "50",
+          "hot > 0.02 ? 59 : 400"
+        ],
+        "strength": "hot * 0.55",
+        "color": "orange"
+      },
+      {
+        "type": "field",
+        "kind": "heat",
+        "source": [
+          "50",
+          "cold > 0.02 ? 59 : 400"
+        ],
+        "strength": "cold * 0.55",
+        "color": "cyan"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "50",
+        "y": "58.8",
+        "w": "42",
+        "h": "2",
+        "color": "#3a4250"
+      },
+      {
+        "type": "particles",
+        "count": 340,
+        "speed": "9 * sqrt(T / 293)",
+        "spread": "0.5",
+        "color": "sky",
+        "region": [
+          "32.4",
+          "pistonY + 1.6",
+          "35.2",
+          "56 - pistonY - 1.8"
+        ]
+      },
+      {
+        "type": "line",
+        "x1": "31.4",
+        "y1": "8",
+        "x2": "31.4",
+        "y2": "56.4",
+        "color": "silver",
+        "width": "0.7"
+      },
+      {
+        "type": "line",
+        "x1": "68.6",
+        "y1": "8",
+        "x2": "68.6",
+        "y2": "56.4",
+        "color": "silver",
+        "width": "0.7"
+      },
+      {
+        "type": "line",
+        "x1": "31.4",
+        "y1": "56.4",
+        "x2": "68.6",
+        "y2": "56.4",
+        "color": "silver",
+        "width": "0.7"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "50",
+        "y": "pistonY",
+        "w": "36.4",
+        "h": "3",
+        "color": "slate"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "50",
+        "y": "pistonY - 1.5 - loadH / 2",
+        "w": "22",
+        "h": "loadH",
+        "color": "#6b7280"
+      },
+      {
+        "type": "gauge",
+        "value": "p / 1000",
+        "min": 80,
+        "max": 160,
+        "label": "Pressure (kPa)",
+        "x": "84",
+        "y": "15"
+      },
+      {
+        "type": "gauge",
+        "value": "Vol * 1000",
+        "min": 0,
+        "max": 2.5,
+        "label": "Volume (L)",
+        "x": "84",
+        "y": "43"
+      }
+    ]
+  },
+  "readouts": [
+    {
+      "label": "Temperature",
+      "expr": "T",
+      "unit": "K",
+      "digits": 0
+    },
+    {
+      "label": "pV / T",
+      "expr": "p * Vol / T",
+      "unit": "J/K",
+      "digits": 3
+    }
+  ],
+  "why": "The piston can slide freely, so the gas pushes up on it with exactly the pressure needed to hold it: atmospheric pressure plus the load's weight over the 100 cm² piston area, p = p_atm + mg/A. The ideal gas law pV = nRT then fixes the volume. Heat the gas and its molecules move faster (their average speed grows as √T), hit the piston harder and push it up until the volume has grown in proportion to the kelvin temperature: Charles's law. Add load and the gas is squeezed until pV is back where it was: Boyle's law. Whatever you change, pV/T stays equal to nR, which only changes when you add or remove gas.",
+  "facts": [
+    {
+      "text": "The gas constant R is 8.314 J/(mol·K). One mole of any ideal gas at 0 °C and 101.325 kPa fills about 22.4 litres."
+    },
+    {
+      "text": "Extending Charles's law to zero volume points to absolute zero, −273.15 °C, the start of the kelvin scale."
+    },
+    {
+      "text": "The absolute pressure in a sealed tyre rises by about 1% for every 3 °C it warms up, which is why tyre pressures should be checked cold."
+    }
+  ]
+}

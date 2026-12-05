@@ -17,12 +17,15 @@ import { fetchLab } from './community';
 import { useConversation } from './useConversation';
 import { FailureNote } from './FailureNote';
 import { Count, LabMenu, useRemixTitle, type MenuExtra } from './LabGallery';
+import { useT } from '../i18n';
+import { creatorMessages } from './messages';
 import './creator.css';
 import './gallery.css';
 
 type Loaded = { spec: LabSpec; sources: LabSource[] } | 'loading' | 'missing';
 
 export default function LabPlayerPage() {
+  const t = useT(creatorMessages);
   const { labId } = useParams();
   const { hash } = useLocation();
   const mine = useCreatorStore((s) => s.mine);
@@ -77,7 +80,7 @@ export default function LabPlayerPage() {
   if (loaded === 'loading') {
     return (
       <main className="lv lv--loading" aria-busy="true">
-        <span className="visually-hidden">Opening lab</span>
+        <span className="visually-hidden">{t('player.opening')}</span>
         <div className="lv-skeleton" aria-hidden="true">
           <span className="lv-skeleton__bar" />
           <span className="lv-skeleton__dock" />
@@ -89,9 +92,9 @@ export default function LabPlayerPage() {
     return (
       <main className="lv lv--empty">
         <div className="lv-missing">
-          <h1 className="lv-missing__title">Lab not found</h1>
+          <h1 className="lv-missing__title">{t('player.missing')}</h1>
           <ButtonLink to="/community" variant="primary">
-            Browse labs
+            {t('player.browse')}
           </ButtonLink>
         </div>
       </main>
@@ -101,6 +104,7 @@ export default function LabPlayerPage() {
 }
 
 function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources: LabSource[] }; onOwnNavigate: (id: string) => void }) {
+  const t = useT(creatorMessages);
   const navigate = useNavigate();
   const { labId } = useParams();
   const { hash } = useLocation();
@@ -173,7 +177,7 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
     window.setTimeout(() => setCopied('idle'), 2200);
   };
 
-  const title = spec.title || 'Untitled lab';
+  const title = spec.title || t('player.untitled');
   const hasWhy = !!spec.why || spec.facts.length > 0;
   const canRemix = role === 'creator' && !ownId.current;
   const doRemix = () => {
@@ -182,8 +186,8 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
   };
   // On phones Why and Remix move into the More menu so the title keeps its room.
   const extras: MenuExtra[] = [
-    ...(hasWhy ? [{ label: 'Why', icon: <Info size={16} strokeWidth={1.75} aria-hidden="true" />, onSelect: () => setWhy(true) }] : []),
-    ...(canRemix ? [{ label: 'Remix', icon: <Copy size={16} strokeWidth={1.75} aria-hidden="true" />, onSelect: doRemix }] : []),
+    ...(hasWhy ? [{ label: t('action.why'), icon: <Info size={16} strokeWidth={1.75} aria-hidden="true" />, onSelect: () => setWhy(true) }] : []),
+    ...(canRemix ? [{ label: t('player.remix'), icon: <Copy size={16} strokeWidth={1.75} aria-hidden="true" />, onSelect: doRemix }] : []),
   ];
 
   return (
@@ -192,20 +196,20 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
         <LabCanvas spec={spec} className="lv-lab" />
         <header className="lv-bar">
           <div className="lv-group lv-group--start">
-            <Link to="/community" className="lv-btn" aria-label="Back to labs">
+            <Link to="/community" className="lv-btn" aria-label={t('player.back')}>
               <ArrowLeft size={18} strokeWidth={1.75} aria-hidden="true" />
             </Link>
             <div className="lv-titles">
               <h1 className="lv-title" title={title}>
                 {title}
               </h1>
-              {remixed && <p className="lv-sub">Remix of {remixed}</p>}
+              {remixed && <p className="lv-sub">{t('player.remixOf', { title: remixed })}</p>}
             </div>
           </div>
           <div className="lv-group">
             <PhoneTap />
             {hasWhy && (
-              <button type="button" className="lv-btn lv-wide" aria-label="Why" title="Why" onClick={() => setWhy(true)}>
+              <button type="button" className="lv-btn lv-wide" aria-label={t('action.why')} title={t('action.why')} onClick={() => setWhy(true)}>
                 <Info size={18} strokeWidth={1.75} aria-hidden="true" />
               </button>
             )}
@@ -214,7 +218,7 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
                 type="button"
                 className="lv-btn lv-btn--count lv-star lb-star"
                 aria-pressed={voted}
-                aria-label={`${voted ? 'Unstar' : 'Star'} ${title}`}
+                aria-label={t(voted ? 'gallery.unstar' : 'gallery.star', { title })}
                 data-pop={pop > 0 || undefined}
                 onClick={() => {
                   if (!voted) setPop((n) => n + 1);
@@ -232,7 +236,7 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
               </button>
             )}
             {canRemix && (
-              <button type="button" className="lv-btn lv-wide" aria-label="Remix" title="Remix" onClick={doRemix}>
+              <button type="button" className="lv-btn lv-wide" aria-label={t('player.remix')} title={t('player.remix')} onClick={doRemix}>
                 <Copy size={18} strokeWidth={1.75} aria-hidden="true" />
               </button>
             )}
@@ -244,7 +248,7 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
             <button type="button" className="lv-btn lv-btn--label" onClick={() => void share()}>
               {copied === 'copied' ? <Check size={18} strokeWidth={1.75} aria-hidden="true" /> : <Link2 size={18} strokeWidth={1.75} aria-hidden="true" />}
               <span className="lv-btn__text" aria-live="polite">
-                {copied === 'copied' ? 'Copied' : copied === 'failed' ? 'Copy failed' : 'Share'}
+                {copied === 'copied' ? t('player.copied') : copied === 'failed' ? t('action.copyFailed') : t('player.share')}
               </span>
             </button>
           </div>
@@ -260,12 +264,12 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
           onCancel={conv.cancel}
           onUndo={role === 'creator' ? conv.undo : undefined}
           canUndo={conv.canUndo}
-          placeholder="Ask for a change"
+          placeholder={t('studio.askChange')}
         />
       </div>
 
       <WhyPanel open={why} onClose={() => setWhy(false)} spec={conv.spec ?? initial.spec} sources={conv.sources} />
-      <Sheet open={pitch} onClose={() => setPitch(false)} title="Build your own labs" desktop="dialog" size="sm">
+      <Sheet open={pitch} onClose={() => setPitch(false)} title={t('pitch.title')} desktop="dialog" size="sm">
         <CreatorPitch compact onDone={() => setPitch(false)} />
       </Sheet>
     </main>
@@ -274,12 +278,13 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
 
 /** Shown while the phone needs a tap to share its motion sensor or microphone. */
 function PhoneTap() {
+  const t = useT(creatorMessages);
   const tap = usePhoneTap();
   if (!tap.visible || !phoneLikely()) return null;
   return (
     <button type="button" className="lv-btn lv-btn--label lv-btn--tap" onClick={() => void tap.request()}>
       <Hand size={18} strokeWidth={1.75} aria-hidden="true" />
-      <span>Use phone</span>
+      <span>{t('player.usePhone')}</span>
     </button>
   );
 }

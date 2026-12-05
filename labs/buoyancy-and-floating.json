@@ -1,0 +1,202 @@
+{
+  "version": 1,
+  "id": "buoyancy-and-floating",
+  "title": "Buoyancy and floating",
+  "summary": "Make a block float or sink.",
+  "topic": "matter",
+  "input": {
+    "kind": "touch",
+    "label": "Push down",
+    "min": -10,
+    "max": 10,
+    "unit": "N"
+  },
+  "controls": [
+    {
+      "id": "rho",
+      "label": "Block density",
+      "min": 100,
+      "max": 2500,
+      "step": 10,
+      "value": 600,
+      "unit": "kg/m³"
+    },
+    {
+      "id": "rhoF",
+      "label": "Liquid density",
+      "min": 700,
+      "max": 1400,
+      "step": 10,
+      "value": 1000,
+      "unit": "kg/m³"
+    }
+  ],
+  "variables": [
+    {
+      "id": "V",
+      "label": "Block volume",
+      "expr": "0.001",
+      "unit": "m³"
+    },
+    {
+      "id": "W",
+      "label": "Weight",
+      "expr": "rho * V * 9.81",
+      "unit": "N"
+    },
+    {
+      "id": "Fmax",
+      "label": "Buoyancy when fully under",
+      "expr": "rhoF * V * 9.81",
+      "unit": "N"
+    },
+    {
+      "id": "sub",
+      "label": "Submerged fraction",
+      "expr": "clamp((W + input) / Fmax, 0, 1)"
+    },
+    {
+      "id": "onFloor",
+      "expr": "W + input > Fmax ? 1 : 0"
+    },
+    {
+      "id": "Fb",
+      "label": "Buoyant force",
+      "expr": "Fmax * sub",
+      "unit": "N"
+    },
+    {
+      "id": "support",
+      "label": "Support from the floor",
+      "expr": "max(W + input - Fmax, 0)",
+      "unit": "N"
+    },
+    {
+      "id": "depth",
+      "label": "Liquid depth",
+      "expr": "16 + sub * 1000 / 460",
+      "unit": "cm"
+    },
+    {
+      "id": "surf",
+      "expr": "61.9 - depth * 2.0"
+    },
+    {
+      "id": "bob",
+      "expr": "onFloor ? 0 : 0.25 * sin(1.7 * t)"
+    },
+    {
+      "id": "cy",
+      "expr": "onFloor ? 61.9 - 10 : surf - 10 + sub * 20 + bob"
+    },
+    {
+      "id": "cx",
+      "expr": "53.0"
+    }
+  ],
+  "scene": {
+    "background": "lab",
+    "objects": [
+      {
+        "type": "liquid",
+        "level": "depth * 2.0 / 56.615",
+        "color": "water",
+        "x": "30",
+        "w": "46"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "cx",
+        "y": "cy",
+        "w": "20",
+        "h": "20",
+        "color": "#c08a4b",
+        "material": "wood"
+      },
+      {
+        "type": "line",
+        "x1": "cx + 3",
+        "y1": "cy",
+        "x2": "cx + 3",
+        "y2": "cy + min(W * 1.4, 24)",
+        "color": "red",
+        "width": "0.5",
+        "arrow": true
+      },
+      {
+        "type": "line",
+        "x1": "cx - 4",
+        "y1": "cy",
+        "x2": "cx - 4",
+        "y2": "cy - min(Fb * 1.4, 24)",
+        "color": "sky",
+        "width": "0.5",
+        "arrow": true
+      },
+      {
+        "type": "line",
+        "x1": "cx",
+        "y1": "cy - 11 - max(input, 0) * 1.4",
+        "x2": "cx",
+        "y2": "cy - 11 + min(input, 0) * 1.4",
+        "color": "amber",
+        "width": "0.5",
+        "arrow": true
+      },
+      {
+        "type": "line",
+        "x1": "cx + 7.5",
+        "y1": "61.9",
+        "x2": "cx + 7.5",
+        "y2": "61.9 - support * 1.4",
+        "color": "lime",
+        "width": "0.5",
+        "arrow": true
+      },
+      {
+        "type": "gauge",
+        "value": "Fb",
+        "min": 0,
+        "max": 14,
+        "label": "Buoyant force (N)",
+        "x": "89",
+        "y": "17",
+        "digits": 1
+      },
+      {
+        "type": "gauge",
+        "value": "W",
+        "min": 0,
+        "max": 25,
+        "label": "Weight (N)",
+        "x": "89",
+        "y": "45",
+        "digits": 1
+      }
+    ]
+  },
+  "readouts": [
+    {
+      "label": "Submerged",
+      "expr": "sub * 100",
+      "unit": "%",
+      "digits": 0
+    },
+    {
+      "label": "Displaced",
+      "expr": "Fb / 9.81 * 1000",
+      "unit": "g",
+      "digits": 0
+    }
+  ],
+  "why": "A liquid pushes up on anything in it with a force equal to the weight of the liquid it pushes aside (Archimedes' principle): F = ρ_liquid · V_under · g. A floating block sinks until that upward push matches its weight, so the fraction under the surface is ρ_block / ρ_liquid. Pine (about 500 kg/m³) floats half under in water, ice (917 kg/m³) floats about nine tenths under, and anything denser than the liquid sinks and rests on the floor, which supplies the missing force (green arrow). Red is the weight, blue the buoyant force. Push down and the block sinks deeper until the extra buoyancy balances your hand. The displaced liquid raises the level in the tank, and its mass equals the mass of a floating block.",
+  "facts": [
+    {
+      "text": "Fresh water has a density of about 1000 kg/m³ and seawater about 1025 kg/m³, so ships float slightly higher in the sea than in a river."
+    },
+    {
+      "text": "Archimedes is said to have used displacement to test whether King Hiero's crown was pure gold."
+    }
+  ]
+}

@@ -11,6 +11,9 @@ import { TOPICS, type InputKind, type LabTopic } from './spec';
 import { FEATURED_LABS } from './featured';
 import { canEditLab } from './community';
 import { communityItems, sortItems, useCreatorStore, type CommunityItem, type CommunitySort } from './store';
+import { useT } from '../i18n';
+import { shellMessages } from '../shell/messages';
+import { creatorMessages, useRuntimeText } from './messages';
 import './gallery.css';
 
 export const TOPIC_LABEL: Record<LabTopic, string> = {
@@ -56,8 +59,14 @@ export interface LabGalleryProps {
 }
 
 type Collection = 'all' | 'featured' | 'community' | 'starter';
-const COLLECTIONS: [Collection, string][] = [['all', 'All'], ['featured', 'Featured'], ['community', 'Community'], ['starter', 'Starter pack']];
-const SORTS: { value: CommunitySort; label: string }[] = [{ value: 'votes', label: 'Most starred' }, { value: 'newest', label: 'Newest' }];
+const COLLECTIONS: [Collection, 'gallery.all' | 'gallery.featured' | 'gallery.community' | 'gallery.starter'][] = [
+  ['all', 'gallery.all'], ['featured', 'gallery.featured'], ['community', 'gallery.community'], ['starter', 'gallery.starter'],
+];
+const SORTS: { value: CommunitySort; label: 'gallery.mostStarred' | 'gallery.newest' }[] = [{ value: 'votes', label: 'gallery.mostStarred' }, { value: 'newest', label: 'gallery.newest' }];
+/** The starter pack course each starter lab belongs to, so its row can name the course in the current language. */
+const STARTER_COURSE: Record<string, CourseId> = Object.fromEntries(EXPERIENCES.map((e) => [`starter:${e.id}`, e.course]));
+const topicKey = (t: LabTopic) => `topic.${t}` as const;
+const sensorKey = (k: InputKind) => `sensor.${k}` as const;
 const inCollection = (i: CommunityItem, c: Collection) =>
   c === 'all' || (c === 'starter' ? i.kind === 'starter' : i.kind === 'lab' && (c === 'community' ? i.community : !i.community));
 const toggle = <T,>(set: Set<T>, v: T) => {
@@ -119,6 +128,7 @@ function useFilters(inUrl: boolean): [Filters, (patch: FilterPatch) => void] {
 }
 
 export function LabGallery({ starters = true, limit, compact }: LabGalleryProps) {
+  const t = useT(creatorMessages);
   const role = useCreatorStore((s) => s.role);
   const published = useCreatorStore((s) => s.published);
   const votes = useCreatorStore((s) => s.votes);
@@ -143,7 +153,7 @@ export function LabGallery({ starters = true, limit, compact }: LabGalleryProps)
   const all = useMemo(() => communityItems({ published, votes, server, remote }, starters ? STARTERS : []), [published, votes, server, remote, starters]);
   const q = query.trim().toLowerCase();
   const matchQ = (i: CommunityItem) =>
-    !q || `${i.title} ${i.summary} ${TOPIC_LABEL[i.topic]} ${i.kind === 'lab' ? (i.author ?? '') : ''}`.toLowerCase().includes(q);
+    !q || `${i.title} ${i.summary} ${TOPIC_LABEL[i.topic]} ${t(topicKey(i.topic))} ${i.kind === 'lab' ? (i.author ?? '') : ''}`.toLowerCase().includes(q);
   const base = all.filter((i) => inCollection(i, collection) && matchQ(i));
   const items = sortItems(
     base.filter((i) => (topics.size === 0 || topics.has(i.topic)) && (sensors.size === 0 || (i.sensor !== undefined && sensors.has(i.sensor)))),
@@ -159,15 +169,15 @@ export function LabGallery({ starters = true, limit, compact }: LabGalleryProps)
   const search = (
     <label className="lb-search">
       <Search size={16} strokeWidth={1.75} aria-hidden="true" />
-      <span className="visually-hidden">Search labs</span>
-      <input type="search" data-search placeholder="Search labs" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <span className="visually-hidden">{t('gallery.search')}</span>
+      <input type="search" data-search placeholder={t('gallery.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
       {!query && (
         <kbd className="lb-search__kbd" aria-hidden="true">
           /
         </kbd>
       )}
       {query && (
-        <button type="button" className="lb-search__clear" aria-label="Clear search" onClick={() => setQuery('')}>
+        <button type="button" className="lb-search__clear" aria-label={t('gallery.clearSearch')} onClick={() => setQuery('')}>
           <X size={14} aria-hidden="true" />
         </button>
       )}
@@ -176,37 +186,37 @@ export function LabGallery({ starters = true, limit, compact }: LabGalleryProps)
 
   const groups = (at: string) => (
     <>
-      <Group legend="Collection" hideLegend>
+      <Group legend={t('gallery.collection')} hideLegend>
         {COLLECTIONS.filter(([c]) => starters || c !== 'starter').map(([c, label]) => (
           <Option
             key={c}
             type="radio"
             name={`lb-collection-${at}`}
-            label={label}
+            label={t(label)}
             count={all.filter((i) => inCollection(i, c) && matchQ(i)).length}
             checked={collection === c}
             onChange={() => setCollection(c)}
           />
         ))}
       </Group>
-      <Group legend="Topic">
-        {TOPICS.filter((t) => all.some((i) => i.topic === t)).map((t) => (
+      <Group legend={t('gallery.topic')}>
+        {TOPICS.filter((tp) => all.some((i) => i.topic === tp)).map((tp) => (
           <Option
-            key={t}
+            key={tp}
             type="checkbox"
-            label={TOPIC_LABEL[t]}
-            count={base.filter((i) => i.topic === t).length}
-            checked={topics.has(t)}
-            onChange={() => setFilters((f) => ({ topics: toggle(f.topics, t) }))}
+            label={t(topicKey(tp))}
+            count={base.filter((i) => i.topic === tp).length}
+            checked={topics.has(tp)}
+            onChange={() => setFilters((f) => ({ topics: toggle(f.topics, tp) }))}
           />
         ))}
       </Group>
-      <Group legend="Sensor">
+      <Group legend={t('gallery.sensor')}>
         {(Object.keys(SENSOR_LABEL) as InputKind[]).filter((k) => all.some((i) => i.sensor === k)).map((k) => (
           <Option
             key={k}
             type="checkbox"
-            label={SENSOR_LABEL[k]}
+            label={t(sensorKey(k))}
             count={base.filter((i) => i.sensor === k).length}
             checked={sensors.has(k)}
             onChange={() => setFilters((f) => ({ sensors: toggle(f.sensors, k) }))}
@@ -222,10 +232,10 @@ export function LabGallery({ starters = true, limit, compact }: LabGalleryProps)
         <span className="lb-empty__art" aria-hidden="true">
           {FEATURED_LABS[0] && <LabPreview spec={FEATURED_LABS[0]} />}
         </span>
-        <p className="lb-empty__title">{filtered ? 'No labs match' : 'No labs yet'}</p>
+        <p className="lb-empty__title">{filtered ? t('gallery.noMatch') : t('gallery.noneYet')}</p>
         {filtered && (
           <button type="button" className="lb-textbtn" onClick={clear}>
-            Clear filters
+            {t('gallery.clearFilters')}
           </button>
         )}
       </div>
@@ -242,12 +252,12 @@ export function LabGallery({ starters = true, limit, compact }: LabGalleryProps)
 
   return (
     <div className="lb">
-      <aside className="lb-side" aria-label="Filters">
+      <aside className="lb-side" aria-label={t('gallery.filters')}>
         {search}
         <div className="lb-groups">{groups(`${uid}side`)}</div>
         {filtered && shown.length > 0 && (
           <button type="button" className="lb-textbtn lb-side__clear" onClick={clear}>
-            Clear filters
+            {t('gallery.clearFilters')}
           </button>
         )}
       </aside>
@@ -256,19 +266,19 @@ export function LabGallery({ starters = true, limit, compact }: LabGalleryProps)
         <div className="lb-phonesearch">{search}</div>
         <div className="lb-toolbar">
           <p className="lb-total" aria-live="polite">
-            <Count value={items.length} /> {items.length === 1 ? 'lab' : 'labs'}
+            <Count value={items.length} /> {items.length === 1 ? t('gallery.lab') : t('gallery.labs')}
           </p>
           <div className="lb-toolbar__end">
-            <Segmented label="Sort" size="sm" options={SORTS} value={sort} onChange={setSort} className="lb-sort" />
+            <Segmented label={t('gallery.sort')} size="sm" options={SORTS.map((o) => ({ ...o, label: t(o.label) }))} value={sort} onChange={setSort} className="lb-sort" />
             <Button
               size="sm"
               variant="secondary"
               className="lb-filterbtn"
               icon={<SlidersHorizontal size={16} strokeWidth={1.75} />}
               onClick={() => setSheet(true)}
-              aria-label={active ? `Filters, ${active} on` : 'Filters'}
+              aria-label={active ? t('gallery.filtersOn', { n: String(active) }) : t('gallery.filters')}
             >
-              Filters
+              {t('gallery.filters')}
               {active > 0 && (
                 <span className="lb-filterbtn__n tnum" aria-hidden="true">
                   {active}
@@ -277,24 +287,24 @@ export function LabGallery({ starters = true, limit, compact }: LabGalleryProps)
             </Button>
           </div>
         </div>
-        {status === 'offline' && <p className="lb-note">Offline. Showing labs on this device.</p>}
+        {status === 'offline' && <p className="lb-note">{t('gallery.offline')}</p>}
         {list}
       </div>
 
       <Sheet
         open={sheet}
         onClose={() => setSheet(false)}
-        title="Filters"
+        title={t('gallery.filters')}
         className="lb-sheet"
         footer={
           <>
             {filtered && (
               <Button variant="quiet" onClick={clear}>
-                Clear
+                {t('gallery.clear')}
               </Button>
             )}
             <Button variant="primary" onClick={() => setSheet(false)}>
-              Show {items.length} {items.length === 1 ? 'lab' : 'labs'}
+              {items.length === 1 ? t('gallery.show1') : t('gallery.show', { n: String(items.length) })}
             </Button>
           </>
         }
@@ -342,9 +352,10 @@ function Option({
 }
 
 function SkeletonRows() {
+  const t = useT(creatorMessages);
   return (
     <>
-      <li className="visually-hidden">Loading shared labs</li>
+      <li className="visually-hidden">{t('gallery.loading')}</li>
       {[0, 1, 2].map((i) => (
         <li key={i} className="lb-row lb-row--skeleton" aria-hidden="true">
           <span className="lb-thumb skeleton" />
@@ -400,6 +411,8 @@ export function LabMenu({
   extra?: MenuExtra[];
   onDeleted?: () => void;
 }) {
+  const t = useT(creatorMessages);
+  const say = useRuntimeText();
   const deleteShared = useCreatorStore((s) => s.deleteShared);
   const reportShared = useCreatorStore((s) => s.reportShared);
   const owned = !!id && canEditLab(id);
@@ -407,7 +420,7 @@ export function LabMenu({
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState<'' | 'reported' | 'failed'>('');
   const wrap = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -451,8 +464,8 @@ export function LabMenu({
         ref={button}
         type="button"
         className={className}
-        aria-label={`More for ${title}`}
-        title="More"
+        aria-label={t('menu.moreFor', { title })}
+        title={t('action.more')}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -461,7 +474,7 @@ export function LabMenu({
         <MoreHorizontal size={18} strokeWidth={1.75} aria-hidden="true" />
       </button>
       {open && (
-        <span className="lb-menu__list" role="menu" id={menuId} aria-label={`More for ${title}`}>
+        <span className="lb-menu__list" role="menu" id={menuId} aria-label={t('menu.moreFor', { title })}>
           {extra.map((x) => (
             <button
               key={x.label}
@@ -488,50 +501,50 @@ export function LabMenu({
               }}
             >
               <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
-              Delete
+              {t('menu.delete')}
             </button>
           ) : (
             <button
               type="button"
               role="menuitem"
               className="lb-menu__item"
-              disabled={note === 'Reported'}
+              disabled={note === 'reported'}
               onClick={async () => {
                 setOpen(false);
                 button.current?.focus();
-                setNote((await reportShared(id)) ? 'Reported' : 'Could not report right now');
+                setNote((await reportShared(id)) ? 'reported' : 'failed');
               }}
             >
               <Flag size={16} strokeWidth={1.75} aria-hidden="true" />
-              {note === 'Reported' ? 'Reported' : 'Report'}
+              {note === 'reported' ? t('menu.reported') : t('menu.report')}
             </button>
           )}
         </span>
       )}
       <span className="visually-hidden" role="status">
-        {note}
+        {note === 'reported' ? t('menu.reported') : note === 'failed' ? t('menu.reportFailed') : ''}
       </span>
       {owned && (
         <Dialog
           open={confirm}
           onClose={() => setConfirm(false)}
-          title="Delete this lab?"
-          description="It leaves Labs for everyone and stays saved on this device."
+          title={t('menu.confirmTitle')}
+          description={t('menu.confirmBody')}
           size="sm"
           footer={
             <>
               <Button variant="quiet" onClick={() => setConfirm(false)}>
-                Cancel
+                {t('menu.cancel')}
               </Button>
               <Button variant="primary" className="lb-danger" disabled={busy} onClick={() => void remove()}>
-                {busy ? 'Deleting' : 'Delete'}
+                {busy ? t('menu.deleting') : t('menu.delete')}
               </Button>
             </>
           }
         >
           {error && (
             <p className="lb-menu__error" role="alert">
-              {error}
+              {say(error)}
             </p>
           )}
         </Dialog>
@@ -629,6 +642,8 @@ function openWithTransition(e: MouseEvent<HTMLAnchorElement>, href: string, thum
 }
 
 function LabRow({ item, index, creator }: { item: CommunityItem; index: number; creator: boolean }) {
+  const t = useT(creatorMessages);
+  const ts = useT(shellMessages);
   const navigate = useNavigate();
   const star = useCreatorStore((s) => s.star);
   const remix = useCreatorStore((s) => s.remix);
@@ -639,7 +654,9 @@ function LabRow({ item, index, creator }: { item: CommunityItem; index: number; 
   const Poster = item.kind === 'starter' ? STARTER_ART[item.id] : undefined;
   const shared = useCreatorStore((s) => item.kind === 'lab' && s.server.some((l) => l.id === item.id));
   const remixed = useRemixTitle(item.kind === 'lab' ? item.remixOf : undefined);
-  const by = item.kind === 'lab' ? (item.mine ? 'Yours' : item.author ? `by ${item.author}` : item.community ? '' : 'Featured') : 'Starter pack';
+  const by = item.kind === 'lab' ? (item.mine ? t('gallery.yours') : item.author ? t('gallery.by', { author: item.author }) : item.community ? '' : t('gallery.featured')) : t('gallery.starter');
+  const course = item.kind === 'starter' ? STARTER_COURSE[item.id] : undefined;
+  const summary = course ? ts(`course.${course}` as 'course.forces-fields') : item.summary;
 
   return (
     <li className="lb-row spot reveal" style={revealStyle(index % 12)} ref={ref} data-playing={hot || undefined}>
@@ -662,12 +679,12 @@ function LabRow({ item, index, creator }: { item: CommunityItem; index: number; 
         >
           {item.title}
         </Link>
-        {item.summary && <span className="lb-summary">{item.summary}</span>}
+        {summary && <span className="lb-summary">{summary}</span>}
         <span className="lb-meta">
-          <span className="lb-tag">{TOPIC_LABEL[item.topic]}</span>
-          {item.sensor && <span>{SENSOR_LABEL[item.sensor]}</span>}
+          <span className="lb-tag">{t(topicKey(item.topic))}</span>
+          {item.sensor && <span>{t(sensorKey(item.sensor))}</span>}
           {by && <span>{by}</span>}
-          {remixed && <span className="lb-meta__remix">Remix of {remixed}</span>}
+          {remixed && <span className="lb-meta__remix">{t('player.remixOf', { title: remixed })}</span>}
         </span>
       </span>
       <span className="lb-actions">
@@ -675,8 +692,8 @@ function LabRow({ item, index, creator }: { item: CommunityItem; index: number; 
           <button
             type="button"
             className="lb-act"
-            aria-label={`Remix ${item.title}`}
-            title="Remix"
+            aria-label={t('gallery.remix', { title: item.title })}
+            title={t('player.remix')}
             onClick={() => {
               const id = remix(item.spec);
               navigate(`/lab/${encodeURIComponent(id)}`);
@@ -689,7 +706,7 @@ function LabRow({ item, index, creator }: { item: CommunityItem; index: number; 
           type="button"
           className="lb-act lb-star"
           aria-pressed={item.voted}
-          aria-label={`${item.voted ? 'Unstar' : 'Star'} ${item.title}`}
+          aria-label={t(item.voted ? 'gallery.unstar' : 'gallery.star', { title: item.title })}
           data-pop={pop > 0 || undefined}
           onClick={() => {
             if (!item.voted) setPop((n) => n + 1);

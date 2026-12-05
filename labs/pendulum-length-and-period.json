@@ -59,6 +59,16 @@
     {
       "id": "bobY",
       "expr": "6 + rodPx * cos(theta)"
+    },
+    {
+      "id": "pe",
+      "label": "Potential energy share",
+      "expr": "(1 - cos(theta)) / (1 - cos(amplitude * pi / 180))"
+    },
+    {
+      "id": "ke",
+      "label": "Kinetic energy share",
+      "expr": "1 - pe"
     }
   ],
   "scene": {
@@ -115,6 +125,44 @@
         "label": "Period (s)",
         "x": "86",
         "y": "14"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "6",
+        "y": "50 - 7 * ke",
+        "w": "5",
+        "h": "14 * ke",
+        "color": "orange"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "14",
+        "y": "50 - 7 * pe",
+        "w": "5",
+        "h": "14 * pe",
+        "color": "indigo"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "6",
+        "y": "52.8",
+        "w": "6.4",
+        "h": "4.6",
+        "color": "orange",
+        "label": "KE"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "14",
+        "y": "52.8",
+        "w": "6.4",
+        "h": "4.6",
+        "color": "indigo",
+        "label": "PE"
       }
     ]
   },
@@ -138,7 +186,7 @@
       "digits": 2
     }
   ],
-  "why": "For small swings, a pendulum's period is T = 2π√(L/g). It depends on the length and on gravity, not on the mass of the bob. Because of the square root, making the pendulum four times longer only doubles the time for one swing. Try lowering gravity to the Moon's value of 1.6 m/s² and the same pendulum swings about two and a half times slower.",
+  "why": "For small swings, a pendulum's period is T = 2π√(L/g). It depends on the length and on gravity, not on the mass of the bob. Because of the square root, making the pendulum four times longer only doubles the time for one swing. Try lowering gravity to the Moon's value of 1.6 m/s² and the same pendulum swings about two and a half times slower. The bars show energy changing form: all potential (PE) at the ends, all kinetic (KE) at the bottom, total unchanged.",
   "facts": [
     {
       "text": "A pendulum about 0.994 m long has a period of almost exactly 2 seconds, which is why it is called a seconds pendulum."

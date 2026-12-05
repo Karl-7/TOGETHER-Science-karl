@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowUp, Mic, Square, Undo2 } from 'lucide-react';
 import { useSpeech } from './useSpeech';
+import { useT } from '../i18n';
+import { creatorMessages, useRuntimeText } from './messages';
 
 export interface AskBarProps {
   onAsk: (text: string) => void;
@@ -21,6 +23,8 @@ export interface AskBarProps {
 }
 
 export function AskBar({ onAsk, busy, status, showStatus = true, placeholder, onCancel, onUndo, canUndo, size = 'dock', autoFocus, refill }: AskBarProps) {
+  const t = useT(creatorMessages);
+  const say = useRuntimeText();
   const [text, setText] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
   const send = (t: string) => {
@@ -44,16 +48,16 @@ export function AskBar({ onAsk, busy, status, showStatus = true, placeholder, on
     <div className={`ask ask--${size}`} data-busy={busy || undefined} data-listening={speech.listening || undefined}>
       {speech.listening && (
         <p className={speech.transcript ? 'ask__live' : 'visually-hidden'} aria-live="polite">
-          {speech.transcript || 'Listening'}
+          {speech.transcript || t('ask.listening')}
         </p>
       )}
       {busy && showStatus && (
         <div className="ask__status" role="status">
           <span className="ask__spinner" aria-hidden="true" />
-          <span className="ask__status-text">{status || 'Working'}</span>
+          <span className="ask__status-text">{status ? say(status) : t('ask.working')}</span>
         </div>
       )}
-      {speech.error && !speech.listening && <p className="ask__error">{speech.error}</p>}
+      {speech.error && !speech.listening && <p className="ask__error">{say(speech.error)}</p>}
       <form className="ask__bar" onSubmit={submit} onClick={(e) => e.target === e.currentTarget && input.current?.focus()}>
         <label className="visually-hidden" htmlFor={`ask-${size}`}>
           {placeholder}
@@ -78,7 +82,7 @@ export function AskBar({ onAsk, busy, status, showStatus = true, placeholder, on
         />
         <div className="ask__tools">
           {onUndo && canUndo && (
-            <button type="button" className="ask__icon" aria-label="Undo last change" title="Undo" disabled={!canUndo} onClick={onUndo}>
+            <button type="button" className="ask__icon" aria-label={t('ask.undoLast')} title={t('ask.undo')} disabled={!canUndo} onClick={onUndo}>
               <Undo2 size={18} aria-hidden="true" />
             </button>
           )}
@@ -87,8 +91,8 @@ export function AskBar({ onAsk, busy, status, showStatus = true, placeholder, on
               type="button"
               className="ask__icon ask__mic"
               aria-pressed={speech.listening}
-              aria-label={speech.listening ? 'Stop listening' : 'Speak'}
-              title={speech.listening ? 'Stop listening' : 'Speak'}
+              aria-label={speech.listening ? t('ask.stopListening') : t('ask.speak')}
+              title={speech.listening ? t('ask.stopListening') : t('ask.speak')}
               disabled={busy}
               onClick={() => (speech.listening ? speech.stop() : speech.start())}
             >
@@ -96,11 +100,11 @@ export function AskBar({ onAsk, busy, status, showStatus = true, placeholder, on
             </button>
           )}
           {busy && onCancel ? (
-            <button type="button" className="ask__send" aria-label="Stop" title="Stop" onClick={onCancel}>
+            <button type="button" className="ask__send" aria-label={t('ask.stop')} title={t('ask.stop')} onClick={onCancel}>
               <Square size={12} aria-hidden="true" fill="currentColor" />
             </button>
           ) : (
-            <button type="submit" className="ask__send" aria-label="Send" title="Send" disabled={!text.trim() || busy}>
+            <button type="submit" className="ask__send" aria-label={t('ask.send')} title={t('ask.send')} disabled={!text.trim() || busy}>
               <ArrowUp size={18} aria-hidden="true" />
             </button>
           )}

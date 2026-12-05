@@ -16,6 +16,8 @@ import { useConversation, type Turn } from './useConversation';
 import { shareUrl } from './share';
 import { cachedLab, canEditLab, CommunityError, publishLab, updateLab } from './community';
 import { StageFx, TypedText } from './StageFx';
+import { useT } from '../i18n';
+import { creatorMessages, useRuntimeText } from './messages';
 import './creator.css';
 
 export const EXAMPLE_PROMPTS = [
@@ -73,6 +75,8 @@ function useFitToViewport() {
 }
 
 export function Studio() {
+  const t = useT(creatorMessages);
+  const say = useRuntimeText();
   const conv = useConversation();
   const compact = useCompact();
   const ref = useFitToViewport();
@@ -161,9 +165,9 @@ export function Studio() {
         ) : (
           <div className="cr-idle">
             <div className="cr-idle__content">
-              <h1 className="cr-idle__title">What do you want to explore?</h1>
-              <ul className="cr-examples" aria-label="Examples">
-                {EXAMPLE_PROMPTS.map((p, i) => (
+              <h1 className="cr-idle__title">{t('studio.prompt')}</h1>
+              <ul className="cr-examples" aria-label={t('studio.examples')}>
+                {EXAMPLE_PROMPTS.map((_, i) => t(`studio.example${i}` as 'studio.example0')).map((p, i) => (
                   <li key={p} style={{ animationDelay: `${120 + i * 60}ms` }}>
                     <button type="button" className="cr-example" onClick={() => void conv.ask(p)}>
                       <span>{p}</span>
@@ -182,9 +186,9 @@ export function Studio() {
             <div className="cr-status" data-centered={!shown || undefined}>
               <p className="cr-status__line" role="status">
                 <span className="cr-spinner" aria-hidden="true" />
-                <TypedText text={conv.status || 'Building'} />
+                <TypedText text={conv.status ? say(conv.status) : t('studio.building')} />
               </p>
-              {slow && !shown && <p className="cr-status__hint">A new lab takes about twenty seconds</p>}
+              {slow && !shown && <p className="cr-status__hint">{t('studio.slow')}</p>}
             </div>
           </>
         )}
@@ -199,20 +203,20 @@ export function Studio() {
         {conv.turns.length > 1 && <TurnLog turns={conv.turns} />}
         <AskBar
           size={empty ? 'hero' : 'dock'}
-          onAsk={(t) => void conv.ask(t)}
+          onAsk={(text) => void conv.ask(text)}
           busy={conv.busy}
           status={conv.status}
           showStatus={false}
           onCancel={conv.cancel}
           refill={refill}
-          placeholder={conv.spec ? 'Ask for a change' : 'Describe a lab'}
+          placeholder={conv.spec ? t('studio.askChange') : t('studio.describe')}
           autoFocus={!conv.spec && !compact}
         />
       </div>
       {conv.spec && (
         <>
           <WhyPanel open={why} onClose={() => setWhy(false)} spec={conv.spec} sources={conv.sources} />
-          <Sheet open={details} onClose={() => setDetails(false)} title="Details">
+          <Sheet open={details} onClose={() => setDetails(false)} title={t('action.details')}>
             <Details
               spec={conv.spec}
               sources={conv.spec.why || conv.spec.facts.length > 0 ? [] : conv.sources}
@@ -227,6 +231,7 @@ export function Studio() {
 
 /** The latest request, with earlier ones folded away. Shown once there is a history to fold. */
 function TurnLog({ turns }: { turns: Turn[] }) {
+  const tr = useT(creatorMessages);
   const [open, setOpen] = useState(false);
   const last = turns[turns.length - 1];
   if (!last) return null;
@@ -234,7 +239,7 @@ function TurnLog({ turns }: { turns: Turn[] }) {
   return (
     <div className="cr-log">
       {open && earlier.length > 0 && (
-        <ol className="cr-log__earlier" aria-label="Earlier requests">
+        <ol className="cr-log__earlier" aria-label={tr('studio.earlierList')}>
           {earlier.map((t) => (
             <li key={t.id} className="cr-log__turn" data-state={t.state}>
               <TurnIcon state={t.state} />
@@ -248,7 +253,7 @@ function TurnLog({ turns }: { turns: Turn[] }) {
         <span className="cr-log__text">{last.text}</span>
         {earlier.length > 0 && (
           <button type="button" className="cr-log__toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-            {open ? 'Hide' : `${earlier.length} earlier`}
+            {open ? tr('studio.hide') : tr('studio.earlier', { n: String(earlier.length) })}
           </button>
         )}
       </div>
@@ -257,9 +262,10 @@ function TurnLog({ turns }: { turns: Turn[] }) {
 }
 
 function TurnIcon({ state }: { state: Turn['state'] }) {
-  if (state === 'working') return <span className="cr-log__dot" aria-label="Working" role="img" />;
-  if (state === 'failed') return <span className="cr-log__mark visually-hidden">Not applied</span>;
-  return <Check size={14} className="cr-log__icon" aria-label="Done" role="img" />;
+  const t = useT(creatorMessages);
+  if (state === 'working') return <span className="cr-log__dot" aria-label={t('studio.working')} role="img" />;
+  if (state === 'failed') return <span className="cr-log__mark visually-hidden">{t('studio.notApplied')}</span>;
+  return <Check size={14} className="cr-log__icon" aria-label={t('studio.done')} role="img" />;
 }
 
 function StudioBar({
@@ -278,11 +284,12 @@ function StudioBar({
   onDetails: () => void;
   onIdChange: (id: string) => void;
 }) {
+  const t = useT(creatorMessages);
   const title = (busy && draftTitle) || spec?.title || draftTitle;
   return (
     <header className="cr-head">
       <p className="cr-head__title" data-placeholder={!title || undefined}>
-        {title || 'New lab'}
+        {title || t('studio.newLab')}
       </p>
       {spec && (
         <LabActions
@@ -351,6 +358,8 @@ function LabActions({
   onDetails: () => void;
   onIdChange: (id: string) => void;
 }) {
+  const t = useT(creatorMessages);
+  const say = useRuntimeText();
   const mine = useCreatorStore((s) => s.mine);
   const published = useCreatorStore((s) => s.published);
   const saved = mine.find((l) => l.spec.id === spec.id);
@@ -392,7 +401,7 @@ function LabActions({
     const r = await publishToCommunity(id);
     setPublishing(false);
     if (!r.ok) flash(r.message, true);
-    else flash(isPublished ? 'Updated' : 'Published');
+    else flash(isPublished ? t('action.updated') : t('action.published'));
   };
   const share = async () => {
     if (!check.ok) return;
@@ -403,29 +412,29 @@ function LabActions({
       setCopied(true);
       window.clearTimeout(copyTimer.current);
       copyTimer.current = window.setTimeout(() => setCopied(false), 2400);
-      flash('Link copied');
+      flash(t('action.linkCopied'));
     } catch {
       try {
         if (!navigator.share) throw new Error('no share');
         await navigator.share({ title: spec.title, url });
       } catch {
-        flash('Copy failed', true);
+        flash(t('action.copyFailed'), true);
       }
     }
   };
 
-  const saveLabel = isSaved ? 'Saved' : 'Save';
-  const publishLabel = publishing ? 'Publishing' : isPublished ? (isSaved ? 'Published' : 'Update') : 'Publish';
+  const saveLabel = isSaved ? t('action.saved') : t('action.save');
+  const publishLabel = publishing ? t('action.publishing') : isPublished ? (isSaved ? t('action.published') : t('action.update')) : t('action.publish');
   const invalid = !check.ok || undefined;
-  const shareLabel = copied ? 'Link copied' : 'Copy share link';
+  const shareLabel = copied ? t('action.linkCopied') : t('action.copyLink');
 
   return (
     <div className="cr-actions" data-busy={busy || undefined}>
-      <IconButton label="Undo" icon={<Undo2 size={18} />} disabled={!canUndo} onClick={onUndo} />
-      <IconButton className="cr-wide" label="Redo" icon={<Redo2 size={18} />} disabled={!canRedo} onClick={onRedo} />
+      <IconButton label={t('action.undo')} icon={<Undo2 size={18} />} disabled={!canUndo} onClick={onUndo} />
+      <IconButton className="cr-wide" label={t('action.redo')} icon={<Redo2 size={18} />} disabled={!canRedo} onClick={onRedo} />
       <span className="cr-actions__sep cr-wide" aria-hidden="true" />
-      {onWhy && <IconButton className="cr-wide" label="Why" icon={<Info size={18} />} disabled={busy} onClick={onWhy} />}
-      <IconButton className="cr-wide" label="Details" icon={<PencilLine size={18} />} disabled={busy} onClick={onDetails} aria-invalid={invalid} />
+      {onWhy && <IconButton className="cr-wide" label={t('action.why')} icon={<Info size={18} />} disabled={busy} onClick={onWhy} />}
+      <IconButton className="cr-wide" label={t('action.details')} icon={<PencilLine size={18} />} disabled={busy} onClick={onDetails} aria-invalid={invalid} />
       <IconButton
         className="cr-wide"
         label={shareLabel}
@@ -435,18 +444,18 @@ function LabActions({
       />
       <MoreMenu disabled={busy}>
         <MenuItem icon={<Redo2 size={16} />} onSelect={onRedo} disabled={!canRedo}>
-          Redo
+          {t('action.redo')}
         </MenuItem>
         <MenuItem icon={copied ? <Check size={16} /> : <Link2 size={16} />} onSelect={() => void share()} disabled={!check.ok}>
           {shareLabel}
         </MenuItem>
         {onWhy && (
           <MenuItem icon={<Info size={16} />} onSelect={onWhy}>
-            Why
+            {t('action.why')}
           </MenuItem>
         )}
         <MenuItem icon={<PencilLine size={16} />} onSelect={onDetails}>
-          Details{invalid && <span className="cr-menu__flag">Needs a fix</span>}
+          {t('action.details')}{invalid && <span className="cr-menu__flag">{t('action.needsFix')}</span>}
         </MenuItem>
         <MenuItem icon={<Check size={16} />} onSelect={() => save()} disabled={!check.ok || isSaved}>
           {saveLabel}
@@ -465,7 +474,7 @@ function LabActions({
           data-alert={note.alert || undefined}
           role={note.alert ? 'alert' : 'status'}
         >
-          {note.text}
+          {say(note.text)}
         </p>
       )}
     </div>
@@ -474,6 +483,7 @@ function LabActions({
 
 /** Overflow for the actions that do not fit on a phone. Hidden on wider screens, where they show inline. */
 function MoreMenu({ children, disabled }: { children: ReactNode; disabled?: boolean }) {
+  const t = useT(creatorMessages);
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
@@ -510,7 +520,7 @@ function MoreMenu({ children, disabled }: { children: ReactNode; disabled?: bool
     <div className="cr-more" ref={wrap}>
       <IconButton
         ref={btn}
-        label="More"
+        label={t('action.more')}
         icon={<MoreHorizontal size={18} />}
         disabled={disabled}
         aria-haspopup="menu"
@@ -518,7 +528,7 @@ function MoreMenu({ children, disabled }: { children: ReactNode; disabled?: bool
         onClick={() => setOpen((v) => !v)}
       />
       {open && (
-        <div className="cr-menu" role="menu" aria-label="More" onKeyDown={onMenuKey} onClick={() => setOpen(false)}>
+        <div className="cr-menu" role="menu" aria-label={t('action.more')} onKeyDown={onMenuKey} onClick={() => setOpen(false)}>
           {children}
         </div>
       )}
@@ -536,9 +546,10 @@ function MenuItem({ icon, onSelect, disabled, children }: { icon: ReactNode; onS
 }
 
 function ExamplePicker({ onPick }: { onPick: (s: LabSpec) => void }) {
+  const t = useT(creatorMessages);
   return (
     <div className="cr-picks">
-      <p className="cr-picks__label">Ready-made labs</p>
+      <p className="cr-picks__label">{t('studio.readyMade')}</p>
       <ul className="cr-picks__list">
         {FEATURED_LABS.map((l) => (
           <li key={l.id}>
@@ -557,6 +568,7 @@ function ExamplePicker({ onPick }: { onPick: (s: LabSpec) => void }) {
 }
 
 function Details({ spec, sources, onChange }: { spec: LabSpec; sources: { title: string; url: string }[]; onChange: (s: LabSpec) => void }) {
+  const t = useT(creatorMessages);
   const saved = useCreatorStore((s) => s.mine.find((l) => l.spec.id === spec.id));
   const check = useMemo(() => validateLabSpec(spec), [spec]);
 
@@ -568,23 +580,23 @@ function Details({ spec, sources, onChange }: { spec: LabSpec; sources: { title:
   return (
     <div className="cr-details">
       <label className="cr-field">
-        <span>Title</span>
+        <span>{t('details.title')}</span>
         <input value={spec.title} maxLength={80} onChange={(e) => onChange({ ...spec, title: e.target.value })} />
       </label>
       <label className="cr-field">
-        <span>Summary</span>
+        <span>{t('details.summary')}</span>
         <textarea rows={3} value={spec.summary} maxLength={220} onChange={(e) => onChange({ ...spec, summary: e.target.value })} />
       </label>
 
       {spec.controls.length > 0 && (
         <fieldset className="cr-group">
-          <legend>Controls</legend>
+          <legend>{t('details.controls')}</legend>
           {spec.controls.map((c, i) => (
             <div key={c.id} className="cr-row">
-              <input className="cr-row__label" aria-label="Control name" value={c.label} onChange={(e) => setControl(i, { label: e.target.value })} />
-              <NumberBox label="Min" value={c.min} onChange={(v) => setControl(i, { min: v })} />
-              <NumberBox label="Max" value={c.max} onChange={(v) => setControl(i, { max: v })} />
-              <NumberBox label="Start" value={c.value} onChange={(v) => setControl(i, { value: v })} />
+              <input className="cr-row__label" aria-label={t('details.controlName')} value={c.label} onChange={(e) => setControl(i, { label: e.target.value })} />
+              <NumberBox label={t('details.min')} value={c.min} onChange={(v) => setControl(i, { min: v })} />
+              <NumberBox label={t('details.max')} value={c.max} onChange={(v) => setControl(i, { max: v })} />
+              <NumberBox label={t('details.start')} value={c.value} onChange={(v) => setControl(i, { value: v })} />
             </div>
           ))}
         </fieldset>
@@ -592,15 +604,15 @@ function Details({ spec, sources, onChange }: { spec: LabSpec; sources: { title:
 
       {spec.readouts.length > 0 && (
         <fieldset className="cr-group">
-          <legend>Readouts</legend>
+          <legend>{t('details.readouts')}</legend>
           {spec.readouts.map((r, i) => (
             <div key={i} className="cr-row">
-              <input className="cr-row__label" aria-label="Readout name" value={r.label} onChange={(e) => setReadout(i, { label: e.target.value })} />
+              <input className="cr-row__label" aria-label={t('details.readoutName')} value={r.label} onChange={(e) => setReadout(i, { label: e.target.value })} />
               <label className="cr-num">
-                <span>Unit</span>
+                <span>{t('details.unit')}</span>
                 <input value={r.unit ?? ''} maxLength={12} onChange={(e) => setReadout(i, { unit: e.target.value })} />
               </label>
-              <NumberBox label="Digits" value={r.digits ?? 1} onChange={(v) => setReadout(i, { digits: Math.max(0, Math.min(6, Math.round(v))) })} />
+              <NumberBox label={t('details.digits')} value={r.digits ?? 1} onChange={(v) => setReadout(i, { digits: Math.max(0, Math.min(6, Math.round(v))) })} />
             </div>
           ))}
         </fieldset>
@@ -608,7 +620,7 @@ function Details({ spec, sources, onChange }: { spec: LabSpec; sources: { title:
 
       {!check.ok && (
         <div className="cr-invalid" role="alert">
-          <strong>Fix before saving</strong>
+          <strong>{t('details.fix')}</strong>
           <ul>
             {check.errors.slice(0, 4).map((e) => (
               <li key={e}>{e}</li>
@@ -619,7 +631,7 @@ function Details({ spec, sources, onChange }: { spec: LabSpec; sources: { title:
 
       {sources.length > 0 && (
         <div className="cr-sources">
-          <h3>Sources</h3>
+          <h3>{t('details.sources')}</h3>
           <ul>
             {sources.map((s) => (
               <li key={s.url}>
@@ -634,7 +646,7 @@ function Details({ spec, sources, onChange }: { spec: LabSpec; sources: { title:
 
       {saved && (
         <Link className="cr-open" to={`/lab/${encodeURIComponent(spec.id)}`}>
-          Open saved lab
+          {t('details.open')}
           <ExternalLink size={16} aria-hidden="true" />
         </Link>
       )}

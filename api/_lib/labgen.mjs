@@ -34906,13 +34906,14 @@ function obj(properties) {
 }
 var tag = (v) => ({ type: "string", enum: [v] });
 var f = (schema, doc) => doc ? { schema, doc } : { schema };
+var look = (values) => f(oneOf(["", ...values]), `${values.join(", ")} or ""`);
 var SCENE_OBJECTS = {
   body: {
-    fields: { shape: f(oneOf(["circle", "rect"]), "circle or rect"), x: f(str), y: f(str), w: f(str), h: f(str), color: f(str), label: f(str) },
+    fields: { shape: f(oneOf(["circle", "rect"]), "circle or rect"), x: f(str), y: f(str), w: f(str), h: f(str), color: f(str), material: look(MATERIALS), label: f(str) },
     doc: 'A solid shape. x, y are the centre; a circle uses w as its diameter. label is a word or two shown beside it, or "".'
   },
   line: {
-    fields: { x1: f(str), y1: f(str), x2: f(str), y2: f(str), color: f(str), width: f(str), arrow: f(bool) },
+    fields: { x1: f(str), y1: f(str), x2: f(str), y2: f(str), color: f(str), material: look(MATERIALS), width: f(str), arrow: f(bool) },
     doc: 'A rod, string, ramp surface, ray or force arrow. width in scene units ("0.4" is typical, "0.8" for a solid rod or ramp); arrow true draws an arrowhead at x2, y2 (use it for forces, velocities and rays).'
   },
   field: {
@@ -34924,8 +34925,8 @@ var SCENE_OBJECTS = {
     doc: 'Drawn across the full width as y + amplitude * sin(2 * pi * (x - speed * t) / wavelength). speed "0" with an amplitude that oscillates in t makes a standing wave with a node at x = 0.'
   },
   particles: {
-    fields: { count: f(int), speed: f(str), spread: f(str), color: f(str), region: f(strList, "[x, y, w, h]") },
-    doc: "count (1 to 400) dots drifting inside region, given by its top-left corner and size. speed in scene units per second, spread 0 to 1 is how random the motion is."
+    fields: { count: f(int), speed: f(str), spread: f(str), color: f(str), style: look(PARTICLE_STYLES), region: f(strList, "[x, y, w, h]") },
+    doc: "count (1 to 400) dots drifting inside region, given by its top-left corner and size. speed in scene units per second, spread 0 to 1 is how random the motion is. style ball (shaded spheres), bubble (bubbles in a liquid) or glow (bright points, for light, sparks or hot gas)."
   },
   liquid: {
     fields: { level: f(str), color: f(str), x: f(str), w: f(str) },
@@ -34941,7 +34942,8 @@ var SCENE_OBJECTS = {
   }
 };
 var SCENE_FIELDS = {
-  background: f(oneOf(BACKGROUNDS), BACKGROUNDS.join(", "))
+  background: f(oneOf(BACKGROUNDS), BACKGROUNDS.join(", ")),
+  backdrop: look(BACKDROPS)
 };
 var WIRE_ORDER = ["title", "summary", "topic", "input", "controls", "scene", "variables", "readouts", "why", "facts"];
 var fieldSchemas = (fields) => Object.fromEntries(Object.entries(fields).map(([k, d]) => [k, d.schema]));
@@ -34991,8 +34993,10 @@ var LABGEN_SYSTEM_PROMPT = `You design interactive science labs for a hands-on s
 # Look and layout
 The scene should look like a clean, realistic scientific illustration, not a diagram of floating shapes.
 - One scale for everything. Decide how many scene units one metre (or one centimetre) is and size every object by it, so a 1 m pendulum, a 6 cm ball and a 30 cm beaker look right next to each other. Things too small to see (molecules, electrons) may be drawn larger, keeping their sizes relative to each other.
-- Ground the scene. Draw the setting first: floor or bench, stand, support, container. Then the moving parts on top, then force arrows. Things rest on surfaces or hang from supports; nothing floats unless it really does (space, water, air).
-- Materials through colour: steel and other metals silver or slate, wood brown or "#a0703c", copper copper, gold gold, glass "#cfe3ee", water water, plants leaf, soil "#6b4f3a", air and gas pale tints. Use 3 to 5 colours: muted ones for the setting and one strong accent for what moves or matters. Force and velocity arrows red, amber or blue.
+- Ground the scene. The backdrop draws the floor or bench; draw the rest of the setting first (stand, support, container, ramp), then the moving parts on top, then force arrows. Things rest on surfaces or hang from supports; nothing floats unless it really does (space, water, air).
+- Materials: give every body and every solid line an explicit material. metal for weights, bobs, rods, supports, stands and wires; glass for beakers, flasks, lenses and tubes; wood for ramps, benches, blocks and boards; water for liquids drawn as bodies; glow for lamps, LEDs, flames, hot filaments and stars; rubber for balls, tyres and stoppers; plastic for housings, carts and labels; matte for clay, soil, paper and skin; leaf for leaves and stems. Write "" only for force or velocity arrows (they are always drawn as crisp arrows).
+- Backdrop: bench (a lab worktop along the floor) for tabletop experiments, floor (grass under sky, sand under water) for outdoor and large-scale scenes, grid (a measuring grid with ticks) for graph-like and paper labs, none for space and scenes that fill the whole stage. With bench or floor the surface runs from y 54 (back edge) to y 62.5 (front edge): do not draw your own floor or table top, and stand objects on it with their bottom edge at about y 58.
+- Colours match the material: metals silver, slate, copper or gold; wood brown or "#a0703c"; glass "#cfe3ee"; water water; plants leaf; soil "#6b4f3a"; air and gas pale tints. Use 3 to 5 colours: muted ones for the setting and one strong accent for what moves or matters. Force and velocity arrows red, amber or blue.
 - No overlaps. Every object has its own space unless it physically touches another (a ball on a ramp, a bob on its string, a block on a table). Keep 3 units clear of the stage edges. The main action uses about x 4 to 74. Gauges sit in a column on the right at x 86, the first at y 14 and a second at y 40; use at most two gauges unless the lab truly needs a third (then y 12, 32, 52). Each gauge is about 16 units across with its label below it, so nothing else goes in x 77 to 96 where a gauge is. Check that moving parts stay inside the stage and clear of the gauges at the extremes of the input and of every control.
 - Labels: give the main bodies a short label ("Bob", "Cart", "Sun") when it helps; leave the setting and decorations unlabelled ("").
 

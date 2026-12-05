@@ -1,5 +1,7 @@
 // The optional explanation for a lab: why it behaves as it does, with facts and their sources.
 import { Sheet } from '../design';
+import { useT } from '../i18n';
+import { creatorMessages } from './messages';
 import type { LabSpec } from './spec';
 import type { LabSource } from './store';
 
@@ -12,9 +14,10 @@ const host = (url: string) => {
 };
 
 export function WhyPanel({ open, onClose, spec, sources = [] }: { open: boolean; onClose: () => void; spec: LabSpec; sources?: LabSource[] }) {
+  const t = useT(creatorMessages);
   const extra = sources.filter((s) => !spec.facts.some((f) => f.source === s.url));
   return (
-    <Sheet open={open} onClose={onClose} title="Why" size="md">
+    <Sheet open={open} onClose={onClose} title={t('action.why')} size="md">
       <div className="why-panel">
         {spec.why && <p className="why-panel__text">{spec.why}</p>}
         {spec.facts.length > 0 && (
@@ -33,7 +36,7 @@ export function WhyPanel({ open, onClose, spec, sources = [] }: { open: boolean;
         )}
         {extra.length > 0 && (
           <div className="why-panel__more">
-            <h3>Sources</h3>
+            <h3>{t('details.sources')}</h3>
             <ul>
               {extra.map((s) => (
                 <li key={s.url}>

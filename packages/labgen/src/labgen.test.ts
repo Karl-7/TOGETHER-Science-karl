@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import Anthropic from '@anthropic-ai/sdk';
-import { EXAMPLE_LABS, SCENE_OBJECT_TYPES, type LabSpec } from '@together/labspec';
+import { BACKDROPS, EXAMPLE_LABS, MATERIALS, PARTICLE_STYLES, SCENE_OBJECT_TYPES, type LabSpec } from '@together/labspec';
 import {
   createLabgenState,
   createLabHttpHandler,
@@ -394,6 +394,18 @@ describe('output schema and prompt', () => {
     expect(props.indexOf('scene')).toBeLessThan(props.indexOf('variables'));
     expect(Object.keys(SCENE_OBJECTS).sort()).toEqual([...SCENE_OBJECT_TYPES].sort());
     for (const type of SCENE_OBJECT_TYPES) expect(LABGEN_SYSTEM_PROMPT).toContain(`- ${type}: { type, `);
+  });
+
+  it('asks for materials, a backdrop and particle styles, with "" leaving the choice to the engine', () => {
+    const props = (LABSPEC_OUTPUT_SCHEMA as { properties: Record<string, { properties: Record<string, { enum?: string[]; items?: { anyOf: { properties: Record<string, { enum?: string[] }> }[] } }> }> }).properties;
+    const scene = props.scene!.properties;
+    expect(scene.backdrop!.enum).toEqual(['', ...BACKDROPS]);
+    const byType = Object.fromEntries(scene.objects!.items!.anyOf.map((o) => [o.properties.type!.enum![0], o.properties]));
+    expect(byType.body!.material!.enum).toEqual(['', ...MATERIALS]);
+    expect(byType.line!.material!.enum).toEqual(['', ...MATERIALS]);
+    expect(byType.particles!.style!.enum).toEqual(['', ...PARTICLE_STYLES]);
+    expect(LABGEN_SYSTEM_PROMPT).toContain('material: metal, glass, wood');
+    expect(LABGEN_SYSTEM_PROMPT).toContain('backdrop (bench, floor, grid, none or "")');
   });
 
   it('keeps the examples in writing order and valid', () => {

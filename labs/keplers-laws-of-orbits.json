@@ -1,0 +1,418 @@
+{
+  "version": 1,
+  "id": "keplers-laws-of-orbits",
+  "title": "Kepler's laws of orbits",
+  "summary": "Watch a planet race past its star.",
+  "topic": "space",
+  "input": {
+    "kind": "touch",
+    "label": "Semi-major axis",
+    "min": 0.3,
+    "max": 1.7,
+    "unit": "AU"
+  },
+  "controls": [
+    {
+      "id": "e",
+      "label": "Eccentricity",
+      "min": 0,
+      "max": 0.85,
+      "step": 0.01,
+      "value": 0.5
+    },
+    {
+      "id": "M",
+      "label": "Star mass",
+      "min": 0.5,
+      "max": 2,
+      "step": 0.1,
+      "value": 1,
+      "unit": "× Sun"
+    }
+  ],
+  "variables": [
+    {
+      "id": "a",
+      "label": "Semi-major axis",
+      "expr": "input",
+      "unit": "AU"
+    },
+    {
+      "id": "bAx",
+      "label": "Semi-minor axis",
+      "expr": "a * sqrt(1 - e * e)",
+      "unit": "AU"
+    },
+    {
+      "id": "T",
+      "label": "Orbital period",
+      "expr": "sqrt(a ^ 3 / M)",
+      "unit": "years"
+    },
+    {
+      "id": "Mn",
+      "label": "Mean anomaly",
+      "expr": "tau * (t % (6 * T)) / (6 * T)",
+      "unit": "rad"
+    },
+    {
+      "id": "E0",
+      "expr": "Mn + 0.85 * e * sign(sin(Mn))"
+    },
+    {
+      "id": "E1",
+      "expr": "E0 - (E0 - e * sin(E0) - Mn) / (1 - e * cos(E0))"
+    },
+    {
+      "id": "E2",
+      "expr": "E1 - (E1 - e * sin(E1) - Mn) / (1 - e * cos(E1))"
+    },
+    {
+      "id": "E3",
+      "expr": "E2 - (E2 - e * sin(E2) - Mn) / (1 - e * cos(E2))"
+    },
+    {
+      "id": "E4",
+      "expr": "E3 - (E3 - e * sin(E3) - Mn) / (1 - e * cos(E3))"
+    },
+    {
+      "id": "E5",
+      "expr": "E4 - (E4 - e * sin(E4) - Mn) / (1 - e * cos(E4))"
+    },
+    {
+      "id": "rr",
+      "label": "Distance from star",
+      "expr": "a * (1 - e * cos(E5))",
+      "unit": "AU"
+    },
+    {
+      "id": "speed",
+      "label": "Orbital speed",
+      "expr": "29.78 * sqrt(M * (2 / rr - 1 / a))",
+      "unit": "km/s"
+    },
+    {
+      "id": "px",
+      "expr": "58 + 16 * a * (cos(E5) - e)"
+    },
+    {
+      "id": "py",
+      "expr": "31 - 16 * bAx * sin(E5)"
+    },
+    {
+      "id": "dir",
+      "expr": "atan2(bAx * cos(E5), -a * sin(E5))"
+    }
+  ],
+  "scene": {
+    "background": "space",
+    "objects": [
+      {
+        "type": "field",
+        "kind": "heat",
+        "source": [
+          "58",
+          "31"
+        ],
+        "strength": "0.18 + 0.12 * M",
+        "color": "amber"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (1.0000 - e)",
+        "y": "31 - 16 * bAx * 0.0000",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (0.9659 - e)",
+        "y": "31 - 16 * bAx * 0.2588",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (0.8660 - e)",
+        "y": "31 - 16 * bAx * 0.5000",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (0.7071 - e)",
+        "y": "31 - 16 * bAx * 0.7071",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (0.5000 - e)",
+        "y": "31 - 16 * bAx * 0.8660",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (0.2588 - e)",
+        "y": "31 - 16 * bAx * 0.9659",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (0.0000 - e)",
+        "y": "31 - 16 * bAx * 1.0000",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (-0.2588 - e)",
+        "y": "31 - 16 * bAx * 0.9659",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (-0.5000 - e)",
+        "y": "31 - 16 * bAx * 0.8660",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (-0.7071 - e)",
+        "y": "31 - 16 * bAx * 0.7071",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (-0.8660 - e)",
+        "y": "31 - 16 * bAx * 0.5000",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (-0.9659 - e)",
+        "y": "31 - 16 * bAx * 0.2588",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (-1.0000 - e)",
+        "y": "31 - 16 * bAx * 0.0000",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (-0.9659 - e)",
+        "y": "31 - 16 * bAx * -0.2588",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (-0.8660 - e)",
+        "y": "31 - 16 * bAx * -0.5000",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (-0.7071 - e)",
+        "y": "31 - 16 * bAx * -0.7071",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (-0.5000 - e)",
+        "y": "31 - 16 * bAx * -0.8660",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (-0.2588 - e)",
+        "y": "31 - 16 * bAx * -0.9659",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (-0.0000 - e)",
+        "y": "31 - 16 * bAx * -1.0000",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (0.2588 - e)",
+        "y": "31 - 16 * bAx * -0.9659",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (0.5000 - e)",
+        "y": "31 - 16 * bAx * -0.8660",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (0.7071 - e)",
+        "y": "31 - 16 * bAx * -0.7071",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (0.8660 - e)",
+        "y": "31 - 16 * bAx * -0.5000",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58 + 16 * a * (0.9659 - e)",
+        "y": "31 - 16 * bAx * -0.2588",
+        "w": "0.55",
+        "h": "0.55",
+        "color": "#7d8aa3"
+      },
+      {
+        "type": "line",
+        "x1": "58",
+        "y1": "31",
+        "x2": "px",
+        "y2": "py",
+        "color": "amber",
+        "width": "0.15"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "58",
+        "y": "31",
+        "w": "3.4 + 1.2 * M",
+        "h": "3.4 + 1.2 * M",
+        "color": "gold",
+        "material": "glow"
+      },
+      {
+        "type": "trail",
+        "x": "px",
+        "y": "py",
+        "color": "sky"
+      },
+      {
+        "type": "line",
+        "x1": "px",
+        "y1": "py",
+        "x2": "px + speed * 0.25 * cos(dir)",
+        "y2": "py - speed * 0.25 * sin(dir)",
+        "color": "lime",
+        "width": "0.3",
+        "arrow": true
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "px",
+        "y": "py",
+        "w": "2.2",
+        "h": "2.2",
+        "color": "#4f8ef7",
+        "material": "matte"
+      },
+      {
+        "type": "gauge",
+        "value": "speed",
+        "min": 0,
+        "max": 120,
+        "label": "Speed (km/s)",
+        "x": "88",
+        "y": "13"
+      }
+    ]
+  },
+  "readouts": [
+    {
+      "label": "Period",
+      "expr": "T",
+      "unit": "years",
+      "digits": 2
+    },
+    {
+      "label": "Distance",
+      "expr": "rr",
+      "unit": "AU",
+      "digits": 2
+    }
+  ],
+  "why": "Kepler's first law: a planet moves on an ellipse with its star at one focus. His second law: the line from star to planet sweeps out equal areas in equal times, so the planet speeds up near the star and slows down far away. The speed follows from energy conservation, v = √(GM(2/r − 1/a)). His third law: the square of the period is proportional to the cube of the orbit size, T² = a³/M with T in years, a in astronomical units and M in solar masses. The position is found by solving Kepler's equation E − e sin E = 2πt/T at every frame. One year of orbit takes six seconds here.",
+  "facts": [
+    {
+      "text": "Earth's orbit has an eccentricity of only 0.017; it is closest to the Sun in early January, moving at about 30.3 km/s."
+    },
+    {
+      "text": "Halley's Comet has an eccentricity of about 0.97 and returns roughly every 76 years."
+    },
+    {
+      "text": "Mercury's orbit, with eccentricity 0.21, is the most stretched of the eight planets."
+    }
+  ]
+}

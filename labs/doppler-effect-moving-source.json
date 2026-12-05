@@ -1,0 +1,454 @@
+{
+  "version": 1,
+  "id": "doppler-effect-moving-source",
+  "title": "Doppler effect of a siren",
+  "summary": "See a siren's waves bunch up ahead.",
+  "topic": "waves",
+  "input": {
+    "kind": "tilt",
+    "label": "Siren speed",
+    "min": 0,
+    "max": 300,
+    "unit": "m/s"
+  },
+  "controls": [
+    {
+      "id": "f0",
+      "label": "Siren frequency",
+      "min": 200,
+      "max": 1200,
+      "step": 10,
+      "value": 700,
+      "unit": "Hz"
+    },
+    {
+      "id": "temp",
+      "label": "Air temperature",
+      "min": -20,
+      "max": 40,
+      "step": 1,
+      "value": 20,
+      "unit": "°C"
+    }
+  ],
+  "variables": [
+    {
+      "id": "vs",
+      "label": "Source speed",
+      "expr": "input",
+      "unit": "m/s"
+    },
+    {
+      "id": "c",
+      "label": "Speed of sound",
+      "expr": "331.3 * sqrt(1 + temp / 273.15)",
+      "unit": "m/s"
+    },
+    {
+      "id": "mach",
+      "label": "Mach number",
+      "expr": "vs / c"
+    },
+    {
+      "id": "fA",
+      "label": "Frequency heard ahead",
+      "expr": "f0 * c / (c - vs)",
+      "unit": "Hz"
+    },
+    {
+      "id": "fB",
+      "label": "Frequency heard behind",
+      "expr": "f0 * c / (c + vs)",
+      "unit": "Hz"
+    },
+    {
+      "id": "vv",
+      "expr": "12 * mach"
+    },
+    {
+      "id": "Tv",
+      "expr": "0.7 * 700 / f0"
+    },
+    {
+      "id": "tc",
+      "expr": "t % 10"
+    },
+    {
+      "id": "kNow",
+      "expr": "floor(tc / Tv)"
+    },
+    {
+      "id": "sx",
+      "expr": "50 + vv * (tc - 5.0)"
+    },
+    {
+      "id": "e0",
+      "expr": "(kNow - 0) * Tv"
+    },
+    {
+      "id": "e1",
+      "expr": "(kNow - 1) * Tv"
+    },
+    {
+      "id": "e2",
+      "expr": "(kNow - 2) * Tv"
+    },
+    {
+      "id": "e3",
+      "expr": "(kNow - 3) * Tv"
+    },
+    {
+      "id": "e4",
+      "expr": "(kNow - 4) * Tv"
+    }
+  ],
+  "scene": {
+    "background": "dark",
+    "objects": [
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "50",
+        "y": "54.6",
+        "w": "400",
+        "h": "0.8",
+        "color": "#2b3442"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e0 - 5.0)) + (12 * (tc - e0)) * 0.891",
+        "y1": "42 + (12 * (tc - e0)) * -0.454",
+        "x2": "(50 + vv * (e0 - 5.0)) + (12 * (tc - e0)) * 0.988",
+        "y2": "42 + (12 * (tc - e0)) * -0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e0)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e0 - 5.0)) + (12 * (tc - e0)) * 0.988",
+        "y1": "42 + (12 * (tc - e0)) * -0.156",
+        "x2": "(50 + vv * (e0 - 5.0)) + (12 * (tc - e0)) * 0.988",
+        "y2": "42 + (12 * (tc - e0)) * 0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e0)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e0 - 5.0)) + (12 * (tc - e0)) * 0.988",
+        "y1": "42 + (12 * (tc - e0)) * 0.156",
+        "x2": "(50 + vv * (e0 - 5.0)) + (12 * (tc - e0)) * 0.891",
+        "y2": "42 + (12 * (tc - e0)) * 0.454",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e0)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e0 - 5.0)) - (12 * (tc - e0)) * 0.891",
+        "y1": "42 + (12 * (tc - e0)) * -0.454",
+        "x2": "(50 + vv * (e0 - 5.0)) - (12 * (tc - e0)) * 0.988",
+        "y2": "42 + (12 * (tc - e0)) * -0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e0)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e0 - 5.0)) - (12 * (tc - e0)) * 0.988",
+        "y1": "42 + (12 * (tc - e0)) * -0.156",
+        "x2": "(50 + vv * (e0 - 5.0)) - (12 * (tc - e0)) * 0.988",
+        "y2": "42 + (12 * (tc - e0)) * 0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e0)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e0 - 5.0)) - (12 * (tc - e0)) * 0.988",
+        "y1": "42 + (12 * (tc - e0)) * 0.156",
+        "x2": "(50 + vv * (e0 - 5.0)) - (12 * (tc - e0)) * 0.891",
+        "y2": "42 + (12 * (tc - e0)) * 0.454",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e0)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e1 - 5.0)) + (12 * (tc - e1)) * 0.891",
+        "y1": "42 + (12 * (tc - e1)) * -0.454",
+        "x2": "(50 + vv * (e1 - 5.0)) + (12 * (tc - e1)) * 0.988",
+        "y2": "42 + (12 * (tc - e1)) * -0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e1)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e1 - 5.0)) + (12 * (tc - e1)) * 0.988",
+        "y1": "42 + (12 * (tc - e1)) * -0.156",
+        "x2": "(50 + vv * (e1 - 5.0)) + (12 * (tc - e1)) * 0.988",
+        "y2": "42 + (12 * (tc - e1)) * 0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e1)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e1 - 5.0)) + (12 * (tc - e1)) * 0.988",
+        "y1": "42 + (12 * (tc - e1)) * 0.156",
+        "x2": "(50 + vv * (e1 - 5.0)) + (12 * (tc - e1)) * 0.891",
+        "y2": "42 + (12 * (tc - e1)) * 0.454",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e1)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e1 - 5.0)) - (12 * (tc - e1)) * 0.891",
+        "y1": "42 + (12 * (tc - e1)) * -0.454",
+        "x2": "(50 + vv * (e1 - 5.0)) - (12 * (tc - e1)) * 0.988",
+        "y2": "42 + (12 * (tc - e1)) * -0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e1)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e1 - 5.0)) - (12 * (tc - e1)) * 0.988",
+        "y1": "42 + (12 * (tc - e1)) * -0.156",
+        "x2": "(50 + vv * (e1 - 5.0)) - (12 * (tc - e1)) * 0.988",
+        "y2": "42 + (12 * (tc - e1)) * 0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e1)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e1 - 5.0)) - (12 * (tc - e1)) * 0.988",
+        "y1": "42 + (12 * (tc - e1)) * 0.156",
+        "x2": "(50 + vv * (e1 - 5.0)) - (12 * (tc - e1)) * 0.891",
+        "y2": "42 + (12 * (tc - e1)) * 0.454",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e1)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e2 - 5.0)) + (12 * (tc - e2)) * 0.891",
+        "y1": "42 + (12 * (tc - e2)) * -0.454",
+        "x2": "(50 + vv * (e2 - 5.0)) + (12 * (tc - e2)) * 0.988",
+        "y2": "42 + (12 * (tc - e2)) * -0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e2)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e2 - 5.0)) + (12 * (tc - e2)) * 0.988",
+        "y1": "42 + (12 * (tc - e2)) * -0.156",
+        "x2": "(50 + vv * (e2 - 5.0)) + (12 * (tc - e2)) * 0.988",
+        "y2": "42 + (12 * (tc - e2)) * 0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e2)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e2 - 5.0)) + (12 * (tc - e2)) * 0.988",
+        "y1": "42 + (12 * (tc - e2)) * 0.156",
+        "x2": "(50 + vv * (e2 - 5.0)) + (12 * (tc - e2)) * 0.891",
+        "y2": "42 + (12 * (tc - e2)) * 0.454",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e2)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e2 - 5.0)) - (12 * (tc - e2)) * 0.891",
+        "y1": "42 + (12 * (tc - e2)) * -0.454",
+        "x2": "(50 + vv * (e2 - 5.0)) - (12 * (tc - e2)) * 0.988",
+        "y2": "42 + (12 * (tc - e2)) * -0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e2)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e2 - 5.0)) - (12 * (tc - e2)) * 0.988",
+        "y1": "42 + (12 * (tc - e2)) * -0.156",
+        "x2": "(50 + vv * (e2 - 5.0)) - (12 * (tc - e2)) * 0.988",
+        "y2": "42 + (12 * (tc - e2)) * 0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e2)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e2 - 5.0)) - (12 * (tc - e2)) * 0.988",
+        "y1": "42 + (12 * (tc - e2)) * 0.156",
+        "x2": "(50 + vv * (e2 - 5.0)) - (12 * (tc - e2)) * 0.891",
+        "y2": "42 + (12 * (tc - e2)) * 0.454",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e2)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e3 - 5.0)) + (12 * (tc - e3)) * 0.891",
+        "y1": "42 + (12 * (tc - e3)) * -0.454",
+        "x2": "(50 + vv * (e3 - 5.0)) + (12 * (tc - e3)) * 0.988",
+        "y2": "42 + (12 * (tc - e3)) * -0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e3)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e3 - 5.0)) + (12 * (tc - e3)) * 0.988",
+        "y1": "42 + (12 * (tc - e3)) * -0.156",
+        "x2": "(50 + vv * (e3 - 5.0)) + (12 * (tc - e3)) * 0.988",
+        "y2": "42 + (12 * (tc - e3)) * 0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e3)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e3 - 5.0)) + (12 * (tc - e3)) * 0.988",
+        "y1": "42 + (12 * (tc - e3)) * 0.156",
+        "x2": "(50 + vv * (e3 - 5.0)) + (12 * (tc - e3)) * 0.891",
+        "y2": "42 + (12 * (tc - e3)) * 0.454",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e3)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e3 - 5.0)) - (12 * (tc - e3)) * 0.891",
+        "y1": "42 + (12 * (tc - e3)) * -0.454",
+        "x2": "(50 + vv * (e3 - 5.0)) - (12 * (tc - e3)) * 0.988",
+        "y2": "42 + (12 * (tc - e3)) * -0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e3)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e3 - 5.0)) - (12 * (tc - e3)) * 0.988",
+        "y1": "42 + (12 * (tc - e3)) * -0.156",
+        "x2": "(50 + vv * (e3 - 5.0)) - (12 * (tc - e3)) * 0.988",
+        "y2": "42 + (12 * (tc - e3)) * 0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e3)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e3 - 5.0)) - (12 * (tc - e3)) * 0.988",
+        "y1": "42 + (12 * (tc - e3)) * 0.156",
+        "x2": "(50 + vv * (e3 - 5.0)) - (12 * (tc - e3)) * 0.891",
+        "y2": "42 + (12 * (tc - e3)) * 0.454",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e3)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e4 - 5.0)) + (12 * (tc - e4)) * 0.891",
+        "y1": "42 + (12 * (tc - e4)) * -0.454",
+        "x2": "(50 + vv * (e4 - 5.0)) + (12 * (tc - e4)) * 0.988",
+        "y2": "42 + (12 * (tc - e4)) * -0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e4)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e4 - 5.0)) + (12 * (tc - e4)) * 0.988",
+        "y1": "42 + (12 * (tc - e4)) * -0.156",
+        "x2": "(50 + vv * (e4 - 5.0)) + (12 * (tc - e4)) * 0.988",
+        "y2": "42 + (12 * (tc - e4)) * 0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e4)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e4 - 5.0)) + (12 * (tc - e4)) * 0.988",
+        "y1": "42 + (12 * (tc - e4)) * 0.156",
+        "x2": "(50 + vv * (e4 - 5.0)) + (12 * (tc - e4)) * 0.891",
+        "y2": "42 + (12 * (tc - e4)) * 0.454",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e4)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e4 - 5.0)) - (12 * (tc - e4)) * 0.891",
+        "y1": "42 + (12 * (tc - e4)) * -0.454",
+        "x2": "(50 + vv * (e4 - 5.0)) - (12 * (tc - e4)) * 0.988",
+        "y2": "42 + (12 * (tc - e4)) * -0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e4)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e4 - 5.0)) - (12 * (tc - e4)) * 0.988",
+        "y1": "42 + (12 * (tc - e4)) * -0.156",
+        "x2": "(50 + vv * (e4 - 5.0)) - (12 * (tc - e4)) * 0.988",
+        "y2": "42 + (12 * (tc - e4)) * 0.156",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e4)) * 0.008)"
+      },
+      {
+        "type": "line",
+        "x1": "(50 + vv * (e4 - 5.0)) - (12 * (tc - e4)) * 0.988",
+        "y1": "42 + (12 * (tc - e4)) * 0.156",
+        "x2": "(50 + vv * (e4 - 5.0)) - (12 * (tc - e4)) * 0.891",
+        "y2": "42 + (12 * (tc - e4)) * 0.454",
+        "color": "cyan",
+        "width": "max(0.12, 0.5 - (12 * (tc - e4)) * 0.008)"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "5",
+        "y": "48",
+        "w": "3",
+        "h": "3",
+        "color": "violet",
+        "label": "Behind"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "95",
+        "y": "48",
+        "w": "3",
+        "h": "3",
+        "color": "violet",
+        "label": "Ahead"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "sx",
+        "y": "42",
+        "w": "6",
+        "h": "3",
+        "color": "red",
+        "label": "Siren"
+      },
+      {
+        "type": "gauge",
+        "value": "mach",
+        "min": 0,
+        "max": 1,
+        "label": "Mach number",
+        "x": "87",
+        "y": "12"
+      }
+    ]
+  },
+  "readouts": [
+    {
+      "label": "Ahead",
+      "expr": "fA",
+      "unit": "Hz",
+      "digits": 0
+    },
+    {
+      "label": "Behind",
+      "expr": "fB",
+      "unit": "Hz",
+      "digits": 0
+    }
+  ],
+  "why": "A siren sends out a crest of pressure each cycle, and each crest spreads out at the speed of sound from the point where it was emitted. When the siren moves, it chases the crests in front and runs away from those behind, so the waves ahead are squeezed together and the waves behind are stretched apart. A listener ahead hears f = f₀ c / (c − v) and one behind hears f = f₀ c / (c + v). The speed of sound depends on air temperature, c ≈ 331.3 √(1 + T/273.15) m/s. As v approaches c the crests ahead pile up into a shock wave: the sound barrier. The animation is slowed down and the waves are drawn far apart so you can follow each crest.",
+  "facts": [
+    {
+      "text": "Christian Doppler predicted the effect in 1842, and Buys Ballot tested it in 1845 with trumpeters playing on a moving train."
+    },
+    {
+      "text": "An ambulance passing at 30 m/s shifts a 700 Hz siren to about 767 Hz ahead and about 644 Hz behind, a drop of about three semitones as it passes."
+    },
+    {
+      "text": "Weather radar and police speed guns use the Doppler shift of radio waves to measure how fast rain or cars are moving."
+    }
+  ]
+}

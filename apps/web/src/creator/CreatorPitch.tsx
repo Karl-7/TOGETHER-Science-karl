@@ -1,17 +1,20 @@
 // The Creator plan, in one line, and a switch to try it on this device.
 import { Button } from '../design';
+import { useT } from '../i18n';
+import { creatorMessages } from './messages';
 import { useCreatorStore } from './store';
 
 export function CreatorPitch({ compact, onDone }: { compact?: boolean; onDone?: () => void }) {
+  const t = useT(creatorMessages);
   const setRole = useCreatorStore((s) => s.setRole);
   return (
     <section className={`pitch ${compact ? 'pitch--compact' : ''}`} aria-labelledby={compact ? undefined : 'pitch-title'}>
       {!compact && (
         <h1 id="pitch-title" className="pitch__title">
-          Build your own labs
+          {t('pitch.title')}
         </h1>
       )}
-      <p className="pitch__lead">Describe a lab. Watch it appear. Share it.</p>
+      <p className="pitch__lead">{t('pitch.lead')}</p>
       <div className="pitch__go">
         <Button
           variant="primary"
@@ -21,9 +24,9 @@ export function CreatorPitch({ compact, onDone }: { compact?: boolean; onDone?: 
             onDone?.();
           }}
         >
-          Become a Creator
+          {t('pitch.go')}
         </Button>
-        <span className="pitch__note">Preview, no payment</span>
+        <span className="pitch__note">{t('pitch.note')}</span>
       </div>
     </section>
   );

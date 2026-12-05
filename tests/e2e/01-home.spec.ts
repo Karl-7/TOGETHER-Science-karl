@@ -1,5 +1,6 @@
-// Journey 1: a visitor lands on Home, sees the course bundle, and opens a course or an experiment.
-import { expect, test } from './support/fixtures';
+// Journey 1: a visitor lands on Home, sees the starter pack, and opens an area, a lab or the community.
+// Elements are found by role and accessible name, so a restyle does not break the journey.
+import { expect, test, type Page } from './support/fixtures';
 
 const COURSES = [
   { id: 'forces-fields', name: 'Forces & Fields' },
@@ -9,17 +10,23 @@ const COURSES = [
   { id: 'earth-space', name: 'Earth & Motion' },
 ];
 
-test.describe('Home', () => {
-  test('shows the headline, one tile per course and no lab jargon', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1, name: 'Science you can hold.' })).toBeVisible();
+const HEADLINE = 'Science you can hold.';
 
-    const tiles = page.getByRole('main').locator('a.tile');
-    await expect(tiles).toHaveCount(COURSES.length);
-    for (const c of COURSES) {
-      const tile = page.locator(`a.tile[data-course="${c.id}"]`);
-      await expect(tile).toHaveAttribute('href', `/course/${c.id}`);
-      await expect(tile.locator('.tile__name')).toHaveText(c.name);
+/** The starter pack list on Home: one link per area, named by the area first. */
+const starter = (page: Page) => page.getByRole('main').getByRole('region', { name: 'Starter pack' });
+const areaRow = (page: Page, name: string) => starter(page).getByRole('link', { name: new RegExp(`^${name}`) });
+
+test.describe('Home', () => {
+  test('shows the headline, one row per starter area and no lab jargon', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1, name: HEADLINE })).toBeVisible();
+
+    const rows = starter(page).getByRole('listitem');
+    await expect(rows).toHaveCount(COURSES.length);
+    for (const [i, c] of COURSES.entries()) {
+      const link = rows.nth(i).getByRole('link');
+      await expect(link).toHaveAccessibleName(new RegExp(`^${c.name}`));
+      await expect(link).toHaveAttribute('href', `/course/${c.id}`);
     }
 
     // The default screen carries no instrument status, no rehearsal label and no lab wording.
@@ -36,19 +43,25 @@ test.describe('Home', () => {
     await expect(nav.getByRole('link', { name: 'Starter pack' })).toHaveAttribute('href', '/');
   });
 
-  test('a course tile opens that course', async ({ page }) => {
+  test('a starter row opens its area, and a lab there opens the player', async ({ page }) => {
     await page.goto('/');
-    await page.locator('a.tile[data-course="forces-fields"]').click();
+    await areaRow(page, 'Forces & Fields').click();
     await expect(page).toHaveURL(/\/course\/forces-fields$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Forces & Fields' })).toBeVisible();
+
+    await page.getByRole('main').getByRole('link', { name: 'Play Magnet pull' }).click();
+    await expect(page).toHaveURL(/\/play\/magnets$/);
+    await expect(page.getByRole('button', { name: 'Start' })).toBeVisible({ timeout: 20_000 });
   });
 
-  test('the hero Start opens the first experiment player', async ({ page }) => {
+  test('the hero offers Explore labs and Create a lab', async ({ page }) => {
     await page.goto('/');
-    const start = page.getByRole('main').getByRole('link', { name: 'Start' });
-    await expect(start).toHaveAttribute('href', '/play/magnets');
-    await start.click();
-    await expect(page).toHaveURL(/\/play\/magnets$/);
-    await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
+    const hero = page.getByRole('region', { name: HEADLINE });
+    await expect(hero.getByRole('link', { name: 'Create a lab' })).toHaveAttribute('href', '/create');
+    const explore = hero.getByRole('link', { name: 'Explore labs' });
+    await expect(explore).toHaveAttribute('href', '/community');
+    await explore.click();
+    await expect(page).toHaveURL(/\/community$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Labs' })).toBeVisible();
   });
 });

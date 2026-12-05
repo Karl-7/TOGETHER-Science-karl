@@ -834,9 +834,17 @@ var EXAMPLE_LABS = [pendulum, standingWave, photosynthesis];
 // packages/community/src/catalog.generated.json
 var catalog_generated_default = {
   featured: [
+    "buoyancy-and-floating",
+    "doppler-effect-moving-source",
+    "double-slit-interference",
+    "gas-laws-in-a-piston",
+    "keplers-laws-of-orbits",
     "light-and-photosynthesis",
     "pendulum-length-and-period",
     "projectile-motion-with-air-drag",
+    "refraction-and-total-internal-reflection",
+    "resistance-of-a-wire",
+    "resonance-of-a-driven-spring",
     "standing-wave-on-a-string"
   ],
   starter: [

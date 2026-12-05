@@ -1,4 +1,4 @@
-/* Home: hero with a live scene, the starter areas as an indexed list, then community and creator. Phones are <=700px. */
+/* Home: hero with a live 3D scene, the starter areas as an indexed list, then community and creator. Phones are <=700px. */
 
 .home {
   --home-line: var(--hairline, color-mix(in srgb, var(--ink) 9%, transparent));
@@ -36,38 +36,22 @@
 .hero__sub { margin: 0 0 var(--space-5); color: var(--ink-2); font-size: var(--text-lg); line-height: 1.5; letter-spacing: -0.01em; text-wrap: pretty; }
 .hero__ctas { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 
-/* 3D scene slot: edge to edge, no frame. It rises under the copy, whose edges it already fades into. */
-.hero[data-scene='3d'] .hero__copy { position: relative; z-index: 1; margin-bottom: 0; pointer-events: none; }
-.hero[data-scene='3d'] .hero__copy a, .hero[data-scene='3d'] .hero__copy button { pointer-events: auto; }
-.hero__scene { position: relative; height: clamp(440px, 46vw, 700px); margin-top: calc(-1 * clamp(40px, 7vw, 120px));
+/* The copy sits above the scene's top edge. Pointer input passes through to the scene except on the actions. */
+.hero__copy { position: relative; z-index: 1; pointer-events: none; }
+.hero__copy a, .hero__copy button { pointer-events: auto; }
+/* A soft wash of the page colour behind the words keeps them crisp where field lines rise into them. No box. */
+.hero__copy::before { content: ''; position: absolute; inset: -12% -4% -40%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(42% 58% at 26% 58%, var(--bg) 45%, color-mix(in srgb, var(--bg) 0%, transparent) 100%),
+    radial-gradient(30% 52% at 84% 62%, var(--bg) 50%, color-mix(in srgb, var(--bg) 0%, transparent) 100%); }
+/* The secondary action gets a solid face so lines never show through it. */
+.hero__ctas .ts-btn--secondary { background: var(--bg); }
+.hero__ctas .ts-btn--secondary:hover { background: color-mix(in srgb, var(--ink) 5%, var(--bg)); }
+
+/* 3D scene: edge to edge, no frame, its top just under the copy. */
+.hero__scene { position: relative; height: clamp(440px, 46vw, 700px); margin-top: calc(-1 * clamp(0px, 2vw, 32px));
   animation: home-fade 1400ms var(--home-ease) 200ms both; }
 .hero__scene > *, .hero__canvas { display: block; width: 100%; height: 100%; }
-.hero__wait { background: radial-gradient(60% 70% at 60% 50%, color-mix(in srgb, var(--ink) 5%, transparent), transparent 70%); }
-
-/* Lab preview: a running lab across the full width. */
-.hero__media { margin: 0; animation: home-fade 1400ms var(--home-ease) 200ms both; }
-.hero__frame { position: relative; }
-.hero__stage { position: relative; display: block; aspect-ratio: 2.4 / 1; overflow: hidden; border-radius: var(--radius-media, 12px); background: #12151b;
-  box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.35), 0 12px 24px -16px rgb(0 0 0 / 0.2); -webkit-tap-highlight-color: transparent; }
-/* A hairline ring keeps a dark scene's edge crisp on a dark page. */
-.hero__stage::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px var(--home-line); }
-.hero__stage > *, .hero__stage canvas { display: block; width: 100%; height: 100%; }
-.hero__art { display: grid; place-items: center; padding: 6%; background: var(--bg-subtle); color: var(--ac); }
-.hero__art .cart { width: min(100%, 520px); height: auto; }
-/* On a phone the open link sits on the scene, so the lab names get the whole caption row. */
-.hero__chip { display: none; }
-
-.hero__caption { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-top: var(--space-2); }
-.hero__picks { display: flex; gap: var(--space-1); min-width: 0; overflow-x: auto; scrollbar-width: none; margin-left: calc(-1 * var(--space-3)); }
-.hero__picks::-webkit-scrollbar { display: none; }
-.hero__pick { flex: none; display: inline-flex; align-items: center; min-height: var(--touch, 44px); padding: 0 var(--space-3);
-  border: 0; border-radius: 8px; background: none; color: var(--ink-3); font: inherit; font-size: var(--text-sm); font-weight: 500;
-  cursor: pointer; white-space: nowrap; transition: color 180ms var(--home-ease); -webkit-tap-highlight-color: transparent; }
-.hero__pick:hover, .hero__pick[aria-pressed='true'] { color: var(--ink); }
-.hero__pick[aria-pressed='true']::before { content: ''; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: var(--accent, var(--focus)); }
-.hero__pick:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; }
-.hero__now { color: var(--ink-2); font-size: var(--text-sm); font-weight: 500; }
-.hero__open { flex: none; }
 
 /* ---------- Starter pack ---------- */
 .home-starter > .home-h2 { margin-bottom: var(--space-6); }
@@ -123,28 +107,12 @@
 @media (max-width: 700px) {
   .home { padding-top: var(--space-6); padding-bottom: var(--space-6); }
   .hero { padding-bottom: var(--space-8); }
-  .hero__copy { row-gap: var(--space-4); margin-bottom: var(--space-6); }
+  .hero__copy { row-gap: var(--space-4); margin-bottom: var(--space-4); }
   .hero__title { font-size: clamp(2.75rem, 13.5vw, 3.5rem); letter-spacing: -0.045em; }
   .hero__sub { font-size: var(--text-md); margin-bottom: var(--space-5); }
   .hero__ctas { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
   .hero__ctas > .ts-btn { width: 100%; }
   .hero__scene { height: auto; aspect-ratio: 1 / 1; }
-  /* The lab runs edge to edge on a phone. */
-  .hero__frame { padding-inline: 0; }
-  .hero__stage { aspect-ratio: 1 / 1; border-radius: 0; box-shadow: none; }
-  .hero__stage::after { box-shadow: inset 0 1px 0 var(--home-line), inset 0 -1px 0 var(--home-line); }
-  .hero__chip { right: var(--home-pad-r); }
-  .hero__caption { margin-top: var(--space-1); }
-  .hero__open { display: none; }
-  .hero__picks { margin-right: calc(-1 * var(--home-pad-r)); padding-right: var(--space-4);
-    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
-  .hero__chip { position: absolute; bottom: var(--space-3); display: inline-flex; align-items: center; gap: 6px;
-    height: 36px; padding: 0 var(--space-3); border-radius: 10px; background: rgb(20 22 26 / 0.62); color: #fff;
-    backdrop-filter: blur(12px) saturate(160%); -webkit-backdrop-filter: blur(12px) saturate(160%);
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14); font-size: var(--text-sm); font-weight: 500; text-decoration: none; -webkit-tap-highlight-color: transparent; }
-  /* A 44px touch target around the 36px chip. */
-  .hero__chip::before { content: ''; position: absolute; inset: -4px; }
-  .hero__chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
   .home-starter > .home-h2 { margin-bottom: var(--space-4); }
   .home-area { grid-template-columns: 104px minmax(0, 1fr) 16px; grid-template-rows: auto auto; column-gap: var(--space-4); row-gap: 2px;
@@ -162,7 +130,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero__word > span, .hero__aside, .hero__scene, .hero__media { animation: none; }
-  .home-link svg, .home-more__link svg, .home-area, .home-area__go, .hero__pick { transition: none; }
+  .hero__word > span, .hero__aside, .hero__scene { animation: none; }
+  .home-link svg, .home-more__link svg, .home-area, .home-area__go { transition: none; }
   .home-link:hover svg, .home-more__link:hover svg, .home-area:hover .home-area__go { transform: none; }
 }

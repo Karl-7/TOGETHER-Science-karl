@@ -7,6 +7,8 @@ import type { PropKind } from '../../props';
 import type { InputKind, LabSpec } from '../spec';
 import { buildModel, formatValue, initialControls, type LabModel, type PartialSpec } from './model';
 import { isDarkStage, LabRenderer, type Look } from './render';
+import { useT } from '../../i18n';
+import { creatorMessages } from '../messages';
 import '../creator.css';
 
 /** The shared input kind that drives each lab input. Light and touch labs use the on-screen control (or the kit knob). */
@@ -127,6 +129,7 @@ export interface LabCanvasProps {
 
 /** The live lab: canvas, readout chips, the input bar and on-screen controls. */
 export function LabCanvas({ spec, running = true, bare, overlay, className, animateNewObjects }: LabCanvasProps) {
+  const t = useT(creatorMessages);
   const model = useMemo(() => buildModel(spec), [spec]);
   const s = model.spec;
   const prop = useProp(propKindFor(s.input.kind));
@@ -190,7 +193,7 @@ export function LabCanvas({ spec, running = true, bare, overlay, className, anim
           animateNewObjects={animateNewObjects}
         />
         {model.readouts.length > 0 && (
-          <ul className="lc-readouts" aria-label="Readouts">
+          <ul className="lc-readouts" aria-label={t('details.readouts')}>
             {model.readouts.map((r, i) => (
               <li key={`${i}-${r.label}`} className="lc-chip">
                 <span className="lc-chip__label">{r.label}</span>
@@ -205,7 +208,7 @@ export function LabCanvas({ spec, running = true, bare, overlay, className, anim
         {overlay && <div className="lc-overlay">{overlay}</div>}
         {touch && !touched && !bare && (
           <p className="lc-hint" aria-hidden="true">
-            Drag to change
+            {t('lab.drag')}
           </p>
         )}
       </div>

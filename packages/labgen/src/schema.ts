@@ -11,7 +11,7 @@
  * SCENE_OBJECTS or SCENE_FIELDS below with its schema and a one-line doc. The schema, the prompt's field list
  * and the examples' key order all follow from these tables.
  */
-import { BACKGROUNDS, FIELD_KINDS, INPUT_KINDS, TOPICS } from '@together/labspec';
+import { BACKDROPS, BACKGROUNDS, FIELD_KINDS, INPUT_KINDS, MATERIALS, PARTICLE_STYLES, TOPICS } from '@together/labspec';
 
 type Schema = Record<string, unknown>;
 
@@ -41,15 +41,17 @@ export interface ObjectDef {
 }
 
 const f = (schema: Schema, doc?: string): FieldDef => (doc ? { schema, doc } : { schema });
+/** An optional look field: one of `values`, or "" to let the engine choose. */
+const look = (values: readonly string[]): FieldDef => f(oneOf(['', ...values]), `${values.join(', ')} or ""`);
 
 /** Scene object types, in the order the prompt lists them. */
 export const SCENE_OBJECTS: Record<string, ObjectDef> = {
   body: {
-    fields: { shape: f(oneOf(['circle', 'rect']), 'circle or rect'), x: f(str), y: f(str), w: f(str), h: f(str), color: f(str), label: f(str) },
+    fields: { shape: f(oneOf(['circle', 'rect']), 'circle or rect'), x: f(str), y: f(str), w: f(str), h: f(str), color: f(str), material: look(MATERIALS), label: f(str) },
     doc: 'A solid shape. x, y are the centre; a circle uses w as its diameter. label is a word or two shown beside it, or "".',
   },
   line: {
-    fields: { x1: f(str), y1: f(str), x2: f(str), y2: f(str), color: f(str), width: f(str), arrow: f(bool) },
+    fields: { x1: f(str), y1: f(str), x2: f(str), y2: f(str), color: f(str), material: look(MATERIALS), width: f(str), arrow: f(bool) },
     doc: 'A rod, string, ramp surface, ray or force arrow. width in scene units ("0.4" is typical, "0.8" for a solid rod or ramp); arrow true draws an arrowhead at x2, y2 (use it for forces, velocities and rays).',
   },
   field: {
@@ -61,8 +63,8 @@ export const SCENE_OBJECTS: Record<string, ObjectDef> = {
     doc: 'Drawn across the full width as y + amplitude * sin(2 * pi * (x - speed * t) / wavelength). speed "0" with an amplitude that oscillates in t makes a standing wave with a node at x = 0.',
   },
   particles: {
-    fields: { count: f(int), speed: f(str), spread: f(str), color: f(str), region: f(strList, '[x, y, w, h]') },
-    doc: 'count (1 to 400) dots drifting inside region, given by its top-left corner and size. speed in scene units per second, spread 0 to 1 is how random the motion is.',
+    fields: { count: f(int), speed: f(str), spread: f(str), color: f(str), style: look(PARTICLE_STYLES), region: f(strList, '[x, y, w, h]') },
+    doc: 'count (1 to 400) dots drifting inside region, given by its top-left corner and size. speed in scene units per second, spread 0 to 1 is how random the motion is. style ball (shaded spheres), bubble (bubbles in a liquid) or glow (bright points, for light, sparks or hot gas).',
   },
   liquid: {
     fields: { level: f(str), color: f(str), x: f(str), w: f(str) },
@@ -81,6 +83,7 @@ export const SCENE_OBJECTS: Record<string, ObjectDef> = {
 /** Fields of `scene` before `objects`. */
 export const SCENE_FIELDS: Record<string, FieldDef> = {
   background: f(oneOf(BACKGROUNDS), BACKGROUNDS.join(', ')),
+  backdrop: look(BACKDROPS),
 };
 
 /** Top-level keys in writing order. */
