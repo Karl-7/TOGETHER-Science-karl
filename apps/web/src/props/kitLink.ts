@@ -2,7 +2,7 @@ import { BridgeMessage, type Sample } from '@together/protocol';
 import { fxError } from '@together/runtime';
 import { BRIDGE_URL } from '../state/station';
 import { beginBridgeAttempt, bridgeCancelled, bridgeDropped, bridgeFailed, bridgeOpened, requestBridge, subscribeBridgeAccess } from '../state/bridgeAccess';
-import { createAdapter, webSerialAvailable, type LabAdapter } from '../lab/adapters';
+import { createSerialAdapter, webSerialAvailable } from './serial';
 import { kitHub } from './kitHub';
 
 /**
@@ -15,7 +15,7 @@ let ws: WebSocket | undefined;
 let openingTimeout: ReturnType<typeof setTimeout> | undefined;
 let retry: ReturnType<typeof setTimeout> | undefined;
 let backoff = 2000;
-let serial: LabAdapter | undefined;
+let serial: ReturnType<typeof createSerialAdapter> | undefined;
 let serialOff: (() => void) | undefined;
 let bridgeOpen = false;
 const listeners = new Set<() => void>();
@@ -122,16 +122,13 @@ async function openSerial(): Promise<void> {
   // Let go of the port we hold first: a second adapter on a port still open would find its stream locked and read
   // nothing, and closing the old one afterwards would close the port under it.
   await releaseSerial();
-  const { adapter } = await createAdapter('serial');
+  const adapter = createSerialAdapter();
   await adapter.connect();
   // No port allowed for this site yet: show the browser's port picker (still inside the click that asked for USB).
-  const status = (adapter as unknown as { status?: unknown }).status;
-  const waiting = typeof status === 'object' && status !== null && (status as { state?: unknown }).state === 'permission-required';
-  if (waiting && adapter.requestPermission) await adapter.requestPermission();
+  if (adapter.status.state === 'permission-required') await adapter.requestPermission();
   serial = adapter;
   kitHub.reset();
-  const off = adapter.onSamples((s: Sample[]) => kitHub.ingest(s, performance.now()));
-  serialOff = typeof off === 'function' ? off : undefined;
+  serialOff = adapter.onSamples((s: Sample[]) => kitHub.ingest(s, performance.now()));
   notify();
 }
 
@@ -180,7 +177,7 @@ export function sendFx(value: string): boolean {
     ws.send(JSON.stringify({ type: 'fx', value }));
     return true;
   }
-  return serial?.sendFx?.(value) ?? false;
+  return serial?.sendFx(value) ?? false;
 }
 
 /** Returns whether the colour was sent now or queued for the next slot (false: no open bridge). */

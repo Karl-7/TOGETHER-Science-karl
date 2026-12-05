@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../state/station', () => ({ BRIDGE_URL: 'ws://test' }));
-vi.mock('../lab/adapters', () => ({ createAdapter: vi.fn(), webSerialAvailable: () => false }));
+vi.mock('./serial', () => ({ createSerialAdapter: vi.fn(), webSerialAvailable: () => false }));
 
 class FakeSocket {
   static last: FakeSocket;

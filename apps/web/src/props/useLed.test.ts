@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../state/station', () => ({ BRIDGE_URL: 'ws://test', useStation: () => undefined }));
-vi.mock('../lab/adapters', () => ({ createAdapter: vi.fn(), webSerialAvailable: () => false }));
+vi.mock('./serial', () => ({ createSerialAdapter: vi.fn(), webSerialAvailable: () => false }));
 
 import { ledSupported } from './useLed';
 

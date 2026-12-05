@@ -5,7 +5,7 @@ vi.mock('../state/station', () => ({
   BRIDGE_URL: 'ws://test',
   useStation: Object.assign(() => ({ link: 'offline' }), { getState: () => ({ start: () => () => undefined, refresh: async () => undefined }) }),
 }));
-vi.mock('../lab/adapters', () => ({ createAdapter: vi.fn(), webSerialAvailable: () => false }));
+vi.mock('./serial', () => ({ createSerialAdapter: vi.fn(), webSerialAvailable: () => false }));
 
 import { KitHub, FRESH_MS } from './kitHub';
 import { readKit } from './kitRead';

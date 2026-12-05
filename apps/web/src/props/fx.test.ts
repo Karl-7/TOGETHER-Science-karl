@@ -9,7 +9,7 @@ const serialAdapter = {
   onSamples: vi.fn(),
   sendFx: vi.fn(() => true),
 };
-vi.mock('../lab/adapters', () => ({ createAdapter: vi.fn(async () => ({ adapter: serialAdapter })), webSerialAvailable: () => true }));
+vi.mock('./serial', () => ({ createSerialAdapter: vi.fn(() => serialAdapter), webSerialAvailable: () => true }));
 
 class FakeSocket {
   static last: FakeSocket;
