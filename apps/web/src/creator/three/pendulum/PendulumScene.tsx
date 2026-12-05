@@ -20,6 +20,7 @@ import {
   type MeshBasicMaterial,
   type MeshPhysicalMaterial,
   type PerspectiveCamera,
+  type SpotLight,
 } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { Bench, RimLight, Stage, Studio } from '../Stage';
@@ -40,7 +41,8 @@ const BASE_X = ROD_X + 0.13;
 const PROT_R = 0.11;
 const TRAIL = 22;
 const FOV = 27;
-const VIEW_DIR = new Vector3(-0.24, 0.06, 1).normalize();
+/** Three-quarter view from the front right, a little below the pivot and looking slightly up. */
+const VIEW_DIR = new Vector3(0.5, -0.09, 1).normalize();
 
 const pivotHeight = (L: number) => L + BOB_R + BASE_TOP + CLEAR;
 
@@ -273,6 +275,11 @@ function Pendulum({ frame, reducedMotion, maxAmp }: { frame: Lab3DProps['frame']
   const tText = useRef<HTMLSpanElement>(null);
   const trail = useRef<InstancedMesh>(null);
   const controls = useRef<OrbitControlsImpl>(null);
+  const pool = useRef<SpotLight>(null);
+  const poolTarget = useRef<Object3D>(null);
+  useLayoutEffect(() => {
+    if (pool.current && poolTarget.current) pool.current.target = poolTarget.current;
+  }, []);
   const braid = useMemo(() => braidTexture(), []);
   const blobTex = useMemo(blobTexture, []);
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
@@ -304,11 +311,12 @@ function Pendulum({ frame, reducedMotion, maxAmp }: { frame: Lab3DProps['frame']
   const fadeAttr = useMemo(() => new InstancedBufferAttribute(new Float32Array(TRAIL), 1), []);
 
   const fit = (L: number, out: Vector3) => {
-    const top = pivotHeight(L) + 0.06;
-    const bottom = -0.01;
-    out.set(-0.02, (top + bottom) / 2 + 0.01, -0.03);
-    const halfH = ((top - bottom) / 2) * 1.3;
-    const halfW = Math.max(L * Math.sin(maxAmp) + BOB_R, 0.24) * 1.2;
+    // From just above the pivot block to just below the bob's lowest point, filling about 85% of the height.
+    const top = pivotHeight(L) + 0.035;
+    const bottom = BASE_TOP + CLEAR - 0.02;
+    out.set(0, (top + bottom) / 2, 0);
+    const halfH = (top - bottom) / 2 / 0.85;
+    const halfW = Math.max(L * Math.sin(maxAmp) + BOB_R, 0.14) * 1.05;
     const tanV = Math.tan(((camera.fov ?? FOV) * Math.PI) / 360);
     const aspect = size.width / Math.max(1, size.height);
     return Math.max(halfH / tanV, halfW / (tanV * aspect));
@@ -324,6 +332,7 @@ function Pendulum({ frame, reducedMotion, maxAmp }: { frame: Lab3DProps['frame']
     const py = pivotHeight(L);
 
     if (clamp.current) clamp.current.position.y = py;
+    if (poolTarget.current) poolTarget.current.position.set(0.05, py - L * 0.45, -1.54);
     if (swing.current) swing.current.rotation.z = theta;
     const cordLen = L - BOB_R - HOOK * 0.62 - 0.004;
     if (cord.current) {
@@ -364,7 +373,7 @@ function Pendulum({ frame, reducedMotion, maxAmp }: { frame: Lab3DProps['frame']
           const age = (k + 1) / TRAIL;
           const th = amp * Math.cos((2 * Math.PI * (f.t - age * span)) / T);
           st.dummy.position.set(L * Math.sin(th), -L * Math.cos(th), 0);
-          st.dummy.scale.setScalar(1 - age * 0.25);
+          st.dummy.scale.setScalar(0.94 - age * 0.22);
           st.dummy.updateMatrix();
           tm.setMatrixAt(k, st.dummy.matrix);
           fadeAttr.setX(k, (1 - age) * (1 - age) * 0.38);
@@ -411,6 +420,9 @@ function Pendulum({ frame, reducedMotion, maxAmp }: { frame: Lab3DProps['frame']
 
   return (
     <>
+      {/* Soft pool of light on the backdrop behind the pendulum, for depth. */}
+      <object3D ref={poolTarget} />
+      <spotLight ref={pool} position={[0.9, 2.6, 1.6]} angle={0.3} penumbra={1} decay={0} intensity={1.1} color="#fff3e2" />
       <OrbitControls
         ref={controls}
         makeDefault
@@ -418,7 +430,7 @@ function Pendulum({ frame, reducedMotion, maxAmp }: { frame: Lab3DProps['frame']
         minDistance={0.35}
         maxDistance={7}
         minPolarAngle={0.25}
-        maxPolarAngle={Math.PI / 2.02}
+        maxPolarAngle={Math.PI / 2 + 0.3}
         enableDamping={!reducedMotion}
       />
       <mesh ref={blob} rotation-x={-Math.PI / 2} renderOrder={1}>
@@ -461,8 +473,8 @@ export default function PendulumScene({ spec, frame, reducedMotion }: Lab3DProps
   const ampCtl = spec.controls?.find((c) => c.id === 'amplitude');
   const maxAmp = ((ampCtl?.max ?? 40) * Math.PI) / 180;
   return (
-    <Stage orbit={false} fov={FOV} bloom={0.3} reducedMotion={reducedMotion} background="#a39d94" camera={[-0.9, 0.8, 3.4]} target={[0, 0.7, 0]}>
-      <Studio color="#a39d94" width={14} />
+    <Stage orbit={false} fov={FOV} bloom={0.3} reducedMotion={reducedMotion} background="#8e8880" camera={[-0.9, 0.8, 3.4]} target={[0, 0.7, 0]}>
+      <Studio color="#8e8880" width={14} />
       <RimLight />
       <WornBench />
       <StandBase />

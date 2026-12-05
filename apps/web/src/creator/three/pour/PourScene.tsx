@@ -52,6 +52,7 @@ const PC = new Vector3(-0.05, 0.185, 0); // pivot: centre of the pouring beaker
 const PRO = 0.0335; // outer radius
 const PH = 0.09; // height
 const STAND_Z = -0.11; // stand rod sits behind the pivot
+const ARM_END = -(PRO + 0.006); // the arm stops at the clamp band on the back of the glass
 
 interface LiquidLook {
   name: string;
@@ -65,8 +66,8 @@ interface LiquidLook {
 }
 
 const LIQUIDS: LiquidLook[] = [
-  { name: 'Honey', density: 1420, color: '#f5c25a', attenuation: '#d9951c', distance: 0.07, ior: 1.49, roughness: 0.05, label: '#c47a12' },
-  { name: 'Water', density: 1000, color: '#eef8ff', attenuation: '#8fc6ea', distance: 0.28, ior: 1.333, roughness: 0.02, label: '#3a9ad9' },
+  { name: 'Honey', density: 1420, color: '#f3c04f', attenuation: '#eaa52b', distance: 0.14, ior: 1.49, roughness: 0.15, label: '#c47a12' },
+  { name: 'Water', density: 1000, color: '#f8fcff', attenuation: '#cfe9f2', distance: 0.5, ior: 1.333, roughness: 0.02, label: '#3a9ad9' },
   { name: 'Vegetable oil', density: 920, color: '#fff6d6', attenuation: '#e8d27a', distance: 0.16, ior: 1.47, roughness: 0.03, label: '#c9a227' },
 ];
 
@@ -352,10 +353,11 @@ function PourRig({ frame, reducedMotion }: Pick<Lab3DProps, 'frame' | 'reducedMo
     const steel = new MeshStandardMaterial({ color: '#b9bec6', metalness: 1, roughness: 0.28 });
     const castIron = new MeshStandardMaterial({ color: '#2c3036', metalness: 0.4, roughness: 0.55 });
     const rubber = new MeshStandardMaterial({ color: '#1d1f22', roughness: 0.85 });
+    const cork = new MeshStandardMaterial({ color: '#b08a5a', roughness: 0.95, side: DoubleSide });
     return {
       beakerGeo, flaskGeo, flaskLiquidGeo, gradGeo, sideGeo, topGeo, streamGeo, bubbleGeo,
       glass, grad, gradTex, sideMats, topMats, surfU, streamU, streamMat, clip, flaskLiquidMats, bubbleMat,
-      steel, castIron, rubber, ringGeo, ringMat, splashGeo, causticTex, causticGeo, caustic,
+      steel, castIron, rubber, cork, ringGeo, ringMat, splashGeo, causticTex, causticGeo, caustic,
     };
   }, []);
 
@@ -444,8 +446,8 @@ function PourRig({ frame, reducedMotion }: Pick<Lab3DProps, 'frame' | 'reducedMo
       causticMesh.current.visible = fillH > 0.001;
     }
 
-    // Flask tilt: 40 degrees from vertical when the phone is level, about 107 degrees at full tilt.
-    const target = 40 + Math.max(input, -20) * 1.5;
+    // Pouring beaker tilt: 25 degrees from vertical when the phone is level, about 86 degrees at full tilt.
+    const target = 25 + Math.max(input, -15) * 1.35;
     const sm = smooth.current;
     sm.beta += (target - sm.beta) * Math.min(1, dt * 6);
     if (dt === 0 || reducedMotion) sm.beta = target;
@@ -467,7 +469,9 @@ function PourRig({ frame, reducedMotion }: Pick<Lab3DProps, 'frame' | 'reducedMo
     const remain = poured >= 300 ? 0 : 1 - (poured % 100) / 100;
     // Lowest point of the flask interior in world space.
     const lowY = Math.min(wy(PRO, -PH / 2), wy(-PRO, -PH / 2), wy(PRO, PH / 2), wy(-PRO, PH / 2));
-    const level = Math.min(lowY + 0.004 + remain * 0.035, lipY + (rate > 0 ? 0.002 : -0.005));
+    // While pouring the surface sits at the lip; it sinks towards the lowest corner as the portion drains.
+    const cap = rate > 0 ? lipY + 0.0015 : lipY - 0.004;
+    const level = Math.min(cap, lowY + 0.002 + remain * Math.max(0.004, cap - lowY) * 1.15);
     res.clip.constant = level;
     for (let i = 0; i < 3; i++) {
       const m = flaskLiquid.current[i];
@@ -616,24 +620,20 @@ function PourRig({ frame, reducedMotion }: Pick<Lab3DProps, 'frame' | 'reducedMo
         {LIQUIDS.map((l, i) => (
           <mesh key={l.name} ref={(m) => (flaskLiquid.current[i] = m)} geometry={res.flaskLiquidGeo} material={res.flaskLiquidMats[i]} visible={false} />
         ))}
-        {/* clamp: two padded prongs gripping the beaker, joined behind it to the arm */}
-        {[1, -1].map((side) => (
-          <group key={side}>
-            <mesh position={[side * (PRO + 0.003), 0, -0.006]} material={res.rubber}>
-              <boxGeometry args={[0.005, 0.018, 0.022]} />
-            </mesh>
-            <mesh position={[side * (PRO + 0.006), 0, -0.024]} material={res.steel} castShadow>
-              <boxGeometry args={[0.003, 0.006, 0.04]} />
-            </mesh>
-          </group>
-        ))}
-        <mesh position={[0, 0, -0.044]} material={res.steel} castShadow>
-          <boxGeometry args={[2 * PRO + 0.015, 0.006, 0.004]} />
+        {/* ring clamp around the outside of the wall: a cork lining inside a steel band */}
+        <mesh material={res.cork}>
+          <cylinderGeometry args={[PRO + 0.0009, PRO + 0.0009, 0.014, 64, 1, true]} />
+        </mesh>
+        <mesh material={res.steel} castShadow>
+          <cylinderGeometry args={[PRO + 0.0022, PRO + 0.0022, 0.01, 64, 1, true]} />
+        </mesh>
+        <mesh position={[0, 0, -(PRO + 0.0045)]} material={res.steel}>
+          <boxGeometry args={[0.012, 0.012, 0.005]} />
         </mesh>
       </group>
       {/* Clamp arm along the pivot axis, into the boss on the stand rod */}
-      <mesh position={[PC.x, PC.y, (STAND_Z - 0.046) / 2]} rotation={[Math.PI / 2, 0, 0]} material={res.steel} castShadow>
-        <cylinderGeometry args={[0.0042, 0.0042, -STAND_Z - 0.046 + 0.01, 16]} />
+      <mesh position={[PC.x, PC.y, (STAND_Z - ARM_END) / 2]} rotation={[Math.PI / 2, 0, 0]} material={res.steel} castShadow>
+        <cylinderGeometry args={[0.0042, 0.0042, ARM_END - STAND_Z, 16]} />
       </mesh>
       <group position={[PC.x, 0, STAND_Z]}>
         <mesh position={[0, 0.19, 0]} material={res.steel} castShadow>
