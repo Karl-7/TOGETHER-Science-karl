@@ -15,3 +15,8 @@ export { compareHypotheses } from './compare.js';
 export type { CompareOptions, CompareVerdict, Comparison, RankedHypothesis } from './compare.js';
 export { mysteryCheck } from './mystery.js';
 export type { Estimate, Reveal, MysteryResult } from './mystery.js';
+export { assessRelationship, assessHiddenValue, solvePositive } from './investigation.js';
+export type {
+  Assessment, DecisionRules, EvidenceVerdict, ExplanationAssessment, ExplanationStatus, HiddenCandidate, HiddenValueInput,
+  InconclusiveReason, InvestigationKind, NextMeasurement, RelationshipInput,
+} from './investigation.js';
