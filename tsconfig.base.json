@@ -52,6 +52,9 @@
       ],
       "@together/community": [
         "packages/community/src/index.ts"
+      ],
+      "@together/labgen/request": [
+        "packages/labgen/src/request.ts"
       ]
     }
   }

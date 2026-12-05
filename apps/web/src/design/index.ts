@@ -21,7 +21,7 @@ export { StatusLine, modeFromSource, statusMessages, useReportSource, useReporte
 export type { StatusLineProps, StatusMode } from './StatusLine';
 export { Toolbar, ToolbarGroup, VisuallyHidden } from './Layout';
 export type { ToolbarProps } from './Layout';
-export { useCompact, useMedium, useMediaQuery, useReducedMotion, COMPACT_QUERY, MEDIUM_QUERY, REDUCED_MOTION_QUERY } from './media';
+export { useCompact, useMedium, useMediaQuery, useReducedMotion, canHover, COMPACT_QUERY, MEDIUM_QUERY, REDUCED_MOTION_QUERY, HOVER_QUERY } from './media';
 export { SourceIndicator, EvidenceTag, EvidenceSwatch, EVIDENCE_STYLE, evidenceColor } from './evidence';
 export type { SourceIndicatorProps } from './evidence';
 export { useReveal, revealStyle, useCountUp, withViewTransition, prefersReducedMotion } from './motion';

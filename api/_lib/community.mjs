@@ -1526,13 +1526,15 @@ async function handleReport(body, device, ip, env, store = defaultStore(env), no
   }
 }
 
-// packages/community/src/http.ts
+// packages/labgen/src/request.ts
 var first = (v) => (Array.isArray(v) ? v[0] : v)?.trim() || void 0;
 function clientIp(headers, socketAddress) {
   const hop = (v) => first(v)?.split(",")[0]?.trim() || void 0;
   return hop(headers["x-vercel-forwarded-for"]) ?? hop(headers["x-forwarded-for"]) ?? first(headers["x-real-ip"]) ?? socketAddress ?? "unknown";
 }
-var isLoopback = (h) => h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h === "::1";
+function isLoopback(hostname) {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]" || hostname === "::1";
+}
 function originAllowed(headers, allowlist) {
   const site = first(headers["sec-fetch-site"]);
   const origin = first(headers.origin);
@@ -1550,6 +1552,8 @@ function originAllowed(headers, allowlist) {
   }
   return site === void 0 || site === "same-origin";
 }
+
+// packages/community/src/http.ts
 var allowedOrigins = (env) => (env.COMMUNITY_ALLOWED_ORIGINS ?? "").split(",").map((s) => s.trim().replace(/\/+$/, "")).filter(Boolean);
 function readQuery(req) {
   const out = {};

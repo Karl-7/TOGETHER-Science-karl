@@ -6,6 +6,11 @@ export const COMPACT_QUERY = '(max-width: 700px)';
 /** 701-1023 px: the intermediate composition (narrow tablets, split windows). */
 export const MEDIUM_QUERY = '(min-width: 701px) and (max-width: 1023px)';
 export const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+/** A mouse or trackpad that can hover precisely (not touch). */
+export const HOVER_QUERY = '(hover: hover) and (pointer: fine)';
+
+/** Whether the main pointer can hover precisely, read now (not a hook). */
+export const canHover = (): boolean => typeof window !== 'undefined' && !!window.matchMedia?.(HOVER_QUERY).matches;
 
 /** Subscribe to any media query. Returns false on the server and in environments without matchMedia. */
 export function useMediaQuery(query: string): boolean {

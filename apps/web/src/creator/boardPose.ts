@@ -7,6 +7,8 @@ export const PITCH_X = 21;
 export const PITCH_Z = 23;
 /** A module's footprint along one port. */
 export const FOOT = 20;
+/** Thickness of the board's circuit board, mm. */
+export const PCB_T = 1.6;
 /** Board edge beyond the outer footprints along x and along z: the 14-port board comes out 142 x 72 mm, as rendered. */
 const EDGE_X = 8.5;
 const EDGE_Z = 3;

@@ -211,6 +211,7 @@ export default defineConfig({
       '@together/library': r('../../packages/library/src/index.ts'),
       '@together/scene': r('../../packages/scene/src/index.ts'),
       '@together/labspec': r('../../packages/labspec/src/index.ts'),
+      '@together/labgen/request': r('../../packages/labgen/src/request.ts'),
       '@together/labgen/plan': r('../../packages/labgen/src/plan/index.ts'),
     },
   },

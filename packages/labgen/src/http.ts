@@ -12,60 +12,19 @@
  * one event: {type:'status', text} | {type:'partial', spec} | {type:'done', spec, sources} (a lab) or {type:'done', reply, plan, ports}
  * (a planning turn) | {type:'error', error, message}.
  */
+import { clientIp, first, originAllowed, type HttpRequest, type HttpResponse as BaseHttpResponse } from './request';
 import { labgenStatus, prepareCreateLab, type LabContext, type LabEvent, type LabgenEnv, type LabResult } from './handler';
 
-type Headers = Record<string, string | string[] | undefined>;
+export type { HttpRequest } from './request';
+export { clientIp, originAllowed } from './request';
 
-export interface HttpRequest {
-  method?: string;
-  url?: string;
-  headers: Headers;
-  body?: unknown;
-  query?: Record<string, string | string[] | undefined>;
-  socket?: { remoteAddress?: string };
-}
-
-export interface HttpResponse {
-  status(code: number): HttpResponse;
-  setHeader(name: string, value: string): unknown;
-  json(value: unknown): unknown;
+/** The response, with the streaming calls the lab assistant uses when the platform has them. */
+export interface HttpResponse extends BaseHttpResponse {
   write?(chunk: string): unknown;
   end?(chunk?: string): unknown;
   flushHeaders?(): void;
   on?(event: 'close', listener: () => void): unknown;
   writableEnded?: boolean;
-}
-
-const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim() || undefined;
-
-/** Client IP for rate limiting: the platform header on Vercel, proxy headers elsewhere, the socket locally. */
-export function clientIp(headers: Headers, socketAddress?: string): string {
-  const hop = (v: string | string[] | undefined) => first(v)?.split(',')[0]?.trim() || undefined;
-  return hop(headers['x-vercel-forwarded-for']) ?? hop(headers['x-forwarded-for']) ?? first(headers['x-real-ip']) ?? socketAddress ?? 'unknown';
-}
-
-function isLoopback(hostname: string): boolean {
-  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]' || hostname === '::1';
-}
-
-/** Same-origin check for browser requests; requests without Origin or Sec-Fetch-Site are not from a browser page. */
-export function originAllowed(headers: Headers, allowlist: string[]): boolean {
-  const site = first(headers['sec-fetch-site']);
-  const origin = first(headers.origin);
-  const host = first(headers['x-forwarded-host']) ?? first(headers.host);
-  if (origin && origin !== 'null') {
-    try {
-      const o = new URL(origin);
-      if (allowlist.includes(o.origin)) return true;
-      if (host && o.host === host) return site === undefined || site === 'same-origin';
-      // Local development: the web dev server proxies /api to the API server on another loopback port.
-      if (host && isLoopback(o.hostname) && isLoopback(host.replace(/:\d+$/, ''))) return true;
-    } catch {
-      return false;
-    }
-    return false;
-  }
-  return site === undefined || site === 'same-origin';
 }
 
 const isJson = (contentType: string | undefined) => /^application\/json\s*(;|$)/i.test(contentType ?? '');

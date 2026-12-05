@@ -2,6 +2,7 @@
 // All of them do nothing visible when the person asks for reduced motion.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
+import { REDUCED_MOTION_QUERY } from './media';
 
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -9,7 +10,7 @@ const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayout
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined') return true;
   if (document.documentElement.hasAttribute('data-reduced-motion')) return true;
-  return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  return !!window.matchMedia?.(REDUCED_MOTION_QUERY).matches;
 }
 
 export interface RevealOptions {

@@ -4,10 +4,9 @@
 // what only the app draws is dashed, see-through and tagged.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { BoardDef, PortsResult, PropId, Stage } from '@together/labgen/plan';
-import { boardShape, handAction, moduleColour, modulePoses } from './boardPose';
+import { PCB_T, boardShape, handAction, moduleColour, modulePoses } from './boardPose';
 import { motionFrame, stageLayout, turnHalf, type MotionFrame, type PlacedProp, type StageLayout, type Vec3 } from './stagePose';
 
-const PCB_T = 1.6;
 /** Modules are drawn as blocks this tall (mm), about what one rises above the board. */
 const MODULE_H = 10;
 /** A table's legs, as a share of its length: an ordinary classroom table. */

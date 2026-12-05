@@ -3,11 +3,10 @@
 // modules sideways faces them along +x, so the props in front of it stand to its right. The Creator draws it from the
 // side (x, y); z is depth, which only says what stands behind what.
 import { propById, stageTarget, type BoardDef, type PortsResult, type PropId, type PropRest, type Stage } from '@together/labgen/plan';
-import { boardShape, modulePoses } from './boardPose';
+import { PCB_T, boardShape, modulePoses } from './boardPose';
 
 export type Vec3 = [number, number, number];
 
-const PCB_T = 1.6;
 const CM = 10;
 const DEG = Math.PI / 180;
 

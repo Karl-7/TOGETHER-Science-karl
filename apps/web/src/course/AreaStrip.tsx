@@ -1,6 +1,7 @@
 // A live, pointer-reactive band of science for each area page: real fields, molecules, waves, breath and
 // tremors drawn on a 2D canvas. One still frame when motion is reduced; paused while off screen.
 import { useEffect, useRef } from 'react';
+import { prefersReducedMotion } from '../design';
 import type { CourseId } from '../experiences/registry';
 
 interface Palette { ink: string; accent: string }
@@ -247,7 +248,7 @@ export function AreaStrip({ course }: { course: CourseId }) {
     const canvas = ref.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.hasAttribute('data-reduced-motion');
+    const reduced = prefersReducedMotion();
     const pointer: Pointer = { x: 0, y: 0, on: false };
     let palette = readPalette(canvas, ctx);
     let w = 0, h = 0, draw: Draw | null = null, raf = 0, visible = true;

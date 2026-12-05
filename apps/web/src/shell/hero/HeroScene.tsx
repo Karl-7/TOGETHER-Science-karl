@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import './hero.css';
+import { REDUCED_MOTION_QUERY, prefersReducedMotion } from '../../design';
 import { useT } from '../../i18n';
 import { HeroFallback } from './HeroFallback';
 import { HeroEngine, canUseWebGL, type HeroTheme } from './engine';
@@ -39,14 +40,14 @@ export default function HeroScene({ className }: { className?: string }) {
     canvas.className = 'hero-scene__canvas';
     canvas.setAttribute('aria-hidden', 'true');
     wrap.appendChild(canvas);
-    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const motionQuery = window.matchMedia(REDUCED_MOTION_QUERY);
     let engine: HeroEngine;
     try {
       engine = new HeroEngine({
         canvas,
         input: wrap,
         theme: readTheme(),
-        reducedMotion: motionQuery.matches,
+        reducedMotion: prefersReducedMotion(),
         onReady: () => setReady(true),
         onLost: () => {
           canvas.remove();
@@ -80,7 +81,7 @@ export default function HeroScene({ className }: { className?: string }) {
     const themeObserver = new MutationObserver(() => engine.setTheme(readTheme()));
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
 
-    const onMotion = () => engine.setReducedMotion(motionQuery.matches);
+    const onMotion = () => engine.setReducedMotion(prefersReducedMotion());
     motionQuery.addEventListener('change', onMotion);
 
     // Tilt to look around on phones. iOS only grants motion access from a tap, so ask on the first one.

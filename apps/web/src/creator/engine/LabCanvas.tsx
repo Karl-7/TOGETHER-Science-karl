@@ -12,24 +12,9 @@ import { labBoardFeedback } from './board';
 import { useBoard } from '../../experiences/_handson/board/useBoard';
 import { useT } from '../../i18n';
 import { creatorMessages } from '../messages';
-import { Segmented } from '../../design';
+import { Segmented, useReducedMotion } from '../../design';
 import type { Lab3DProps, LabFrame } from '../three/types';
 import '../creator.css';
-
-/** The viewer's reduced-motion setting, kept current. */
-function useReducedMotion(): boolean {
-  const query = '(prefers-reduced-motion: reduce)';
-  const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches);
-  useEffect(() => {
-    const mq = typeof window !== 'undefined' ? window.matchMedia?.(query) : undefined;
-    if (!mq) return;
-    const on = () => setReduced(mq.matches);
-    on();
-    mq.addEventListener?.('change', on);
-    return () => mq.removeEventListener?.('change', on);
-  }, []);
-  return reduced;
-}
 
 let webgl2: boolean | undefined;
 /** Whether this browser can draw WebGL2 (checked once, the test context released at once). */

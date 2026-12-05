@@ -10,10 +10,9 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BoardDef, PortsResult } from '@together/labgen/plan';
 import modelsUrl from './assets/atech-modules.glb?url';
-import { boardShape, handAction, moduleColour, modulePoses, type BoardShape, type HandAction, type Pose } from './boardPose';
+import { PCB_T, boardShape, handAction, moduleColour, modulePoses, type BoardShape, type HandAction, type Pose } from './boardPose';
 
 const DEG = Math.PI / 180;
-const PCB_T = 1.6;
 /** Camera elevation above the board. */
 const ELEV = 55 * DEG;
 /** Room above the board the view keeps for tall modules and the hands. */

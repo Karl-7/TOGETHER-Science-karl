@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
-import { revealStyle } from '../design';
+import { canHover, revealStyle } from '../design';
 import { KIT_LABEL, KitIcon, isKitModule, type KitModuleId } from '../design/kitIcons';
 import { useT } from '../i18n';
 import { shellMessages } from '../shell/messages';
@@ -44,8 +44,6 @@ export function NeedsRow({ needs }: { needs: string[] }) {
     </ul>
   );
 }
-
-const canHover = () => typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
 /**
  * One full-width list row: live preview, name, prompt, what it uses, and a chevron. With a mouse the preview

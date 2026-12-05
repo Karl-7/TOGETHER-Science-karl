@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ComponentType, type M
 import { flushSync } from 'react-dom';
 import { Link, useNavigate, useSearchParams, type NavigateFunction } from 'react-router-dom';
 import { Check, Copy, Flag, MoreHorizontal, Search, SlidersHorizontal, Star, Trash2, X } from 'lucide-react';
-import { Button, Dialog, Segmented, Sheet, revealStyle, useCountUp, useReveal } from '../design';
+import { Button, Dialog, Segmented, Sheet, canHover, prefersReducedMotion, revealStyle, useCountUp, useReveal } from '../design';
 import { COURSES, EXPERIENCES, type CourseId } from '../experiences/registry';
 import { Safe } from '../course/Safe';
 import { LabPreview } from './engine/LabCanvas';
@@ -553,8 +553,6 @@ export function LabMenu({
   );
 }
 
-const canHover = () => typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
-
 /**
  * Thumbnails mount once they come near the screen, settle for a moment and hold a still frame. They play while hovered or focused
  * (mouse and keyboard) or while the row crosses the middle of the screen (touch), and stop off-screen.
@@ -626,7 +624,7 @@ type DocWithTransition = Document & { startViewTransition?: (cb: () => Promise<v
 function openWithTransition(e: MouseEvent<HTMLAnchorElement>, href: string, thumb: HTMLElement | null, navigate: NavigateFunction) {
   const doc = document as DocWithTransition;
   if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !doc.startViewTransition || !thumb) return;
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  if (prefersReducedMotion()) return;
   e.preventDefault();
   thumb.style.setProperty('view-transition-name', 'lab-stage');
   const vt = doc.startViewTransition(async () => {

@@ -33919,6 +33919,33 @@ var init_sdk = __esm({
   }
 });
 
+// packages/labgen/src/request.ts
+var first = (v) => (Array.isArray(v) ? v[0] : v)?.trim() || void 0;
+function clientIp(headers, socketAddress) {
+  const hop = (v) => first(v)?.split(",")[0]?.trim() || void 0;
+  return hop(headers["x-vercel-forwarded-for"]) ?? hop(headers["x-forwarded-for"]) ?? first(headers["x-real-ip"]) ?? socketAddress ?? "unknown";
+}
+function isLoopback(hostname) {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]" || hostname === "::1";
+}
+function originAllowed(headers, allowlist) {
+  const site = first(headers["sec-fetch-site"]);
+  const origin = first(headers.origin);
+  const host = first(headers["x-forwarded-host"]) ?? first(headers.host);
+  if (origin && origin !== "null") {
+    try {
+      const o = new URL(origin);
+      if (allowlist.includes(o.origin)) return true;
+      if (host && o.host === host) return site === void 0 || site === "same-origin";
+      if (host && isLoopback(o.hostname) && isLoopback(host.replace(/:\d+$/, ""))) return true;
+    } catch {
+      return false;
+    }
+    return false;
+  }
+  return site === void 0 || site === "same-origin";
+}
+
 // packages/labgen/src/handler.ts
 init_sdk();
 
@@ -41142,31 +41169,6 @@ async function runPlanJob(req, cfg, env, state, ctx, emit) {
 }
 
 // packages/labgen/src/http.ts
-var first = (v) => (Array.isArray(v) ? v[0] : v)?.trim() || void 0;
-function clientIp(headers, socketAddress) {
-  const hop = (v) => first(v)?.split(",")[0]?.trim() || void 0;
-  return hop(headers["x-vercel-forwarded-for"]) ?? hop(headers["x-forwarded-for"]) ?? first(headers["x-real-ip"]) ?? socketAddress ?? "unknown";
-}
-function isLoopback(hostname) {
-  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]" || hostname === "::1";
-}
-function originAllowed(headers, allowlist) {
-  const site = first(headers["sec-fetch-site"]);
-  const origin = first(headers.origin);
-  const host = first(headers["x-forwarded-host"]) ?? first(headers.host);
-  if (origin && origin !== "null") {
-    try {
-      const o = new URL(origin);
-      if (allowlist.includes(o.origin)) return true;
-      if (host && o.host === host) return site === void 0 || site === "same-origin";
-      if (host && isLoopback(o.hostname) && isLoopback(host.replace(/:\d+$/, ""))) return true;
-    } catch {
-      return false;
-    }
-    return false;
-  }
-  return site === void 0 || site === "same-origin";
-}
 var isJson = (contentType) => /^application\/json\s*(;|$)/i.test(contentType ?? "");
 function allowedOrigins(env) {
   return (env.LABGEN_ALLOWED_ORIGINS ?? "").split(",").map((s) => s.trim().replace(/\/+$/, "")).filter(Boolean);
