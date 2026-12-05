@@ -11,6 +11,8 @@
 .ho button { font: inherit; color: inherit; cursor: pointer; border: 1px solid var(--ho-line); background: #1f242d; border-radius: 8px; padding: 6px 12px; }
 .ho button:focus-visible, .ho input:focus-visible, .ho summary:focus-visible { outline: 2px solid var(--ho-accent); outline-offset: 2px; }
 .ho-small { padding: 3px 10px !important; font-size: 13px; }
+/* The firmware installer's button: white on the dark button colour, icon beside the text. */
+.ho .ho-fw { display: inline-flex; align-items: center; gap: 6px; color: #fff; }
 .ho-muted, .ho-hint { color: var(--ho-dim); font-size: 13px; }
 .ho-hint { text-align: center; margin: 8px 0 12px; }
 .ho-row { display: flex; gap: 10px; align-items: center; }
