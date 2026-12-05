@@ -46,7 +46,8 @@ var LIMITS = {
   boardTitleChars: 20,
   /** A text line under the board's picture holds 26 characters. */
   boardTextChars: 26,
-  boardSounds: 3
+  boardSounds: 3,
+  textbookSteps: 24
 };
 var PALETTE = {
   white: "#f5f7fa",
@@ -626,6 +627,19 @@ function parseFact(v) {
   const source = toHttpUrl(o.source);
   return source ? { text, source } : { text };
 }
+function parseTextbook(v) {
+  if (!isObj(v)) return void 0;
+  const id = cleanText(v.id, LIMITS.idChars);
+  if (!id) return void 0;
+  const name = (n) => typeof n === "string" && IDENT.test(n.trim()) && n.trim().length <= LIMITS.identChars ? n.trim() : "";
+  const steps = list(v.steps, LIMITS.textbookSteps).flatMap((s) => {
+    const o = isObj(s) ? s : {};
+    const text = cleanText(o.text, LIMITS.factChars);
+    const n = typeof o.step === "number" && Number.isInteger(o.step) && o.step >= 0 ? o.step : 0;
+    return text ? [{ text, step: n }] : [];
+  });
+  return { id, steps, independent: name(v.independent), dependent: name(v.dependent), adapted: cleanText(v.adapted, LIMITS.factChars) };
+}
 function parseBoard(v, c, names, readouts) {
   if (!isObj(v)) return void 0;
   const out = {};
@@ -740,6 +754,7 @@ function check(x, lenient) {
   });
   const facts = list(x.facts, LIMITS.facts).map(parseFact).filter((f) => f !== null);
   const board = item(() => parseBoard(x.board, c, names, readouts.length) ?? null) ?? void 0;
+  const textbook = parseTextbook(x.textbook);
   if (c.errors.length && !lenient) return { ok: false, errors: c.errors.slice(0, 40) };
   return {
     ok: true,
@@ -756,7 +771,8 @@ function check(x, lenient) {
       readouts,
       why,
       facts,
-      ...board ? { board } : {}
+      ...board ? { board } : {},
+      ...textbook ? { textbook } : {}
     }
   };
 }
@@ -923,18 +939,7 @@ var catalog_generated_default = {
     "standing-wave-on-a-string"
   ],
   starter: [
-    "bat-echo",
-    "breath-cloud",
-    "careful-pour",
-    "colour-mixer",
-    "earthquake",
-    "magnets",
-    "magnets-3d",
-    "marble-run",
-    "melt-and-boil",
     "pour-3d",
-    "see-sound",
-    "thirsty-plant",
     "titration-3d"
   ]
 };

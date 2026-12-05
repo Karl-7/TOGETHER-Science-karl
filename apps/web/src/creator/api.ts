@@ -126,7 +126,8 @@ const cleanSources = (x: unknown): LabSource[] =>
     ? x
         .filter((s): s is LabSource => !!s && typeof s === 'object' && typeof (s as LabSource).url === 'string')
         .map((s) => ({ title: typeof s.title === 'string' && s.title ? s.title : s.url, url: s.url }))
-        .filter((s) => /^https?:\/\//.test(s.url))
+        // A web page, or a printed source (the textbook experiment the lab follows) with a title and no URL.
+        .filter((s) => /^https?:\/\//.test(s.url) || (s.url === '' && s.title !== ''))
         .slice(0, 8)
     : [];
 

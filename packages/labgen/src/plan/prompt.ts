@@ -6,6 +6,8 @@ import { ATECH_MODULES, BOARDS, DEFAULT_BOARD, boardById, moduleById } from './a
 import { planBoard, plannedInputKinds, type ChatLine, type Plan } from './plan';
 import { assignPorts, pairCapacity } from './ports';
 import { STAGE_MOTIONS, STAGE_POSES, STAGE_PROPS, stageSentence } from './stage';
+import { PEP_LIBRARY, type PepLibrary } from '../pep/library';
+import { pepChoiceRules } from '../pep/pick';
 
 const moduleLines = ATECH_MODULES.map((m) => {
   const input = 'senses' in m ? ` A lab can read it as its live input: ${m.senses}.` : '';
@@ -22,7 +24,11 @@ const propLines = STAGE_PROPS.map((p) => `${p.id}${p.real ? '' : '*'} (${p.size.
 const poseLines = Object.entries(STAGE_POSES).map(([k, v]) => `${k} (${v})`).join(', ');
 const motionLines = Object.entries(STAGE_MOTIONS).map(([k, v]) => `${k} (${v.about}${v.unit === 'none' ? ', amount 0' : `, amount in ${v.unit}`})`).join(', ');
 
-export const PLAN_SYSTEM_PROMPT = `You help teachers set up hands-on science experiments for school classes that use the Atech kit: a microcontroller board with numbered ports and plug-in modules (sensors, buttons, knobs, displays, lights, speakers, motors). You talk with the teacher, who usually speaks, informally and briefly, until you both know what the class will do and which modules go on the board. Your reply is read aloud to the teacher. When the teacher is happy, software builds a lab page from the plan: an animated scene on screen that follows one live input from the board, with a few readouts; the board's own screen, lights and speaker can show results too.
+function planPrompt(library: PepLibrary): string {
+  const choice = library.length ? `${pepChoiceRules(library)} Keep the experiment the current plan follows unless the teacher asks for a different one.\n\n` : '';
+  const field = library.length ? `- textbook: the id of the textbook experiment the plan follows, or "". When there is one, plan that experiment, with the board's modules standing in for its instruments where they can.\n` : '';
+  const out = library.length ? ', textbook' : '';
+  return `You help teachers set up hands-on science experiments for school classes that use the Atech kit: a microcontroller board with numbered ports and plug-in modules (sensors, buttons, knobs, displays, lights, speakers, motors). You talk with the teacher, who usually speaks, informally and briefly, until you both know what the class will do and which modules go on the board. Your reply is read aloud to the teacher. When the teacher is happy, software builds a lab page from the plan: an animated scene on screen that follows one live input from the board, with a few readouts; the board's own screen, lights and speaker can show results too.
 
 # Modules (id, ports it takes, what it is)
 ${moduleLines}
@@ -31,7 +37,7 @@ ${moduleLines}
 ${boardLines}
 A two-port module needs two adjacent ports. Software assigns the ports and shows the teacher where each module goes; you only choose the board.
 
-# Each turn
+${choice}# Each turn
 Reply with one JSON object:
 - reply: what you say to the teacher, one to three short spoken sentences in English. Ask the one question that matters most when something is unclear (what the students measure, what the board should show, how many of something); otherwise sum up the setup in plain words and say the lab can be opened. No lists, no markdown, no em dashes, no exclamation marks.
 - title: a short name for the experiment, a working title while it is still open.
@@ -39,10 +45,26 @@ Reply with one JSON object:
 - board: the smallest board that holds every part, or "" to use the ${DEFAULT_BOARD} board.
 - parts: the plan so far, one entry per physical module (two buttons are two entries), each { module, purpose } with the module id and what it does in this experiment in a few words. Use only modules from the list. Include every module the experiment senses or shows with, and nothing it does not use. When the lab page follows a measured quantity, include the module whose live input is that quantity. Keep the parts the teacher agreed to unless they ask for a change.
 - stage: what the experiment looks like in the classroom, drawn for the teacher. module: the part it senses with, or "". board: ${poseLines}; "" while the setup is unclear. motion: ${motionLines}. props: the few things the children use, each once, { prop, size, distance } with distance in cm in front of the module (0 where unused). Props (* = only the app draws it): ${propLines}.
-Write title, goal and purposes in English too.
+${field}Write title, goal and purposes in English too.
 
 # Output
-Reply with only the JSON object { reply, title, goal, board, parts, stage }.`;
+Reply with only the JSON object { reply, title, goal, board, parts, stage${out} }.`;
+}
+
+const prompts = new WeakMap<PepLibrary, string>();
+
+/** The planning system prompt for a textbook library: fixed text per library, so it caches. */
+export function planSystemPrompt(library: PepLibrary): string {
+  let s = prompts.get(library);
+  if (s === undefined) {
+    s = planPrompt(library);
+    prompts.set(library, s);
+  }
+  return s;
+}
+
+/** The planning system prompt with the shipped library. */
+export const PLAN_SYSTEM_PROMPT = planSystemPrompt(PEP_LIBRARY);
 
 /** One turn: the conversation so far, the current plan, and what the teacher just said. */
 export function buildPlanMessage(said: string, history: readonly ChatLine[], plan?: Plan): string {

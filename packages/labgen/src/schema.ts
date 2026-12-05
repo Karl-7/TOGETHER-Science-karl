@@ -145,6 +145,12 @@ export function cleanWireBoard(v: unknown): Record<string, unknown> | undefined 
 
 export const LABSPEC_OUTPUT_SCHEMA: Schema = obj(Object.fromEntries(WIRE_ORDER.map((k) => [k, TOP[k]])));
 
+/** A lab built from a textbook experiment also writes its textbook section, last (see LabTextbook in @together/labspec). */
+export const TEXTBOOK_LABSPEC_OUTPUT_SCHEMA: Schema = obj({
+  ...Object.fromEntries(WIRE_ORDER.map((k) => [k, TOP[k]])),
+  textbook: obj({ id: str, steps: { type: 'array', items: obj({ text: str, step: int }) }, independent: str, dependent: str, adapted: str }),
+});
+
 /** One prompt line per scene object type: `- body: { type, shape: circle or rect, x, ... }. doc` */
 export function sceneObjectDocs(): string {
   return Object.entries(SCENE_OBJECTS)

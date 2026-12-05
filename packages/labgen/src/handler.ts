@@ -7,15 +7,17 @@ import Anthropic from '@anthropic-ai/sdk';
 import { sanitizePartialLabSpec, validateLabSpec, type LabSpec } from '@together/labspec';
 import { parsePartialJson } from './partial';
 import { LABGEN_SYSTEM_PROMPT, buildCreateMessage, buildPatchMessage, buildPatchRepairMessage, buildQualityRepairMessage, buildRefineMessage, buildRepairMessage, toWire, type SearchSnippet } from './prompt';
-import { LABSPEC_OUTPUT_SCHEMA, cleanWireBoard } from './schema';
+import { LABSPEC_OUTPUT_SCHEMA, TEXTBOOK_LABSPEC_OUTPUT_SCHEMA, cleanWireBoard } from './schema';
 import { DailyCounter, RateLimiter } from './limits';
 import { SEARCH_TIMEOUT_MS, searchSources, type FetchFn } from './search';
 import { applyPatch, readOps, readPatchReply } from './patch';
 import { BudgetError, CostBudget } from './cost';
-import { ChatLineSchema, checkPlan, checkPlanTurn, plannedInputKinds, planBoard, PLAN_OUTPUT_SCHEMA, type ChatLine, type Plan } from './plan/plan';
+import { ChatLineSchema, checkPlan, checkPlanTurn, plannedInputKinds, planBoard, planOutputSchema, type ChatLine, type Plan } from './plan/plan';
 import { assignPorts, type PortsResult } from './plan/ports';
-import { PLAN_SYSTEM_PROMPT, buildPlanMessage, buildPlanRepairMessage } from './plan/prompt';
-import { issuesToFix, needsRepair, standardCheck, type QualityChecker, type QualityReport } from './quality';
+import { planSystemPrompt, buildPlanMessage, buildPlanRepairMessage } from './plan/prompt';
+import { checkTextbookCoverage, issuesToFix, needsRepair, standardCheck, withTextbookCoverage, type QualityChecker, type QualityReport } from './quality';
+import { PEP_LIBRARY, findPepEntry, pepSourceTitle, type PepEntry, type PepLibrary } from './pep/library';
+import { buildPickMessage, pickOutputSchema, pickSystemPrompt, readPick } from './pep/pick';
 
 export type { QualityChecker, QualityIssue, QualityReport } from './quality';
 
@@ -147,12 +149,15 @@ export interface LabContext {
   signal?: AbortSignal;
   /** The Lab Standard check run on every finished lab; null turns the quality gate off. Defaults to the shared one. */
   quality?: QualityChecker | null;
+  /** The textbook experiments labs are grounded on. Defaults to the shipped library; empty turns grounding off. */
+  pep?: PepLibrary;
 }
 
 // ---------------------------------------------------------------------------------------------
 // Results and events
 // ---------------------------------------------------------------------------------------------
 
+/** A reference shown next to the lab. url is "" for a printed source (the textbook experiment the lab follows). */
 export interface LabSource {
   title: string;
   url: string;
@@ -288,12 +293,17 @@ function parseOutput(text: string): unknown {
   }
 }
 
-/** The server owns id and version: a new lab gets a slug of its title, an edited lab keeps its id. */
-function finish(raw: unknown, refine: LabSpec | undefined): unknown {
+/**
+ * The server owns id and version: a new lab gets a slug of its title, an edited lab keeps its id. It owns the textbook
+ * id too: a new lab names the experiment it was built from, and only that one.
+ */
+function finish(raw: unknown, refine: LabSpec | undefined, textbook?: PepEntry): unknown {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
   const o: Record<string, unknown> = { ...(raw as Record<string, unknown>), version: 1 };
   if (refine) o.id = refine.id;
   else delete o.id;
+  if (textbook && o.textbook && typeof o.textbook === 'object' && !Array.isArray(o.textbook)) o.textbook = { ...(o.textbook as Record<string, unknown>), id: textbook.id };
+  else if (!refine) delete o.textbook;
   if ('board' in o) {
     const board = cleanWireBoard(o.board);
     if (board) o.board = board;
@@ -344,6 +354,8 @@ function isCapacityError(err: unknown): boolean {
 
 /** Model calls one request may make: the draft or patch, a retry or fallback, a repair, and a quality repair. */
 const MAX_CALLS = 5;
+/** Without a plan, choosing the textbook experiment is one more call. */
+const PICK_CALLS = 1;
 
 /** A patch or a plan is a few hundred tokens; this only bounds a reply that goes wrong. */
 const PATCH_MAX_TOKENS = 4000;
@@ -353,7 +365,7 @@ const DECLINED: LabErrorBody = { error: 'declined', message: 'This request canno
 type Params = Omit<StreamParams, 'stream'>;
 
 /** What one request needs to talk to the model: a deadline, the call budget, request parameters and a streamed call. */
-function openSession(cfg: LabgenConfig, env: LabgenEnv, state: LabgenState, ctx: LabContext, emit: (ev: LabEvent) => void) {
+function openSession(cfg: LabgenConfig, env: LabgenEnv, state: LabgenState, ctx: LabContext, emit: (ev: LabEvent) => void, maxCalls = MAX_CALLS) {
   const key = (env.ANTHROPIC_API_KEY ?? '').trim();
   const searchKey = (env.TAVILY_API_KEY ?? '').trim();
   const secrets = [key, searchKey];
@@ -369,11 +381,11 @@ function openSession(cfg: LabgenConfig, env: LabgenEnv, state: LabgenState, ctx:
     }
   };
   const client: LabClient = ctx.client ?? (new Anthropic({ apiKey: key, maxRetries: 1 }) as unknown as LabClient);
-  // prepareCreateLab counted the first call; every later call counts again. At most MAX_CALLS per request.
+  // prepareCreateLab counted the first call; every later call counts again. At most maxCalls per request.
   let counted = true;
   let made = 0;
   const takeCall = () => {
-    if (made >= MAX_CALLS) return false;
+    if (made >= maxCalls) return false;
     if (counted) counted = false;
     else if (!state.calls.take(cfg.dailyCalls)) return false;
     made++;
@@ -425,34 +437,44 @@ function openSession(cfg: LabgenConfig, env: LabgenEnv, state: LabgenState, ctx:
 }
 
 async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state: LabgenState, ctx: LabContext, emit: (ev: LabEvent) => void): Promise<LabResult> {
-  const { searchKey, secrets, deadline, safeEmit, takeCall, params, callModel, debug, close } = openSession(cfg, env, state, ctx, emit);
+  const library = ctx.pep ?? PEP_LIBRARY;
+  // A new lab follows a textbook experiment when one matches: the plan carries the planner's choice; without a plan,
+  // one small call chooses (alongside the search).
+  const pick = !req.refine && !req.plan && library.length > 0;
+  const { searchKey, secrets, deadline, safeEmit, takeCall, params, callModel, debug, close } = openSession(cfg, env, state, ctx, emit, MAX_CALLS + (pick ? PICK_CALLS : 0));
+  let textbook: PepEntry | undefined = req.plan ? findPepEntry(library, req.plan.textbook) : undefined;
   const request = (messages: MessageParam[], format: boolean, maxTokens: number) =>
-    params(LABGEN_SYSTEM_PROMPT, messages, format ? LABSPEC_OUTPUT_SCHEMA : undefined, maxTokens);
+    params(LABGEN_SYSTEM_PROMPT, messages, format ? (textbook ? TEXTBOOK_LABSPEC_OUTPUT_SCHEMA : LABSPEC_OUTPUT_SCHEMA) : undefined, maxTokens);
   // A lab built from the agreed plan must read what the planned sensors measure.
   const kinds = req.plan ? plannedInputKinds(req.plan) : [];
   const checkLab = (doc: unknown): ReturnType<typeof validateLabSpec> => {
-    const c = validateLabSpec(finish(doc, req.refine));
+    const c = validateLabSpec(finish(doc, req.refine, textbook));
     if (!c.ok || kinds.length === 0 || kinds.includes(c.spec.input.kind)) return c;
     return { ok: false, errors: [`input.kind: the agreed plan's sensors measure ${kinds.join(' or ')}, not ${c.spec.input.kind}`] };
   };
 
   try {
-    // 4. Optional grounding search, time-boxed, new labs only.
+    // 4. Optional grounding search, time-boxed, new labs only; the textbook pick runs at the same time. A pick that
+    // fails for any reason means no textbook experiment.
     let snippets: SearchSnippet[] = [];
+    const choosing = pick && takeCall() ? choose() : undefined;
     if (!req.refine && cfg.search && cfg.searchMs > 0) {
       safeEmit({ type: 'status', text: 'Searching sources' });
       const fetchFn = ctx.fetch ?? (globalThis.fetch as unknown as FetchFn);
       snippets = await searchSources(req.prompt, searchKey, fetchFn, cfg.searchMs);
     }
-    const sources: LabSource[] = snippets.map((s) => ({ title: s.title, url: s.url }));
+    if (choosing) textbook = await choosing;
+    // The textbook experiment comes first, then the web sources.
+    const sources: LabSource[] = [...(textbook ? [{ title: pepSourceTitle(textbook), url: '' }] : []), ...snippets.map((s) => ({ title: s.title, url: s.url }))];
     // Facts may only cite URLs the search returned, or that the lab being edited already cited.
-    const allowed = new Set([...sources.map((s) => s.url), ...(req.refine?.facts ?? []).flatMap((f) => (f.source ? [f.source] : []))]);
+    const allowed = new Set([...snippets.map((s) => s.url), ...(req.refine?.facts ?? []).flatMap((f) => (f.source ? [f.source] : []))]);
     const cite = (spec: LabSpec): LabSpec => ({ ...spec, facts: spec.facts.map((f) => (f.source && !allowed.has(f.source) ? { text: f.text } : f)) });
     const answer = (spec: LabSpec, quality?: QualityReport): LabResult => ({ status: 200, body: quality ? { spec, sources, quality } : { spec, sources } });
     const checkQuality = ctx.quality === undefined ? standardCheck() : ctx.quality;
     const rate = (spec: LabSpec): QualityReport | undefined => {
       try {
-        return checkQuality?.(spec);
+        const report = checkQuality?.(spec);
+        return report && textbook ? withTextbookCoverage(report, checkTextbookCoverage(spec, textbook)) : report;
       } catch {
         return undefined;
       }
@@ -560,7 +582,7 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
 
     // 6. New labs, and edits whose patch failed: the whole lab, streamed, with one repair round.
     const messages: MessageParam[] = [
-      { role: 'user', content: req.refine ? buildRefineMessage(req.prompt, req.refine) : buildCreateMessage(req.prompt, snippets, req.plan) },
+      { role: 'user', content: req.refine ? buildRefineMessage(req.prompt, req.refine) : buildCreateMessage(req.prompt, snippets, req.plan, textbook) },
     ];
     let useFormat = true;
     let repaired = false;
@@ -586,7 +608,7 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
           if (!parsed.complete && parsed.lastKey) delete done[parsed.lastKey];
           value = { ...(req.refine as unknown as Record<string, unknown>), ...done };
         }
-        const spec = sanitizePartialLabSpec(finish(value, req.refine));
+        const spec = sanitizePartialLabSpec(finish(value, req.refine, textbook));
         if (!spec || (!spec.title && spec.scene.objects.length === 0)) return;
         const json = JSON.stringify(spec);
         if (json === lastPartialJson) return;
@@ -652,11 +674,28 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
   } finally {
     close();
   }
+
+  /** The textbook experiment for a request without a plan: one small structured call over the index. */
+  async function choose(): Promise<PepEntry | undefined> {
+    try {
+      const msg = await callModel(params(pickSystemPrompt(library), [{ role: 'user', content: buildPickMessage(req.prompt) }], pickOutputSchema(library), Math.min(cfg.maxTokens, PATCH_MAX_TOKENS)), () => {});
+      if (msg.stop_reason === 'refusal' || msg.stop_reason === 'max_tokens') return undefined;
+      const entry = readPick(parseOutput(readText(msg)), library);
+      if (debug) console.log(`labgen: textbook ${entry ? entry.id : 'none'}`);
+      return entry;
+    } catch (err) {
+      if (debug) console.log(`labgen: textbook pick skipped (${err instanceof BudgetError ? 'over budget' : err instanceof Error ? err.name : 'unknown'})`);
+      return undefined;
+    }
+  }
 }
 
 /** One planning turn: one call, with one repair round when the answer does not pass the checks. Ports are assigned here. */
 async function runPlanJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state: LabgenState, ctx: LabContext, emit: (ev: LabEvent) => void): Promise<LabResult> {
   const { secrets, deadline, safeEmit, takeCall, params, callModel, debug, close } = openSession(cfg, env, state, ctx, emit);
+  const library = ctx.pep ?? PEP_LIBRARY;
+  const system = planSystemPrompt(library);
+  const schema = planOutputSchema(library.map((e) => e.id));
   try {
     safeEmit({ type: 'status', text: 'Thinking it through' });
     const messages: MessageParam[] = [{ role: 'user', content: buildPlanMessage(req.prompt, req.history ?? [], req.plan) }];
@@ -666,7 +705,7 @@ async function runPlanJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, st
     while (takeCall()) {
       let msg: BetaMessage;
       try {
-        msg = await callModel(params(PLAN_SYSTEM_PROMPT, messages, useFormat ? PLAN_OUTPUT_SCHEMA : undefined, Math.min(cfg.maxTokens, PATCH_MAX_TOKENS)), () => {});
+        msg = await callModel(params(system, messages, useFormat ? schema : undefined, Math.min(cfg.maxTokens, PATCH_MAX_TOKENS)), () => {});
       } catch (err) {
         // A schema the API will not accept must not take the planner down: retry once without it.
         if (useFormat && err instanceof Anthropic.BadRequestError && !deadline.signal.aborted) {
@@ -680,7 +719,10 @@ async function runPlanJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, st
       const raw = parseOutput(text);
       const checked = checkPlanTurn(raw);
       if (checked.ok) {
-        const { reply, plan } = checked;
+        const { reply } = checked;
+        // The plan names a textbook experiment only if the library has it.
+        const { textbook, ...rest } = checked.plan;
+        const plan: Plan = findPepEntry(library, textbook) ? checked.plan : rest;
         return { status: 200, body: { reply, plan, ports: assignPorts(planBoard(plan), plan.parts) } };
       }
       errors = raw === undefined ? ['plan: the reply was not a JSON object'] : checked.errors;
