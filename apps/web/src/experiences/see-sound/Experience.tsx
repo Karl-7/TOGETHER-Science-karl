@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ExperienceProps } from '../registry';
 import { useCanvas2D, type CanvasFrame } from '../../sims/kit/useCanvas2D';
 import { useInput } from '../_sound/inputs';
+import { useBoard } from '../_handson/board/useBoard';
 import {
   DB_FLOOR,
   MS_PER_DIV,
@@ -25,6 +26,9 @@ import {
   waveAt,
   type Layout,
   type Rect,
+  soundScreen,
+  soundTone,
+  spectrumLights,
 } from './model';
 import './see-sound.css';
 
@@ -292,6 +296,16 @@ let staticCache: { key: string; canvas: HTMLCanvasElement; steel: CanvasGradient
 export default function Experience({ running }: ExperienceProps) {
   const sound = useInput('sound');
   const pitchProp = useInput('pitch');
+  // On the board the knob is the pitch, the tilt the loudness and button 1 a clap; the speaker plays what is drawn.
+  const knobProp = useInput('knob');
+  const tiltProp = useInput('tilt');
+  const buttonProp = useInput('button');
+  const board = useBoard();
+  const boardRef = useRef(board);
+  boardRef.current = board;
+  const kitRef = useRef({ knob: knobProp.read, tilt: tiltProp.read, button: buttonProp.read });
+  kitRef.current = { knob: knobProp.read, tilt: tiltProp.read, button: buttonProp.read };
+  const btnWas = useRef(false);
   const [cueShown, setCueShown] = useState(true);
   const boxRef = useRef<HTMLDivElement>(null);
   const freqEl = useRef<HTMLSpanElement>(null);
@@ -319,8 +333,10 @@ export default function Experience({ running }: ExperienceProps) {
     readT: 0,
   });
 
+  const clapBeep = useRef(false);
   const clap = () => {
     sim.current.burst = 1;
+    clapBeep.current = true;
   };
 
   const draw = (f: CanvasFrame) => {
@@ -328,8 +344,15 @@ export default function Experience({ running }: ExperienceProps) {
     const dt = f.dt;
     const s = sim.current;
     const Lv = live.current;
-    const loudIn = Lv.touch ? Lv.tLoud : soundRead().normalized;
-    const pitchIn = Lv.touch ? Lv.tPitch : pitchRead().normalized;
+    const kn = kitRef.current.knob();
+    const onBoard = !Lv.touch && kn.source === 'kit';
+    const loudIn = Lv.touch ? Lv.tLoud : onBoard ? kitRef.current.tilt().normalized : soundRead().normalized;
+    const pitchIn = Lv.touch ? Lv.tPitch : onBoard ? kn.normalized : pitchRead().normalized;
+    if (onBoard) {
+      const down = kitRef.current.button().normalized > 0.5;
+      if (down && !btnWas.current) clap();
+      btnWas.current = down;
+    }
 
     // smoothing: quick attack, gentle release
     s.sl += (loudIn - s.sl) * (1 - Math.exp(-dt * (loudIn > s.sl ? 28 : 5)));
@@ -544,6 +567,17 @@ export default function Experience({ running }: ExperienceProps) {
       }
     });
 
+    // ---- the board: lights, speaker and screen show and play the same tone ---------------------------------------
+    if (running) {
+      boardRef.current.show({
+        lights: spectrumLights(hz, level),
+        tone: soundTone(hz, s.amp),
+        beep: clapBeep.current ? { f: 1320, ms: 30 } : undefined,
+        screen: soundScreen(hz, s.amp),
+      });
+      clapBeep.current = false;
+    }
+
     // ---- readouts (DOM, a few times a second) -----------------------------------------------------------
     s.readT -= dt;
     if (s.readT <= 0 || dt === 0) {
@@ -555,6 +589,10 @@ export default function Experience({ running }: ExperienceProps) {
       if (stripEl.current) stripEl.current.dataset.quiet = String(quiet);
     }
   };
+
+  useEffect(() => {
+    if (!running) board.off();
+  }, [running, board]);
 
   const { ref } = useCanvas2D(draw, { running, maxDpr: PHONE ? 1.5 : 2 });
 

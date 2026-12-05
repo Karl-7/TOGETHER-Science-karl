@@ -153,3 +153,62 @@ export function layoutFor(w: number, h: number, top = 64): Layout {
     divY: 6,
   };
 }
+
+// ---- the board answers: the child hears the tone they see ---------------------------------------------------
+
+export type Rgb = [number, number, number];
+
+/** Speed of sound in air at about 20 °C, m/s. */
+export const SPEED_OF_SOUND = 343;
+
+/** Wavelength in centimetres of a tone: speed / frequency. */
+export const wavelengthCm = (hz: number) => (SPEED_OF_SOUND / Math.max(1, hz)) * 100;
+
+/** Below this loudness the speaker stays quiet (a whisper of the trace is not worth a click). */
+export const TONE_FLOOR = 0.02;
+
+/** Hue colour for a pitch: low notes warm red, high notes cool violet, across the log pitch range. */
+export function pitchColour(hz: number): Rgb {
+  const t = clamp01(Math.log(hz / F_MIN) / Math.log(F_MAX / F_MIN));
+  const h = t * 270; // red (0) through green to violet (270)
+  const f = (n: number) => {
+    const k = (n + h / 60) % 6;
+    return Math.round(255 * (1 - Math.max(0, Math.min(k, 4 - k, 1))));
+  };
+  return [f(5), f(3), f(1)];
+}
+
+/**
+ * 3x3 spectrum: three columns are the 1st, 2nd and 3rd harmonics, each a bar of up to three lights whose height is
+ * that harmonic's share of the tone. Louder fills higher; every bar takes the colour of the pitch.
+ */
+export function spectrumLights(hz: number, amp: number): Rgb[] {
+  const col = pitchColour(hz);
+  const a = amplitudeFor(amp);
+  const out: Rgb[] = [];
+  for (let row = 0; row < 3; row++) {
+    for (let c = 0; c < 3; c++) {
+      const h = HARMONICS[c]! * a * 3 * (c === 0 ? 1 : 3.2); // upper harmonics are weak: lift them so they show
+      const fill = clamp01(h - (2 - row));
+      out.push(col.map((v) => Math.round(v * fill)) as Rgb);
+    }
+  }
+  return out;
+}
+
+/** The speaker plays the tone on screen, at its loudness; silent when the trace is flat. */
+export function soundTone(hz: number, loud: number): { f: number; vol: number } | null {
+  return loud < TONE_FLOOR ? null : { f: Math.round(hz), vol: clamp01(loud) };
+}
+
+/** Small screen: frequency large, then the note and the wavelength of the wave in air. */
+export function soundScreen(hz: number, amp: number) {
+  const cm = wavelengthCm(hz);
+  return {
+    title: `Note ${noteName(hz)}`,
+    big: `${Math.round(hz)} Hz`,
+    note: `wave ${cm >= 100 ? (cm / 100).toFixed(2) + ' m' : Math.round(cm) + ' cm'}`,
+    color: pitchColour(hz),
+    level: clamp01(amp),
+  };
+}
