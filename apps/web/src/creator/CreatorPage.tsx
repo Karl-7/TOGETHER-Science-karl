@@ -154,7 +154,7 @@ export function Studio() {
         {shown ? (
           // A half-written draft that cannot be drawn must not take the page down; the finished lab redraws.
           <Safe key={conv.busy ? 'draft' : `lab:${conv.spec?.id ?? ''}`} fallback={<div className="cr-skeleton" aria-hidden="true" />}>
-            <LabCanvas spec={shown} />
+            <LabCanvas spec={shown} animateNewObjects />
           </Safe>
         ) : conv.busy ? (
           <div className="cr-skeleton" aria-hidden="true" />
