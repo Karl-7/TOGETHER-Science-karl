@@ -4,9 +4,9 @@ import type { ReactNode } from 'react';
 import type { Failure } from './useConversation';
 
 const TITLE: Record<Failure['kind'], string> = {
-  unavailable: 'The lab builder is offline',
-  error: 'That request did not work',
-  invalid: 'The lab did not pass the checks',
+  unavailable: 'Builder offline',
+  error: 'Request failed',
+  invalid: 'Lab failed checks',
 };
 
 export function FailureNote({ failure, onDismiss, children }: { failure: Failure; onDismiss?: () => void; children?: ReactNode }) {
@@ -21,7 +21,7 @@ export function FailureNote({ failure, onDismiss, children }: { failure: Failure
         )}
       </div>
       <p className="fail__msg">
-        {failure.kind === 'unavailable' ? `${failure.message} Nothing was generated.` : failure.message}
+        {failure.message}
       </p>
       {failure.details.length > 0 && (
         <ul className="fail__details">

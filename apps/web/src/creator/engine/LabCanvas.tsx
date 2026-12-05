@@ -184,7 +184,7 @@ export function LabCanvas({ spec, running = true, bare, overlay, className }: La
         {overlay && <div className="lc-overlay">{overlay}</div>}
         {touch && !touched && !bare && (
           <p className="lc-hint" aria-hidden="true">
-            Drag across the stage
+            Drag to change
           </p>
         )}
       </div>

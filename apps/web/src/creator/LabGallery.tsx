@@ -150,7 +150,7 @@ export function LabGallery({ starters = true, limit, compact }: LabGalleryProps)
 
   const grid =
     shown.length === 0 ? (
-      <p className="gal-empty">No labs match these filters.</p>
+      <p className="gal-empty">No matches</p>
     ) : (
       <ul className="gal-grid">
         {shown.map((it) => (
@@ -217,7 +217,7 @@ function ItemCard({ item, creator }: { item: CommunityItem; creator: boolean }) 
           <p className="gc-meta">
             {TOPIC_LABEL[item.topic]}
             {item.sensor && ` · ${SENSOR_LABEL[item.sensor]}`}
-            {item.kind === 'starter' ? ' · Starter pack' : item.mine ? ' · Yours' : ''}
+            {item.kind === 'lab' && item.mine ? ' · Yours' : ''}
           </p>
         </div>
         <div className="gc-actions">

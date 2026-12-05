@@ -196,9 +196,9 @@ function Details({ spec, sources, onChange }: { spec: LabSpec; sources: { title:
     if (!check.ok) return;
     try {
       await navigator.clipboard.writeText(await shareUrl(check.spec));
-      setNote('Share link copied.');
+      setNote('Link copied');
     } catch {
-      setNote('Could not copy the link.');
+      setNote('Copy failed');
     }
   };
 
@@ -277,7 +277,7 @@ function Details({ spec, sources, onChange }: { spec: LabSpec; sources: { title:
       <div className="cr-actions">
         <button type="button" className="cr-btn cr-btn--secondary" disabled={!check.ok} onClick={() => void copyLink()}>
           <Link2 size={18} aria-hidden="true" />
-          Copy share link
+          Copy link
         </button>
         {saved && (
           <Link className="cr-btn cr-btn--quiet" to={`/lab/${encodeURIComponent(spec.id)}`}>

@@ -58,8 +58,8 @@ export default function LabPlayerPage() {
     return (
       <main className="lp lp--empty">
         <div className="lp-missing">
-          <h1>This lab is not here</h1>
-          <p>It may have been made on another device. Ask for its share link, or browse the community labs.</p>
+          <h1>Lab not found</h1>
+          <p>Open it from its share link.</p>
           <Link className="cr-btn cr-btn--primary" to="/community">
             Community labs
           </Link>
@@ -164,7 +164,7 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
       </div>
 
       <WhyPanel open={why} onClose={() => setWhy(false)} spec={conv.spec ?? initial.spec} sources={conv.sources} />
-      <Sheet open={pitch} onClose={() => setPitch(false)} title="Creator" desktop="dialog" size="sm">
+      <Sheet open={pitch} onClose={() => setPitch(false)} title="Build your own labs" desktop="dialog" size="sm">
         <CreatorPitch compact onDone={() => setPitch(false)} />
       </Sheet>
     </main>

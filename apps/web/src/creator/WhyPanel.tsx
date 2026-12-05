@@ -14,7 +14,7 @@ const host = (url: string) => {
 export function WhyPanel({ open, onClose, spec, sources = [] }: { open: boolean; onClose: () => void; spec: LabSpec; sources?: LabSource[] }) {
   const extra = sources.filter((s) => !spec.facts.some((f) => f.source === s.url));
   return (
-    <Sheet open={open} onClose={onClose} title="Why" description={spec.title} size="md">
+    <Sheet open={open} onClose={onClose} title="Why" size="md">
       <div className="why-panel">
         {spec.why && <p className="why-panel__text">{spec.why}</p>}
         {spec.facts.length > 0 && (
