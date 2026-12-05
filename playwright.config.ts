@@ -76,7 +76,9 @@ const OFFLINE = /offline\/.*\.spec\.ts$/;
 // The course bundle plays every experiment; it runs on desktop-wide (1440 x 900) and mobile (390 x 844) only.
 const COURSE = /20-course-bundle\.spec\.ts$/;
 const PHONE_SENSORS = /21-phone-sensors\.spec\.ts$/;
-const DESKTOP_IGNORE = [AUDIT, MOBILE, OFFLINE, COURSE, PHONE_SENSORS];
+// Every experiment played to a win by touch; runs on desktop-wide only.
+const GOALS = /22-goals\.spec\.ts$/;
+const DESKTOP_IGNORE = [AUDIT, MOBILE, OFFLINE, COURSE, PHONE_SENSORS, GOALS];
 
 const projects: PlaywrightTestConfig['projects'] = [
   { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: DESKTOP_IGNORE },
