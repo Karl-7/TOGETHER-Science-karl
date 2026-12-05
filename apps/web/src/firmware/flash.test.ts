@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const calls: string[] = [];
 let chipName = 'ESP32-S3';
 let writes: { data: Uint8Array; address: number }[] = [];
+let baud = 0;
 
 vi.mock('esptool-js', () => ({
   Transport: class {
@@ -15,6 +16,9 @@ vi.mock('esptool-js', () => ({
   },
   ESPLoader: class {
     chip = { CHIP_NAME: chipName };
+    constructor(o: { baudrate: number }) {
+      baud = o.baudrate;
+    }
     async main() {
       calls.push('main');
       return chipName;
@@ -81,6 +85,7 @@ describe('firmware installer', () => {
     for (const f of FIRMWARES) {
       await installFirmware(() => {}, async () => {}, f);
       expect(writes[0]!.data.length).toBe(f.manifest.bytes);
+      expect(baud).toBe(f.manifest.baud); // the rate the board's own build flashes at (the 10-port USB drops at 460800)
     }
     expect(new Set(FIRMWARES.map((f) => f.manifest.bytes)).size).toBe(FIRMWARES.length);
   });

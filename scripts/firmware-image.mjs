@@ -4,7 +4,7 @@
 //   node scripts/firmware-image.mjs [project dir] [out.bin]
 //
 // Defaults: firmware/labbase -> apps/web/src/firmware/labbase.bin, plus labbase.json beside it (chip, size, MD5,
-// source hash, SDK version). Needs the atech CLI (PlatformIO comes with it). The build runs in a temporary copy so
+// source hash, SDK version, flashing baud rate). Needs the atech CLI (PlatformIO comes with it). The build runs in a temporary copy so
 // the repository gets no generated files. The image offsets are read from the build's own environment
 // (FLASH_EXTRA_IMAGES and ESP32_APP_OFFSET), not assumed.
 import { execFileSync } from 'node:child_process';
@@ -30,7 +30,11 @@ try {
   const images = [...extra.matchAll(/\(\s*'(0x[0-9a-fA-F]+)',\s*'([^']+)'\s*\)/g)].map((m) => [m[1], m[2]]);
   const app = env.match(/'ESP32_APP_OFFSET':\s*'(0x[0-9a-fA-F]+)'/)?.[1];
   const env1 = run('pio', ['project', 'config', '--json-output'], build);
-  const pioEnv = JSON.parse(env1)[0]?.[0]?.replace(/^env:/, '');
+  const config = JSON.parse(env1)[0];
+  const pioEnv = config?.[0]?.replace(/^env:/, '');
+  // The rate the board's USB survives while flashing (the SDK lowers it for boards whose USB bridge drops at 460800).
+  const baud = Number(config?.[1]?.find(([k]) => k === 'upload_speed')?.[1]);
+  if (!baud) throw new Error('could not read upload_speed from the build');
   if (!images.length || !app || !pioEnv) throw new Error('could not read the image offsets from the build');
   const firmware = join(build, '.pio', 'build', pioEnv, 'firmware.bin');
   const chip = env.match(/'--chip',\s*'([\w-]+)'/)?.[1];
@@ -42,6 +46,7 @@ try {
   const manifest = {
     project: name,
     chip,
+    baud,
     bytes: bin.length,
     md5: createHash('md5').update(bin).digest('hex'),
     source: createHash('sha256').update(readFileSync(join(project, 'project.yaml'))).digest('hex').slice(0, 16),

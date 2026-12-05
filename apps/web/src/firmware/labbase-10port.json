@@ -1,8 +1,9 @@
 {
   "project": "labbase-10port",
   "chip": "esp32s3",
+  "baud": 115200,
   "bytes": 401472,
-  "md5": "2865f95e19204759b6b52bec5c1f58a4",
+  "md5": "f15f72a80411e2eb9dd20692741af0ef",
   "source": "f8108035c7fa23a3",
   "sdk": "atech 1.0.0a16",
   "images": [

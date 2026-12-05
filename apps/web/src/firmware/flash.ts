@@ -70,7 +70,7 @@ export async function installFirmware(
   if (image.byteLength !== manifest.bytes) throw new Error('The firmware file is incomplete. Reload the page and try again.');
   const transport = new Transport(port);
   try {
-    const loader = new ESPLoader({ transport, baudrate: 460800, terminal: quiet });
+    const loader = new ESPLoader({ transport, baudrate: manifest.baud, terminal: quiet });
     try {
       await loader.main();
     } catch {
