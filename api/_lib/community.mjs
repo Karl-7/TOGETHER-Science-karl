@@ -900,6 +900,10 @@ var photosynthesis = {
 };
 var EXAMPLE_LABS = [pendulum, standingWave, photosynthesis];
 
+// packages/labspec/src/quality.ts
+var LABEL_SIZE = 2;
+var LABEL_CHAR_W = 0.55 * LABEL_SIZE;
+
 // packages/community/src/catalog.generated.json
 var catalog_generated_default = {
   featured: [
@@ -909,6 +913,7 @@ var catalog_generated_default = {
     "gas-laws-in-a-piston",
     "keplers-laws-of-orbits",
     "light-and-photosynthesis",
+    "magnetic-field-of-a-bar-magnet",
     "pendulum-length-and-period",
     "projectile-motion-with-air-drag",
     "refraction-and-total-internal-reflection",
