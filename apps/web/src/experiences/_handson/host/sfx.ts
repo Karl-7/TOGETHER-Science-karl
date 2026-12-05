@@ -1,7 +1,6 @@
 // The board speaker's sound effects, the page's copy: the line-by-line mirror of the synthesizer between
 // `// lab_sfx begin` and `// lab_sfx end` in firmware/labbase/project.yaml. For the same commands both render the same
-// samples, to float rounding (sfx.test.ts compiles the C with g++ and compares). Change both together. The laptop
-// plays it (SfxPlayer) so a page without a board, and a developer, hear what the board would play.
+// samples, to float rounding (sfx.test.ts compiles the C with g++ and compares). Change both together.
 import { BOARD_SOUNDS, type BoardSound } from '@together/protocol';
 
 export const SFX_FS = 16000;
@@ -479,52 +478,3 @@ export function sfxCommands(fx: string): SfxCmd[] {
 
 /** The index of an effect by name, as the firmware's lab_sfx_names. */
 export const sfxIndex = at;
-
-/**
- * Plays the synthesizer on the laptop: blocks of samples at the board's rate, each queued right after the last
- * with a short lead, the way the board feeds its I2S buffers. Nothing is rendered while nothing sounds.
- */
-export class SfxPlayer {
-  readonly sfx = new Sfx();
-  private at = 0;
-  private timer: ReturnType<typeof setInterval> | null = null;
-  /** Samples per block (32 ms) and how far ahead of the clock blocks are queued, s. */
-  static readonly BLOCK = 512;
-  static readonly LEAD = 0.08;
-
-  constructor(
-    private readonly ctx: BaseAudioContext,
-    private readonly out: AudioNode,
-  ) {}
-
-  send(c: SfxCmd) {
-    this.sfx.apply(c);
-    this.pump();
-    if (!this.timer) this.timer = setInterval(() => this.pump(), (SfxPlayer.BLOCK / SFX_FS) * 500);
-  }
-
-  private pump() {
-    const now = this.ctx.currentTime;
-    if (this.at < now) this.at = now;
-    while (this.at < now + SfxPlayer.LEAD) {
-      if (!this.sfx.busy()) {
-        if (this.timer) clearInterval(this.timer);
-        this.timer = null;
-        return;
-      }
-      const buf = this.ctx.createBuffer(1, SfxPlayer.BLOCK, SFX_FS);
-      this.sfx.render(buf.getChannelData(0));
-      const src = this.ctx.createBufferSource();
-      src.buffer = buf;
-      src.connect(this.out);
-      src.start(this.at);
-      this.at += SfxPlayer.BLOCK / SFX_FS;
-    }
-  }
-
-  stop() {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
-    this.sfx.apply({ op: 'quiet' });
-  }
-}

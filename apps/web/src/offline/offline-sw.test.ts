@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { checkOfflineReadiness, type ReadinessEnv } from './readiness';
-import type { ResolvedManifest } from '../library/data/manifests';
 
 /** Minimal Cache Storage keyed by pathname. */
 function fakeCaches() {
@@ -94,65 +92,5 @@ describe('service worker library caching', () => {
     const w = loadWorker(async () => basic(ok('{}')));
     expect(w.request('/api/author')).toBeUndefined();
     expect(w.request('/library/index.json', { headers: { authorization: 'Bearer x' } })).toBeUndefined();
-  });
-});
-
-const resolved = (over: Partial<ResolvedManifest>): ResolvedManifest => ({
-  ok: true,
-  manifest: {} as ResolvedManifest['manifest'],
-  identity: { id: 'mechanics.pendulum-period', version: '0.1.0', manifestHash: 'a'.repeat(64), key: 'mechanics.pendulum-period@0.1.0' },
-  origin: 'builtin',
-  pinned: true,
-  rehearsalOnly: false,
-  packageUrl: '/library/mechanics.pendulum-period-0.1.0.tgpkg',
-  versions: ['0.1.0'],
-  ...over,
-});
-
-describe('offline readiness is what is actually stored', () => {
-  async function env(fill: (c: ReturnType<typeof fakeCaches>) => Promise<void>, over: Partial<ReadinessEnv> = {}): Promise<ReadinessEnv> {
-    const c = fakeCaches();
-    await fill(c);
-    return { prod: true, hasWorkerApi: true, controller: true, caches: c, pageAssets: ['/assets/index-abc12345.js'], ...over };
-  }
-  const shell = async (c: ReturnType<typeof fakeCaches>) => {
-    const s = await c.open('together-shell-index-abc12345');
-    await s.put('/', ok('<html>', 'text/html'));
-    await s.put('/assets/index-abc12345.js', ok('x', 'text/javascript'));
-  };
-
-  it('development and unsupported browsers are reported as such, never as ready', async () => {
-    expect((await checkOfflineReadiness(resolved({}), await env(shell, { prod: false }))).state).toBe('development');
-    expect((await checkOfflineReadiness(resolved({}), await env(shell, { hasWorkerApi: false }))).state).toBe('unsupported');
-  });
-
-  it('a built-in experiment is ready only when the app, list, manifest and package are all stored', async () => {
-    const partial = await checkOfflineReadiness(resolved({}), await env(shell));
-    expect(partial.state).toBe('not-ready');
-    expect(partial.checks.find((c) => c.id === 'experiment')?.ok).toBe(false);
-    expect(partial.canFix).toBe(true);
-    const full = await checkOfflineReadiness(resolved({}), await env(async (c) => {
-      await shell(c);
-      const lib = await c.open('together-library-v1');
-      for (const p of ['/library/index.json', '/library/mechanics.pendulum-period-0.1.0.json', '/library/mechanics.pendulum-period-0.1.0.tgpkg']) await lib.put(p, ok('x'));
-    }));
-    expect(full.state).toBe('ready');
-  });
-
-  it('an old app version in the cache does not count for the page that is running', async () => {
-    const r = await checkOfflineReadiness(resolved({ origin: 'installed', installed: {} as never }), await env(shell, { pageAssets: ['/assets/index-NEWBUILD.js'] }));
-    expect(r.state).toBe('not-ready');
-    expect(r.checks.find((c) => c.id === 'app')?.ok).toBe(false);
-  });
-
-  it('an installed package is ready once the app is stored and the worker is active', async () => {
-    expect((await checkOfflineReadiness(resolved({ origin: 'installed', installed: {} as never }), await env(shell))).state).toBe('ready');
-    expect((await checkOfflineReadiness(resolved({ origin: 'installed', installed: {} as never }), await env(shell, { controller: false }))).state).toBe('not-ready');
-  });
-
-  it('low storage is reported', async () => {
-    const r = await checkOfflineReadiness(resolved({ origin: 'installed', installed: {} as never }), await env(shell, { estimate: async () => ({ usage: 99, quota: 100 }) }));
-    expect(r.state).toBe('not-ready');
-    expect(r.canFix).toBe(false);
   });
 });

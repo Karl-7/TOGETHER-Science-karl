@@ -8,4 +8,3 @@ export { summarizeFeed, readBridgeMessage, OUT_OF_RANGE } from './stationProbe';
 export type { Reading, FeedSummary, BridgeUpdate } from './stationProbe';
 export { useLibrary, parseLibraryIndex, LIBRARY_INDEX_URL } from './library';
 export type { LibraryStatus, ParsedIndex } from './library';
-// Runs (state/runs.ts) are imported directly, not from here, so the app shell does not pull in the runtime.

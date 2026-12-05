@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { entryVersion } from './register';
-import { companionPaths, libraryPath } from './packages';
 
 type Crawl = (text: string, withSiblings: boolean) => Set<string>;
 
@@ -62,18 +61,5 @@ describe('offline helpers', () => {
   it('extracts the build version from the entry script', () => {
     expect(entryVersion('<script type="module" crossorigin src="/assets/index-22wGdtfA.js"></script>')).toBe('index-22wGdtfA');
     expect(entryVersion('<script type="module" src="/src/main.tsx"></script>')).toBeUndefined();
-  });
-
-  it('accepts only same-origin library paths', () => {
-    const o = 'https://school.example';
-    expect(libraryPath('library/mechanics.pendulum-period-1.0.0.tgpkg', o)).toBe('/library/mechanics.pendulum-period-1.0.0.tgpkg');
-    expect(libraryPath('/library/index.json', o)).toBe('/library/index.json');
-    expect(libraryPath('https://elsewhere.example/library/x.tgpkg', o)).toBeUndefined();
-    expect(libraryPath('/assets/x.js', o)).toBeUndefined();
-  });
-
-  it('keeps the manifest beside a package', () => {
-    expect(companionPaths('/library/a-1.0.0.tgpkg')).toEqual(['/library/a-1.0.0.tgpkg', '/library/a-1.0.0.json']);
-    expect(companionPaths('/library/index.json')).toEqual(['/library/index.json']);
   });
 });

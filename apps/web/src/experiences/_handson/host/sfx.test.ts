@@ -7,7 +7,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { BOARD_SOUNDS, type BoardSound } from '@together/protocol';
 import { fxError } from '@together/runtime';
-import { SFX_FS, Sfx, SfxPlayer, parseSfx, sfxCommands, sfxIndex } from './sfx';
+import { SFX_FS, Sfx, parseSfx, sfxCommands, sfxIndex } from './sfx';
 
 const root = path.resolve(__dirname, '../../../../../..');
 const yaml = readFileSync(path.join(root, 'firmware', 'labbase', 'project.yaml'), 'utf8');
@@ -226,35 +226,5 @@ describe('each sound', () => {
     expect(Math.abs(a[0]!)).toBeLessThan(0.01);
     expect(end(a)).toBeGreaterThan(0.25);
     expect(end(a)).toBeLessThan(0.26);
-  });
-});
-
-describe('the laptop player', () => {
-  it('queues blocks back to back ahead of the clock while something sounds, then stops', () => {
-    const starts: number[] = [];
-    const ctx = {
-      currentTime: 10,
-      createBuffer: (_c: number, n: number) => {
-        const d = new Float32Array(n);
-        return { getChannelData: () => d };
-      },
-      createBufferSource: () => ({ buffer: null, connect: () => {}, start: (t: number) => starts.push(t) }),
-    };
-    const p = new SfxPlayer(ctx as unknown as BaseAudioContext, {} as AudioNode);
-    p.send(parseSfx('drip')!);
-    const step = SfxPlayer.BLOCK / SFX_FS;
-    expect(starts[0]).toBe(10);
-    starts.forEach((t, i) => expect(t).toBeCloseTo(10 + i * step, 9));
-    expect(starts.at(-1)!).toBeGreaterThanOrEqual(10 + SfxPlayer.LEAD - step);
-    for (let t = 10; t < 13; t += step) {
-      ctx.currentTime = t;
-      (p as unknown as { pump: () => void }).pump();
-    }
-    const n = starts.length;
-    expect(p.sfx.busy()).toBe(false);
-    ctx.currentTime = 14;
-    (p as unknown as { pump: () => void }).pump();
-    expect(starts.length).toBe(n);
-    p.stop();
   });
 });
