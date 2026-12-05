@@ -15,7 +15,7 @@ export const PLANNED: PlannedExperiment[] = [
   { id: 'magnets', course: 'forces-fields', title: 'Magnet Push and Pull', needs: ['distance_sensor', 'button'], order: 1 },
   { id: 'bat-echo', course: 'forces-fields', title: 'Bat Echo', needs: ['distance_sensor'], order: 2 },
   { id: 'careful-pour', course: 'mixing-matter', title: 'Careful Pour', needs: ['icm40608'], order: 1 },
-  { id: 'melt-and-boil', course: 'mixing-matter', title: 'Melt and Boil', needs: ['aht20'], order: 2 },
+  { id: 'melt-and-boil', course: 'mixing-matter', title: 'Melt and boil', needs: ['aht20'], order: 2 },
   { id: 'see-sound', course: 'sound-waves', title: 'See Sound', needs: ['microphone'], order: 1 },
   { id: 'colour-mixer', course: 'sound-waves', title: 'Colour Mixer', needs: ['rotary_encoder', 'neopixel'], order: 2 },
   { id: 'breath-cloud', course: 'air-life', title: 'Breath Cloud', needs: ['scd40'], order: 1 },
