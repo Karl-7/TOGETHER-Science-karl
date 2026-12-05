@@ -16,6 +16,7 @@ export const KIT_CHANNELS: Record<PropKind, string[]> = {
   moisture: ['soil.moisture'],
   knob: ['knob.position'],
   button: ['button.pressed'],
+  button2: ['button2.pressed'],
 };
 
 const SHAKE_DECAY_MS = 500;
@@ -74,7 +75,10 @@ export function readKit(kind: PropKind, hub: KitHub, now: number, c: ResolvedCon
       return Math.max(c.min, Math.min(c.max, e.value - e.first));
     }
     case 'button':
-      return hub.sticky('button.pressed', now) ? (hub.get('button.pressed')!.value > 0 ? 1 : 0) : undefined;
+    case 'button2': {
+      const channel = KIT_CHANNELS[kind][0]!;
+      return hub.sticky(channel, now) ? (hub.get(channel)!.value > 0 ? 1 : 0) : undefined;
+    }
     case 'pitch':
       return undefined; // the kit microphone reports a level, not a pitch
   }

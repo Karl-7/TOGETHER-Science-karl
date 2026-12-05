@@ -103,7 +103,8 @@
       "status": "documented-untested",
       "file": "modules/labbase.json",
       "channels": [
-        "labbase.raw"
+        "labbase.raw",
+        "button2.pressed"
       ]
     }
   ]
