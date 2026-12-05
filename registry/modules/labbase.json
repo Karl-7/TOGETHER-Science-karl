@@ -11,7 +11,7 @@
         "kind": "dimensionless",
         "unit": "1",
         "frame": "module",
-        "semantics": "14 numbers per line: [dist_mm (32767 = nothing in range), ax, ay, az (g), gx, gy, gz (deg/s), knob position, down_mask (bit0 button 1, bit1 button 2, bit2 knob push), presses of button 1, presses of button 2, presses of the knob (running counters), magnet_mode (0 off, 1 north, 2 south), board millis]"
+        "semantics": "15 numbers per line: [dist_mm (32767 = nothing in range), ax, ay, az (g, rounded to whole mg), gx, gy, gz (deg/s), knob position, down_mask (bit0 button 1, bit1 button 2, bit2 knob push), presses of button 1, presses of button 2, presses of the knob (running counters), magnet_mode (0 off, 1 north, 2 south), board millis, draw_us (how long the board's last drawing of its small screen took, 0 before the first)]; firmware from before the board drew its own screen sends the first 14"
       },
       "shape": "vector",
       "resolution": 1,
@@ -41,7 +41,7 @@
   "notes": [
     "Composite firmware: firmware/labbase. Not an Atech SDK module; there is no `atech info labbase`. Nothing has run on hardware.",
     "composes lists the registry modules this firmware places, so a station on this firmware carries their channels (tof.min_distance, imu.*, knob.*, button.pressed) and the bridge can address the light grid as `led`. Its screen, motor and speaker (st7735_tft, dc_motor, speaker) have no registry entry and are driven only through the `fx` bridge command.",
-    "Wire: key \"s\" (30 Hz) carries the 14 numbers above; key \"z\" carries the 64 zone distances in mm (row*8+col, 0 = no reading) only while the depth picture is on (fx token z1). Both are decoded by the bridge and the browser into the channels of the composed modules; tof.zones comes from \"z\".",
+    "Wire: key \"s\" (30 Hz) carries the 15 numbers above; key \"z\" carries the 64 zone distances in mm (row*8+col, 0 = no reading) only while the depth picture is on (fx token z1). Both are decoded by the bridge and the browser into the channels of the composed modules; tof.zones comes from \"z\".",
     "Accepts one action, fx, with ';'-separated tokens (z, p, m, t, v, r, b, d); see firmware/labbase/README.md and the bridge `fx` command."
   ]
 }

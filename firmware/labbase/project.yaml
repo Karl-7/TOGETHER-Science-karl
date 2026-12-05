@@ -51,25 +51,919 @@ code:
     static int lab_byte(const String &s, int at) {
       return lab_nib(s[at]) * 16 + lab_nib(s[at + 1]);
     }
-    static uint16_t lab_565(int r, int g, int b) {
-      return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
-    }
     static void lab_button_light(ButtonModule &b, int r, int g, int bl) {
       if (r == 0 && g == 0 && bl == 0) b.off(); else b.setColor(r, g, bl);
     }
 
-    // The small screen, 160 x 80: on the left a vessel filled to `level` (0..99)
-    // with a colour; on the right a title, one big line and a note.
-    static void lab_screen(int r, int g, int b, int level, const String &l1, const String &l2, const String &l3) {
-      scr.clear();
-      scr.drawRoundRect(4, 5, 26, 70, 3, ST7735_TFT::COLOR_WHITE);
-      int fill = constrain(level, 0, 99) * 66 / 99;
-      if (fill > 0) scr.fillRect(6, 73 - fill, 22, fill, lab_565(r, g, b));
-      scr.displayText(l1.substring(0, 20), 36, 6, 1, ST7735_TFT::COLOR_WHITE);
-      if (l2.length() <= 6) scr.displayText(l2, 36, 26, 3, ST7735_TFT::COLOR_YELLOW);
-      else scr.displayText(l2.substring(0, 10), 36, 30, 2, ST7735_TFT::COLOR_YELLOW);
-      scr.displayText(l3.substring(0, 20), 36, 64, 1, ST7735_TFT::COLOR_CYAN);
-      scr.display();
+    // lab_draw begin
+    // The board's drawer for the small screen: plain C, integers only, the line-by-line mirror of section 1
+    // of web/boardscreen.js (the page's copy of this screen). For the same tokens, accelerometer samples
+    // and clock both make the same list of drawing operations; tests/test_lab.py compiles this block with
+    // g++ and checks that, operation for operation. Change both together.
+    typedef struct LabGfx LabGfx;
+    struct LabGfx {                                   // what the drawer draws with (the screen, or a recorder)
+      void (*fill)(LabGfx *g, int x, int y, int w, int h, uint16_t c);
+      void (*line)(LabGfx *g, int x0, int y0, int x1, int y1, uint16_t c);
+      void (*tri)(LabGfx *g, int x0, int y0, int x1, int y1, int x2, int y2, uint16_t c);
+      void (*disc)(LabGfx *g, int x, int y, int r, uint16_t c);
+      void (*ring)(LabGfx *g, int x, int y, int r, uint16_t c);
+      void (*rrect)(LabGfx *g, int x, int y, int w, int h, int r, uint16_t c);
+      void (*text)(LabGfx *g, int x, int y, int size, uint16_t c, const char *s);
+    };
+    #define LAB_W 160
+    #define LAB_H 80
+    #define LAB_KV 24
+    #define LAB_VLEN 12
+    #define LAB_TEXT 26
+    #define LAB_WIN 16
+    #define LAB_WINS 8
+    #define LAB_GAS_MAX 24
+    #define LAB_NUM_MAX 2147483647                    // a number is held in thousandths in 32 bits: beyond, it saturates
+    // Which accelerometer axis runs along the screen's long side, and its sign: the same pair as in
+    // web/boardscreen.js. NOT CHECKED ON A BOARD (README, "not yet tried").
+    #define LAB_LONG_AXIS 1
+    #define LAB_LONG_SIGN 1
+    #define LAB_MEASURED 0x6F34
+    #define LAB_CALC 0x8DDF
+    #define LAB_SIM 0xFE09
+    #define LAB_SET 0xC65A
+    #define LAB_GLASS 0x9DB9
+    #define LAB_SHINE 0xE75E
+    #define LAB_WHITE 0xFFFF
+    static const int16_t LAB_SIN[91] = {
+      0, 286, 572, 857, 1143, 1428, 1713, 1997, 2280, 2563, 2845, 3126, 3406, 3686, 3964, 4240, 4516, 4790, 5063, 5334,
+      5604, 5872, 6138, 6402, 6664, 6924, 7182, 7438, 7692, 7943, 8192, 8438, 8682, 8923, 9162, 9397, 9630, 9860, 10087,
+      10311, 10531, 10749, 10963, 11174, 11381, 11585, 11786, 11982, 12176, 12365, 12551, 12733, 12911, 13085, 13255,
+      13421, 13583, 13741, 13894, 14044, 14189, 14330, 14466, 14598, 14726, 14849, 14968, 15082, 15191, 15296, 15396,
+      15491, 15582, 15668, 15749, 15826, 15897, 15964, 16026, 16083, 16135, 16182, 16225, 16262, 16294, 16322, 16344,
+      16362, 16374, 16382, 16384};
+
+    typedef struct LabKV {                            // up to LAB_KV keys of 2 letters, values of up to LAB_VLEN characters
+      char key[LAB_KV][3];
+      char val[LAB_KV][LAB_VLEN + 1];
+      int nkv;
+    } LabKV;
+    typedef struct LabState {                         // what the board holds of the screen between frames
+      char kind;                                      // 0: no picture, the d text
+      LabKV kv;
+      char text[2][LAB_TEXT + 2];
+      int ntext;
+      uint16_t dcol;
+      int dlevel;
+      char d1[21], d2[11], d3[21];
+      int tilt, side, prev, havePrev;
+      int64_t ss;
+      int nss;
+      int64_t wins[LAB_WINS];
+      int nwins, wi;
+      int32_t gbuf[LAB_WIN];                          // the last LAB_WIN samples along the long axis, mg
+      int64_t gsum;
+      int gn, gi;
+      char fx[LAB_VLEN + 1];
+      uint32_t fxAt;
+      int32_t burst, burstRate;
+      uint32_t burstAt;
+      int dirty, anim;
+      uint32_t frameUs;                               // how often the drawer draws while a picture moves, us; 0: not known
+      int mm;                                         // the board's own distance, mm; -1: no reading
+      int gasOn, gasN;                                // the gas: its dots, 1/256 px, moved in fixed steps
+      uint32_t gasAt, gasHits;
+      int32_t gx[LAB_GAS_MAX], gy[LAB_GAS_MAX], gvx[LAB_GAS_MAX], gvy[LAB_GAS_MAX];
+    } LabState;
+    typedef struct LabFrame { int x0, y0, S, C, W16, H16; } LabFrame;
+    typedef struct LabPoly { int x[5], y[5], n; } LabPoly;
+
+    // Integer arithmetic: a / b in C truncates; the page spells it lab_idiv. Floor and nearest are spelled out.
+    static int64_t lab_idiv(int64_t a, int64_t b) { return a / b; }
+    static int64_t lab_fdiv(int64_t a, int64_t b) { int64_t q = a / b; if (a % b != 0 && ((a < 0) != (b < 0))) q--; return q; }
+    static int64_t lab_rdiv(int64_t a, int64_t b) { return lab_fdiv(2 * a + b, 2 * b); }
+    static int64_t lab_clamp(int64_t x, int64_t a, int64_t b) { return x < a ? a : x > b ? b : x; }
+    static int lab_sin(int d) {
+      d %= 360; if (d < 0) d += 360;
+      if (d <= 90) return LAB_SIN[d];
+      if (d <= 180) return LAB_SIN[180 - d];
+      if (d <= 270) return -LAB_SIN[d - 180];
+      return -LAB_SIN[360 - d];
+    }
+    static int lab_cos(int d) { return lab_sin(d + 90); }
+    static int64_t lab_isqrt(int64_t n) {
+      if (n <= 0) return 0;
+      int64_t x = 1, y;
+      while (x * x < n) x *= 2;                     // a power of two at or above the root: Newton then only falls
+      y = lab_fdiv(x + lab_fdiv(n, x), 2);
+      while (y < x) { x = y; y = lab_fdiv(x + lab_fdiv(n, x), 2); }
+      return x;
+    }
+    static uint32_t lab_hash(int i) { return (uint32_t)i * 2654435761u; }
+    static int lab_g(int d, int h, int z) { return lab_sin(d) * z - lab_cos(d) * h; }
+    static int lab_angle(int h, int z) {
+      int lo = 0, hi = 180;
+      while (lo < hi) { int mid = (lo + hi + 1) >> 1; if (lab_g(mid, h, z) <= 0) lo = mid; else hi = mid - 1; }
+      if (lo < 180 && -lab_g(lo, h, z) > lab_g(lo + 1, h, z)) lo++;
+      return lo;
+    }
+    static int lab_hex1(char c) {
+      int k = (unsigned char)c;
+      if (k >= 48 && k <= 57) return k - 48;
+      if (k >= 97 && k <= 102) return k - 87;
+      if (k >= 65 && k <= 70) return k - 55;
+      return -1;
+    }
+    static uint16_t lab_rgb565(int32_t rgb) {
+      int r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
+      return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+    }
+    // The one way a liquid's colour (the page's colour, as the engine gives it) becomes a fill on the screen:
+    // see lab_tint in web/boardscreen.js.
+    static uint16_t lab_tint(int32_t rgb) {
+      int r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
+      int mx = r > g ? r : g, mn = r < g ? r : g;
+      if (b > mx) mx = b;
+      if (b < mn) mn = b;
+      if (mx == 0) return 0;
+      int s = mx - mn;
+      return lab_rgb565((int32_t)((lab_idiv(r * s, mx) << 16) | (lab_idiv(g * s, mx) << 8) | lab_idiv(b * s, mx)));
+    }
+
+    static int lab_find(const LabKV *kv, const char *k) {
+      for (int i = 0; i < kv->nkv; i++) if (strcmp(kv->key[i], k) == 0) return i;
+      return -1;
+    }
+    static int32_t lab_num(const LabKV *kv, const char *k, int32_t def) {
+      int i = lab_find(kv, k);
+      if (i < 0) return def;
+      const char *s = kv->val[i];
+      int p = 0, neg = 0, any = 0, dec = -1;
+      int64_t v = 0;
+      if (s[0] == '-') { neg = 1; p = 1; }
+      for (; s[p]; p++) {
+        int c = (unsigned char)s[p];
+        if (c == 46 && dec < 0) { dec = 0; continue; }
+        if (c < 48 || c > 57) return def;
+        any = 1;
+        if (dec < 0) v = v * 10 + (c - 48);
+        else if (dec < 3) { v = v * 10 + (c - 48); dec++; }
+      }
+      if (!any) return def;
+      if (dec < 0) dec = 0;
+      while (dec < 3) { v *= 10; dec++; }
+      if (v > LAB_NUM_MAX) v = LAB_NUM_MAX;
+      return (int32_t)(neg ? 0 - v : v);
+    }
+    static int32_t lab_col(const LabKV *kv, const char *k) {
+      int i = lab_find(kv, k);
+      if (i < 0 || strlen(kv->val[i]) != 6) return -1;
+      int32_t v = 0;
+      for (int j = 0; j < 6; j++) { int h = lab_hex1(kv->val[i][j]); if (h < 0) return -1; v = v * 16 + h; }
+      return v;
+    }
+    static int lab_is(const LabKV *kv, const char *k, const char *want) { int i = lab_find(kv, k); return i >= 0 && strcmp(kv->val[i], want) == 0; }
+    // n characters of s from `from`, at most max, into dst (max + 1 long).
+    static void lab_copy(char *dst, const char *s, int from, int n, int max) { if (n > max) n = max; if (n < 0) n = 0; memcpy(dst, s + from, n); dst[n] = 0; }
+
+    static void lab_text(LabState *st, int r, int g, int b, int level, const char *l1, const char *l2, const char *l3) {
+      st->dcol = lab_rgb565(((r & 255) << 16) | ((g & 255) << 8) | (b & 255));
+      st->dlevel = (int)lab_clamp(level, 0, 99);
+      lab_copy(st->d1, l1, 0, (int)strlen(l1), 20);
+      lab_copy(st->d2, l2, 0, (int)strlen(l2), 10);
+      lab_copy(st->d3, l3, 0, (int)strlen(l3), 20);
+      if (!st->kind) st->dirty = 1;
+    }
+    static void lab_new(LabState *st) {
+      memset(st, 0, sizeof *st);
+      st->side = 1; st->dirty = 1; st->mm = -1;
+    }
+    // How often the drawer draws while a picture moves (see lab_pace in web/boardscreen.js): set from the
+    // tick and the measured drawing time (lab_drawn).
+    static void lab_pace(LabState *st, uint32_t us) { st->frameUs = us; }
+    // Whether things that come every `rate` (a second, in thousandths) can be seen apart: only with at least
+    // two frames between them (sampling). Fewer, and a run of drops is drawn as a stream.
+    static int lab_blur(const LabState *st, int32_t rate) {
+      return st->frameUs > 0 && lab_fdiv(1000000000, rate) < 2 * (int64_t)st->frameUs;
+    }
+    // How many drops of the burst have left the tap by now: drop j leaves at burstAt + j / rate.
+    static int32_t lab_released(const LabState *st, uint32_t now) {
+      if (st->burst <= 0) return 0;
+      int32_t e = (int32_t)(now - st->burstAt);
+      if (e < 0) return 0;
+      if (e >= lab_fdiv((int64_t)(st->burst - 1) * 1000000, st->burstRate)) return st->burst;
+      return (int32_t)lab_fdiv(((int64_t)e + 1) * st->burstRate + 1000000 - 1, 1000000);
+    }
+    static int lab_kv(const char *s, int i, int n, LabKV *into, int stop) {   // (,<key>=<val>)* from s[i]
+      while (i < n && s[i] == ',' && into->nkv < LAB_KV) {
+        int a = ++i, eq = -1;
+        while (i < n && s[i] != ',' && !(stop && s[i] == '|')) { if (s[i] == '=' && eq < 0) eq = i; i++; }
+        if (eq < 0) continue;
+        lab_copy(into->key[into->nkv], s, a, eq - a, 2);
+        lab_copy(into->val[into->nkv], s, eq + 1, i - eq - 1, LAB_VLEN);
+        into->nkv++;
+      }
+      return i;
+    }
+    // One token of the fx line, its letter apart: s is the rest, n characters (not 0-terminated).
+    static void lab_take(LabState *st, char letter, const char *s, int n, uint32_t now) {
+      int i, k;
+      if (letter == 'd') {
+        int p[3] = {0, 0, 0}, np = 0, rgb[3] = {0, 0, 0}, c;
+        char l1[21], l2[11], l3[21];
+        if (n < 9) return;
+        for (i = 8; i < n && np < 3; i++) if (s[i] == '|') p[np++] = i;
+        if (np < 3) return;
+        for (c = 0; c < 3; c++) {
+          int hi = lab_hex1(s[2 * c]), lo = lab_hex1(s[2 * c + 1]);
+          rgb[c] = (hi < 0 ? 0 : hi) * 16 + (lo < 0 ? 0 : lo);
+        }
+        int d6 = (unsigned char)s[6], d7 = (unsigned char)s[7];
+        int level = (d6 >= 48 && d6 <= 57 ? d6 - 48 : 0) * 10 + (d7 >= 48 && d7 <= 57 ? d7 - 48 : 0);
+        lab_copy(l1, s, p[0] + 1, p[1] - p[0] - 1, 20);
+        lab_copy(l2, s, p[1] + 1, p[2] - p[1] - 1, 10);
+        lab_copy(l3, s, p[2] + 1, n - p[2] - 1, 20);
+        lab_text(st, rgb[0], rgb[1], rgb[2], level, l1, l2, l3);
+        return;
+      }
+      if (letter == 'e') {
+        LabKV ev;
+        ev.nkv = 0;
+        i = 0;
+        while (i < n && s[i] != ',') i++;
+        lab_kv(s, i, n, &ev, 0);
+        if (n >= 4 && strncmp(s, "drop", 4) == 0 && (n == 4 || s[4] == ',')) {
+          int32_t nd = (int32_t)lab_idiv(lab_num(&ev, "n", 0), 1000), rate = lab_num(&ev, "r", 0);
+          // A burst that comes while one is still running adds to the drops still to leave the tap.
+          if (nd > 0 && rate > 0) {
+            int32_t sum = st->burst - lab_released(st, now) + nd, most = (int32_t)lab_idiv(LAB_NUM_MAX, 1000);
+            st->burst = sum > most ? most : sum;
+            st->burstRate = rate;
+            st->burstAt = now;
+            st->dirty = 1;
+          }
+        }
+        return;
+      }
+      if (letter != 'g' || n < 1) return;
+      char was = st->kind;
+      st->dirty = 1;
+      if (s[0] == '0') { st->kind = 0; st->kv.nkv = 0; st->ntext = 0; st->fx[0] = 0; return; }
+      st->kind = s[0];
+      if (was != st->kind) st->gasOn = 0;
+      st->kv.nkv = 0; st->ntext = 0;
+      i = lab_kv(s, 1, n, &st->kv, 1);
+      while (i < n && s[i] != '|') i++;
+      while (i < n && s[i] == '|' && st->ntext < 2) {
+        int a = ++i;
+        while (i < n && s[i] != '|') i++;
+        lab_copy(st->text[st->ntext], s, a, i - a, LAB_TEXT + 1);
+        st->ntext++;
+      }
+      k = lab_find(&st->kv, "fx");
+      const char *fx = k < 0 ? "" : st->kv.val[k];
+      if (was != st->kind || strcmp(fx, st->fx) != 0) { lab_copy(st->fx, fx, 0, (int)strlen(fx), LAB_VLEN); st->fxAt = now; }
+    }
+    // The board's own tilt and the side the vessel tips to: see lab_sense in web/boardscreen.js.
+    static void lab_sense(LabState *st, int ax, int ay, int az) {
+      ax = (int)lab_clamp(ax, -4000, 4000); ay = (int)lab_clamp(ay, -4000, 4000); az = (int)lab_clamp(az, -4000, 4000);
+      int a[3] = {ax, ay, az}, tilt = 0, i;
+      if (ax * ax + ay * ay + az * az >= 2500) tilt = lab_angle((int)lab_isqrt(ax * ax + ay * ay), az);
+      int gl = LAB_LONG_SIGN * a[LAB_LONG_AXIS];
+      if (st->havePrev) {
+        int64_t d = gl - st->prev;
+        st->ss += d * d; st->nss++;
+        if (st->nss == LAB_WIN) {
+          st->wins[st->wi] = st->ss; st->wi = (st->wi + 1) % LAB_WINS;
+          if (st->nwins < LAB_WINS) st->nwins++;
+          st->ss = 0; st->nss = 0;
+        }
+      }
+      st->prev = gl; st->havePrev = 1;
+      if (st->gn == LAB_WIN) st->gsum -= st->gbuf[st->gi]; else st->gn++;
+      st->gbuf[st->gi] = gl; st->gsum += gl; st->gi = (st->gi + 1) % LAB_WIN;
+      int side = st->side;
+      if (st->nwins > 0) {
+        int64_t w[LAB_WINS];
+        int j;
+        for (i = 0; i < st->nwins; i++) {
+          for (j = i; j > 0 && w[j - 1] > st->wins[i]; j--) w[j] = w[j - 1];
+          w[j] = st->wins[i];
+        }
+        int64_t rest = w[(st->nwins - 1) >> 1] * 12;
+        if (rest < 2 * LAB_WIN) rest = 2 * LAB_WIN;
+        if (st->gsum * st->gsum * 2 * LAB_WIN * 12 > 9 * (int64_t)st->gn * rest) side = st->gsum > 0 ? 1 : -1;
+      }
+      if (tilt != st->tilt || side != st->side) st->dirty = 1;
+      st->tilt = tilt; st->side = side;
+    }
+
+    static int lab_mx(int m, int x) { return m > 0 ? x : LAB_W - 1 - x; }
+    static void lab_mline(LabGfx *g, int m, int x0, int y0, int x1, int y1, uint16_t c) { g->line(g, lab_mx(m, x0), y0, lab_mx(m, x1), y1, c); }
+    static void lab_mfill(LabGfx *g, int m, int x, int y, int w, int h, uint16_t c) { if (w <= 0 || h <= 0) return; g->fill(g, m > 0 ? x : LAB_W - x - w, y, w, h, c); }
+    static uint16_t lab_kind_color(char k) { return k == 'm' ? LAB_MEASURED : k == 'c' ? LAB_CALC : k == 's' ? LAB_SIM : LAB_SET; }
+    static void lab_draw_lines(LabState *st, LabGfx *g) {
+      for (int i = 0; i < st->ntext; i++) {
+        if (!st->text[i][0]) continue;
+        g->text(g, 0, i == 0 ? 0 : LAB_H - 8, 1, lab_kind_color(st->text[i][0]), st->text[i] + 1);
+      }
+    }
+    static void lab_draw_tilt(LabGfx *g, int x, int y, int tilt) { char b[24]; snprintf(b, sizeof b, "tilt %d deg", tilt); g->text(g, x, y, 1, LAB_MEASURED, b); }
+
+    // The small beaker in the hand and the big beaker under its lip: see web/boardscreen.js.
+    #define LAB_LIPX 96
+    #define LAB_LIPY 34
+    #define LAB_HANDH 36
+    #define LAB_BX0 108
+    #define LAB_BX1 155
+    #define LAB_BTOP 46
+    #define LAB_BBOT 71
+    static void lab_pt(const LabFrame *f, int m, int bx, int by, int out[2]) {
+      int64_t dx = bx - f->W16, dy = by - f->H16;
+      int64_t rx = lab_rdiv(dx * f->C + dy * f->S, 16384), ry = lab_rdiv(-dx * f->S + dy * f->C, 16384);
+      out[0] = lab_mx(m, (int)lab_rdiv(f->x0 * 16 + rx, 16)); out[1] = (int)lab_rdiv(f->y0 * 16 - ry, 16);
+    }
+    static void lab_push(LabPoly *poly, int x, int y) { poly->x[poly->n] = x; poly->y[poly->n] = y; poly->n++; }
+    static void lab_draw_fx(LabState *st, LabGfx *g, int m, uint32_t now, int bl, int32_t bc) {
+      uint32_t age = now - st->fxAt;
+      int top = LAB_BBOT - bl, i, o, x, hot;
+      uint32_t h;
+      if (lab_is(&st->kv, "fx", "fizz") || lab_is(&st->kv, "fx", "explode")) {
+        int nb = lab_is(&st->kv, "fx", "explode") ? 10 : age < 6000 ? 8 : 3;
+        if (bl >= 3) {
+          for (i = 0; i < nb; i++) {
+            h = lab_hash(i + 1);
+            int period = 900 + (int)((h >> 8) % 600), ph = (int)((uint32_t)(age + (h >> 4)) % (uint32_t)period);
+            int y = LAB_BBOT - 2 - (int)lab_fdiv(ph * (bl - 2), period);
+            g->ring(g, lab_mx(m, LAB_BX0 + 3 + (int)(h % 42)), y, 1, LAB_WHITE);
+          }
+        }
+        st->anim = 1;
+      }
+      if (lab_is(&st->kv, "fx", "explode")) {
+        if (age < 1200) {
+          int r = 2 + (int)lab_fdiv(age, 100);
+          g->disc(g, lab_mx(m, (LAB_BX0 + LAB_BX1) >> 1), LAB_BTOP - 6, r, 0xFC60);
+          g->disc(g, lab_mx(m, (LAB_BX0 + LAB_BX1) >> 1), LAB_BTOP - 6, r >> 1, LAB_WHITE);
+        } else if (age < 4200) {
+          for (i = 0; i < 6; i++) {
+            h = lab_hash(i + 7);
+            int rise = (int)lab_fdiv((int64_t)age - 1200, 100);
+            g->disc(g, lab_mx(m, LAB_BX0 + 6 + (int)(h % 36)), LAB_BTOP - 4 - rise - (int)((h >> 8) % 6), 2, 0x8452);
+          }
+        }
+      } else if (lab_is(&st->kv, "fx", "precipitate")) {
+        int k = age < 4000 ? (int)age : 4000;
+        for (i = 0; i < 14 && bl > 1; i++) {
+          h = lab_hash(i + 3);
+          int y0 = top + (int)((h >> 8) % (uint32_t)bl), yy = y0 + (int)lab_fdiv((LAB_BBOT - 1 - y0) * k, 4000);
+          lab_mfill(g, m, LAB_BX0 + 2 + (int)(h % 44), yy, 1, 1, lab_rgb565(bc < 0 ? 0xFFFFFF : bc));
+        }
+        if (age < 4000) st->anim = 1;
+      } else if (lab_is(&st->kv, "fx", "flash")) {
+        if (age < 500) {
+          lab_mline(g, m, LAB_BX0 - 2, LAB_BTOP - 2, LAB_BX1 + 2, LAB_BTOP - 2, LAB_WHITE);
+          lab_mline(g, m, LAB_BX0 - 2, LAB_BTOP - 2, LAB_BX0 - 2, LAB_BBOT, LAB_WHITE);
+          lab_mline(g, m, LAB_BX1 + 2, LAB_BTOP - 2, LAB_BX1 + 2, LAB_BBOT, LAB_WHITE);
+          st->anim = 1;
+        }
+      } else if (lab_is(&st->kv, "fx", "heat") || lab_is(&st->kv, "fx", "cool")) {
+        hot = lab_is(&st->kv, "fx", "heat");
+        for (i = 0; i < 3; i++) {
+          o = (int)((lab_fdiv(age, 150) + i) % 4); x = LAB_BX0 + 10 + i * 14;
+          if (hot) lab_mline(g, m, x, LAB_BTOP - 3 - o, x + 3, LAB_BTOP - 6 - o, 0xF986);
+          else if (bl >= 4) g->ring(g, lab_mx(m, x), top + 2 + o % 2, 1, 0x341F);
+        }
+        st->anim = 1;
+      } else if (lab_is(&st->kv, "fx", "smoke")) {
+        if (age < 4000) {
+          for (i = 0; i < 5; i++) {
+            h = lab_hash(i + 11);
+            g->disc(g, lab_mx(m, LAB_BX0 + 6 + (int)(h % 36)), LAB_BTOP - 4 - (int)(lab_fdiv(age, 120) % 20), 2, 0x8452);
+          }
+          st->anim = 1;
+        }
+      } else if (lab_is(&st->kv, "fx", "glow")) {
+        if (lab_fdiv(age, 400) % 2 == 0 && bl > 0) lab_mline(g, m, LAB_BX0 + 1, top, LAB_BX1 - 1, top, lab_rgb565(bc < 0 ? 0xFFFFFF : bc));
+        st->anim = 1;
+      }
+    }
+    // The hand's beaker in its own frame, in 1/16 px; the liquid's area is conserved as it tips: see
+    // lab_draw_reagents in web/boardscreen.js.
+    static void lab_draw_reagents(LabState *st, LabGfx *g, uint32_t now) {
+      int m = st->side, th = st->tilt > 90 ? 90 : st->tilt, i, P[2] = {0, 0}, Q[2] = {0, 0};
+      int W16 = (int)lab_clamp(lab_rdiv((int64_t)LAB_HANDH * 16 * lab_num(&st->kv, "ha", 0), 1000), 0, LAB_W * 16), W = W16 >> 4;
+      LabFrame f = {LAB_LIPX, LAB_LIPY, lab_sin(th), lab_cos(th), W16, LAB_HANDH * 16};
+      int32_t bc = lab_col(&st->kv, "bc");
+      int bl = (int)lab_rdiv(lab_clamp(lab_num(&st->kv, "bl", 0), 0, 1000) * (LAB_BBOT - LAB_BTOP - 1), 1000);
+      lab_mline(g, m, LAB_BX0, LAB_BTOP, LAB_BX0, LAB_BBOT, LAB_GLASS);
+      lab_mline(g, m, LAB_BX0, LAB_BBOT, LAB_BX1, LAB_BBOT, LAB_GLASS);
+      lab_mline(g, m, LAB_BX1, LAB_BBOT, LAB_BX1, LAB_BTOP, LAB_GLASS);
+      if (bl > 0) {
+        lab_mfill(g, m, LAB_BX0 + 1, LAB_BBOT - bl, LAB_BX1 - LAB_BX0 - 1, bl, bc < 0 ? 0 : lab_tint(bc));
+        lab_mline(g, m, LAB_BX0 + 1, LAB_BBOT - bl, LAB_BX1 - 1, LAB_BBOT - bl, LAB_SHINE);
+      }
+      lab_draw_fx(st, g, m, now, bl, bc);
+      if (W < 4) return;
+      int A[2], B[2], C[2], D[2];
+      lab_pt(&f, m, 0, f.H16, A); lab_pt(&f, m, 0, 0, B); lab_pt(&f, m, f.W16, 0, C); lab_pt(&f, m, f.W16, f.H16, D);
+      int l = (int)lab_clamp(lab_num(&st->kv, "hl", 0), 0, 1000), LH = (int)lab_fdiv(l * f.H16, 1000);
+      LabPoly poly;
+      int s0x = 0, s0y = 0, s1x = 0, s1y = 0, head = 0;
+      poly.n = 0;
+      if (l > 0) {
+        if (f.C == 0) head = LH;
+        else {
+          int half = (int)lab_fdiv(f.W16 * f.S, 2 * f.C), yL = LH - half, yR = LH + half;
+          if (yL >= 0) {
+            lab_push(&poly, 0, 0); lab_push(&poly, f.W16, 0);
+            s0x = 0; s0y = yL;
+            if (yR <= f.H16) { lab_push(&poly, f.W16, yR); s1x = f.W16; s1y = yR; }
+            else {
+              int xc = (f.W16 >> 1) + (int)lab_fdiv((f.H16 - LH) * f.C, f.S);
+              lab_push(&poly, f.W16, f.H16); lab_push(&poly, xc, f.H16);
+              s1x = xc; s1y = f.H16; head = yR - f.H16;
+            }
+            lab_push(&poly, 0, yL);
+          } else {
+            int a = (int)lab_isqrt(lab_fdiv((int64_t)2 * LH * f.W16 * f.C, f.S));
+            if (a > f.W16) a = f.W16;
+            int b = (int)lab_fdiv((int64_t)a * f.S, f.C);
+            lab_push(&poly, f.W16 - a, 0); lab_push(&poly, f.W16, 0);
+            s0x = f.W16 - a; s0y = 0;
+            if (b <= f.H16) { lab_push(&poly, f.W16, b); s1x = f.W16; s1y = b; }
+            else {
+              int xh = f.W16 - a + (int)lab_fdiv(f.H16 * f.C, f.S);
+              lab_push(&poly, f.W16, f.H16); lab_push(&poly, xh, f.H16);
+              s1x = xh; s1y = f.H16; head = b - f.H16;
+            }
+          }
+        }
+      }
+      int32_t hc = lab_col(&st->kv, "hc");
+      int lumps = lab_is(&st->kv, "hm", "lumps");
+      uint16_t liquid = hc < 0 ? 0 : lumps ? lab_rgb565(hc) : lab_tint(hc);
+      if (!lumps && poly.n >= 3) {
+        int p0[2];
+        lab_pt(&f, m, poly.x[0], poly.y[0], p0);
+        for (i = 1; i + 1 < poly.n; i++) {
+          lab_pt(&f, m, poly.x[i], poly.y[i], P); lab_pt(&f, m, poly.x[i + 1], poly.y[i + 1], Q);
+          g->tri(g, p0[0], p0[1], P[0], P[1], Q[0], Q[1], liquid);
+        }
+        lab_pt(&f, m, s0x, s0y, P); lab_pt(&f, m, s1x, s1y, Q);
+        g->line(g, P[0], P[1], Q[0], Q[1], LAB_SHINE);
+      }
+      if (lumps) {
+        int nk = (int)lab_idiv(lab_num(&st->kv, "hn", 0), 1000);
+        for (i = 0; i < nk && i < 9; i++) {
+          lab_pt(&f, m, f.W16 - 48 - (i % 3) * 80, 48 + (int)lab_fdiv(i, 3) * 80, P);
+          g->disc(g, P[0], P[1], 2, liquid);
+        }
+      }
+      int grains = (int)lab_rdiv(lab_clamp(lab_num(&st->kv, "hg", 0), 0, 1000) * 12, 1000);
+      int32_t gc = lab_col(&st->kv, "gc");
+      for (i = 0; i < grains && W > 4; i++) {
+        uint32_t hh = lab_hash(i + 5);
+        lab_pt(&f, m, 32 + (int)(hh % (uint32_t)((W - 4) * 16)), 16 + (int)((hh >> 8) % 32), P);
+        g->fill(g, P[0], P[1], 2, 2, gc < 0 ? LAB_WHITE : lab_rgb565(gc));
+      }
+      g->line(g, A[0], A[1], B[0], B[1], LAB_GLASS);
+      g->line(g, B[0], B[1], C[0], C[1], LAB_GLASS);
+      g->line(g, C[0], C[1], D[0], D[1], LAB_GLASS);
+      // The stream: only while the page's gate is open and the surface is over the lip.
+      if (lab_num(&st->kv, "sg", 0) > 0 && head > 0) {
+        int tx = 120, ty = LAB_BBOT - 1 - bl, thick = (int)lab_clamp(lab_rdiv(2 * head, 3 * 16), 1, 3);
+        int lx = LAB_LIPX, ly = LAB_LIPY;
+        for (int j = 0; j < 8; j++) {
+          int xa = lx + (int)lab_idiv((tx - lx) * j, 8), ya = ly + (int)lab_idiv((ty - ly) * j * j, 64);
+          int xb = lx + (int)lab_idiv((tx - lx) * (j + 1), 8), yb = ly + (int)lab_idiv((ty - ly) * (j + 1) * (j + 1), 64);
+          lab_mline(g, m, xa, ya, xb, yb, LAB_SHINE);
+          for (int t = 1; t <= thick; t++) lab_mline(g, m, xa + t, ya, xb + t, yb, liquid);
+        }
+        st->anim = 1;
+      }
+      lab_draw_tilt(g, 0, LAB_H - 18, st->tilt);
+    }
+
+    // Titration: the burette above a conical flask, drops falling on the board's own clock: see
+    // lab_draw_titration in web/boardscreen.js.
+    #define LAB_TX 77
+    #define LAB_TIP 47
+    #define LAB_FNECK 54
+    #define LAB_FBOT 71
+    #define LAB_FLASK_PX 23
+    #define LAB_FLASK_MM 145
+    #define LAB_G_MM 9807
+    static int lab_fall(uint32_t t) {
+      if (t > 10000) return 1 << 20;
+      return (int)lab_fdiv((int64_t)LAB_G_MM * LAB_FLASK_PX * t * t, (int64_t)2 * LAB_FLASK_MM * 1000000);
+    }
+    static int lab_fx_l(int y) { return LAB_TX - 4 - (int)lab_idiv((y - LAB_FNECK) * 14, LAB_FBOT - LAB_FNECK); }
+    static int lab_fx_r(int y) { return LAB_TX + 4 + (int)lab_idiv((y - LAB_FNECK) * 14, LAB_FBOT - LAB_FNECK); }
+    static void lab_draw_titration(LabState *st, LabGfx *g, uint32_t now) {
+      int32_t tc = lab_col(&st->kv, "tc"), bc = lab_col(&st->kv, "bc"), cc = lab_col(&st->kv, "cc");
+      int i, j, y;
+      uint16_t tcol = tc < 0 ? 0 : lab_tint(tc), drop = LAB_SHINE;
+      int bh = (int)lab_rdiv(lab_clamp(lab_num(&st->kv, "bu", 0), 0, 1000) * 29, 1000);
+      g->line(g, LAB_TX - 3, 10, LAB_TX - 3, 40, LAB_GLASS);
+      g->line(g, LAB_TX + 3, 10, LAB_TX + 3, 40, LAB_GLASS);
+      if (bh > 0) {
+        g->fill(g, LAB_TX - 2, 40 - bh, 5, bh, tcol);
+        g->line(g, LAB_TX - 2, 40 - bh, LAB_TX + 2, 40 - bh, LAB_SHINE);
+      }
+      for (i = 0; i <= 5; i++) g->line(g, LAB_TX - 5, 11 + (int)lab_idiv(i * 28, 5), LAB_TX - 4, 11 + (int)lab_idiv(i * 28, 5), LAB_GLASS);
+      int32_t ta = lab_num(&st->kv, "ta", 0), tb = lab_num(&st->kv, "tb", 1000);
+      int k = tb > 0 ? (int)lab_clamp(lab_fdiv(((int64_t)st->tilt * 1000 - ta) * 1000, tb), 0, 1000) : 0;
+      int ang = (int)lab_idiv(k * 90, 1000);
+      int hx = (int)lab_rdiv(6 * lab_cos(ang), 16384), hy = (int)lab_rdiv(6 * lab_sin(ang), 16384);
+      g->fill(g, LAB_TX - 2, 41, 5, 3, LAB_GLASS);
+      g->line(g, LAB_TX - hx, 42 + hy, LAB_TX + hx, 42 - hy, LAB_MEASURED);
+      g->line(g, LAB_TX, 44, LAB_TX, LAB_TIP - 1, LAB_GLASS);
+      lab_draw_tilt(g, 88, 38, st->tilt);
+      int lh = (int)lab_rdiv(lab_clamp(lab_num(&st->kv, "fl", 0), 0, 1000) * (LAB_FBOT - LAB_FNECK - 1), 1000);
+      int top = LAB_FBOT - 1 - lh;
+      if (lh > 0) {
+        uint16_t c = bc < 0 ? 0 : lab_tint(bc);
+        int xl = lab_fx_l(top) + 1, xr = lab_fx_r(top) - 1, bl = lab_fx_l(LAB_FBOT - 1) + 1, br = lab_fx_r(LAB_FBOT - 1) - 1;
+        g->tri(g, xl, top, xr, top, br, LAB_FBOT - 1, c);
+        g->tri(g, xl, top, br, LAB_FBOT - 1, bl, LAB_FBOT - 1, c);
+        g->line(g, xl, top, xr, top, LAB_SHINE);
+        int cs = (int)lab_clamp(lab_num(&st->kv, "cs", 0), 0, 1000);
+        if (cs > 0 && lh >= 4 && cc >= 0) g->disc(g, LAB_TX, top + 2, 1 + (int)lab_idiv(cs * 3, 1000), lab_tint(cc));
+      }
+      g->line(g, LAB_TX - 4, 48, LAB_TX - 4, LAB_FNECK, LAB_GLASS);
+      g->line(g, LAB_TX + 4, 48, LAB_TX + 4, LAB_FNECK, LAB_GLASS);
+      g->line(g, LAB_TX - 4, LAB_FNECK, lab_fx_l(LAB_FBOT), LAB_FBOT, LAB_GLASS);
+      g->line(g, LAB_TX + 4, LAB_FNECK, lab_fx_r(LAB_FBOT), LAB_FBOT, LAB_GLASS);
+      g->line(g, lab_fx_l(LAB_FBOT), LAB_FBOT, lab_fx_r(LAB_FBOT), LAB_FBOT, LAB_GLASS);
+      int32_t dr = lab_num(&st->kv, "dr", 0);
+      int fallPx = top - LAB_TIP;
+      if (lab_num(&st->kv, "sw", 0) > 0 || (dr > 0 && lab_blur(st, dr))) g->line(g, LAB_TX, LAB_TIP, LAB_TX, top, drop);
+      else if (dr > 0 && fallPx > 0) {
+        int32_t P = (int32_t)lab_fdiv(1000000, dr);
+        if (P < 1) P = 1;
+        uint32_t born = now - now % (uint32_t)P;
+        for (i = 0; i < 16; i++) {
+          y = lab_fall(now - born);
+          if (y >= fallPx) break;
+          g->fill(g, LAB_TX, LAB_TIP + y, 1, 2, drop);
+          if (born < (uint32_t)P) break;
+          born = born - (uint32_t)P;
+        }
+        st->anim = 1;
+      }
+      if (st->burst > 0 && fallPx > 0) {
+        // The drops out of the tap, newest first: each older one is further down, so the first to have
+        // landed ends the run. Seen apart they are drops; too close in time (lab_blur), one stream.
+        int32_t out = lab_released(st, now);
+        int blur = lab_blur(st, st->burstRate), y0 = -1, y1 = -1;
+        for (j = out - 1; j >= 0; j--) {
+          uint32_t at = st->burstAt + (uint32_t)lab_fdiv((int64_t)j * 1000000, st->burstRate);
+          y = lab_fall(now - at);
+          if (y >= fallPx) break;
+          if (y0 < 0) y0 = y;
+          y1 = y;
+          if (!blur) g->fill(g, LAB_TX, LAB_TIP + y, 1, 2, drop);
+        }
+        if (blur && y0 >= 0) g->line(g, LAB_TX, LAB_TIP + y0, LAB_TX, LAB_TIP + (y1 + 1 < fallPx ? y1 + 1 : fallPx), drop);
+        if (out < st->burst || y0 >= 0) st->anim = 1;
+      }
+      if (lab_num(&st->kv, "en", 0) > 0) g->text(g, 136, 10, 1, LAB_WHITE, "END");
+    }
+    // The board's own distance, for the gap, the coil and the piston: see lab_range in web/boardscreen.js.
+    #define LAB_DMIN 20
+    #define LAB_DMAX 4000
+    static void lab_range(LabState *st, int mm) {
+      int d = mm >= LAB_DMIN && mm < LAB_DMAX ? mm : -1;
+      if (d != st->mm && (st->kind == 'P' || st->kind == 'F')) st->dirty = 1;
+      st->mm = d;
+    }
+    static void lab_draw_mm(LabGfx *g, int x, int y, const char *label, int mm) {
+      char s[40];
+      if (mm < 0) snprintf(s, sizeof s, "%sno reading", label); else snprintf(s, sizeof s, "%s%d mm", label, mm);
+      g->fill(g, x, y - 1, 6 * (int)strlen(s) + 1, 10, 0);
+      g->text(g, x + 1, y, 1, LAB_MEASURED, s);
+    }
+    static void lab_head(LabGfx *g, int x, int y, int64_t sx, int64_t sy, uint16_t c) {
+      int64_t n = lab_isqrt(sx * sx + sy * sy);
+      int k;
+      if (n <= 0) return;
+      for (k = -1; k <= 1; k += 2) {
+        int64_t bx = lab_rdiv(-sx * 48, n), by = lab_rdiv(-sy * 48, n);
+        int64_t rx = lab_rdiv(bx * lab_cos(30) - k * by * lab_sin(30), 16384), ry = lab_rdiv(k * bx * lab_sin(30) + by * lab_cos(30), 16384);
+        g->line(g, x, y, x + (int)lab_rdiv(rx, 16), y + (int)lab_rdiv(ry, 16), c);
+      }
+    }
+    static void lab_arrow(LabGfx *g, int x, int y, int len, int dir, uint16_t c) {
+      g->line(g, x, y, x + dir * len, y, c);
+      lab_head(g, x + dir * len, y, dir * 16, 0, c);
+    }
+    static int lab_arrow_x(int x, int len, int dir) { return dir < 0 ? (x < len ? len : x) : (x > LAB_W - 1 - len ? LAB_W - 1 - len : x); }
+    #define LAB_POLE_N 0xF904
+    #define LAB_POLE_S 0xC618
+    #define LAB_FIELD 0x7BEF
+    #define LAB_YELLOW 0xFFE0
+    #define LAB_COPPER 0xDBA6
+    static void lab_bar(LabGfx *g, int xs, int xn, int y, int h) {
+      int lo = xs < xn ? xs : xn, hi = xs < xn ? xn : xs, mid = (lo + hi) >> 1;
+      g->fill(g, lo, y - h, mid - lo, 2 * h, xs < xn ? LAB_POLE_S : LAB_POLE_N);
+      g->fill(g, mid, y - h, hi - mid, 2 * h, xs < xn ? LAB_POLE_N : LAB_POLE_S);
+      if (mid - lo >= 6) {
+        g->text(g, lo + ((mid - lo - 5) >> 1), y - 3, 1, 0, xs < xn ? "S" : "N");
+        g->text(g, mid + ((hi - mid - 5) >> 1), y - 3, 1, 0, xs < xn ? "N" : "S");
+      }
+    }
+
+    // F pair: two bar magnets in the pole model: see lab_draw_pair in web/boardscreen.js.
+    #define LAB_PX0 4
+    #define LAB_PW 152
+    #define LAB_PAXY 34
+    #define LAB_FSTEP 32
+    #define LAB_FSTEPS 100
+    #define LAB_FLINES 8
+    #define LAB_FK ((int64_t)1 << 50)
+    typedef struct LabPoles { int64_t x[4], y[4]; int q[4], n; } LabPoles;
+    static int lab_field(const LabPoles *P, int64_t x, int64_t y, int64_t out[2]) {
+      int64_t bx = 0, by = 0;
+      int i;
+      for (i = 0; i < P->n; i++) {
+        int64_t dx = x - P->x[i], dy = y - P->y[i], r2 = dx * dx + dy * dy;
+        if (r2 < 576) { if (P->q[i] < 0) return i; r2 = 576; }
+        int64_t r3 = r2 * lab_isqrt(r2), inv = lab_fdiv(LAB_FK, r3);
+        bx += P->q[i] * dx * inv; by += P->q[i] * dy * inv;
+      }
+      out[0] = bx; out[1] = by;
+      return -1;
+    }
+    static void lab_trace(LabGfx *g, const LabPoles *P, int64_t x, int64_t y) {
+      int64_t B[2] = {0, 0}, psx = 0, psy = 0;
+      int s;
+      for (s = 0; s < LAB_FSTEPS; s++) {
+        int end = lab_field(P, x, y, B);
+        int64_t bx = B[0], by = B[1];
+        if (end >= 0) { g->line(g, (int)lab_rdiv(x, 16), (int)lab_rdiv(y, 16), (int)lab_rdiv(P->x[end], 16), (int)lab_rdiv(P->y[end], 16), LAB_FIELD); return; }
+        int64_t m = bx < 0 ? -bx : bx, my = by < 0 ? -by : by, sc = 1;
+        if (my > m) m = my;
+        while (m >= 32768 * sc) sc *= 2;
+        bx = lab_fdiv(bx, sc); by = lab_fdiv(by, sc);
+        int64_t mag = lab_isqrt(bx * bx + by * by);
+        if (mag == 0) return;
+        int64_t sx = lab_rdiv(bx * LAB_FSTEP, mag), sy = lab_rdiv(by * LAB_FSTEP, mag);
+        if (s > 0 && sx * psx + sy * psy < 0) return;
+        int64_t nx = x + sx, ny = y + sy;
+        g->line(g, (int)lab_rdiv(x, 16), (int)lab_rdiv(y, 16), (int)lab_rdiv(nx, 16), (int)lab_rdiv(ny, 16), LAB_FIELD);
+        if (s == 6) lab_head(g, (int)lab_rdiv(nx, 16), (int)lab_rdiv(ny, 16), sx, sy, LAB_FIELD);
+        x = nx; y = ny; psx = sx; psy = sy;
+        if (x < -128 || x > 2688 || y < 144 || y > 1136) return;
+      }
+    }
+    static void lab_draw_pair(LabState *st, LabGfx *g) {
+      int64_t ml = lab_num(&st->kv, "ml", 0), fr = lab_num(&st->kv, "fr", 0), D = 2 * ml + fr;
+      int i, j;
+      if (ml <= 0 || fr <= 0) return;
+      int like = lab_num(&st->kv, "lk", 0) > 0;
+      int f = (int)lab_clamp(lab_num(&st->kv, "f", 0), 0, 1000);
+      int64_t len = lab_rdiv(16 * LAB_PW * ml, D), y = LAB_PAXY * 16;
+      LabPoles P = {{LAB_PX0 * 16, LAB_PX0 * 16 + len, 0, 0}, {y, y, y, y}, {-1, 1, 0, 0}, 2};
+      if (st->mm >= 0) {
+        P.x[2] = P.x[1] + lab_rdiv((int64_t)16 * LAB_PW * st->mm * 1000, D); P.x[3] = P.x[2] + len;
+        P.q[2] = like ? 1 : -1; P.q[3] = -P.q[2]; P.n = 4;
+      }
+      for (i = 0; i < P.n; i++) {
+        if (P.q[i] < 0 || P.x[i] > LAB_W * 16) continue;
+        int into = i == 1 || i == 3 ? 180 : 0;
+        for (j = 0; j < LAB_FLINES; j++) {
+          int a = (int)lab_idiv(360 * (2 * j + 1), 2 * LAB_FLINES), off = (a - into + 360) % 360;
+          if (off <= 30 || off >= 330) continue;
+          lab_trace(g, &P, P.x[i] + lab_rdiv(24 * lab_cos(a), 16384), y - lab_rdiv(24 * lab_sin(a), 16384));
+        }
+      }
+      g->fill(g, 0, 0, LAB_W, 9, 0); g->fill(g, 0, LAB_H - 9, LAB_W, 9, 0);
+      int x1 = (int)lab_rdiv(P.x[1], 16);
+      lab_bar(g, LAB_PX0, x1, LAB_PAXY, 4);
+      if (P.n == 4) {
+        int x2 = (int)lab_rdiv(P.x[2], 16), x3 = (int)lab_rdiv(P.x[3], 16);
+        lab_bar(g, like ? x3 : x2, like ? x2 : x3, LAB_PAXY, 4);
+        g->line(g, x1, LAB_PAXY + 8, x2, LAB_PAXY + 8, LAB_MEASURED);
+        g->line(g, x1, LAB_PAXY + 6, x1, LAB_PAXY + 10, LAB_MEASURED);
+        g->line(g, x2, LAB_PAXY + 6, x2, LAB_PAXY + 10, LAB_MEASURED);
+        int al = 2 + (int)lab_rdiv(f * 20, 1000);
+        int ma = (LAB_PX0 + x1) >> 1, mb = (x2 + x3) >> 1, da = like ? -1 : 1;
+        lab_arrow(g, lab_arrow_x(ma, al, da), LAB_PAXY - 8, al, da, LAB_WHITE);
+        if (mb < LAB_W) lab_arrow(g, lab_arrow_x(mb, al, -da), LAB_PAXY - 12, al, -da, LAB_WHITE);
+      }
+      lab_draw_mm(g, 0, 62, "gap ", st->mm);
+    }
+
+    // F coil: the board as a bar magnet facing a coil, lines at equal flux: see lab_draw_coil in web/boardscreen.js.
+    #define LAB_MXC 24
+    #define LAB_CAXY 39
+    #define LAB_CRAD 10
+    #define LAB_FLUXK 6
+    static int64_t lab_flux20(int64_t mm, int64_t a) {
+      int64_t a2 = lab_fdiv(a * a, 1000000);
+      if (a2 <= 0) return 0;
+      int64_t q = lab_fdiv(a2 * 1048576, mm * mm + a2);
+      return lab_fdiv(q * lab_isqrt(q * 1048576), 1048576);
+    }
+    static void lab_draw_coil(LabState *st, LabGfx *g) {
+      int32_t a = lab_num(&st->kv, "ca", 0);
+      int an = (int)lab_idiv(lab_num(&st->kv, "an", 0), 1000), c = lab_cos(an), k, t, h;
+      int ac = c < 0 ? -c : c;
+      int64_t phi = st->mm >= 0 && a > 0 ? lab_flux20(st->mm, a) : 0;
+      for (k = 0; k < LAB_FLUXK; k++) {
+        int64_t L16 = lab_rdiv((int64_t)16 * LAB_CRAD * ac * 2 * LAB_FLUXK, (int64_t)16384 * (2 * k + 1));
+        uint16_t col = (int64_t)(2 * k + 1) * 16384 * 1048576 < (int64_t)2 * LAB_FLUXK * ac * phi ? LAB_YELLOW : LAB_FIELD;
+        for (h = -1; h <= 1; h += 2) {
+          int px = LAB_MXC, py = LAB_CAXY;
+          for (t = 6; t <= 180; t += 6) {
+            int64_t s = lab_sin(t), r16 = lab_rdiv(L16 * s * s, 268435456);
+            int x = LAB_MXC + (int)lab_rdiv(lab_rdiv(r16 * lab_cos(t), 16384), 16), y = LAB_CAXY + h * (int)lab_rdiv(lab_rdiv(r16 * s, 16384), 16);
+            g->line(g, px, py, x, y, col);
+            px = x; py = y;
+          }
+          int ty = LAB_CAXY + h * (int)lab_rdiv(L16, 16);
+          if (L16 > 0 && ty > 9 && ty < LAB_H - 9) lab_head(g, LAB_MXC, ty, c > 0 ? -16 : 16, 0, col);
+        }
+      }
+      g->fill(g, 0, 0, LAB_W, 9, 0); g->fill(g, 0, LAB_H - 9, LAB_W, 9, 0);
+      int ux = lab_cos(an), uy = -lab_sin(an), W[8], e, side;
+      for (side = -1; side <= 1; side += 2) {
+        for (e = 0; e < 4; e++) {
+          int tt = side * ((e == 1 || e == 2) ? 7 : 0), ww = e < 2 ? -3 : 3;
+          W[2 * e] = LAB_MXC + (int)lab_rdiv(tt * ux - ww * uy, 16384); W[2 * e + 1] = LAB_CAXY + (int)lab_rdiv(tt * uy + ww * ux, 16384);
+        }
+        uint16_t pc = side > 0 ? LAB_POLE_N : LAB_POLE_S;
+        g->tri(g, W[0], W[1], W[2], W[3], W[4], W[5], pc);
+        g->tri(g, W[0], W[1], W[4], W[5], W[6], W[7], pc);
+      }
+      if (an == 0 || an == 180) {
+        g->text(g, an == 0 ? LAB_MXC + 1 : LAB_MXC - 6, LAB_CAXY - 3, 1, 0, "N");
+        g->text(g, an == 0 ? LAB_MXC - 6 : LAB_MXC + 1, LAB_CAXY - 3, 1, 0, "S");
+      }
+      if (st->mm >= 0 && a > 0) {
+        int cx = LAB_MXC + (int)lab_rdiv((int64_t)st->mm * 1000 * LAB_CRAD, a);
+        int32_t fc = lab_num(&st->kv, "fc", 0);
+        g->rrect(g, cx - 3, LAB_CAXY - LAB_CRAD - 1, 7, 2 * LAB_CRAD + 3, 2, LAB_COPPER);
+        if (fc != 0) {
+          g->fill(g, cx - 3, LAB_CAXY - LAB_CRAD - 11, 7, 9, 0);
+          g->text(g, cx - 2, LAB_CAXY - LAB_CRAD - 10, 1, fc > 0 ? LAB_POLE_N : LAB_POLE_S, fc > 0 ? "N" : "S");
+        }
+      }
+      int nd = (int)lab_clamp(lab_num(&st->kv, "nd", 0), -1000, 1000), na = 90 - (int)lab_idiv(nd * 60, 1000);
+      g->disc(g, 146, 28, 11, 0);
+      for (k = 30; k <= 150; k += 60) g->line(g, 146 + (int)lab_rdiv(8 * lab_cos(k), 16384), 28 - (int)lab_rdiv(8 * lab_sin(k), 16384),
+                                              146 + (int)lab_rdiv(10 * lab_cos(k), 16384), 28 - (int)lab_rdiv(10 * lab_sin(k), 16384), LAB_GLASS);
+      g->line(g, 140, 29, 152, 29, LAB_GLASS);
+      g->line(g, 146, 28, 146 + (int)lab_rdiv(9 * lab_cos(na), 16384), 28 - (int)lab_rdiv(9 * lab_sin(na), 16384), LAB_WHITE);
+      lab_draw_mm(g, 0, 62, "to coil ", st->mm);
+    }
+
+    // P gas: Boyle's cylinder, its dots moved in fixed steps on the board's clock: see lab_draw_gas in
+    // web/boardscreen.js.
+    #define LAB_GX0 4
+    #define LAB_GY0 11
+    #define LAB_GY1 59
+    #define LAB_GL 120
+    #define LAB_GAS_DT 10
+    #define LAB_GAS_CATCH 50
+    typedef struct LabHits { int32_t y[8]; int n; } LabHits;
+    static int32_t lab_gas_face(LabState *st) {
+      int64_t fr = lab_num(&st->kv, "fr", 0), nr = lab_num(&st->kv, "nr", 0);
+      int i = lab_find(&st->kv, "v");
+      if (i >= 0) return LAB_GX0 * 256 + (int32_t)lab_rdiv((int64_t)LAB_GL * 256 * lab_clamp(lab_num(&st->kv, "v", 1000), 0, 1000), 1000);
+      if (fr <= 0) return (LAB_GX0 + LAB_GL) * 256;
+      int64_t d = (int64_t)(st->mm < 0 ? LAB_DMAX : st->mm) * 1000;
+      d = lab_clamp(d, nr < fr ? nr : fr, fr);
+      return LAB_GX0 * 256 + (int32_t)lab_rdiv((int64_t)LAB_GL * 256 * d, fr);
+    }
+    static void lab_gas_init(LabState *st, int32_t face, int n, uint32_t now) {
+      int64_t spd = lab_rdiv((int64_t)lab_num(&st->kv, "u", 0) * LAB_GL * 256 * LAB_GAS_DT, 1000000);
+      int i;
+      for (i = 0; i < n; i++) {
+        uint32_t h = lab_hash(i + 31);
+        int ang = (int)lab_idiv(360 * (2 * i + 1), 2 * n);
+        st->gx[i] = LAB_GX0 * 256 + (int32_t)(h % (uint32_t)(face - LAB_GX0 * 256 + 1));
+        st->gy[i] = LAB_GY0 * 256 + (int32_t)((h >> 8) % (uint32_t)((LAB_GY1 - LAB_GY0) * 256 + 1));
+        st->gvx[i] = (int32_t)lab_rdiv(spd * lab_cos(ang), 16384); st->gvy[i] = -(int32_t)lab_rdiv(spd * lab_sin(ang), 16384);
+      }
+      st->gasN = n; st->gasAt = now; st->gasOn = 1;
+    }
+    static void lab_gas_step(LabState *st, int32_t face, LabHits *H) {
+      int32_t lo = LAB_GX0 * 256, top = LAB_GY0 * 256, bot = LAB_GY1 * 256;
+      int i;
+      for (i = 0; i < st->gasN; i++) {
+        int32_t x = st->gx[i] + st->gvx[i], y = st->gy[i] + st->gvy[i];
+        if (x > face) {
+          x = 2 * face - x;
+          if (st->gvx[i] > 0) st->gvx[i] = -st->gvx[i];
+          st->gasHits++;
+          if (H->n < 8) H->y[H->n++] = y;
+        }
+        if (x < lo) { x = 2 * lo - x; if (st->gvx[i] < 0) st->gvx[i] = -st->gvx[i]; }
+        if (x > face) x = face;
+        if (y < top) { y = 2 * top - y; st->gvy[i] = -st->gvy[i]; }
+        if (y > bot) { y = 2 * bot - y; st->gvy[i] = -st->gvy[i]; }
+        st->gx[i] = x; st->gy[i] = (int32_t)lab_clamp(y, top, bot);
+      }
+    }
+    static void lab_draw_gas(LabState *st, LabGfx *g, uint32_t now) {
+      int n = (int)lab_clamp(lab_idiv(lab_num(&st->kv, "n", 0), 1000), 0, LAB_GAS_MAX), i, k;
+      int32_t face = lab_gas_face(st);
+      int knob = lab_find(&st->kv, "v") >= 0;
+      uint16_t pc = knob ? LAB_SET : LAB_MEASURED;
+      int32_t dc = lab_col(&st->kv, "c");
+      if (!st->gasOn || n != st->gasN) lab_gas_init(st, face, n, now);
+      uint32_t steps = (now - st->gasAt) / LAB_GAS_DT;
+      LabHits H;
+      H.n = 0;
+      if (steps > LAB_GAS_CATCH) { st->gasAt = st->gasAt + (steps - LAB_GAS_CATCH) * LAB_GAS_DT; steps = LAB_GAS_CATCH; }
+      for (k = 0; k < (int)steps; k++) lab_gas_step(st, face, &H);
+      st->gasAt = st->gasAt + steps * LAB_GAS_DT;
+      int xp = face >> 8;
+      g->line(g, LAB_GX0, LAB_GY0, LAB_GX0 + LAB_GL + 4, LAB_GY0, LAB_GLASS);
+      g->line(g, LAB_GX0, LAB_GY1, LAB_GX0 + LAB_GL + 4, LAB_GY1, LAB_GLASS);
+      g->line(g, LAB_GX0, LAB_GY0, LAB_GX0, LAB_GY1, LAB_GLASS);
+      for (i = 0; i < st->gasN; i++)
+        g->fill(g, (int)lab_clamp(st->gx[i] >> 8, LAB_GX0 + 1, xp - 2), (int)lab_clamp(st->gy[i] >> 8, LAB_GY0 + 1, LAB_GY1 - 2), 2, 2,
+                dc < 0 ? LAB_WHITE : lab_rgb565(dc));
+      g->fill(g, xp, LAB_GY0 + 1, 2, LAB_GY1 - LAB_GY0 - 1, pc);
+      g->line(g, xp + 2, (LAB_GY0 + LAB_GY1) >> 1, LAB_W - 1, (LAB_GY0 + LAB_GY1) >> 1, pc);
+      for (i = 0; i < H.n; i++) g->fill(g, xp - 1, (int)lab_clamp(H.y[i] >> 8, LAB_GY0 + 1, LAB_GY1 - 2), 1, 2, LAB_WHITE);
+      if (!knob) lab_draw_mm(g, 0, 62, "hand ", st->mm);
+      if (st->gasN > 0) st->anim = 1;
+    }
+    static void lab_draw_text(LabState *st, LabGfx *g) {
+      g->rrect(g, 4, 5, 26, 70, 3, LAB_WHITE);
+      int fill = (int)lab_idiv(st->dlevel * 66, 99);
+      if (fill > 0) g->fill(g, 6, 73 - fill, 22, fill, st->dcol);
+      g->text(g, 36, 6, 1, LAB_WHITE, st->d1);
+      if (strlen(st->d2) <= 6) g->text(g, 36, 26, 3, 0xFFE0, st->d2);
+      else g->text(g, 36, 30, 2, 0xFFE0, st->d2);
+      g->text(g, 36, 64, 1, 0x07FF, st->d3);
+    }
+    // One whole frame. A new kind of picture is one more case here (and in web/boardscreen.js).
+    static void lab_frame(LabState *st, uint32_t now, LabGfx *g) {
+      st->anim = 0;
+      g->fill(g, 0, 0, LAB_W, LAB_H, 0);
+      if (st->kind == 'V') {
+        if (lab_is(&st->kv, "m", "t")) lab_draw_titration(st, g, now);
+        else lab_draw_reagents(st, g, now);
+        lab_draw_lines(st, g);
+      } else if (st->kind == 'F') {
+        if (lab_is(&st->kv, "m", "pair")) lab_draw_pair(st, g);
+        else if (lab_is(&st->kv, "m", "coil")) lab_draw_coil(st, g);
+        lab_draw_lines(st, g);
+      } else if (st->kind == 'P') {
+        lab_draw_gas(st, g, now);
+        lab_draw_lines(st, g);
+      } else {
+        lab_draw_text(st, g);
+      }
+      st->dirty = 0;
+    }
+    // lab_draw end
+
+    // lab_board begin
+    // Around the drawer, on the board only (the page's copy draws every page frame instead). Plain C too,
+    // so tests/test_lab.py runs it with the drawer.
+    typedef struct LabSched { uint32_t drawUs; int wait; } LabSched;
+    // Whether this telemetry tick draws: only when something changed or an animation runs, and only once
+    // the last drawing's own time has passed. A drawing (with its push to the panel) that took longer than
+    // a tick makes the board draw every ceil(draw time / tick) ticks: the rate comes from the board's own
+    // measurement, not from a guess.
+    static int lab_due(LabSched *s, const LabState *st) {
+      if (s->wait > 0) { s->wait--; return 0; }
+      return st->dirty || st->anim;
+    }
+    // The drawer is told how often it draws while a picture moves (lab_pace): once a tick, or, after a
+    // drawing longer than a tick, the drawing's own time (the ticks it held up come straight after it)
+    // and then the ticks it waits.
+    static void lab_drawn(LabSched *s, LabState *st, uint32_t us, uint32_t tickUs) {
+      s->drawUs = us;
+      s->wait = tickUs > 0 && us > tickUs ? (int)((us + tickUs - 1) / tickUs) - 1 : 0;
+      uint32_t every = us + (uint32_t)s->wait * tickUs;
+      lab_pace(st, every > tickUs ? every : tickUs);
+    }
+    // The page has gone quiet (closed, unplugged): its picture goes, and the board's own text screen (the
+    // last d text, or the magnet working by itself) shows again.
+    static void lab_silence(LabState *st, int hosted, uint32_t now) {
+      if (!hosted && st->kind) lab_take(st, 'g', "0", 1, now);
+    }
+    // lab_board end
+
+    static LabState lab_st;                           // the screen's state: picture, text, tilt, events
+    static LabSched lab_sched;
+    static void lab_gfx_fill(LabGfx *g, int x, int y, int w, int h, uint16_t c) { (void)g; scr.fillRect(x, y, w, h, c); }
+    static void lab_gfx_line(LabGfx *g, int x0, int y0, int x1, int y1, uint16_t c) { (void)g; scr.drawLine(x0, y0, x1, y1, c); }
+    static void lab_gfx_tri(LabGfx *g, int x0, int y0, int x1, int y1, int x2, int y2, uint16_t c) { (void)g; scr.fillTriangle(x0, y0, x1, y1, x2, y2, c); }
+    static void lab_gfx_disc(LabGfx *g, int x, int y, int r, uint16_t c) { (void)g; scr.fillCircle(x, y, r, c); }
+    static void lab_gfx_ring(LabGfx *g, int x, int y, int r, uint16_t c) { (void)g; scr.drawCircle(x, y, r, c); }
+    static void lab_gfx_rrect(LabGfx *g, int x, int y, int w, int h, int r, uint16_t c) { (void)g; scr.drawRoundRect(x, y, w, h, r, c); }
+    static void lab_gfx_text(LabGfx *g, int x, int y, int size, uint16_t c, const char *s) { (void)g; scr.displayText(s, x, y, size, c); }
+    static LabGfx lab_gfx = {lab_gfx_fill, lab_gfx_line, lab_gfx_tri, lab_gfx_disc, lab_gfx_ring, lab_gfx_rrect, lab_gfx_text};
+    static const unsigned long lab_tick_ms = 33;      // one telemetry line per new distance reading (4 x 4 zones, 30 Hz)
+
+    // The small screen's text, 160 x 80: on the left a vessel filled to `level` (0..99) with a colour; on
+    // the right a title, one big line and a note. Drawn by lab_draw_text on the next tick, unless the page
+    // holds a picture on the screen.
+    static void lab_screen(int r, int g, int b, int level, const char *l1, const char *l2, const char *l3) {
+      lab_text(&lab_st, r, g, b, level, l1, l2, l3);
     }
   setup: |
     // 4 x 4 zones range at 30 Hz, twice the default 8 x 8 (15 Hz): a swing, a push or
@@ -78,6 +972,7 @@ code:
     if (dist_ok) dist.setGridMode(VL53L5CX_Sensor::GRID_4X4);
     led.clear();
     led.show();
+    lab_new(&lab_st);
     lab_screen(0, 0, 0, 0, "Hands-on Lab", "Ready", "Pick an experiment");
   loop: |
     if (b1.wasPressed()) lab_presses[0]++;
@@ -102,12 +997,13 @@ code:
     }
 
     static unsigned long lab_last = 0;
-    if (millis() - lab_last >= 33) {                 // one line per new distance reading
+    if (millis() - lab_last >= lab_tick_ms) {
       lab_last = millis();
       int mm = (int)dist.getMinDistance();
 
       // A pole with no website driving it runs the magnet by itself.
       bool hosted = lab_host_seen && millis() - lab_host_at < 1500;
+      lab_silence(&lab_st, hosted, millis());
       if (lab_mode != 0 && !hosted) {
         float f = 0;                                  // force, 0..1: inverse square of the gap
         // Below 20 mm (the sensor's minimum range) the reading means "covered", not a distance.
@@ -117,29 +1013,45 @@ code:
         int v = (int)(20 + 235 * f);
         if (lab_mode == 1) led.setAll(v, 0, 0); else led.setAll(0, 0, v);
         led.show();
-        static unsigned long lab_drawn = 0;
-        if (millis() - lab_drawn > 250) {
-          lab_drawn = millis();
+        static unsigned long lab_said_at = 0;         // when the magnet's own text screen was last written
+        if (millis() - lab_said_at > 250) {
+          lab_said_at = millis();
+          char pct[8];
+          snprintf(pct, sizeof pct, "%d%%", (int)(f * 100));
           lab_screen(lab_mode == 1 ? 255 : 0, 0, lab_mode == 1 ? 0 : 255, (int)(f * 99),
-                     lab_mode == 1 ? "Magnet: north pole" : "Magnet: south pole",
-                     String((int)(f * 100)) + "%", "push, nearer = harder");
+                     lab_mode == 1 ? "Magnet: north pole" : "Magnet: south pole", pct, "push, nearer = harder");
         }
       }
 
       // Telemetry, 30 Hz, one line: key "s", value =
       // [dist_mm, ax, ay, az (g), gx, gy, gz (deg/s), knob, down_mask,
-      //  presses1, presses2, pressesKnob, magnet_mode, millis]
+      //  presses1, presses2, pressesKnob, magnet_mode, millis, draw_us]
       // millis is the board's own clock (unsigned 32-bit, wraps after 49.7 days): the page times
-      // swings and falls with it, and tells a replayed backlog from live lines.
+      // swings and falls with it, and tells a replayed backlog from live lines. draw_us is how long
+      // the last drawing of the small screen took, with its push to the panel (0 before the first).
       int mask = (b1.isPressed() ? 1 : 0) | (b2.isPressed() ? 2 : 0) | (knob.isPressed() ? 4 : 0);
+      // The acceleration in whole mg, so the line and the board's own drawing read the same numbers.
+      int ax = (int)lroundf(imu.readAccelX() * 1000), ay = (int)lroundf(imu.readAccelY() * 1000), az = (int)lroundf(imu.readAccelZ() * 1000);
       Serial.printf(
         "{\"type\":\"event\",\"payload\":{\"event_type\":\"sensor\",\"key\":\"s\",\"value\":"
-        "[%d,%.3f,%.3f,%.3f,%.1f,%.1f,%.1f,%ld,%d,%u,%u,%u,%d,%lu]}}\n",
-        mm,
-        imu.readAccelX(), imu.readAccelY(), imu.readAccelZ(),
+        "[%d,%.3f,%.3f,%.3f,%.1f,%.1f,%.1f,%ld,%d,%u,%u,%u,%d,%lu,%lu]}}\n",
+        mm, ax / 1000.0, ay / 1000.0, az / 1000.0,
         imu.readGyroX(), imu.readGyroY(), imu.readGyroZ(),
         (long)knob.getPosition(), mask,
-        lab_presses[0], lab_presses[1], lab_presses[2], (int)lab_mode, (unsigned long)millis());
+        lab_presses[0], lab_presses[1], lab_presses[2], (int)lab_mode, (unsigned long)millis(),
+        (unsigned long)lab_sched.drawUs);
+
+      // The small screen, after the telemetry line so a slow drawing never delays it: the board's own
+      // tilt from the same sample the line carries (in mg, as the page's copy reads it) and its own
+      // distance (the gap, the coil, the piston), then a drawing if one is due.
+      lab_sense(&lab_st, ax, ay, az);
+      lab_range(&lab_st, mm);
+      if (lab_due(&lab_sched, &lab_st)) {
+        unsigned long t0 = micros();
+        lab_frame(&lab_st, (uint32_t)millis(), &lab_gfx);
+        scr.display();
+        lab_drawn(&lab_sched, &lab_st, (uint32_t)(micros() - t0), lab_tick_ms * 1000);
+      }
     }
 
     // The depth picture (fx token z1): a second line, key "z", value = the 64 zone distances
@@ -182,9 +1094,14 @@ code:
     //   p<54 hex>    the 9 pixels, RRGGBB each    t<hz>,<ms>  tone (hz < 20 = stop)
     //   m<speed>     motor, -255..255             r<RRGGBB>   knob ring colour
     //   b<n><RRGGBB> light of button n (1-2)      v<0..1>     speaker volume
-    //   d<RRGGBB><LL>|<title>|<big line>|<note>   the small screen: vessel colour,
+    //   d<RRGGBB><LL>|<title>|<big line>|<note>   the small screen's text: vessel colour,
     //                vessel level 00..99, three lines of plain text (no ; or |)
+    //   g<K>(,<key>=<val>)*(|<k><text>){0,2}      a picture of kind K held on the small screen
+    //                (V vessel, F field, P gas); g0: none, the text again. The board draws it with its own
+    //                tilt, distance and clock.
+    //   e<name>(,<key>=<val>)*                    a one-shot event the picture animates (edrop,n=,r=)
     //   z1 / z0      the depth picture on (8 x 8 zones, 15 Hz, a "z" line when it changes) / off (4 x 4, 30 Hz)
+    // d, g and e are read in place, as characters: no String is made for them.
     if (atech_action == "fx") {
       lab_host_at = millis();
       lab_host_seen = true;
@@ -194,6 +1111,11 @@ code:
         char c = v[i++];
         int j = v.indexOf(';', i);
         if (j < 0) j = n;
+        if (c == 'd' || c == 'g' || c == 'e') {
+          lab_take(&lab_st, c, v.c_str() + i, j - i, (uint32_t)millis());
+          i = j + 1;
+          continue;
+        }
         String a = v.substring(i, j);
         if (c == 'p' && a.length() >= 54) {
           for (int k = 0; k < 9; k++)
@@ -221,11 +1143,6 @@ code:
           }
         } else if (c == 'v') {
           spk.setVolume(constrain(a.toFloat(), 0.0f, 1.0f));
-        } else if (c == 'd' && a.length() >= 9) {
-          int p1 = a.indexOf('|', 8), p2 = p1 < 0 ? -1 : a.indexOf('|', p1 + 1), p3 = p2 < 0 ? -1 : a.indexOf('|', p2 + 1);
-          if (p1 >= 0 && p2 >= 0 && p3 >= 0)
-            lab_screen(lab_byte(a, 0), lab_byte(a, 2), lab_byte(a, 4), a.substring(6, 8).toInt(),
-                       a.substring(p1 + 1, p2), a.substring(p2 + 1, p3), a.substring(p3 + 1));
         }
         i = j + 1;
       }

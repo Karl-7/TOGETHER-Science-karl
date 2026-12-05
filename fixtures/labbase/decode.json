@@ -1512,5 +1512,262 @@
     }
    ]
   ]
+ },
+ {
+  "name": "15 fields: the board's drawing time last, acceleration in whole mg (as g)",
+  "lines": [
+   {
+    "key": "s",
+    "value": [
+     250,
+     0.012,
+     -0.5,
+     0.866,
+     1.5,
+     -2.0,
+     0.5,
+     3,
+     0,
+     0,
+     0,
+     0,
+     0,
+     5000,
+     5120
+    ]
+   },
+   {
+    "key": "s",
+    "value": [
+     250,
+     0.012,
+     -0.5,
+     0.866,
+     0,
+     0,
+     0,
+     3,
+     1,
+     1,
+     0,
+     0,
+     0,
+     5033,
+     0
+    ]
+   },
+   {
+    "key": "s",
+    "value": [
+     250,
+     0.012,
+     -0.5,
+     0.866,
+     0,
+     0,
+     0,
+     3,
+     1,
+     1,
+     0,
+     0,
+     0,
+     5066,
+     0,
+     7
+    ]
+   }
+  ],
+  "expect": [
+   [
+    {
+     "channel": "labbase.raw",
+     "value": [
+      250,
+      0.012,
+      -0.5,
+      0.866,
+      1.5,
+      -2.0,
+      0.5,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5000,
+      5120
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 5.0
+    },
+    {
+     "channel": "tof.min_distance",
+     "value": 250,
+     "quality": [
+      "ok"
+     ],
+     "t": 5.0
+    },
+    {
+     "channel": "imu.accel",
+     "value": [
+      0.012,
+      -0.5,
+      0.866
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 5.0
+    },
+    {
+     "channel": "imu.gyro",
+     "value": [
+      1.5,
+      -2.0,
+      0.5
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 5.0
+    },
+    {
+     "channel": "imu.pitch",
+     "value": 0.6875314790461079,
+     "quality": [
+      "ok"
+     ],
+     "t": 5.0
+    },
+    {
+     "channel": "imu.roll",
+     "value": -30.000727780827372,
+     "quality": [
+      "ok"
+     ],
+     "t": 5.0
+    },
+    {
+     "channel": "imu.tilt",
+     "value": 30.00787156514118,
+     "quality": [
+      "ok"
+     ],
+     "t": 5.0
+    },
+    {
+     "channel": "knob.position",
+     "value": 3,
+     "quality": [
+      "ok"
+     ],
+     "t": 5.0
+    },
+    {
+     "channel": "button.pressed",
+     "value": 0,
+     "quality": [
+      "ok"
+     ],
+     "t": 5.0
+    }
+   ],
+   [
+    {
+     "channel": "labbase.raw",
+     "value": [
+      250,
+      0.012,
+      -0.5,
+      0.866,
+      0,
+      0,
+      0,
+      3,
+      1,
+      1,
+      0,
+      0,
+      0,
+      5033,
+      0
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 5.033
+    },
+    {
+     "channel": "tof.min_distance",
+     "value": 250,
+     "quality": [
+      "ok"
+     ],
+     "t": 5.033
+    },
+    {
+     "channel": "imu.accel",
+     "value": [
+      0.012,
+      -0.5,
+      0.866
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 5.033
+    },
+    {
+     "channel": "imu.gyro",
+     "value": [
+      0,
+      0,
+      0
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 5.033
+    },
+    {
+     "channel": "imu.pitch",
+     "value": 0.6875314790461079,
+     "quality": [
+      "ok"
+     ],
+     "t": 5.033
+    },
+    {
+     "channel": "imu.roll",
+     "value": -30.000727780827372,
+     "quality": [
+      "ok"
+     ],
+     "t": 5.033
+    },
+    {
+     "channel": "imu.tilt",
+     "value": 30.00787156514118,
+     "quality": [
+      "ok"
+     ],
+     "t": 5.033
+    },
+    {
+     "channel": "button.pressed",
+     "value": 1,
+     "quality": [
+      "ok"
+     ],
+     "t": 5.033
+    }
+   ],
+   []
+  ]
  }
 ]

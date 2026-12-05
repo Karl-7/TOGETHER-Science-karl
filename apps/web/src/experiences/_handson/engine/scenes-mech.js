@@ -65,11 +65,10 @@
   K.force_field = function (g, W, H, s, t, O) {
     var p = s.p, I = s.I, f = 0, d, rep = p.kind !== 'magnet_attract' && p.kind !== 'gravity' && p.kind !== 'electric';
     if (I.dist != null) {
-      d = clamp(I.dist, p.near_mm, p.far_mm);
+      d = Math.max(I.dist, p.near_mm);                  // the engine's rule (engine.js force_field): no end at far_mm
       if (p.law === 'linear') f = 1 - (d - p.near_mm) / ((p.far_mm - p.near_mm) || 1);
       else if (p.law === 'inverse') f = p.near_mm / d;
       else f = Math.pow(p.near_mm / d, 2);
-      if (I.dist >= p.far_mm) f = 0;
     }
     if (!s.on) f = 0;
     f = clamp(f, 0, 1);

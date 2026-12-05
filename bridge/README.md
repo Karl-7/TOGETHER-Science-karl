@@ -136,13 +136,13 @@ Build output: `firmware\stream-tof\build\.pio\build\esp32-s3-devkitc-1\firmware.
 .venv-atech\Scripts\python bridge\bridge.py --port COM5 --board 14port --firmware-name labbase --firmware-version 0.1.0
 ```
 
-Its `"s"` line (30 Hz, 14 numbers) becomes these samples, timed by the board clock (`device-monotonic`, seconds; the last number is `millis`):
+Its `"s"` line (30 Hz, 15 numbers; 14 from firmware before the board drew its own screen) becomes these samples, timed by the board clock (`device-monotonic`, seconds; the 14th number is `millis`, the 15th the board's last drawing time of its screen in µs):
 
 | Channel | Value | Emitted |
 |---|---|---|
-| `labbase.raw` | the 14 numbers as sent | every line |
+| `labbase.raw` | the numbers as sent | every line |
 | `tof.min_distance` | mm; 32767 with `out-of-range` and `invalid` when the board reports nothing in range (32767 or 0) | every line |
-| `imu.accel`, `imu.gyro` | `[x, y, z]` in g and deg/s | every line |
+| `imu.accel`, `imu.gyro` | `[x, y, z]` in g (rounded by the board to whole mg) and deg/s | every line |
 | `imu.pitch`, `imu.roll`, `imu.tilt` | degrees from the accelerometer, as the SDK driver computes them (`atan2(ax, hypot(ay, az))`, `atan2(ay, az)`, `acos(az/\|a\|)`); left out when the acceleration is exactly zero | every line |
 | `imu.shake` | 1 when \|a\| departs more than 0.8 g from 1 g, at most every 300 ms (the registry definition) | on a shake |
 | `knob.position` | the knob count | on a change and on the first line |
@@ -151,7 +151,7 @@ Its `"s"` line (30 Hz, 14 numbers) becomes these samples, timed by the board clo
 
 A repeated `millis` is dropped; a `millis` that goes back means the board restarted (`clock-regression`, events start again); a jump back of more than half the 32-bit range is a wrap and is unwrapped. The `"z"` line (only while the depth picture is on) becomes `tof.zones`, an 8x8 grid with `null` for zones with no reading, timed by the latest `"s"` line. Button 2 appears only in `labbase.raw`.
 
-`fx` tokens (`firmware/labbase/README.md`): `z0`/`z1`, `p` + 54 hex, `m` -255..255, `t<hz>,<ms>`, `v` 0..1, `r` + 6 hex, `b1`/`b2` + 6 hex, `d<6 hex><2 digits>|title(20)|big(10)|note(20)` with printable ASCII except `; | " \`. The browser's Web Serial path checks the same grammar (`fxError` in `packages/runtime/src/labbase.ts`) and writes the frames itself when no bridge is open. Both decoders and both validators are tested against `fixtures/labbase/*.json`.
+`fx` tokens (`firmware/labbase/README.md`): `z0`/`z1`, `p` + 54 hex, `m` -255..255, `t<hz>,<ms>`, `v` 0..1, `r` + 6 hex, `b1`/`b2` + 6 hex, `d<6 hex><2 digits>|title(20)|big(10)|note(20)` with printable ASCII except `; | " \`, the board screen's picture `g0` or `g<K>(,<key>=<value>)*(|<m|c|s|u><text>){0,2}` (kind A-Z, up to 24 keys of 1-2 letters, values of at most 12 characters: a number with up to 3 decimals, a word a-z or 6 hex digits; text up to 26) and its events `e<name>(,<key>=<value>)*`. A value is at most 4070 characters, so that its action line fits the firmware's 4096-character line. While the board has not acknowledged a frame the next ones are merged: the newest token of each kind wins, every event is kept in order (the oldest dropped first if they would not fit one line). The browser's Web Serial path checks the same grammar (`fxError` in `packages/runtime/src/labbase.ts`) and writes the frames itself when no bridge is open. Both decoders and both validators are tested against `fixtures/labbase/*.json`.
 
 ## Tests
 

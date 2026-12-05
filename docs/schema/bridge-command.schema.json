@@ -120,7 +120,7 @@
         },
         "value": {
           "type": "string",
-          "maxLength": 400
+          "maxLength": 4070
         }
       },
       "required": [

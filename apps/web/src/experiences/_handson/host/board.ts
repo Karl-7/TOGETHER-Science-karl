@@ -1,11 +1,11 @@
 // What the page knows about the board, ported from the lab's app.js (`board`, `newLink`, `silentAfter`, `onLine`,
-// `watchBoard`). The lab read JSON lines from Web Serial; here the same 14-number "s" array arrives as kit samples
+// `watchBoard`). The lab read JSON lines from Web Serial; here the same "s" array arrives as kit samples
 // on channel `labbase.raw`, and the depth picture on `tof.zones`. Flow control (the lab's ack/busy) is downstream.
 //
 import type { Sample } from '@together/protocol';
 
-// The "s" array: [dist_mm, ax, ay, az (g), gx, gy, gz (deg/s), knob, down_mask, presses1, presses2, pressesKnob,
-// magnet_mode, millis].
+// The "s" array: [dist_mm, ax, ay, az (g, in whole mg), gx, gy, gz (deg/s), knob, down_mask, presses1, presses2,
+// pressesKnob, magnet_mode, millis, draw_us]; firmware from before the board drew its own screen sends no draw_us.
 
 const UINT32 = 4294967296;
 /** Intervals kept to learn the usual one (app.js GAP_HISTORY). */

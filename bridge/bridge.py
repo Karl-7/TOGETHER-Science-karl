@@ -51,8 +51,11 @@ STALE_AFTER_S = 3.0
 LABBASE = "labbase"  # the registry id of firmware/labbase, a composite of other registry modules
 LABBASE_RAW = "labbase.raw"
 LABBASE_ZONES_KEY = "z"  # firmware/labbase sends the depth picture under this key (see firmware/labbase/README.md)
-LABBASE_FIELDS = 14  # numbers in one "s" line
-FX_MAX_CHARS = 400  # BridgeCommand fx value, packages/protocol
+LABBASE_FIELDS = 15  # numbers in one "s" line; the 15th is the board's last drawing time of its screen (draw_us)
+LABBASE_FIELDS_NO_DRAW = 14  # firmware from before the board drew its own screen sends no draw_us
+FIRMWARE_LINE_MAX = 4096  # the longest line the firmware reads, it cuts the rest (Atech SDK main.cpp, atechPollAction)
+# The longest fx value whose action line, {"action":"fx","value":"..."}, fits that line (BridgeCommand fx).
+FX_MAX_CHARS = FIRMWARE_LINE_MAX - len(json.dumps({"action": "fx", "value": ""}, separators=(",", ":")))
 FX_ACK_TIMEOUT_S = 0.3  # the Hands-on Lab page waits this long for an ack before sending the next frame
 
 log = logging.getLogger("bridge")
@@ -453,7 +456,8 @@ class LabbaseDecoder:
 
     def decode_sensor(self, v: Any, no_reading_mm: int) -> list[LabbaseOut]:
         """One "s" line -> values. `no_reading_mm` is the registry's out-of-range sentinel."""
-        if not isinstance(v, list) or len(v) != LABBASE_FIELDS or not all(_is_number(x) for x in v):
+        if (not isinstance(v, list) or len(v) not in (LABBASE_FIELDS, LABBASE_FIELDS_NO_DRAW)
+                or not all(_is_number(x) for x in v)):
             return []
         ms = int(v[13])
         quality: list[str] = []
@@ -532,6 +536,35 @@ _FX_TOKEN = {  # token letter -> (argument pattern, what it is), from the firmwa
           "d, 6 hex digits, 2 digit level, then |title(20)|big(10)|note(20)"),
 }
 
+# The board screen's picture (g) and events (e), as boardscreen.js encode / encodeEvent write them and
+# the firmware's lab_take reads them: values are a number with up to 3 decimals, a word a-z or a colour
+# (6 hex digits), at most LAB_VLEN = 12 characters; keys of 1-2 letters, at most LAB_KV = 24 of them; up
+# to two text lines of a kind letter and LAB_TEXT = 26 characters (project.yaml).
+_SCREEN_VLEN = 12
+_SCREEN_KV = 24
+_SCREEN_LINE = r"[mcsu]" + _TEXT + r"{0,26}"
+_SCREEN_KEY_VALUE = r"[a-z]{1,2}=(-?[0-9]+(\.[0-9]{1,3})?|[0-9a-z]+)"
+_SCREEN_SPEC = {
+    "g": (r"[A-Z]", "g0, or g, a kind letter A-Z, ,key=value (up to 24) and up to two |<m|c|s|u><text(26)>"),
+    "e": (r"[a-z]+", "e, a name a-z and ,key=value (up to 24)"),
+}
+
+
+def _screen_error(tok: str) -> Optional[str]:
+    """Why a g or e token is not one the board reads, or None."""
+    if tok == "g0":
+        return None
+    head, *lines = tok[1:].split("|")
+    name, *kvs = head.split(",")
+    name_pattern, spec = _SCREEN_SPEC[tok[0]]
+    if (re.fullmatch(name_pattern, name) is None or len(lines) > (2 if tok[0] == "g" else 0)
+            or len(kvs) > _SCREEN_KV
+            or not all(re.fullmatch(_SCREEN_LINE, ln) for ln in lines)
+            or not all(re.fullmatch(_SCREEN_KEY_VALUE, kv) for kv in kvs)):
+        return f"fx token {tok[:12]!r} must be {spec}"
+    long = next((kv for kv in kvs if len(kv) - kv.index("=") - 1 > _SCREEN_VLEN), None)
+    return f"fx token {tok[:12]!r}: {long!r} is longer than the board keeps ({_SCREEN_VLEN})" if long else None
+
 
 def fx_error(value: Any) -> Optional[str]:
     """Why this fx string is not allowed, or None. The grammar is the firmware's fx handler
@@ -541,9 +574,14 @@ def fx_error(value: Any) -> Optional[str]:
     if len(value) > FX_MAX_CHARS:
         return f"fx is longer than {FX_MAX_CHARS} characters"
     for tok in value.split(";"):
+        if tok[:1] in ("g", "e"):
+            err = _screen_error(tok)
+            if err:
+                return err
+            continue
         spec = _FX_TOKEN.get(tok[:1])
         if spec is None:
-            return f"fx token {tok[:12]!r} is not one of z p m t v r b d"
+            return f"fx token {tok[:12]!r} is not one of z p m t v r b d g e"
         if re.fullmatch(spec[0], tok[1:]) is None:
             return f"fx token {tok[:12]!r} must be {spec[1]}"
         if tok[0] == "m" and abs(int(tok[1:])) > 255:
@@ -553,14 +591,24 @@ def fx_error(value: Any) -> Optional[str]:
 
 def fx_merge(pending: Optional[str], new: str) -> str:
     """Two frames that both wait for the board become one: the newest token of each kind wins
-    (kind = the letter, plus the button number), so a token meant for something else is not lost."""
+    (kind = the letter, plus the button number), so a token meant for something else is not lost.
+    Events (e) are one-shot: every one is kept, in order; if the merged frame would not fit one line,
+    the oldest events go first (as the Hands-on Lab page's queue)."""
     def kind(tok: str) -> str:
         return tok[:2] if tok[0] == "b" else tok[0]
     merged: dict[str, str] = {}
+    events: list[str] = []
     for tok in ((pending or "").split(";") if pending else []) + new.split(";"):
+        if tok[0] == "e":
+            events.append(tok)
+            continue
         merged.pop(kind(tok), None)
         merged[kind(tok)] = tok
-    return ";".join(merged.values())
+    state = list(merged.values())
+    size = len(";".join(state + events))
+    while events and size > FX_MAX_CHARS:
+        size -= len(events.pop(0)) + 1
+    return ";".join(state + events)
 
 
 # ------------------------------------------------------------------------------------------

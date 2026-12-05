@@ -5,15 +5,16 @@ import { CATALOG, planById } from '../presets';
 import { BoardLink, OLD_FIRMWARE, SILENT, ingestSamples, silentAfter } from './board';
 import { newSim, rawInputs, SLIDERS } from './inputs';
 
-/** One labbase "s" line as the bridge delivers it. */
-function line(millis: number, o: { dist?: number; knob?: number; mask?: number; presses?: [number, number, number] } = {}): Sample {
+/** One labbase "s" line as the bridge delivers it: 15 numbers, the last the board's drawing time (null: older firmware). */
+function line(millis: number, o: { dist?: number; knob?: number; mask?: number; presses?: [number, number, number]; drawUs?: number | null } = {}): Sample {
   const p = o.presses ?? [0, 0, 0];
+  const draw = o.drawUs === null ? [] : [o.drawUs ?? 5120];
   return {
     stationId: 'test',
     channelId: 'labbase.raw',
     t: millis / 1000,
     clockDomain: 'device-monotonic',
-    value: [o.dist ?? 300, 0, 0, 1, 0, 0, 0, o.knob ?? 0, o.mask ?? 0, p[0], p[1], p[2], 0, millis],
+    value: [o.dist ?? 300, 0, 0, 1, 0, 0, 0, o.knob ?? 0, o.mask ?? 0, p[0], p[1], p[2], 0, millis, ...draw],
     unit: '',
     source: 'physical-live',
     quality: ['ok'],
@@ -48,6 +49,16 @@ describe('labbase.raw samples become the lab page frame', () => {
     ingestSamples(board, [line(1150)], 5.06);
     expect(board.live()).toBe(true);
     expect(board.last?.dev).toBeCloseTo(0.15, 9);
+  });
+
+  it("takes the board's drawing time as a 15th field, and lines without it from older firmware", () => {
+    for (const drawUs of [5120, null]) {
+      const { board, h, t } = liveBoard(33, 4, { dist: 222, drawUs });
+      ingestSamples(board, [line(t + 33, { dist: 333, drawUs })], ((t + 33) / 1000) * 1.001);
+      expect(board.live()).toBe(true);
+      expect(board.last!.dist).toBe(333);
+      expect(h.notice.mock.calls.filter(([n]) => n)).toEqual([]);
+    }
   });
 
   it('ignores a line seen twice', () => {

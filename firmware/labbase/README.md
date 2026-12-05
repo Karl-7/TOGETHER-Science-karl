@@ -1,6 +1,6 @@
 # labbase firmware
 
-The firmware of the Hands-on Lab's Big Kit (14-port board), copied unchanged from the Hands-on Lab.
+The firmware of the Hands-on Lab's Big Kit (14-port board), copied unchanged from the Hands-on Lab (lab commit `5542877`).
 It is flashed once; afterwards the app drives the board over USB and experiments need no re-flash.
 
 **Status: documented-untested.** Nothing here has been built or run on a board by this repository.
@@ -30,9 +30,10 @@ atech upload firmware\labbase     # flashes the board on USB
 
 ## What it sends (30 Hz, NDJSON)
 
-Key `"s"`: `[dist_mm, ax, ay, az (g), gx, gy, gz (deg/s), knob, down_mask, presses1, presses2, pressesKnob, magnet_mode, millis]`.
+Key `"s"`: `[dist_mm, ax, ay, az (g), gx, gy, gz (deg/s), knob, down_mask, presses1, presses2, pressesKnob, magnet_mode, millis, draw_us]`.
 `down_mask` bit 0 = button 1, bit 1 = button 2, bit 2 = knob push. `dist_mm` is 32767 when nothing is in range.
-`millis` is the board clock (unsigned 32 bit).
+The acceleration is rounded to whole mg (sent as g with 3 decimals), so the line and the board's own drawing read the same numbers.
+`millis` is the board clock (unsigned 32 bit). `draw_us` is how long the last drawing of the small screen took, with its push to the panel (0 before the first).
 
 Key `"z"`, only while the depth picture is on (`z1`): 64 zone distances in mm, `row * 8 + col`, 0 = no reading.
 
@@ -49,8 +50,10 @@ One action, `{"action":"fx","value":"<tokens>"}`, tokens separated by `;`:
 | `v<0..1>` | speaker volume |
 | `r<RRGGBB>` | knob ring colour |
 | `b1<RRGGBB>` / `b2<RRGGBB>` | button lights |
-| `d<RRGGBB><LL>\|<title>\|<big>\|<note>` | small screen: vessel colour, level `00`..`99`, texts of at most 20, 10 and 20 characters (printable ASCII without `; \| " \`) |
+| `d<RRGGBB><LL>\|<title>\|<big>\|<note>` | small screen text: vessel colour, level `00`..`99`, texts of at most 20, 10 and 20 characters (printable ASCII without `; \| " \`) |
+| `g<K>(,<key>=<val>)*(\|<k><text>){0,2}` | a picture of kind `K` held on the small screen (`V` vessel, `F` field, `P` gas), drawn by the board with its own tilt, distance and clock; up to 24 keys of 1-2 letters, values of at most 12 characters, up to two lines of a kind letter (`m c s u`) and 26 characters; `g0`: no picture, the text again |
+| `e<name>(,<key>=<val>)*` | a one-shot event the picture animates (`edrop,n=,r=`) |
 
-The board acknowledges each action; wait for the ack before sending the next. The bridge and the
+An action line is at most 4096 characters (the SDK's line buffer), so a value is at most 4070. The board acknowledges each action; wait for the ack before sending the next. The board drops a held picture when no action has come for 1.5 s (the page gone); the page sends a still picture again every 0.5 s. The bridge and the
 browser (Web Serial) both check tokens against this grammar before writing. Holding the knob for 2 s
 steps the standalone magnet mode (off, north, south) with no computer attached.
