@@ -41,7 +41,7 @@
         },
         {
           "key": "Permissions-Policy",
-          "value": "serial=(self), usb=(), hid=(), camera=(), microphone=(), geolocation=(), payment=()"
+          "value": "serial=(self), usb=(), hid=(), camera=(), microphone=(self), geolocation=(), payment=()"
         },
         {
           "key": "X-Content-Type-Options",
