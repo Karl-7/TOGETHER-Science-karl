@@ -139,6 +139,7 @@ Source of truth: `packages/labspec/src/types.ts`. Strings are shortened and arra
 | `readouts` | array, max 6 | `{label, expr, unit?, digits?}`. `digits` 0..6, default 1. |
 | `why` | string | The science, shown on demand. Max 1200. |
 | `facts` | array, max 6 | `{text, source?}`. `source` is an http(s) URL. |
+| `board` | object, optional | What the kit's board shows while the lab plays: lights, speaker, small screen. See [Board feedback](#board-feedback). |
 
 Identifiers (`id` of a control or variable) match `[A-Za-z_][A-Za-z0-9_]*`, max 32 chars, and cannot be a function or constant name.
 
@@ -148,7 +149,7 @@ Every number in a scene object, variable or readout is a plain math expression, 
 
 - **Names you may read:** `input` (the live input in `input.unit`, between `input.min` and `input.max`), `t` (seconds since the lab started), every control `id`, and every variable defined **earlier** in `variables`.
 - **Constants:** `pi`, `tau`.
-- **Operators:** `+ - * /`, parentheses, unary minus.
+- **Operators:** `+ - * / %`, `^` (power), parentheses, unary `-` and `!`; comparisons `== != < <= > >=` and logic `&& ||` give 1 or 0; `cond ? a : b`.
 - **Functions:** `sin cos tan asin acos atan atan2(y,x) abs sqrt exp log log10 pow(a,b) floor ceil round sign hypot(a,b[,c]) min(...) max(...) clamp(x,lo,hi) lerp(a,b,k) smoothstep(e0,e1,x)`. `min` and `max` take 1 to 8 arguments.
 
 ### Scene
@@ -167,6 +168,30 @@ Coordinates run **x 0..100 left to right, y 0..62.5 top to bottom** (a 16:10 sta
 | `trail` | `x`, `y`, `color`. The fading recent path of the point. |
 
 Every object may also carry an `id`: a stable name of letters, digits, `_` and `-`, at most 32 characters and unique in the scene. When a lab is refined, objects keep their identity by id, so only objects that are really new animate in. Without ids, objects are matched by type and order.
+
+### Board feedback
+
+When a kit is connected, the lab player shows every lab on the board too, each frame: the 3x3 light grid (the kit's two grids mirror it), the speaker and the small screen. The optional `board` section says what to show; any part left out (or the whole section) comes from the lab itself, so a lab without `board` still uses the board.
+
+| Field | Type | Notes | Left out |
+|---|---|---|---|
+| `lights` | `{level, color?}` | `level` (expression) 0..1 lights that share of the nine lights as a bar graph, bottom row first; the light at the edge of the fill glows in proportion. `color` is a color like the scene's. The screen's side bar shows the same level and color. | `level` = the input's place in its range, `(input - min) / (max - min)`; `color` = the first scene object's color |
+| `vessel` | `{level, color?, label?}` | Only for a lab about a liquid. The small screen shows a beaker the board draws itself, filled to `level` (expression, 0..1) with `color` (default `water`); the board tips it by its own motion sensor, so the surface stays level as the child tilts the board. It does not pour. Its two text lines show `label` (max 26 characters) and the live reading; the screen's text stays as the fallback. | the screen shows text |
+| `tone` | expression | A steady tone in Hz. 0 or less, or outside human hearing (20 Hz to 20 kHz), is silent. Use it for a quantity that is a pitch or a rate (a string's frequency, a Doppler shift, an orbit's speed), not as background noise. | no tone |
+| `beepWhen` | expression | One short beep each time it turns true (non-zero): a bounce, a landing, a crossing, a threshold. Not on the first frame, not while it stays true. | no beeps |
+| `screen` | `{title?, readout?}` | `title` max 20 characters; `readout` is the index of the readout shown big (with its unit when value and unit fit 10 characters; the readout's label goes on the last line). | `title` = the lab title (cut to 20); `readout` = 0 |
+
+`labs/buoyancy-and-floating.json` uses `vessel` for its tank: `{ "level": "depth * 2.0 / 56.615", "color": "water", "label": "Tank water level" }`, the same level as its scene's liquid.
+
+Unknown keys and wrong shapes are dropped; an expression that does not parse is an error like any other. Expressions read the same names as readouts. Example, from `labs/pendulum-length-and-period.json`: the lights fill with the kinetic energy share, a beep marks each full swing, the screen shows the period.
+
+```json
+"board": {
+  "lights": { "level": "ke", "color": "copper" },
+  "beepWhen": "theta > 0",
+  "screen": { "title": "Pendulum", "readout": 1 }
+}
+```
 
 ### Look and materials
 
@@ -249,5 +274,6 @@ A ball on a spring that you stretch with your hand, with force and stretch reado
 - `variables` run top to bottom: `force` may use `stretch` and `k`, `ballX` may use `stretch`.
 - `scene.objects` are drawn in order, so the wall is behind the spring, the spring behind the ball.
 - `readouts` show live numbers; `why` and `facts` back the science.
+- There is no `board` section, so on a kit the lights fill as the hand moves away (the input's place in 5..60 cm), in the wall's slate, and the screen shows the title over the stretch. Add `"board": { "lights": { "level": "force / 5", "color": "red" }, "screen": { "readout": 1 } }` to show the force instead (5 N is the largest force this lab reaches: k = 10 N/m times 0.5 m).
 
 Validate it with `npm run lab:validate` before committing.

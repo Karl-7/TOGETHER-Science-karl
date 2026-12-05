@@ -26,6 +26,7 @@ export const KIND_CONFIG: Record<PropKind, KindConfig> = {
   moisture: { unit: '%', min: 0, max: 100, smooth: { mode: 'adaptive', minCutoffHz: 0.8, beta: 1 }, initial: 0, phone: null },
   knob: { unit: 'steps', min: -16, max: 16, smooth: { mode: 'adaptive', minCutoffHz: 8, beta: 2 }, initial: 0.5, phone: null },
   button: { unit: '', min: 0, max: 1, smooth: { mode: 'none' }, initial: 0, phone: null },
+  button2: { unit: '', min: 0, max: 1, smooth: { mode: 'none' }, initial: 0, phone: null },
 };
 
 export interface ResolvedConfig extends KindConfig {

@@ -471,5 +471,16 @@
     {
       "text": "Engineers fit tuned mass dampers to tall buildings and bridges so that wind or footsteps cannot drive them at their natural frequency."
     }
-  ]
+  ],
+  "board": {
+    "lights": {
+      "level": "min(amp * 150, 20) / 20",
+      "color": "teal"
+    },
+    "beepWhen": "cos(w * t - lag) > 0",
+    "screen": {
+      "title": "Driven spring",
+      "readout": 0
+    }
+  }
 }

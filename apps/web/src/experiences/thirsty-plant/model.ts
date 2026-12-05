@@ -38,7 +38,18 @@ export interface SoilStep {
   pour: number;
   /** When a real soil sensor drives the pot: the moisture it reads (0..1). */
   sensor?: number | null;
+  /** Light on the plant, 0 (dark) .. 1 (full sun); 0.5 (the default) is the ordinary day the rates are set for. */
+  light?: number;
 }
+
+/**
+ * Sunlight warms the surface and opens the leaves' pores: evaporation from the soil and the water the roots draw
+ * both scale with it, from half the ordinary rate in the dark to one and a half times in full sun (a model value).
+ */
+export const sunFactor = (light = 0.5) => 0.5 + clamp(light);
+
+/** The light reaching the leaves: the sun (the knob) less the share a hand shades (the nearer, the more). */
+export const lightOf = (sun: number, shade: number) => clamp(sun) * (1 - clamp(shade));
 
 /** Field capacity: wetter than this, gravity pulls water down faster than the soil can hold it. */
 const CAPACITY = 0.55;
@@ -74,12 +85,13 @@ export function stepSoil(layers: readonly number[], s: SoilStep): number[] {
   const last = w[n - 1] ?? 0;
   w[n - 1] = last - drainRate(last) * dt;
 
-  // Evaporation from the surface, and root uptake everywhere.
-  w[0] = clamp((w[0] ?? 0) - evaporationRate(w[0] ?? 0) * dt);
+  // Evaporation from the surface, and root uptake everywhere, both faster in stronger light.
+  const sun = sunFactor(s.light);
+  w[0] = clamp((w[0] ?? 0) - evaporationRate(w[0] ?? 0) * sun * dt);
   for (let i = 0; i < n; i++) {
     const depth = i / Math.max(1, n - 1);
     const v = w[i] ?? 0;
-    w[i] = clamp(v - (0.0015 + 0.003 * (1 - depth)) * dt - v * 0.01 * dt);
+    w[i] = clamp(v - ((0.0015 + 0.003 * (1 - depth)) * dt + v * 0.01 * dt) * sun);
   }
 
   // A real sensor tells us the pot's true average: ease toward it, adding or removing from the top first.
@@ -145,4 +157,46 @@ export function drinkRate(layers: readonly number[]): number {
   const v = c ? s / c : 0;
   // Waterlogged soil starves roots of air, so drinking tapers off.
   return clamp(v * 2.2) * (1 - clamp((v - 0.8) / 0.2) * 0.8);
+}
+
+/* ---------------- the board as the watering can ---------------- */
+
+/** Width over height of the can the board draws in the hand (the Hands-on Lab's hand beaker, 50 by 70). */
+export const CAN_ASPECT = 50 / 70;
+/**
+ * How high a filled can stands, as a share of its height: the hand beaker's 100 ml in a can 50 mm across and 70 mm
+ * tall (as the Hands-on Lab fills it), so the water has room before the lip and a level can does not spill.
+ */
+export const CAN_FULL = 100_000 / (Math.PI * 25 * 25 * 70);
+/** A full can with all of its water over the lip would empty in this many seconds (a model value). */
+export const CAN_SECS = 6;
+
+/**
+ * The most a straight-walled can keeps when tipped by `deg`, as a share of its height (seen from the side, as the
+ * board draws it, the water's area is conserved). While the surface meets both walls it reaches the lip when
+ * tan(deg) = 2 (1 - level) / aspect; once it meets the base the water is a triangle. Past level, nothing stays.
+ */
+export function keptFill(deg: number, aspect = CAN_ASPECT): number {
+  if (deg >= 90) return 0;
+  const t = Math.tan((Math.max(0, deg) * Math.PI) / 180);
+  if (!(t > 0)) return 1;
+  return t * aspect <= 1 ? 1 - (t * aspect) / 2 : 1 / (2 * aspect * t);
+}
+
+/** The tilt (degrees) at which a can filled to `level` starts to spill over its lip; 90 for an empty can. */
+export function spillDeg(level: number, aspect = CAN_ASPECT): number {
+  const l = clamp(level);
+  if (l <= 0) return 90;
+  const t = l >= 0.5 ? (2 * (1 - l)) / aspect : 1 / (2 * aspect * l);
+  return (Math.atan(t) * 180) / Math.PI;
+}
+
+/**
+ * How hard the can pours (0..1 of its full rate) at `deg` with water up to `level`: flow over a weir goes as the
+ * head over the lip to the power 1.5 (Q = C b h^(3/2)); past level it all falls out at the full rate.
+ */
+export function canPour(level: number, deg: number, aspect = CAN_ASPECT): number {
+  const above = clamp(level) - keptFill(deg, aspect);
+  if (!(above > 0)) return 0;
+  return deg >= 90 ? 1 : above ** 1.5;
 }

@@ -39,6 +39,7 @@ export const LABBASE_UNITS: Record<string, string> = {
   'knob.position': '1',
   'knob.pressed': '1',
   'button.pressed': '1',
+  'button2.pressed': '1',
 };
 
 export interface LabbaseOut {
@@ -105,18 +106,18 @@ export class LabbaseDecoder {
       put('imu.shake', 1);
     }
 
-    const down1 = mask & 1;
     const prev = this.prev;
     if (!prev || prev[7] !== knob) put('knob.position', knob);
-    if (!prev) put('button.pressed', down1);
-    else {
-      if ((prev[8]! & 1) !== down1) put('button.pressed', down1);
-      else if (mod(v[9]! - prev[9]!, PRESS_WRAP) !== 0) { // a tap shorter than one line: the counter saw it
-        put('button.pressed', 1 - down1);
-        put('button.pressed', down1);
+    // down_mask bit 0 = button 1, bit 1 = button 2; presses1 and presses2 count every press.
+    for (const [channel, bit, count] of BUTTONS) {
+      const down = mask & bit ? 1 : 0;
+      if (!prev || (prev[8]! & bit ? 1 : 0) !== down) put(channel, down);
+      else if (mod(v[count]! - prev[count]!, PRESS_WRAP) !== 0) { // a tap shorter than one line: the counter saw it
+        put(channel, 1 - down);
+        put(channel, down);
       }
-      if (mod(v[11]! - prev[11]!, PRESS_WRAP) !== 0) put('knob.pressed', 1);
     }
+    if (prev && mod(v[11]! - prev[11]!, PRESS_WRAP) !== 0) put('knob.pressed', 1);
     this.prev = [...v];
     return out;
   }
@@ -131,6 +132,8 @@ export class LabbaseDecoder {
 }
 
 const mod = (a: number, n: number) => ((a % n) + n) % n;
+/** Each button: its channel, its bit in down_mask and the index of its press counter in an "s" line. */
+const BUTTONS: [string, number, number][] = [['button.pressed', 1, 9], ['button2.pressed', 2, 10]];
 
 /** One packet payload ("s" or "z" event) -> samples, or undefined when the key is not a labbase line. */
 export function labbaseSamples(

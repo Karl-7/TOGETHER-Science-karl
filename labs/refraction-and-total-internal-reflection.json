@@ -179,5 +179,16 @@
     {
       "text": "Typical refractive indices: air 1.0003, water 1.33, crown glass 1.52."
     }
-  ]
+  ],
+  "board": {
+    "lights": {
+      "level": "Rf",
+      "color": "cyan"
+    },
+    "beepWhen": "tir",
+    "screen": {
+      "title": "Refraction",
+      "readout": 0
+    }
+  }
 }

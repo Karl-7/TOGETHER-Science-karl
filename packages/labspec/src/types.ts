@@ -212,6 +212,29 @@ export interface LabFact {
   source?: string;
 }
 
+/**
+ * Optional feedback on the kit's board (firmware/labbase): its 3x3 light grid, its speaker and its small screen.
+ * Every part is optional; a part left out (or the whole section) falls back to the default the player derives
+ * from the lab itself: the input's position in its range fills the lights in the first scene colour, and the
+ * screen shows the lab title over the first readout. There is no default tone or beep.
+ */
+export interface LabBoard {
+  /** The nine lights as a bar graph: level 0..1 lights that share of them, bottom row first, in color. */
+  lights?: { level: Expr; color?: Color };
+  /** A steady tone on the speaker, in Hz; 0 or less is silent. Keep it for a quantity that is a pitch or a rate. */
+  tone?: Expr;
+  /** One short beep each time this expression turns true (non-zero): a bounce, a crossing, a threshold. */
+  beepWhen?: Expr;
+  /**
+   * A beaker the board draws on its small screen instead of the text, filled to level 0..1 with color; the board
+   * tips it by its own motion sensor, so the liquid's surface stays level in the hand. Only for a lab about a
+   * liquid. The live reading and label (at most LIMITS.boardTextChars) go on the picture's two text lines.
+   */
+  vessel?: { level: Expr; color?: Color; label?: string };
+  /** The small screen: a title (at most LIMITS.boardTitleChars, default the lab title) and the readout (index) shown big. */
+  screen?: { title?: string; readout?: number };
+}
+
 export interface LabSpec {
   version: 1;
   /** URL-safe slug: lowercase letters, digits and hyphens. */
@@ -228,6 +251,8 @@ export interface LabSpec {
   /** Short explanation of the science, shown on demand. */
   why: string;
   facts: LabFact[];
+  /** Optional board feedback; left out, the player derives one from the lab (see LabBoard). */
+  board?: LabBoard;
 }
 
 /** Size limits the validator enforces (arrays are truncated, strings shortened). */
@@ -249,6 +274,10 @@ export const LIMITS = {
   facts: 6,
   particles: 400,
   numberAbs: 1e6,
+  /** The board screen's title line holds 20 characters. */
+  boardTitleChars: 20,
+  /** A text line under the board's picture holds 26 characters. */
+  boardTextChars: 26,
 } as const;
 
 /** Named colors accepted in specs, mapped to the hex a renderer should use. */

@@ -163,6 +163,19 @@ describe('kit freshness', () => {
     expect(readKit('button', hub, 5000, resolveConfig('button'))).toBeUndefined();
   });
 
+  it('reads button 2 from its own channel, apart from button 1', () => {
+    const hub = new KitHub();
+    const c = resolveConfig('button2');
+    hub.ingest([sample('button.pressed', 1)], 0);
+    expect(readKit('button2', hub, 100, c)).toBeUndefined(); // button 1 says nothing about button 2
+    hub.ingest([sample('button2.pressed', 1)], 200);
+    expect(readKit('button2', hub, 300, c)).toBe(1);
+    expect(readKit('button', hub, 300, resolveConfig('button'))).toBe(1);
+    hub.ingest([sample('button2.pressed', 0)], 400);
+    expect(readKit('button2', hub, 500, c)).toBe(0);
+    expect(KIND_CONFIG.button2.phone).toBeNull();
+  });
+
   it('shake decays after the event', () => {
     const hub = new KitHub();
     const c = resolveConfig('shake');

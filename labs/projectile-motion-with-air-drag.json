@@ -309,5 +309,17 @@
     {
       "text": "Real balls feel drag closer to the square of their speed, which is why a well-hit baseball lands far short of its vacuum range."
     }
-  ]
+  ],
+  "board": {
+    "lights": {
+      "level": "flying * clamp((50 - by) / 0.88 / max(vy0 * vy0 / (2 * g), 0.01), 0, 1)",
+      "color": "orange"
+    },
+    "tone": "flying * hypot(vxn, vyn) * 30",
+    "beepWhen": "flying == 0",
+    "screen": {
+      "title": "Projectile",
+      "readout": 1
+    }
+  }
 }

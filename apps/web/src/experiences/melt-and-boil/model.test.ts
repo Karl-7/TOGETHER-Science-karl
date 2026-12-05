@@ -9,7 +9,11 @@ import {
   T_ROOM,
   T_START,
   Trace,
+  addIce,
   contents,
+  heaterOf,
+  phaseOf,
+  plateFromKnob,
   enthalpyOf,
   iceOf,
   newSample,
@@ -116,6 +120,60 @@ describe('inputs', () => {
     expect(plateFromSensor(27.5)).toBeGreaterThan(T_ROOM);
     expect(plateFromNormalized(0)).toBe(PLATE_MIN);
     expect(plateFromNormalized(1)).toBe(PLATE_MAX);
+  });
+});
+
+describe('board inputs', () => {
+  it('the knob starts with the heater off, heats one way and chills the other', () => {
+    expect(plateFromKnob(0.5)).toBe(T_ROOM);
+    expect(plateFromKnob(1)).toBe(PLATE_MAX);
+    expect(plateFromKnob(0)).toBe(PLATE_MIN);
+    expect(plateFromKnob(0.75)).toBeGreaterThan(T_ROOM);
+    expect(heaterOf(T_ROOM)).toBe(0);
+    expect(heaterOf(PLATE_MAX)).toBe(1);
+    expect(heaterOf(PLATE_MIN)).toBe(-1);
+  });
+  it('stirring melts the ice sooner', () => {
+    const still = newSample();
+    const stirred = newSample();
+    for (let t = 0; t < 6; t += 0.05) {
+      step(still, PLATE_MAX, 0.05, 0);
+      step(stirred, PLATE_MAX, 0.05, 1);
+    }
+    expect(iceOf(stirred.h)).toBeLessThan(iceOf(still.h));
+  });
+  it('an ice cube dropped into boiling water stops the boil, without losing energy', () => {
+    const s = run(PLATE_MAX, 60);
+    expect(stateOf(s)).toBe('boiling');
+    const before = s.h * s.mass + enthalpyOf(T_START) * 20;
+    expect(addIce(s, 20)).toBe(true);
+    expect(s.h * s.mass).toBeCloseTo(before, 6);
+    // The water is one well-mixed body: the cube melts into it at once and the whole beaker drops below the boil.
+    expect(tempOf(s.h)).toBeLessThan(100);
+    step(s, PLATE_MAX, 0.05);
+    expect(stateOf(s)).not.toBe('boiling');
+  });
+  it('a cube in icy water stays ice', () => {
+    const s: Sample = { ...newSample(), h: enthalpyOf(0, 0) };
+    addIce(s, 20);
+    expect(iceOf(s.h)).toBeGreaterThan(0);
+    expect(tempOf(s.h)).toBe(0);
+  });
+  it('refuses a cube that would overflow the beaker', () => {
+    const s = newSample();
+    let n = 0;
+    while (addIce(s) && n < 1000) n++;
+    expect(n).toBeGreaterThan(0);
+    expect(n).toBeLessThan(1000);
+    expect(contents(s).level).toBeLessThanOrEqual(BEAKER_H);
+  });
+  it('groups the states into the four phases a child hears change', () => {
+    expect(phaseOf('ice')).toBe('solid');
+    expect(phaseOf('melting')).toBe('melting');
+    expect(phaseOf('freezing')).toBe('melting');
+    expect(phaseOf('mixed')).toBe('melting');
+    expect(phaseOf('water')).toBe('liquid');
+    expect(phaseOf('boiling')).toBe('boiling');
   });
 });
 

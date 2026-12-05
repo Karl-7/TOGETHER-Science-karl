@@ -496,20 +496,21 @@ class LabbaseDecoder:
             self.last_shake_ms = ms
             put("imu.shake", 1)
 
-        down1 = int(mask) & 1
         prev = self.prev
         if prev is None or prev[7] != knob:
             put("knob.position", knob)
-        if prev is None:
-            put("button.pressed", down1)
-        else:
-            if (int(prev[8]) & 1) != down1:
-                put("button.pressed", down1)
-            elif (v[9] - prev[9]) % PRESS_WRAP:  # a tap shorter than one line: the counter saw it
-                put("button.pressed", 1 - down1)
-                put("button.pressed", down1)
-            if (v[11] - prev[11]) % PRESS_WRAP:
-                put("knob.pressed", 1)
+        # down_mask bit 0 = button 1, bit 1 = button 2; presses1 and presses2 count every press.
+        for channel, bit, count in (("button.pressed", 1, 9), ("button2.pressed", 2, 10)):
+            down = 1 if int(mask) & bit else 0
+            if prev is None:
+                put(channel, down)
+            elif (1 if int(prev[8]) & bit else 0) != down:
+                put(channel, down)
+            elif (v[count] - prev[count]) % PRESS_WRAP:  # a tap shorter than one line: the counter saw it
+                put(channel, 1 - down)
+                put(channel, down)
+        if prev is not None and (v[11] - prev[11]) % PRESS_WRAP:
+            put("knob.pressed", 1)
         self.prev = list(v)
         return out
 

@@ -9,7 +9,8 @@ import { useProp } from '../props';
 const distance = useProp('distance');   // { value, unit, normalized, source, ready, ... }
 ```
 
-- Kinds (`PropKind` in `props/types.ts`): `distance tilt pourRate shake sound pitch temperature co2 moisture knob button`.
+- Kinds (`PropKind` in `props/types.ts`): `distance tilt pourRate shake sound pitch temperature co2 moisture knob button button2`.
+- `button` is button 1 and `button2` the second button of the 14-port Big Kit (port 11, `button2.pressed`, below). Both are 1 while held and 0 when released; the phone cannot supply either, so a lab gives touch a way to do the same.
 - `normalized` is 0..1 over the sensible range of the kind; `value` and `unit` are the physical reading.
 - `read()` returns the latest values without a React render, for canvas loops.
 
@@ -40,7 +41,7 @@ Full options and the wire protocol: [bridge/README.md](../bridge/README.md).
 
 ### The Hands-on Lab board (`firmware/labbase`)
 
-The 14-port Big Kit firmware (documented, untested on hardware) feeds the existing kit channels from one telemetry line: `tof.min_distance`, `tof.zones` (8x8, while the depth picture is on), `imu.accel`, `imu.gyro`, `imu.pitch`, `imu.roll`, `imu.tilt`, `imu.shake`, `knob.position`, `knob.pressed` and `button.pressed` (button 1), plus `labbase.raw` (all 15 numbers, 14 from older firmware, for the Hands-on Lab host). Run the bridge with `--firmware-name labbase`, or connect over Web Serial: both use the same decoding (`bridge/bridge.py`, `packages/runtime/src/labbase.ts`). Output goes through `sendFx(value)` in `props/kitLink.ts` (the bridge's `fx` command, or Web Serial writes when no bridge is open); the grammar is checked before anything is sent. Button and knob channels are sent on a change, which is what `kitHub.sticky` expects.
+The 14-port Big Kit firmware (documented, untested on hardware) feeds the existing kit channels from one telemetry line: `tof.min_distance`, `tof.zones` (8x8, while the depth picture is on), `imu.accel`, `imu.gyro`, `imu.pitch`, `imu.roll`, `imu.tilt`, `imu.shake`, `knob.position`, `knob.pressed`, `button.pressed` (button 1) and `button2.pressed` (button 2, a channel of the `labbase` descriptor: bit 1 of `down_mask` and the presses of button 2, so a tap shorter than one line still arrives as 1 then 0), plus `labbase.raw` (all 15 numbers, 14 from older firmware, for the Hands-on Lab host). Run the bridge with `--firmware-name labbase`, or connect over Web Serial: both use the same decoding (`bridge/bridge.py`, `packages/runtime/src/labbase.ts`). Output goes through `sendFx(value)` in `props/kitLink.ts` (the bridge's `fx` command, or Web Serial writes when no bridge is open); the grammar is checked before anything is sent. Button and knob channels are sent on a change, which is what `kitHub.sticky` expects.
 
 ### When the app connects to the bridge
 

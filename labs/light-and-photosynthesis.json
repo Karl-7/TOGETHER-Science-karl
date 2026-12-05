@@ -204,5 +204,21 @@
     {
       "text": "Bright sunlight can exceed 100,000 lux, while a well-lit office is around 500 lux."
     }
-  ]
+  ],
+  "board": {
+    "lights": {
+      "level": "rate / 1.4",
+      "color": "leaf"
+    },
+    "vessel": {
+      "level": "0.72",
+      "color": "water",
+      "label": "Pondweed in water"
+    },
+    "beepWhen": "(t * bubbles / 60) % 1 < 0.1",
+    "screen": {
+      "title": "Photosynthesis",
+      "readout": 1
+    }
+  }
 }

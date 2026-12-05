@@ -57,6 +57,7 @@ export function normalizeSpec(p: PartialSpec | LabSpec | undefined | null): LabS
     readouts: Array.isArray(s.readouts) ? s.readouts.filter((r) => r && typeof r.label === 'string') : [],
     why: s.why || '',
     facts: Array.isArray(s.facts) ? s.facts.filter((f) => f && typeof f.text === 'string') : [],
+    ...(s.board && typeof s.board === 'object' ? { board: s.board } : {}),
   };
 }
 

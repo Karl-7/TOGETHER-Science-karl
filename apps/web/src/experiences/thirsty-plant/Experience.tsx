@@ -5,13 +5,45 @@ import { useProp } from '../../props';
 import { rng } from '../_air/util';
 import '../_air/air.css';
 import { layoutPlant, type PlantLayout } from './layout';
-import { bandOf } from './model';
+import { useBoard } from '../_handson/board/useBoard';
+import { bandOf, lightOf, type Band } from './model';
+import { FILL_BEEP, plantFeedback } from './feedback';
 import { Readout } from './Readout';
 import { drawPlantBackdrop, drawPlantScene } from './scene';
 import { PlantSim } from './sim';
 
+/** A warm glow in strong sun, a dim veil in shade; nothing on an ordinary day (light 0.5). */
+function drawLight(ctx: CanvasRenderingContext2D, w: number, h: number, light: number) {
+  const d = (light - 0.5) * 2;
+  if (Math.abs(d) < 0.01) return;
+  ctx.save();
+  if (d > 0) {
+    const r = Math.max(w, h) * 0.7;
+    const g = ctx.createRadialGradient(w * 0.92, h * 0.06, 0, w * 0.92, h * 0.06, r);
+    g.addColorStop(0, `rgba(255, 205, 70, ${0.45 * d})`);
+    g.addColorStop(1, 'rgba(255, 205, 70, 0)');
+    ctx.fillStyle = g;
+  } else ctx.fillStyle = `rgba(12, 22, 44, ${0.35 * -d})`;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
+
 export default function Experience({ running }: ExperienceProps) {
+  // On the board (no soil sensor on this kit): the board is the watering can, tipped to pour, button 2 fills it again;
+  // the knob is the sun and a hand near the distance sensor shades the leaves. The lights are the plant, standing or
+  // drooping, each drop clicks, the screen shows the soil (or the can while pouring). A kit soil sensor, when there is
+  // one, still drives the pot as before.
   const moisture = useProp('moisture');
+  const tilt = useProp('tilt');
+  const knob = useProp('knob');
+  const distance = useProp('distance');
+  const button2 = useProp('button2');
+  const board = useBoard();
+  const fb = useRef<{ band: Band['id'] | undefined; can: number | undefined; down: boolean; event?: { f: number; ms: number } }>({
+    band: undefined,
+    can: undefined,
+    down: false,
+  });
   const sim = useRef<PlantSim>(new PlantSim(rng(3)));
   const layout = useRef<{ key: string; L: PlantLayout } | null>(null);
   const backRef = useRef<HTMLCanvasElement>(null);
@@ -19,17 +51,19 @@ export default function Experience({ running }: ExperienceProps) {
   const grab = useRef({ x: 0, y: 0 });
   const keyPour = useRef(false);
   const lastShown = useRef(-1);
-  const live = useRef({ moisture, running });
-  live.current = { moisture, running };
+  const live = useRef({ moisture, tilt, knob, distance, button2, board, running });
+  live.current = { moisture, tilt, knob, distance, button2, board, running };
+  const [empty, setEmpty] = useState(false);
   const [pct, setPct] = useState(Math.round(sim.current.m * 100));
   const [poured, setPoured] = useState(false);
   const [down, setDown] = useState(false);
   const kit = moisture.source === 'kit' && moisture.ready;
+  const canKit = !kit && tilt.source === 'kit' && tilt.ready;
 
   const { ref } = useCanvas2D(
     (f) => {
       const S = sim.current;
-      const { moisture: mo, running: run } = live.current;
+      const { moisture: mo, tilt: ti, knob: kn, distance: di, button2: b2, board: bd, running: run } = live.current;
       const key = `${Math.round(f.width)}x${Math.round(f.height)}`;
       const L0 = layout.current;
       if (!L0 || L0.key !== key + f.dpr) {
@@ -47,9 +81,40 @@ export default function Experience({ running }: ExperienceProps) {
       }
       const L = layout.current!.L;
       const sensorKit = mo.source === 'kit' && mo.ready;
-      if (run) S.step({ dt: f.dt, L, sensor: sensorKit ? mo.normalized : null, drag: drag.current, keyPour: keyPour.current });
+      const t = ti.read();
+      const boardCan = !sensorKit && t.source === 'kit' && t.ready;
+      const k = kn.read();
+      const d = di.read();
+      const sun = k.source === 'kit' && k.ready ? k.normalized : 0.5;
+      const shade = d.source === 'kit' && d.ready ? 1 - d.normalized : 0;
+      const light = lightOf(sun, shade);
+      if (run) {
+        const down = b2.read().normalized > 0.5;
+        if (down && !fb.current.down) refill();
+        fb.current.down = down;
+        S.step({ dt: f.dt, L, sensor: sensorKit ? mo.normalized : null, drag: drag.current, keyPour: keyPour.current, boardTilt: boardCan ? t.value : null, light });
+        bd.show(
+          plantFeedback({
+            m: S.m,
+            turgor: S.turgor,
+            parched: S.parched,
+            yellow: S.yellow,
+            sun: light,
+            tiltDeg: boardCan ? t.value : 0,
+            canLevel: S.canLevel,
+            landed: S.landed,
+            lastBand: fb.current.band,
+            lastCan: fb.current.can,
+            event: fb.current.event,
+          }),
+        );
+        fb.current.band = bandOf(S.m).id;
+        fb.current.can = S.canLevel;
+        fb.current.event = undefined;
+      }
       if (backRef.current) f.ctx.clearRect(0, 0, f.width, f.height);
       drawPlantScene(f.ctx, L, S.scene(), f.reduced ? 0 : f.time, f.dpr, !backRef.current);
+      drawLight(f.ctx, f.width, f.height, light);
 
       // The meter ticks a few times a second, like a real one, and keeps React work small.
       if (f.time - lastShown.current > 0.25 || f.dt === 0) {
@@ -57,6 +122,7 @@ export default function Experience({ running }: ExperienceProps) {
         const shown = Math.round(S.m * 100);
         setPct((p) => (p === shown ? p : shown));
         setPoured((p) => p || S.everPoured);
+        setEmpty(boardCan && S.canLevel <= 0);
       }
     },
     // 1.5x keeps the painted soil and leaves crisp while leaving phones and large retina screens headroom.
@@ -90,6 +156,14 @@ export default function Experience({ running }: ExperienceProps) {
     drag.current = null;
   };
 
+  function refill() {
+    sim.current.refill();
+    fb.current.event = FILL_BEEP;
+  }
+  useEffect(() => {
+    if (!running) board.off();
+  }, [running, board]);
+
   const startPour = () => {
     keyPour.current = true;
     setDown(true);
@@ -99,14 +173,18 @@ export default function Experience({ running }: ExperienceProps) {
     setDown(false);
   };
   useEffect(() => {
-    if (!running || kit) endPour();
-  }, [running, kit]);
+    if (!running || kit || canKit) endPour();
+  }, [running, kit, canKit]);
 
   const band = bandOf(pct / 100);
-  const hint = !poured
+  const hint = empty
+    ? 'The can is empty: press button 2 to fill it'
+    : !poured
     ? kit
       ? 'Water the real pot'
-      : 'Or drag the can to the pot'
+      : canKit
+        ? 'Tip the board to water the plant'
+        : 'Or drag the can to the pot'
     : band.id === 'waterlogged'
       ? 'Roots run short of air, so leaves yellow'
       : band.id === 'dry'
@@ -133,7 +211,14 @@ export default function Experience({ running }: ExperienceProps) {
             {hint}
           </div>
         )}
-        {!kit && (
+        {canKit && (
+          <div className="air-row">
+            <button type="button" className="air-hold" onClick={refill}>
+              Fill the can
+            </button>
+          </div>
+        )}
+        {!kit && !canKit && (
           <div className="air-row">
             <button
               type="button"

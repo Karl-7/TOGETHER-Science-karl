@@ -462,5 +462,15 @@
     {
       "text": "Nichrome is used in toasters and hair dryers because its high resistivity and resistance to oxidation let it glow red-hot for years."
     }
-  ]
+  ],
+  "board": {
+    "lights": {
+      "level": "(rho * 1e-6 * 0.1 / area + r) / (R + r)",
+      "color": "amber"
+    },
+    "screen": {
+      "title": "Wire resistance",
+      "readout": 0
+    }
+  }
 }

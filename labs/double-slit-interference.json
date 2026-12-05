@@ -312,5 +312,16 @@
     {
       "text": "A green laser pointer emits light of wavelength 532 nm; a red one usually emits 635 to 650 nm."
     }
-  ]
+  ],
+  "board": {
+    "lights": {
+      "level": "bright / 100",
+      "color": "lime"
+    },
+    "beepWhen": "bright > 90",
+    "screen": {
+      "title": "Double slit",
+      "readout": 1
+    }
+  }
 }

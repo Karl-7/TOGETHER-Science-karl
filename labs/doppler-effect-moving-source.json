@@ -450,5 +450,16 @@
     {
       "text": "Weather radar and police speed guns use the Doppler shift of radio waves to measure how fast rain or cars are moving."
     }
-  ]
+  ],
+  "board": {
+    "lights": {
+      "level": "mach",
+      "color": "amber"
+    },
+    "tone": "fA",
+    "screen": {
+      "title": "Doppler: ahead",
+      "readout": 0
+    }
+  }
 }

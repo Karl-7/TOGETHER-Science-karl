@@ -24,6 +24,11 @@ export const PLATE_MAX = 300;
 /** Thermal conductance plate→beaker and beaker→air, W/K. */
 export const G_PLATE = 4;
 export const G_AIR = 0.6;
+/**
+ * Stirring: a stirred beaker takes heat from the plate faster, because moving water keeps the warm layer at the glass
+ * thin. At full stir the plate-to-water conductance is (1 + STIR_GAIN) times the still value (a model value).
+ */
+export const STIR_GAIN = 1;
 /** Plate heater response time (simulated seconds). */
 export const PLATE_TAU = 40;
 export const TIME_SCALE = 10;
@@ -67,10 +72,10 @@ export interface Sample {
 export const newSample = (): Sample => ({ h: enthalpyOf(T_START), mass: MASS0, plate: T_ROOM, flow: 0, steam: 0, clock: 0 });
 
 /**
- * Advance by `dt` wall-clock seconds with the plate set to `setpoint` °C. Steps internally so a long frame stays
- * stable. Mutates and returns `s`.
+ * Advance by `dt` wall-clock seconds with the plate set to `setpoint` °C and the water stirred `stir` (0 still .. 1
+ * hard). Steps internally so a long frame stays stable. Mutates and returns `s`.
  */
-export function step(s: Sample, setpoint: number, dt: number): Sample {
+export function step(s: Sample, setpoint: number, dt: number, stir = 0): Sample {
   let left = dt * TIME_SCALE;
   const target = clamp(setpoint, PLATE_MIN, PLATE_MAX);
   while (left > 1e-9) {
@@ -78,7 +83,7 @@ export function step(s: Sample, setpoint: number, dt: number): Sample {
     left -= d;
     s.plate += (target - s.plate) * (1 - Math.exp(-d / PLATE_TAU));
     const T = tempOf(s.h);
-    const q = G_PLATE * (s.plate - T) + G_AIR * (T_ROOM - T);
+    const q = G_PLATE * (1 + STIR_GAIN * clamp(stir, 0, 1)) * (s.plate - T) + G_AIR * (T_ROOM - T);
     s.flow = q;
     let h = s.h + (q * d) / s.mass;
     s.steam = 0;
@@ -113,6 +118,15 @@ export function stateOf(s: Sample): State {
   return 'water';
 }
 
+/** The four phases a child hears change: the state labels without the direction of the heat flow. */
+export type Phase = 'solid' | 'melting' | 'liquid' | 'boiling';
+export function phaseOf(state: State): Phase {
+  if (state === 'ice') return 'solid';
+  if (state === 'water') return 'liquid';
+  if (state === 'boiling') return 'boiling';
+  return 'melting';
+}
+
 /** How strongly bubbles nucleate on the hot glass floor, 0..1: starts well below boiling, as on a real hob. */
 export function nucleation(s: Sample): number {
   const T = tempOf(s.h);
@@ -129,6 +143,18 @@ export const boilStrength = (s: Sample) => clamp(s.steam / 0.35, 0, 1);
  */
 export function plateFromSensor(celsius: number): number {
   return lerp(T_ROOM, PLATE_MAX, clamp((celsius - 23) / (32 - 23), 0, 1));
+}
+/**
+ * The kit's knob is the plate's heater and chiller. It starts where it sits, in the middle (0.5): the plate at room
+ * temperature, heater off. Turning one way heats up to PLATE_MAX, the other way chills down to PLATE_MIN.
+ */
+export function plateFromKnob(n: number): number {
+  const k = clamp(n, 0, 1);
+  return k >= 0.5 ? lerp(T_ROOM, PLATE_MAX, (k - 0.5) * 2) : lerp(T_ROOM, PLATE_MIN, (0.5 - k) * 2);
+}
+/** Heater power as a share of full, -1 (full chill) .. 1 (full heat), for a plate setpoint. */
+export function heaterOf(setpoint: number): number {
+  return setpoint >= T_ROOM ? clamp((setpoint - T_ROOM) / (PLATE_MAX - T_ROOM), 0, 1) : -clamp((T_ROOM - setpoint) / (T_ROOM - PLATE_MIN), 0, 1);
 }
 export const plateFromNormalized = (n: number) => lerp(PLATE_MIN, PLATE_MAX, clamp(n, 0, 1));
 export const normalizedFromPlate = (c: number) => clamp((c - PLATE_MIN) / (PLATE_MAX - PLATE_MIN), 0, 1);
@@ -187,6 +213,22 @@ export interface Contents {
   /** Water surface height above the floor, cm. */
   level: number;
   floating: boolean;
+}
+
+/** One ice cube from a freezer tray, g (a model value), as cold as the starting block. */
+export const CUBE_G = 20;
+
+/**
+ * Drop `grams` of ice at T_START into the beaker: the energy of the two mixes (enthalpies add by mass), so a cube in
+ * boiling water stops the boil. Refused (returns false) when the beaker would overflow. Mutates `s`.
+ */
+export function addIce(s: Sample, grams = CUBE_G): boolean {
+  const mass = s.mass + grams;
+  const h = (s.h * s.mass + enthalpyOf(T_START) * grams) / mass;
+  if (contents({ ...s, h, mass }).level > BEAKER_H) return false;
+  s.h = h;
+  s.mass = mass;
+  return true;
 }
 
 /** Where the water surface and the ice block sit. Ice floats once there is enough water to lift it. */

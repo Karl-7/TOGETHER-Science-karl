@@ -484,6 +484,14 @@
       "ok"
      ],
      "t": 1.0
+    },
+    {
+     "channel": "button2.pressed",
+     "value": 0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.0
     }
    ],
    [
@@ -1060,6 +1068,14 @@
       "clock-regression"
      ],
      "t": 0.2
+    },
+    {
+     "channel": "button2.pressed",
+     "value": 0,
+     "quality": [
+      "clock-regression"
+     ],
+     "t": 0.2
     }
    ],
    [
@@ -1428,6 +1444,14 @@
       "ok"
      ],
      "t": 4294967.0
+    },
+    {
+     "channel": "button2.pressed",
+     "value": 0,
+     "quality": [
+      "ok"
+     ],
+     "t": 4294967.0
     }
    ],
    [
@@ -1675,6 +1699,14 @@
       "ok"
      ],
      "t": 5.0
+    },
+    {
+     "channel": "button2.pressed",
+     "value": 0,
+     "quality": [
+      "ok"
+     ],
+     "t": 5.0
     }
    ],
    [
@@ -1768,6 +1800,941 @@
     }
    ],
    []
+  ]
+ },
+ {
+  "name": "button 2: its own channel, from bit 1 of down_mask and its press counter (a short tap, a uint16 wrap)",
+  "lines": [
+   {
+    "key": "s",
+    "value": [
+     120,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     5,
+     2,
+     0,
+     1,
+     0,
+     0,
+     1000,
+     4100
+    ]
+   },
+   {
+    "key": "s",
+    "value": [
+     120,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     5,
+     0,
+     0,
+     1,
+     0,
+     0,
+     1033,
+     4100
+    ]
+   },
+   {
+    "key": "s",
+    "value": [
+     120,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     5,
+     0,
+     0,
+     2,
+     0,
+     0,
+     1066,
+     4100
+    ]
+   },
+   {
+    "key": "s",
+    "value": [
+     120,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     5,
+     3,
+     1,
+     3,
+     0,
+     0,
+     1100,
+     4100
+    ]
+   },
+   {
+    "key": "s",
+    "value": [
+     120,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     5,
+     1,
+     1,
+     3,
+     0,
+     0,
+     1133,
+     4100
+    ]
+   },
+   {
+    "key": "s",
+    "value": [
+     120,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     5,
+     1,
+     1,
+     3,
+     0,
+     0,
+     1166,
+     4100
+    ]
+   },
+   {
+    "key": "s",
+    "value": [
+     120,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     5,
+     0,
+     1,
+     65535,
+     0,
+     0,
+     1200,
+     4100
+    ]
+   },
+   {
+    "key": "s",
+    "value": [
+     120,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     5,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1233,
+     4100
+    ]
+   }
+  ],
+  "expect": [
+   [
+    {
+     "channel": "labbase.raw",
+     "value": [
+      120,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      5,
+      2,
+      0,
+      1,
+      0,
+      0,
+      1000,
+      4100
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.0
+    },
+    {
+     "channel": "tof.min_distance",
+     "value": 120,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.0
+    },
+    {
+     "channel": "imu.accel",
+     "value": [
+      0,
+      0,
+      1
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.0
+    },
+    {
+     "channel": "imu.gyro",
+     "value": [
+      0,
+      0,
+      0
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.0
+    },
+    {
+     "channel": "imu.pitch",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.0
+    },
+    {
+     "channel": "imu.roll",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.0
+    },
+    {
+     "channel": "imu.tilt",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.0
+    },
+    {
+     "channel": "knob.position",
+     "value": 5,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.0
+    },
+    {
+     "channel": "button.pressed",
+     "value": 0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.0
+    },
+    {
+     "channel": "button2.pressed",
+     "value": 1,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.0
+    }
+   ],
+   [
+    {
+     "channel": "labbase.raw",
+     "value": [
+      120,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1033,
+      4100
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.033
+    },
+    {
+     "channel": "tof.min_distance",
+     "value": 120,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.033
+    },
+    {
+     "channel": "imu.accel",
+     "value": [
+      0,
+      0,
+      1
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.033
+    },
+    {
+     "channel": "imu.gyro",
+     "value": [
+      0,
+      0,
+      0
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.033
+    },
+    {
+     "channel": "imu.pitch",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.033
+    },
+    {
+     "channel": "imu.roll",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.033
+    },
+    {
+     "channel": "imu.tilt",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.033
+    },
+    {
+     "channel": "button2.pressed",
+     "value": 0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.033
+    }
+   ],
+   [
+    {
+     "channel": "labbase.raw",
+     "value": [
+      120,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      2,
+      0,
+      0,
+      1066,
+      4100
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.066
+    },
+    {
+     "channel": "tof.min_distance",
+     "value": 120,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.066
+    },
+    {
+     "channel": "imu.accel",
+     "value": [
+      0,
+      0,
+      1
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.066
+    },
+    {
+     "channel": "imu.gyro",
+     "value": [
+      0,
+      0,
+      0
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.066
+    },
+    {
+     "channel": "imu.pitch",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.066
+    },
+    {
+     "channel": "imu.roll",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.066
+    },
+    {
+     "channel": "imu.tilt",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.066
+    },
+    {
+     "channel": "button2.pressed",
+     "value": 1,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.066
+    },
+    {
+     "channel": "button2.pressed",
+     "value": 0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.066
+    }
+   ],
+   [
+    {
+     "channel": "labbase.raw",
+     "value": [
+      120,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      5,
+      3,
+      1,
+      3,
+      0,
+      0,
+      1100,
+      4100
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.1
+    },
+    {
+     "channel": "tof.min_distance",
+     "value": 120,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.1
+    },
+    {
+     "channel": "imu.accel",
+     "value": [
+      0,
+      0,
+      1
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.1
+    },
+    {
+     "channel": "imu.gyro",
+     "value": [
+      0,
+      0,
+      0
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.1
+    },
+    {
+     "channel": "imu.pitch",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.1
+    },
+    {
+     "channel": "imu.roll",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.1
+    },
+    {
+     "channel": "imu.tilt",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.1
+    },
+    {
+     "channel": "button.pressed",
+     "value": 1,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.1
+    },
+    {
+     "channel": "button2.pressed",
+     "value": 1,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.1
+    }
+   ],
+   [
+    {
+     "channel": "labbase.raw",
+     "value": [
+      120,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      5,
+      1,
+      1,
+      3,
+      0,
+      0,
+      1133,
+      4100
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.133
+    },
+    {
+     "channel": "tof.min_distance",
+     "value": 120,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.133
+    },
+    {
+     "channel": "imu.accel",
+     "value": [
+      0,
+      0,
+      1
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.133
+    },
+    {
+     "channel": "imu.gyro",
+     "value": [
+      0,
+      0,
+      0
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.133
+    },
+    {
+     "channel": "imu.pitch",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.133
+    },
+    {
+     "channel": "imu.roll",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.133
+    },
+    {
+     "channel": "imu.tilt",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.133
+    },
+    {
+     "channel": "button2.pressed",
+     "value": 0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.133
+    }
+   ],
+   [
+    {
+     "channel": "labbase.raw",
+     "value": [
+      120,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      5,
+      1,
+      1,
+      3,
+      0,
+      0,
+      1166,
+      4100
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.166
+    },
+    {
+     "channel": "tof.min_distance",
+     "value": 120,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.166
+    },
+    {
+     "channel": "imu.accel",
+     "value": [
+      0,
+      0,
+      1
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.166
+    },
+    {
+     "channel": "imu.gyro",
+     "value": [
+      0,
+      0,
+      0
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.166
+    },
+    {
+     "channel": "imu.pitch",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.166
+    },
+    {
+     "channel": "imu.roll",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.166
+    },
+    {
+     "channel": "imu.tilt",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.166
+    }
+   ],
+   [
+    {
+     "channel": "labbase.raw",
+     "value": [
+      120,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      5,
+      0,
+      1,
+      65535,
+      0,
+      0,
+      1200,
+      4100
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.2
+    },
+    {
+     "channel": "tof.min_distance",
+     "value": 120,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.2
+    },
+    {
+     "channel": "imu.accel",
+     "value": [
+      0,
+      0,
+      1
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.2
+    },
+    {
+     "channel": "imu.gyro",
+     "value": [
+      0,
+      0,
+      0
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.2
+    },
+    {
+     "channel": "imu.pitch",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.2
+    },
+    {
+     "channel": "imu.roll",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.2
+    },
+    {
+     "channel": "imu.tilt",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.2
+    },
+    {
+     "channel": "button.pressed",
+     "value": 0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.2
+    },
+    {
+     "channel": "button2.pressed",
+     "value": 1,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.2
+    },
+    {
+     "channel": "button2.pressed",
+     "value": 0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.2
+    }
+   ],
+   [
+    {
+     "channel": "labbase.raw",
+     "value": [
+      120,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      5,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1233,
+      4100
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.233
+    },
+    {
+     "channel": "tof.min_distance",
+     "value": 120,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.233
+    },
+    {
+     "channel": "imu.accel",
+     "value": [
+      0,
+      0,
+      1
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.233
+    },
+    {
+     "channel": "imu.gyro",
+     "value": [
+      0,
+      0,
+      0
+     ],
+     "quality": [
+      "ok"
+     ],
+     "t": 1.233
+    },
+    {
+     "channel": "imu.pitch",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.233
+    },
+    {
+     "channel": "imu.roll",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.233
+    },
+    {
+     "channel": "imu.tilt",
+     "value": 0.0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.233
+    },
+    {
+     "channel": "button2.pressed",
+     "value": 1,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.233
+    },
+    {
+     "channel": "button2.pressed",
+     "value": 0,
+     "quality": [
+      "ok"
+     ],
+     "t": 1.233
+    }
+   ]
   ]
  }
 ]

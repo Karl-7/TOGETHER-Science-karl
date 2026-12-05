@@ -197,5 +197,16 @@
     {
       "text": "The small-angle formula stays within about 1% of the true period for release angles up to roughly 23 degrees."
     }
-  ]
+  ],
+  "board": {
+    "lights": {
+      "level": "ke",
+      "color": "copper"
+    },
+    "beepWhen": "theta > 0",
+    "screen": {
+      "title": "Pendulum",
+      "readout": 1
+    }
+  }
 }

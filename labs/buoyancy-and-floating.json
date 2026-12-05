@@ -198,5 +198,21 @@
     {
       "text": "Archimedes is said to have used displacement to test whether King Hiero's crown was pure gold."
     }
-  ]
+  ],
+  "board": {
+    "lights": {
+      "level": "sub",
+      "color": "water"
+    },
+    "vessel": {
+      "level": "depth * 2.0 / 56.615",
+      "color": "water",
+      "label": "Tank water level"
+    },
+    "beepWhen": "onFloor",
+    "screen": {
+      "title": "Float or sink",
+      "readout": 0
+    }
+  }
 }

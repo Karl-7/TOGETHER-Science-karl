@@ -1,6 +1,6 @@
 export type PropKind =
   | 'distance' | 'tilt' | 'pourRate' | 'shake' | 'sound' | 'pitch'
-  | 'temperature' | 'co2' | 'moisture' | 'knob' | 'button';
+  | 'temperature' | 'co2' | 'moisture' | 'knob' | 'button' | 'button2';
 
 export type PropSource = 'kit' | 'phone' | 'touch';
 
