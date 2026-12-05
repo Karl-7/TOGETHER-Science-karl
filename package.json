@@ -18,6 +18,8 @@
     "build:experiments": "node --import tsx scripts/build-library.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
+    "lab:validate": "node --import tsx scripts/lab-validate.mjs",
+    "lab:new": "node --import tsx scripts/lab-new.mjs",
     "exp:new": "node --import tsx scripts/exp-new.mjs",
     "exp:validate": "node --import tsx scripts/exp-validate.mjs",
     "exp:pack": "node --import tsx scripts/exp-pack.mjs",
