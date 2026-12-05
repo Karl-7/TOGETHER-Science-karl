@@ -3,7 +3,7 @@
 import { colorHex, SCENE_H, SCENE_W, type LabBackground, type SceneObject } from '../spec';
 import { parseColor } from '../../sims/kit/palette';
 import type { CompiledObject, LabModel } from './model';
-import type { Scope } from '../spec';
+type Scope = Record<string, number>;
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -414,16 +414,24 @@ function label(e: Env, s: string, x: number, y: number, size: number, color: str
 function drawBody(e: Env, co: CompiledObject, st: ObjState, appear: number) {
   const o = co.obj as Extract<SceneObject, { type: 'body' }>;
   const { ctx, u, scope } = e;
-  const tx = co.f.x!(scope);
-  const ty = co.f.y!(scope);
-  if (!st.sp) st.sp = [{ x: tx, v: 0 }, { x: ty, v: 0 }];
+  const px0 = co.f.x!(scope);
+  const py0 = co.f.y!(scope);
+  // Velocity from frame to frame (scene units/s), smoothed, for motion blur. Positions follow the expressions exactly.
+  if (!st.sp) st.sp = [{ x: px0, v: 0 }, { x: py0, v: 0 }];
   const [sx, sy] = st.sp as [Spring, Spring];
-  spring(sx, tx, e.dt, 22, 0.9);
-  spring(sy, ty, e.dt, 22, 0.9);
+  if (e.dt > 0) {
+    const k = 1 - Math.exp(-e.dt * 20);
+    sx.v += ((px0 - sx.x) / e.dt - sx.v) * k;
+    sy.v += ((py0 - sy.x) / e.dt - sy.v) * k;
+  }
+  sx.x = px0;
+  sy.x = py0;
   const bw = Math.max(0.3, Math.abs(co.f.w!(scope)));
-  const bh = Math.max(0.3, Math.abs(co.f.h!(scope)));
-  const cx = X(e, sx.x);
-  const cy = Y(e, sy.x);
+  const rawH = Math.abs(co.f.h!(scope));
+  // A circle is round unless a different height is given (then it is an ellipse, e.g. a leaf).
+  const bh = o.shape === 'circle' && !(rawH > 0.3) ? bw : Math.max(0.3, rawH);
+  const cx = X(e, px0);
+  const cy = Y(e, py0);
   const c = colorOf(o);
   const scale = 0.85 + 0.15 * appear;
   const speed = Math.hypot(sx.v, sy.v);
@@ -436,7 +444,7 @@ function drawBody(e: Env, co: CompiledObject, st: ObjState, appear: number) {
       roundedRect(ctx, px - W / 2, py - H / 2, W, H, r);
     } else {
       ctx.beginPath();
-      ctx.arc(px, py, (bw * u * scale) / 2, 0, Math.PI * 2);
+      ctx.ellipse(px, py, (bw * u * scale) / 2, (bh * u * scale) / 2, 0, 0, Math.PI * 2);
     }
   };
 
@@ -490,8 +498,10 @@ function drawBody(e: Env, co: CompiledObject, st: ObjState, appear: number) {
     ctx.lineWidth = 1;
     ctx.stroke();
   } else {
-    const r = (bw * u * scale) / 2;
-    const g = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.05, cx, cy, r);
+    const r = (Math.max(bw, bh) * u * scale) / 2;
+    const ry = (bh * u * scale) / 2;
+    const rx = (bw * u * scale) / 2;
+    const g = ctx.createRadialGradient(cx - rx * 0.35, cy - ry * 0.4, r * 0.05, cx, cy, r);
     g.addColorStop(0, mix(c, 0.6));
     g.addColorStop(0.35, mix(c, 0.12));
     g.addColorStop(0.8, c);
@@ -503,16 +513,19 @@ function drawBody(e: Env, co: CompiledObject, st: ObjState, appear: number) {
     // Specular glint and a rim light.
     ctx.save();
     ctx.globalAlpha *= 0.75;
-    const sg = ctx.createRadialGradient(cx - r * 0.38, cy - r * 0.45, 0, cx - r * 0.38, cy - r * 0.45, r * 0.35);
+    const gr = Math.min(rx, ry);
+    const gx = cx - rx * 0.38;
+    const gy = cy - ry * 0.45;
+    const sg = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr * 0.35);
     sg.addColorStop(0, 'rgba(255,255,255,0.9)');
     sg.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = sg;
     ctx.beginPath();
-    ctx.arc(cx - r * 0.38, cy - r * 0.45, r * 0.35, 0, Math.PI * 2);
+    ctx.arc(gx, gy, gr * 0.35, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
     ctx.beginPath();
-    ctx.arc(cx, cy, r - 0.5, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, Math.max(0.5, rx - 0.5), Math.max(0.5, ry - 0.5), 0, 0, Math.PI * 2);
     ctx.strokeStyle = e.dark ? 'rgba(255,255,255,0.12)' : mix(c, -0.5, 0.35);
     ctx.lineWidth = 1;
     ctx.stroke();
@@ -520,7 +533,7 @@ function drawBody(e: Env, co: CompiledObject, st: ObjState, appear: number) {
 
   if (o.label) {
     const W = bw * u;
-    const H = (o.shape === 'rect' ? bh : bw) * u;
+    const H = bh * u;
     const size = clamp(u * 1.9, 11, 22);
     ctx.font = `600 ${size}px ${e.look.font}`;
     const fits = ctx.measureText(o.label).width < W * 0.86 && H > size * 1.6;
@@ -860,8 +873,8 @@ function drawLiquid(e: Env, co: CompiledObject, st: ObjState) {
   const cxs = co.f.x!(scope);
   const ws = Math.max(2, Math.abs(co.f.w!(scope)));
   const c = colorOf(o);
-  const left = X(e, cxs - ws / 2);
-  const right = X(e, cxs + ws / 2);
+  const left = X(e, cxs);
+  const right = X(e, cxs + ws);
   const W = right - left;
   const floor = Y(e, SCENE_H) - u * 0.6;
   const topGlass = Y(e, SCENE_H * 0.08);

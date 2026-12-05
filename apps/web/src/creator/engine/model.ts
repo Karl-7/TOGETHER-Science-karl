@@ -1,6 +1,8 @@
 // Turns a LabSpec (complete, or partial while it is still arriving) into fast per-frame functions.
 // Nothing here throws: a broken expression reads as its fallback so a half-built lab still draws.
-import { compileExpr, type Compiled, type LabSpec, type SceneObject, type Scope } from '../spec';
+import { compileExpr, type LabSpec, type SceneObject } from '../spec';
+
+type Scope = Record<string, number>;
 
 export type PartialSpec = Partial<Omit<LabSpec, 'scene' | 'input'>> & {
   input?: Partial<LabSpec['input']>;
@@ -9,12 +11,12 @@ export type PartialSpec = Partial<Omit<LabSpec, 'scene' | 'input'>> & {
 
 const finite = (v: number, fb: number) => (Number.isFinite(v) ? v : fb);
 
-/** Compile without throwing; non-finite results fall back. */
-export function safeExpr(src: unknown, fallback = 0): Compiled {
+/** Compile without throwing; non-finite results fall back. Names outside `names` make the expression invalid. */
+export function safeExpr(src: unknown, fallback: number, names: ReadonlySet<string>): Compiled {
   if (typeof src === 'number') return () => src;
   if (typeof src !== 'string' || !src.trim()) return () => fallback;
   try {
-    const f = compileExpr(src);
+    const f = compileExpr(src, names);
     return (s) => {
       try {
         return finite(f(s), fallback);
@@ -58,6 +60,7 @@ export function normalizeSpec(p: PartialSpec | LabSpec | undefined | null): LabS
 }
 
 type Fields = Record<string, Compiled>;
+type Compiled = (scope: Scope) => number;
 
 export interface CompiledObject {
   obj: SceneObject;
@@ -78,41 +81,43 @@ const EXPR_KEYS: Record<SceneObject['type'], [string, number][]> = {
   field: [['strength', 0.5]],
   wave: [['amplitude', 4], ['wavelength', 20], ['speed', 10], ['y', 31]],
   particles: [['speed', 8], ['spread', 0.5]],
-  liquid: [['level', 0.3], ['x', 50], ['w', 20]],
+  liquid: [['level', 0.3], ['x', 40], ['w', 20]],
   gauge: [['value', 0], ['x', 50], ['y', 31]],
   trail: [['x', 50], ['y', 31]],
 };
 
-function compileObject(o: SceneObject): CompiledObject {
+function compileObject(o: SceneObject, names: ReadonlySet<string>): CompiledObject {
   const f: Fields = {};
+  const ex = (v: unknown, fb: number) => safeExpr(v, fb, names);
   const rec = o as unknown as Record<string, unknown>;
-  for (const [k, fb] of EXPR_KEYS[o.type] ?? []) f[k] = safeExpr(rec[k], fb);
+  for (const [k, fb] of EXPR_KEYS[o.type] ?? []) f[k] = ex(rec[k], fb);
   if (o.type === 'field') {
-    f.sx = safeExpr(o.source?.[0], 50);
-    f.sy = safeExpr(o.source?.[1], 31);
+    f.sx = ex(o.source?.[0], 50);
+    f.sy = ex(o.source?.[1], 31);
   }
   if (o.type === 'particles') {
     const r = o.region ?? [];
-    f.rx = safeExpr(r[0], 20);
-    f.ry = safeExpr(r[1], 12);
-    f.rw = safeExpr(r[2], 60);
-    f.rh = safeExpr(r[3], 40);
+    f.rx = ex(r[0], 20);
+    f.ry = ex(r[1], 12);
+    f.rw = ex(r[2], 60);
+    f.rh = ex(r[3], 40);
   }
   return { obj: o, f };
 }
 
 export function buildModel(input: PartialSpec | LabSpec | null | undefined): LabModel {
   const spec = normalizeSpec(input);
-  const vars = spec.variables.map((v) => ({ id: v.id, f: safeExpr(v.expr, 0) }));
+  const names = new Set<string>(['input', 't', ...spec.controls.map((c) => c.id), ...spec.variables.map((v) => v.id)]);
+  const vars = spec.variables.map((v) => ({ id: v.id, f: safeExpr(v.expr, 0, names) }));
   const scope: Scope = {};
   return {
     spec,
-    objects: spec.scene.objects.filter((o) => o.type in EXPR_KEYS).map(compileObject),
+    objects: spec.scene.objects.filter((o) => o.type in EXPR_KEYS).map((o) => compileObject(o, names)),
     readouts: spec.readouts.map((r) => ({
       label: r.label,
       unit: r.unit ?? '',
       digits: Math.max(0, Math.min(6, Math.round(r.digits ?? 1))),
-      f: safeExpr(r.expr, 0),
+      f: safeExpr(r.expr, 0, names),
     })),
     evaluate(inputValue, controls, t) {
       scope.input = inputValue;
