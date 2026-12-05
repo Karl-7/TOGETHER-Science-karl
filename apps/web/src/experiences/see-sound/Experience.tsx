@@ -11,6 +11,8 @@ import {
   allLit,
   amplitudeFor,
   clamp01,
+  cueDone,
+  cueLabel,
   frequencyFor,
   isClap,
   lerp,
@@ -51,8 +53,7 @@ function starPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, R: numb
 export default function Experience({ running, onGoal }: ExperienceProps) {
   const sound = useInput('sound');
   const pitchProp = useInput('pitch');
-  const [touching, setTouching] = useState(false);
-  const [idle, setIdle] = useState(true);
+  const [cueShown, setCueShown] = useState(true);
   const boxRef = useRef<HTMLDivElement>(null);
 
   const live = useRef({ loud: 0, pitch: 0.4, touch: false, tLoud: 0, tPitch: 0.4 });
@@ -75,8 +76,7 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
     ringT: 0,
     claps: [] as number[],
     done: false,
-    quiet: 0,
-    idleShown: true,
+    cueDone: false,
   });
   const goalRef = useRef(onGoal);
   goalRef.current = onGoal;
@@ -119,12 +119,10 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
     const freq = frequencyFor(pitch);
     s.hist.push(dt, amp, freq);
 
-    const quietNow = amp < 0.06;
-    s.quiet = quietNow ? s.quiet + dt : 0;
-    const wantIdle = s.quiet > 2.5;
-    if (wantIdle !== s.idleShown) {
-      s.idleShown = wantIdle;
-      setIdle(wantIdle);
+    // the on-stage touch cue goes for good once the child touches the stage or makes a sound
+    if (!s.cueDone && cueDone(false, L.touch, loudIn)) {
+      s.cueDone = true;
+      setCueShown(false);
     }
 
     const sx = w * 0.1;
@@ -378,7 +376,6 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
       y0 = e.clientY;
       moved = 0;
       live.current.touch = true;
-      setTouching(true);
       apply(e);
     };
     const move = (e: PointerEvent) => {
@@ -392,7 +389,6 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
       live.current.touch = false;
       live.current.tLoud = 0;
       sound.setTouch(0);
-      setTouching(false);
       if (performance.now() - t0 < 220 && moved < 12) clap(live.current.tPitch);
     };
     el.addEventListener('pointerdown', down);
@@ -408,12 +404,15 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const hint = sound.source === 'touch' ? 'Drag to make waves' : 'Clap, hum or sing';
+  const label = cueLabel(sound.source);
   return (
-    <div className="ss-stage" ref={boxRef} role="img" aria-label="Waves rippling from a speaker toward stars">
+    <div className="ss-stage" ref={boxRef} role="img" aria-label={`Waves rippling from a speaker toward stars. ${label}`}>
       <canvas ref={ref} className="ss-canvas" />
-      <div className={`ss-hint ${idle && !touching && running ? 'on' : ''}`} aria-live="polite">
-        {hint}
+      <div className={`ss-cue ${cueShown && running ? 'on' : ''}`}>
+        <svg className="ss-hand" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M8 12V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V3.8a1.5 1.5 0 0 1 3 0v6.7M14 10.5V5.2a1.5 1.5 0 0 1 3 0V11M17 11V8.5a1.5 1.5 0 0 1 3 0v6c0 4.2-2.6 7-6.5 7h-.6c-2.6 0-4.1-1.3-5.4-3l-2.9-3.8a1.5 1.5 0 0 1 2.3-1.9L8 12" />
+        </svg>
+        <span className="ss-cue-text">{label}</span>
       </div>
     </div>
   );

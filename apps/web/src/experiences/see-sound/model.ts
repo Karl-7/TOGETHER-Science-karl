@@ -118,3 +118,16 @@ export function stepStar(charge: number, envelope: number, need: number, dt: num
 }
 
 export const allLit = (charges: number[]) => charges.length > 0 && charges.every((c) => c >= 1);
+
+/** Live sound above this level means the child is making a sound, so the touch cue can go. */
+export const SOUND_CUE_LEVEL = 0.12;
+
+/** The on-stage cue stays until the child touches the stage or the microphone hears them. */
+export function cueDone(done: boolean, touching: boolean, level: number): boolean {
+  return done || touching || level > SOUND_CUE_LEVEL;
+}
+
+/** Short instruction for the cue: a drag when there is no microphone, a sound otherwise. */
+export function cueLabel(source: 'kit' | 'phone' | 'touch'): string {
+  return source === 'touch' ? 'Drag up' : 'Clap or hum';
+}

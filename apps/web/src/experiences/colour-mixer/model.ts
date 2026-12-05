@@ -92,3 +92,9 @@ export function levelFromPointer(dx: number, dy: number, previous: number): numb
   a = Math.max(-135, Math.min(135, a));
   return (a + 135) / 270;
 }
+
+/** Size of one spotlight head in stage pixels: bigger on wide screens so the lamps read at a glance. */
+export function lampSize(stageWidth: number): { w: number; h: number; lens: number } {
+  const w = stageWidth < 600 ? 40 : 52;
+  return { w, h: Math.round(w * 0.6), lens: Math.round(w * 0.36) };
+}

@@ -5,7 +5,10 @@ import {
   WAVE_SPEED,
   WaveHistory,
   allLit,
+  SOUND_CUE_LEVEL,
   amplitudeFor,
+  cueDone,
+  cueLabel,
   frequencyFor,
   isClap,
   makeStars,
@@ -66,5 +69,25 @@ describe('stars', () => {
     expect(allLit([1, 1, 1])).toBe(true);
     expect(allLit([1, 0.9, 1])).toBe(false);
     expect(allLit([])).toBe(false);
+  });
+});
+
+describe('touch cue', () => {
+  it('stays until the child touches the stage or makes a sound', () => {
+    expect(cueDone(false, false, 0)).toBe(false);
+    expect(cueDone(false, true, 0)).toBe(true);
+    expect(cueDone(false, false, SOUND_CUE_LEVEL + 0.01)).toBe(true);
+    expect(cueDone(false, false, SOUND_CUE_LEVEL)).toBe(false);
+  });
+  it('once done, stays done', () => {
+    expect(cueDone(true, false, 0)).toBe(true);
+  });
+  it('labels are two to four words', () => {
+    for (const src of ['kit', 'phone', 'touch'] as const) {
+      const words = cueLabel(src).split(' ').length;
+      expect(words).toBeGreaterThanOrEqual(2);
+      expect(words).toBeLessThanOrEqual(4);
+    }
+    expect(cueLabel('touch')).toBe('Drag up');
   });
 });

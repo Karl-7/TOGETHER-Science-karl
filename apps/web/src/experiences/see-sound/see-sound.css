@@ -16,12 +16,14 @@
   height: 100%;
   display: block;
 }
-.ss-hint {
+.ss-cue {
   position: absolute;
   left: 50%;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 7%);
-  transform: translate(-50%, 10px);
-  padding: 12px 22px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 22px 10px 14px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.12);
   border: 1px solid rgba(255, 255, 255, 0.25);
@@ -32,21 +34,42 @@
   letter-spacing: 0.01em;
   white-space: nowrap;
   opacity: 0;
+  transform: translate(-50%, 10px);
   pointer-events: none;
-  transition: opacity 0.5s, transform 0.5s;
+  transition:
+    opacity 0.6s ease,
+    transform 0.6s ease;
 }
-.ss-hint.on {
+.ss-cue.on {
   opacity: 1;
   transform: translate(-50%, 0);
-  animation: ss-bob 2.4s ease-in-out infinite;
 }
-@keyframes ss-bob {
+.ss-hand {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ss-cue.on .ss-hand {
+  animation: ss-drag 1.8s ease-in-out infinite;
+}
+@keyframes ss-drag {
+  0%,
+  100% {
+    transform: translateY(5px);
+    opacity: 0.65;
+  }
   50% {
-    transform: translate(-50%, -6px);
+    transform: translateY(-7px);
+    opacity: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ss-hint.on {
+  .ss-cue.on .ss-hand {
     animation: none;
   }
 }

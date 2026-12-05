@@ -10,6 +10,7 @@ import {
   closeness,
   dialAngle,
   isMatch,
+  lampSize,
   levelFromPointer,
   nextChannel,
   selectChannel,
@@ -165,6 +166,8 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
     ctx.fillRect(0, 0, w, h);
 
     ctx.globalCompositeOperation = 'lighter';
+    const size = lampSize(w);
+    const lensY = size.h * 0.72;
     // beams from the top
     for (let i = 0; i < 3; i++) {
       const I = lv[i]!;
@@ -177,8 +180,8 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
       g.addColorStop(1, toCss(c, 0.05 * I));
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.moveTo(lx - 7, 0);
-      ctx.lineTo(lx + 7, 0);
+      ctx.moveTo(lx - size.lens * 0.5, lensY);
+      ctx.lineTo(lx + size.lens * 0.5, lensY);
       ctx.lineTo(px + R, py);
       ctx.lineTo(px - R, py);
       ctx.closePath();
@@ -242,14 +245,23 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
     for (let i = 0; i < 3; i++) {
       const [px] = pos[i]!;
       const lx = px + (cx - px) * 0.35;
-      ctx.fillStyle = '#1b1e2c';
+      const I = lv[i]!;
+      ctx.fillStyle = '#2a2f44';
       ctx.beginPath();
-      ctx.roundRect(lx - 16, 2, 32, 22, 6);
+      ctx.roundRect(lx - size.w / 2, 0, size.w, size.h, 8);
       ctx.fill();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = toCss(LAMPS[i]!, 0.35 + 0.65 * lv[i]!);
+      // glow around the lens, then the lens itself
+      const hg = ctx.createRadialGradient(lx, lensY, 0, lx, lensY, size.w * 0.9);
+      hg.addColorStop(0, toCss(LAMPS[i]!, 0.3 + 0.45 * I));
+      hg.addColorStop(1, toCss(LAMPS[i]!, 0));
+      ctx.fillStyle = hg;
       ctx.beginPath();
-      ctx.ellipse(lx, 24, 11, 4, 0, 0, 7);
+      ctx.arc(lx, lensY, size.w * 0.9, 0, 7);
+      ctx.fill();
+      ctx.fillStyle = toCss(LAMPS[i]!, 0.45 + 0.55 * I);
+      ctx.beginPath();
+      ctx.ellipse(lx, lensY, size.lens, size.lens * 0.4, 0, 0, 7);
       ctx.fill();
       ctx.globalCompositeOperation = 'source-over';
     }
@@ -267,12 +279,13 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
     <div className="cm-stage" style={{ ['--close' as string]: close.toFixed(3) }}>
       <canvas ref={ref} className="cm-canvas" aria-hidden="true" />
       <div className={`cm-top ${won ? 'won' : ''}`} aria-live="polite">
-        <div className="cm-sw" aria-label={`Target ${target.name}`}>
+        <div className="cm-sw" role="img" aria-label={`Target colour: ${target.name}`}>
           <span className="cm-disc" style={{ background: toCss(target.rgb) }} />
-          <span className="cm-cap">{won ? 'Matched!' : 'Match this'}</span>
+          <span className="cm-cap">Target</span>
         </div>
-        <div className="cm-sw mine" aria-label="Your mix">
+        <div className="cm-sw mine" role="img" aria-label="Your mix">
           <span className="cm-disc ring" style={{ background: toCss(mixed) }} />
+          <span className="cm-cap">{won ? 'Matched!' : 'Yours'}</span>
         </div>
       </div>
       <div className="cm-dials" role="group" aria-label="Light dials">

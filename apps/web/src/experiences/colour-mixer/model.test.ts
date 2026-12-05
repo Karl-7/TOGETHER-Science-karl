@@ -7,6 +7,7 @@ import {
   dialAngle,
   distance,
   isMatch,
+  lampSize,
   levelFromPointer,
   mix,
   nextChannel,
@@ -76,5 +77,20 @@ describe('dials', () => {
     expect(levelFromPointer(1, 0, 0)).toBeCloseTo(0.8333333, 5);
     expect(levelFromPointer(0, 1, 0.9)).toBe(1);
     expect(levelFromPointer(0, 1, 0.1)).toBe(0);
+  });
+});
+
+describe('lamp size', () => {
+  it('grows with the stage but stays inside a phone width', () => {
+    expect(lampSize(360).w).toBeLessThan(lampSize(1200).w);
+    expect(lampSize(360).w).toBeLessThanOrEqual(44);
+    expect(lampSize(1440).w).toBeLessThanOrEqual(56);
+  });
+  it('keeps the lens inside the head', () => {
+    for (const w of [320, 390, 700, 1024, 1440]) {
+      const s = lampSize(w);
+      expect(s.lens * 2).toBeLessThan(s.w);
+      expect(s.h).toBeGreaterThan(s.lens);
+    }
   });
 });
