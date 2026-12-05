@@ -7,7 +7,7 @@ import { SourcePill, useProp } from '../../props';
 import type { PropKind } from '../../props';
 import type { InputKind, LabSpec } from '../spec';
 import { buildModel, formatValue, initialControls, type LabModel, type PartialSpec } from './model';
-import { isDarkStage, LabRenderer, type Look } from './render';
+import { LabRenderer, type Look } from './render';
 import { labBoardFeedback } from './board';
 import { useBoard } from '../../experiences/_handson/board/useBoard';
 import { useT } from '../../i18n';

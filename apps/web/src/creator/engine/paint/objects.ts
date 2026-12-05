@@ -4,6 +4,7 @@ import { colorHex, SCENE_H, SCENE_W, type Material, type SceneObject } from '@to
 import type { CompiledObject } from '../model';
 import { LabelBoard, type LabelBody, type LabelSpot } from '../labels';
 import { FLOOR_BACK } from './backdrop';
+import { bodyDims, dialTicks, digitsFor } from './shape';
 import { clamp, dialText, fillTabular, luminance, mix, niceStep, rgba, seeded } from './color';
 import {
   autoBodyMaterial,
@@ -147,21 +148,6 @@ export function inLiquid(e: Env, x: number, y: number) {
   return false;
 }
 
-function text(e: Env, s: string, x: number, y: number, size: number, color: string, weight = 600, align: CanvasTextAlign = 'center', halo?: string) {
-  const { ctx } = e;
-  ctx.font = `${weight} ${Math.max(7, size)}px ${e.look.font}`;
-  ctx.textAlign = align;
-  ctx.textBaseline = 'middle';
-  if (halo) {
-    ctx.strokeStyle = halo;
-    ctx.lineWidth = Math.max(2, size * 0.22);
-    ctx.lineJoin = 'round';
-    ctx.strokeText(s, x, y);
-  }
-  ctx.fillStyle = color;
-  ctx.fillText(s, x, y);
-}
-
 /** Soft shadow on the floor or bench under a body: tight when it rests there, wider and fainter as it rises. */
 function floorShadow(e: Env, x: number, bottom: number, width: number, strength: number) {
   const disc = shadowSprite();
@@ -190,12 +176,7 @@ export function bodyMaterial(o: Of<'body'>, bw: number, bh: number): Material {
 }
 
 export function bodySize(co: CompiledObject, scope: Scope): [number, number] {
-  const o = co.obj as Of<'body'>;
-  const bw = Math.max(0.3, Math.abs(co.f.w!(scope)));
-  const rawH = Math.abs(co.f.h!(scope));
-  // A circle is round unless a different height is given (then it is an ellipse, e.g. a leaf).
-  const bh = o.shape === 'circle' && !(rawH > 0.3) ? bw : Math.max(0.3, rawH);
-  return [bw, bh];
+  return bodyDims((co.obj as Of<'body'>).shape, co.f.w!(scope), co.f.h!(scope));
 }
 
 export function drawBody(e: Env, co: CompiledObject, st: ObjState) {
@@ -1538,17 +1519,13 @@ function gaugeArt(R: number, min: number, max: number, dark: boolean, dpr: numbe
   f.arc(cx, cy, R * 0.8, ang(0), ang(1));
   f.stroke();
   // Ticks and tabular numerals.
-  const stepV = niceStep(max - min, 4);
-  const minor = stepV / 5;
-  const first = Math.ceil(min / minor - 1e-9) * minor;
+  const { step: stepV, ticks } = dialTicks(min, max);
   const numbers = R >= 44;
   f.font = `500 ${Math.max(8, R * 0.11)}px ${font}`;
   f.textBaseline = 'middle';
   f.fillStyle = ink;
   f.strokeStyle = ink;
-  for (let v = first, n = 0; v <= max + 1e-9 && n < 100; v += minor, n++) {
-    const k = (v - min) / (max - min);
-    const major = Math.abs(v / stepV - Math.round(v / stepV)) < 1e-6;
+  for (const { v, k, major } of ticks) {
     const a = ang(k);
     const r1 = R * 0.92;
     const r2 = major ? R * 0.8 : R * 0.86;
@@ -1559,7 +1536,7 @@ function gaugeArt(R: number, min: number, max: number, dark: boolean, dpr: numbe
     f.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
     f.stroke();
     if (major && numbers && k > 0.02 && k < 0.98) {
-      const s = dialText(Math.round(v / stepV) * stepV, stepV < 1 ? (stepV < 0.1 ? 2 : 1) : 0);
+      const s = dialText(Math.round(v / stepV) * stepV, digitsFor(stepV));
       fillTabular(f, s, cx + Math.cos(a) * R * 0.64, cy + Math.sin(a) * R * 0.64, 'center');
     }
   }

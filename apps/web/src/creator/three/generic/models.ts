@@ -4,8 +4,10 @@
  * the model follows from the material, the shape and the object's own proportions. Pure: no three.js, no loading.
  */
 import { colorHex, SCENE_H, type BodyObject, type LineObject, type Material } from '@together/labspec';
-import { niceStep } from '../../engine/paint/color';
+import { bodyDims, dialTicks as ticksOf } from '../../engine/paint/shape';
 import { autoBodyMaterial, autoLineMaterial, isElongated } from '../../engine/paint/materials';
+
+export { bodyDims };
 
 export type BodyModel =
   /** A real leaf blade (Poly Haven calathea), along the ellipse: a long leaf ellipse, as the 2D draws a leaf. */
@@ -28,13 +30,6 @@ export type BodyModel =
   | 'ball';
 
 export type LineModel = 'arrow' | 'stem' | 'branch' | 'rod';
-
-/** Body size as the 2D sizes it (bodySize in engine/paint/objects.ts): a circle is round unless a height is given. */
-export function bodyDims(shape: BodyObject['shape'], w: number, h: number): [number, number] {
-  const bw = Math.max(0.3, Math.abs(w));
-  const rawH = Math.abs(h);
-  return [bw, shape === 'circle' && !(rawH > 0.3) ? bw : Math.max(0.3, rawH)];
-}
 
 /** The material the 2D painter gives this body (bodyMaterial in engine/paint/objects.ts). */
 export function bodyMaterialOf(o: Pick<BodyObject, 'shape' | 'color' | 'material'>, w: number, h: number): Material {
@@ -97,14 +92,5 @@ export const DIAL_SWEEP = Math.PI * 1.5;
 /** Angle in the 3D board plane (y up, counter-clockwise) of the dial position k (0..1). */
 export const dialAngle = (k: number) => -(DIAL_START + DIAL_SWEEP * Math.min(1, Math.max(0, k)));
 
-/** The dial's ticks as the 2D lays them out: a nice step for about four major marks, five minor marks to a step. */
-export function dialTicks(min: number, max: number): { k: number; major: boolean }[] {
-  const lo = Number.isFinite(min) ? min : 0;
-  const hi = Number.isFinite(max) && max !== lo ? max : lo + 1;
-  const step = niceStep(hi - lo, 4);
-  const minor = step / 5;
-  const out: { k: number; major: boolean }[] = [];
-  for (let v = Math.ceil(lo / minor - 1e-9) * minor, n = 0; v <= hi + 1e-9 && n < 100; v += minor, n++)
-    out.push({ k: (v - lo) / (hi - lo) + 0, major: Math.abs(v / step - Math.round(v / step)) < 1e-6 });
-  return out;
-}
+/** The dial's ticks as the 2D lays them out (engine/paint/shape.ts). */
+export const dialTicks = (min: number, max: number): { k: number; major: boolean }[] => ticksOf(min, max).ticks;

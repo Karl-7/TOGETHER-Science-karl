@@ -26,7 +26,6 @@ import {
   type ObjState,
 } from './paint/objects';
 
-export { isDarkStage };
 export type { Look };
 
 type Scope = Record<string, number>;

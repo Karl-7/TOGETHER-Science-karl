@@ -114,7 +114,10 @@ export function useCountUp(value: number, { duration = 900, from = 0, decimals =
   return shown;
 }
 
-type ViewTransitionDoc = Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } };
+/** A document that may support View Transitions (not yet in every TypeScript DOM library). */
+export type ViewTransitionDoc = Document & {
+  startViewTransition?: (cb: () => Promise<void> | void) => { finished: Promise<void>; ready: Promise<void> };
+};
 
 /**
  * Run a DOM update inside a View Transition where the browser supports it (a soft crossfade and rise between
@@ -123,13 +126,22 @@ type ViewTransitionDoc = Document & { startViewTransition?: (cb: () => void) => 
  *
  *   withViewTransition(() => navigate('/community'));
  */
-export function withViewTransition(update: () => void): void {
+export function withViewTransition(update: () => void, until?: () => boolean): void {
   const doc = typeof document === 'undefined' ? undefined : (document as ViewTransitionDoc);
   if (!doc?.startViewTransition || prefersReducedMotion()) {
     update();
     return;
   }
-  doc.startViewTransition(() => {
+  doc.startViewTransition(async () => {
     flushSync(update);
+    if (until) await waitUntil(until);
   });
+}
+
+/**
+ * Wait until `ready()` holds, at most about half a second: for lazily loaded content a View Transition should hold its
+ * old frame for. Rendering is paused inside a transition's callback, so this waits on timers, not animation frames.
+ */
+export async function waitUntil(ready: () => boolean): Promise<void> {
+  for (let i = 0; i < 40 && !ready(); i++) await new Promise((r) => window.setTimeout(r, 15));
 }

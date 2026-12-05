@@ -3,7 +3,8 @@ import { useEffect, useId, useMemo, useRef, useState, type ComponentType, type M
 import { flushSync } from 'react-dom';
 import { Link, useNavigate, useSearchParams, type NavigateFunction } from 'react-router-dom';
 import { Check, Copy, Flag, MoreHorizontal, Search, SlidersHorizontal, Star, Trash2, X } from 'lucide-react';
-import { Button, Dialog, Segmented, Sheet, canHover, prefersReducedMotion, revealStyle, useCountUp, useReveal } from '../design';
+import { Button, Dialog, Segmented, Sheet, canHover, prefersReducedMotion, revealStyle, useCountUp, useReveal, waitUntil, type ViewTransitionDoc } from '../design';
+import { playerStageShown } from './playerStage';
 import { COURSES, EXPERIENCES, type CourseId } from '../experiences/registry';
 import { Safe } from '../course/Safe';
 import { LabPreview } from './engine/LabCanvas';
@@ -618,11 +619,9 @@ function useThumb() {
   return { ref, near, playing: playing || warm, hot: playing };
 }
 
-type DocWithTransition = Document & { startViewTransition?: (cb: () => Promise<void> | void) => { finished: Promise<void>; ready: Promise<void> } };
-
 /** Open a lab with its thumbnail growing into the player stage, where the browser can. */
 function openWithTransition(e: MouseEvent<HTMLAnchorElement>, href: string, thumb: HTMLElement | null, navigate: NavigateFunction) {
-  const doc = document as DocWithTransition;
+  const doc = document as ViewTransitionDoc;
   if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !doc.startViewTransition || !thumb) return;
   if (prefersReducedMotion()) return;
   e.preventDefault();
@@ -630,9 +629,7 @@ function openWithTransition(e: MouseEvent<HTMLAnchorElement>, href: string, thum
   const vt = doc.startViewTransition(async () => {
     thumb.style.removeProperty('view-transition-name');
     flushSync(() => navigate(href));
-    // The player loads lazily: hold the old frame until its stage is in the page (at most about half a second).
-    // Rendering is paused during this callback, so wait on timers rather than animation frames.
-    for (let i = 0; i < 40 && !document.querySelector('.lv-stage, .lv-skeleton'); i++) await new Promise((r) => window.setTimeout(r, 15));
+    await waitUntil(playerStageShown);
   });
   const reset = () => thumb.style.removeProperty('view-transition-name');
   vt.ready.catch(reset);

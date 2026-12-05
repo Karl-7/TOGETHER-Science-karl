@@ -2,11 +2,11 @@
 // A new lab starts as a conversation with the lab assistant (replies read aloud) that settles which modules go in
 // which port; "Open the lab" builds it, saves it and opens it in the lab player.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { useStore } from 'zustand';
 import { ArrowUpRight, Check, ExternalLink, Info, Link2, MoreHorizontal, PencilLine, Redo2, Undo2 } from 'lucide-react';
-import { Button, IconButton, Sheet, prefersReducedMotion, useCompact } from '../design';
+import { Button, IconButton, Sheet, prefersReducedMotion, useCompact, withViewTransition } from '../design';
+import { playerStageShown } from './playerStage';
 import { LabCanvas, LabPreview } from './engine/LabCanvas';
 import { AskBar } from './AskBar';
 import { CreatorPitch } from './CreatorPitch';
@@ -84,8 +84,6 @@ export default function CreatorPage() {
   }
   return <Studio />;
 }
-
-type DocWithTransition = Document & { startViewTransition?: (cb: () => Promise<void> | void) => unknown };
 
 /** The lab being built: it appears on the stage as it streams in, with one caption and the Lab Standard. */
 function BuildStage({ draft, status, quality, first, ready }: { draft: LabSpec | null; status: string; quality: QualityReport | null; first: QualityReport | null; ready: boolean }) {
@@ -195,16 +193,7 @@ export function Studio() {
     // A short hold on the finished lab while the last checks tick off, then the stage grows into the lab player.
     const checks = flow.getState().quality?.checks.length ?? 0;
     await new Promise((r) => window.setTimeout(r, prefersReducedMotion() ? 600 : Math.max(700, checks * 70 + 400)));
-    const doc = document as DocWithTransition;
-    if (prefersReducedMotion() || !doc.startViewTransition) {
-      go();
-      return;
-    }
-    doc.startViewTransition(async () => {
-      flushSync(go);
-      // The player loads lazily: hold the old frame until its stage is in the page.
-      for (let i = 0; i < 40 && !document.querySelector('.lv-stage, .lv-skeleton'); i++) await new Promise((r) => window.setTimeout(r, 15));
-    });
+    withViewTransition(go, playerStageShown);
   };
   const retry = pf.failure && pf.plan && !conv.spec && !conv.failure;
 

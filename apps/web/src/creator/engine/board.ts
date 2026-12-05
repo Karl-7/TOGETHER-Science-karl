@@ -4,6 +4,7 @@
 import { colorHex, LAB_SOUNDS, LIMITS, type LabBoard, type LabSoundEffect } from '../spec';
 import type { BoardFeedback, RGB } from '../../experiences/_handson/board/useBoard';
 import { formatValue, safeExpr, type LabModel } from './model';
+import { rgbOf as hexRgb } from './paint/color';
 
 type Scope = Record<string, number>;
 
@@ -24,12 +25,8 @@ const FALLBACK_COLOR = 'cyan';
 
 const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
 
-export function rgbOf(color: string): RGB {
-  let h = colorHex(color).slice(1);
-  if (h.length === 3) h = h.replace(/./g, (c) => c + c);
-  const n = parseInt(h, 16);
-  return Number.isFinite(n) ? [(n >> 16) & 255, (n >> 8) & 255, n & 255] : [0, 0, 0];
-}
+/** A spec colour (a name or #hex) as the board's RGB. */
+export const rgbOf = (color: string): RGB => [...hexRgb(colorHex(color))] as RGB;
 
 /**
  * The nine lights as a bar graph: `level` 0..1 lights that share of them, bottom row first, left to right; the

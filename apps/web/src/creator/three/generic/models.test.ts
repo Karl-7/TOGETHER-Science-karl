@@ -120,7 +120,7 @@ describe('the dial', () => {
   });
   it('has its ticks from end to end, majors among them', () => {
     const t = dialTicks(0, 60);
-    expect(t[0]).toEqual({ k: 0, major: true });
+    expect(t[0]).toMatchObject({ k: 0, major: true });
     expect(t[t.length - 1]!.k).toBeCloseTo(1, 9);
     expect(t.filter((x) => x.major).length).toBeGreaterThanOrEqual(3);
     expect(dialTicks(5, 5).length).toBeGreaterThan(0);
