@@ -1,10 +1,13 @@
 // Live Equations: a model typeset as mathematics, with every symbol linked to the number behind it.
+// The typesetter builds React elements from the safe expression tree; nothing is rendered as HTML.
 import { useId, useMemo, useState, type KeyboardEvent } from 'react';
 import type { ModelSpec } from '@together/protocol';
-import { formatQuantity } from '@together/units';
+import { formatQuantity, prettyUnit } from '@together/units';
 import { EvidenceSwatch, EvidenceTag, EVIDENCE_STYLE, Segmented, cx } from '../design';
+import { useLocale, useT, type TFunction } from '../i18n';
 import { renderMath, speak, spokenSymbol, SymbolGlyph, symbolText } from './math';
 import { analyseModel, residualOf, resolveInputs, sweep, type Sweep, type SymbolValue, type SymbolValues } from './model';
+import { equationMessages } from './messages';
 import './equations.css';
 
 export interface LiveEquationProps {
@@ -18,11 +21,20 @@ export interface LiveEquationProps {
   /** Let a teacher edit the expression in place (checked live; never saved by this component). */
   editable?: boolean;
   onExpressionChange?: (expression: string, valid: boolean) => void;
+  /**
+   * Compact: the equation and Theory / Measured / Difference on one band, for use beside a scene.
+   * Symbols, sources and Lock/Vary open from a "Symbols and sources" toggle; tapping a symbol in the
+   * equation still shows its source.
+   */
+  compact?: boolean;
   className?: string;
 }
 
+let decimalComma = false;
 const fmt = (v: number, unit: string, sig = 4) => {
-  try { return formatQuantity(v, unit, { sig }); } catch { return `${Number(v.toPrecision(sig))} ${unit}`; }
+  let out: string;
+  try { out = formatQuantity(v, unit, { sig }); } catch { out = `${Number(v.toPrecision(sig))} ${unit}`; }
+  return decimalComma ? out.replace(/(\d)\.(\d)/g, '$1,$2') : out;
 };
 /** "1.13–1.42 s": both bounds as numbers, the unit once. */
 const span = (a: number, b: number, unit: string, sig: number) => {
@@ -32,7 +44,11 @@ const span = (a: number, b: number, unit: string, sig: number) => {
 };
 const signed = (v: number, unit: string) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${fmt(Math.abs(v), unit, 2)}`;
 
-export function LiveEquation({ model, values, onSelectSymbol, selected: selectedProp, editable = false, onExpressionChange, className }: LiveEquationProps) {
+export function LiveEquation({ model, values, onSelectSymbol, selected: selectedProp, editable = false, onExpressionChange, compact = false, className }: LiveEquationProps) {
+  const t = useT(equationMessages);
+  const { locale } = useLocale();
+  decimalComma = locale === 'sv';
+  const [open, setOpen] = useState(!compact);
   const [expression, setExpression] = useState(model.expression);
   const [editing, setEditing] = useState(false);
   const [ownSelected, setOwnSelected] = useState<string | null>(null);
@@ -82,12 +98,12 @@ export function LiveEquation({ model, values, onSelectSymbol, selected: selected
     );
   };
 
-  const spoken = state.tree ? `${spokenSymbol(out.symbol)} equals ${speak(state.tree, spokenSymbol, Object.keys(model.symbols))}` : undefined;
+  const spoken = state.tree ? `${spokenSymbol(out.symbol)} ${t('equals')} ${speak(state.tree, spokenSymbol, Object.keys(model.symbols), locale)}` : undefined;
   const activeValue = active ? (active === out.symbol ? measured : inputs[active]) : undefined;
 
   return (
-    <figure className={cx('leq', className)} onKeyDown={onKeyDown}>
-      <div className="leq-math" role="group" {...(spoken ? { 'aria-labelledby': `${ids}-spoken` } : { 'aria-label': `${model.label}: expression not readable` })}>
+    <figure className={cx('leq', compact && 'leq--compact', className)} onKeyDown={onKeyDown}>
+      <div className="leq-math" role="group" {...(spoken ? { 'aria-labelledby': `${ids}-spoken` } : { 'aria-label': t('notReadable', { m: model.label }) })}>
         <span className="leq-lhs">{symbolButton(out.symbol)}</span>
         <span className="eq-op eq-op--eq" aria-hidden="true">=</span>
         <span className="leq-rhs">{state.tree ? renderMath(state.tree, { symbol: symbolButton, declared: Object.keys(model.symbols) }) : <code className="leq-raw">{expression}</code>}</span>
@@ -96,14 +112,14 @@ export function LiveEquation({ model, values, onSelectSymbol, selected: selected
 
       {!valid && (
         <div className="leq-error" role="alert">
-          <strong>{state.tree ? 'Units do not match.' : 'Cannot read this expression.'}</strong>{' '}
+          <strong>{state.tree ? t('unitsBad') : t('unreadable')}</strong>{' '}
           {state.issues.map((i) => i.message).join(' ')}
         </div>
       )}
 
       <dl className="leq-result" aria-live="polite">
         <div className="leq-result__item leq-result__item--theory">
-          <dt><EvidenceSwatch kind="predicted" /> Theory</dt>
+          <dt><EvidenceSwatch kind="predicted" /> {t('theory')}</dt>
           <dd>{state.theory !== undefined ? fmt(state.theory, out.unit) : '—'}</dd>
         </div>
         {measured && (
@@ -114,7 +130,7 @@ export function LiveEquation({ model, values, onSelectSymbol, selected: selected
         )}
         {res?.residual !== undefined && (
           <div className="leq-result__item">
-            <dt>Residual</dt>
+            <dt>{t('difference')}</dt>
             <dd>
               {signed(res.residual, out.unit)}
               {res.relative !== undefined && <span className="leq-rel"> ({res.relative > 0 ? '+' : '−'}{Math.abs(res.relative * 100).toFixed(1)}%)</span>}
@@ -123,7 +139,13 @@ export function LiveEquation({ model, values, onSelectSymbol, selected: selected
         )}
       </dl>
 
-      <ul className="leq-chips" aria-label="Symbols">
+      {compact && (
+        <button type="button" className="leq-link leq-toggle" aria-expanded={open} aria-controls={`${ids}-chips`} onClick={() => setOpen((o) => !o)}>
+          {t('showSymbols')}
+        </button>
+      )}
+
+      <ul className="leq-chips" id={`${ids}-chips`} aria-label={t('symbols')} hidden={!open}>
         {state.inputs.map((name) => {
           const v = inputs[name];
           const vary = !!varying[name];
@@ -140,20 +162,20 @@ export function LiveEquation({ model, values, onSelectSymbol, selected: selected
                 onBlur={() => setHovered(null)}
               >
                 <span className="leq-chip__glyph"><SymbolGlyph name={name} /></span>
-                <span className="leq-chip__value">{v ? fmt(v.value, v.unit, 3) : 'no value'}</span>
+                <span className="leq-chip__value">{v ? fmt(v.value, v.unit, 3) : t('noValue')}</span>
                 <span className="sr-only">, {label(name)}</span>
               </button>
               {v && <EvidenceTag kind={v.evidence} />}
               {v && (
                 <Segmented
                   size="sm"
-                  label={`${spokenSymbol(name)}: lock or vary`}
+                  label={t('lockOrVary', { s: spokenSymbol(name) })}
                   value={vary ? 'vary' : 'lock'}
                   onChange={(x) => setVarying((s) => ({ ...s, [name]: x === 'vary' }))}
-                  options={[{ value: 'lock', label: 'Lock' }, { value: 'vary', label: 'Vary', disabled: !valid }]}
+                  options={[{ value: 'lock', label: t('lock') }, { value: 'vary', label: t('vary'), disabled: !valid }]}
                 />
               )}
-              {sw && <Sparkline sweep={sw} output={out.symbol} outputUnit={out.unit} />}
+              {sw && <Sparkline sweep={sw} output={out.symbol} outputUnit={out.unit} t={t} />}
             </li>
           );
         })}
@@ -166,7 +188,7 @@ export function LiveEquation({ model, values, onSelectSymbol, selected: selected
             <span className="leq-source__from">{activeValue.source}</span>
           </>
         ) : active ? (
-          <span>{symbolText(active)}: no value</span>
+          <span>{symbolText(active)}: {t('noValue')}</span>
         ) : null}
       </p>
 
@@ -181,12 +203,16 @@ export function LiveEquation({ model, values, onSelectSymbol, selected: selected
                 value={expression}
                 spellCheck={false}
                 aria-invalid={!valid}
+                aria-describedby={`${ids}-unitcheck`}
                 onChange={(e) => edit(e.target.value)}
               />
-              <button type="button" className="leq-link" onClick={() => { edit(model.expression); setEditing(false); }}>Reset</button>
+              <button type="button" className="leq-link" onClick={() => { edit(model.expression); setEditing(false); }}>{t('reset')}</button>
+              <p className={cx('leq-unitcheck', valid ? 'is-ok' : 'is-bad')} id={`${ids}-unitcheck`} aria-live="polite">
+                {valid ? t('unitsOk', { u: prettyUnit(out.unit), s: symbolText(out.symbol) }) : state.tree ? t('unitsBad') : t('unreadable')}
+              </p>
             </>
           ) : (
-            <button type="button" className="leq-link" onClick={() => setEditing(true)}>Edit</button>
+            <button type="button" className="leq-link" onClick={() => setEditing(true)}>{t('edit')}</button>
           )}
         </div>
       )}
@@ -194,7 +220,7 @@ export function LiveEquation({ model, values, onSelectSymbol, selected: selected
   );
 }
 
-function Sparkline({ sweep: s, output, outputUnit }: { sweep: Sweep; output: string; outputUnit: string }) {
+function Sparkline({ sweep: s, output, outputUnit, t }: { sweep: Sweep; output: string; outputUnit: string; t: TFunction<typeof equationMessages> }) {
   const W = 168, H = 44, P = 3;
   if (s.xs.length < 2) return null;
   const x0 = s.xs[0]!, x1 = s.xs[s.xs.length - 1]!;
@@ -202,17 +228,17 @@ function Sparkline({ sweep: s, output, outputUnit }: { sweep: Sweep; output: str
   const sx = (x: number) => P + ((x - x0) / (x1 - x0 || 1)) * (W - 2 * P);
   const sy = (y: number) => H - P - ((y - y0) / (y1 - y0 || 1)) * (H - 2 * P);
   const d = s.xs.map((x, i) => `${i ? 'L' : 'M'}${sx(x).toFixed(1)} ${sy(s.ys[i]!).toFixed(1)}`).join(' ');
-  const xr = `${fmt(x0, s.unit, 2)} to ${fmt(x1, s.unit, 2)}`;
-  const yr = `${fmt(y0, outputUnit, 3)} to ${fmt(y1, outputUnit, 3)}`;
+  const xr = `${fmt(x0, s.unit, 2)} ${t('to')} ${fmt(x1, s.unit, 2)}`;
+  const yr = `${fmt(y0, outputUnit, 3)} ${t('to')} ${fmt(y1, outputUnit, 3)}`;
   const st = EVIDENCE_STYLE.predicted;
   return (
     <div className="leq-spark">
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Theory: ${spokenSymbol(output)} against ${spokenSymbol(s.name)} from ${xr}; ${spokenSymbol(output)} goes from ${yr}.`}>
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('sweep', { out: spokenSymbol(output), sym: spokenSymbol(s.name), xr, yr })}>
         <path d={d} fill="none" style={{ stroke: `var(${st.cssVar})`, strokeWidth: st.width }} strokeDasharray={st.dash.join(' ')} />
         <circle cx={sx(s.current.x)} cy={sy(s.current.y)} r="3.5" className="leq-spark__dot" />
       </svg>
       <span className="leq-spark__caption" aria-hidden="true">
-        <span className="leq-spark__tag">Theory</span> {symbolText(output)} {span(y0, y1, outputUnit, 3)} · {symbolText(s.name)} {span(x0, x1, s.unit, 2)}
+        <span className="leq-spark__tag">{t('theory')}</span> {symbolText(output)} {span(y0, y1, outputUnit, 3)} · {symbolText(s.name)} {span(x0, x1, s.unit, 2)}
       </span>
       {s.elasticity !== undefined && (
         <span className="leq-spark__elastic">

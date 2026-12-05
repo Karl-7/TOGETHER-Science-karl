@@ -3,6 +3,7 @@
 // except one narrow rule: a prerequisite that names another experiment (by id or short name)
 // links the two as "before" and "after".
 import type { ExperimentManifest, ModuleDescriptor, RequiredCapability } from '@together/protocol';
+import { OPERATORS } from '@together/operators';
 
 export type NodeKind = 'curriculum' | 'concept' | 'method' | 'experiment' | 'quantity' | 'module';
 export type EdgeKind = 'curriculum' | 'prerequisite' | 'method' | 'quantity' | 'capability' | 'observes' | 'follows';
@@ -19,6 +20,8 @@ export interface AtlasNode {
   module?: ModuleDescriptor;
   /** Module only: false when the registry names the module but describes no channels. */
   described?: boolean;
+  /** Curriculum only: where the framework text can be read. */
+  url?: string;
 }
 
 export interface AtlasEdge {
@@ -29,6 +32,8 @@ export interface AtlasEdge {
   to: string;
   /** Where the relation is written down, one line per declaration. */
   sources: string[];
+  /** Curriculum only: true until an educator has reviewed every declaration of this link. */
+  unreviewed?: boolean;
 }
 
 export interface AtlasGraph {
@@ -91,12 +96,13 @@ export function buildAtlas(manifests: ExperimentManifest[], registry: AtlasModul
     if (!nodes.has(n.id)) nodes.set(n.id, n);
     return n.id;
   };
-  const addEdge = (kind: EdgeKind, from: string, to: string, source: string) => {
+  const addEdge = (kind: EdgeKind, from: string, to: string, source: string, unreviewed?: boolean) => {
     const id = `${kind}|${from}|${to}`;
     const e = edges.get(id);
     if (e) {
       if (!e.sources.includes(source)) e.sources.push(source);
-    } else edges.set(id, { id, kind, from, to, sources: [source] });
+      if (unreviewed) e.unreviewed = true;
+    } else edges.set(id, { id, kind, from, to, sources: [source], ...(unreviewed !== undefined ? { unreviewed } : {}) });
   };
 
   // One entry per experiment id (the newest version wins when a package is installed twice).
@@ -120,8 +126,9 @@ export function buildAtlas(manifests: ExperimentManifest[], registry: AtlasModul
     const at = `${m.id}`;
 
     m.learning.curriculum.forEach((c, i) => {
-      const cur = addNode({ id: `cur:${c.framework}|${c.code}`, kind: 'curriculum', label: c.code, detail: c.framework });
-      addEdge('curriculum', cur, exp, `${at} learning.curriculum[${i}]: ${c.code} (${c.version}) "${c.note}"`);
+      const cur = addNode({ id: `cur:${c.framework}|${c.code}`, kind: 'curriculum', label: c.code, detail: c.framework, ...(c.sourceUrl ? { url: c.sourceUrl } : {}) });
+      // A curriculum mapping is a proposal until an educator reviews it; the package says which it is.
+      addEdge('curriculum', cur, exp, `${at} learning.curriculum[${i}]: ${c.code} (${c.version}) "${c.note}"`, c.reviewed !== true);
     });
 
     m.learning.prerequisites.forEach((p, i) => {
@@ -137,7 +144,8 @@ export function buildAtlas(manifests: ExperimentManifest[], registry: AtlasModul
     });
 
     m.analysis.forEach((a, i) => {
-      const op = addNode({ id: `op:${a.op}`, kind: 'method', label: a.op });
+      const def = OPERATORS[a.op];
+      const op = addNode({ id: `op:${a.op}`, kind: 'method', label: methodLabel(a.op), detail: def ? `${a.op}: ${def.description}` : a.op });
       addEdge('method', op, exp, `${at} analysis[${i}] (${a.id}): op ${a.op}`);
     });
 
@@ -157,6 +165,12 @@ export function buildAtlas(manifests: ExperimentManifest[], registry: AtlasModul
   }
 
   return { nodes: [...nodes.values()], edges: [...edges.values()], byId: nodes };
+}
+
+/** Plain name for an analysis step ("fft" -> "Frequency spectrum"); the operator id stays in the detail. */
+export function methodLabel(op: string): string {
+  if (op === 'residual') return 'Difference from model';
+  return OPERATORS[op]?.label ?? op;
 }
 
 function describeSource(s: ExperimentManifest['variables'][number]['source']): string {

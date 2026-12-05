@@ -2,11 +2,14 @@
 // and how each trial becomes one value: the package's own analysis graph, run per trial.
 import type { ExperimentManifest, RunRecord, Sample, SourceKind, Trial } from '@together/protocol';
 import { compile, hashManifest, parseManifest } from '@together/compiler';
-import { DEFAULT_MODULES, executeAnalysis, IndexedDbRunStore, type RunSummary } from '@together/runtime';
+import { DEFAULT_MODULES, executeAnalysis } from '@together/runtime';
+import { refForRun, resolveManifest, type ManifestRef } from '../library/data/manifests';
+import { getRun } from '../state/runs';
 import {
   conditionKey, conditionVariables, dependentVariable, qualityCounts, trialConditions,
   type CompareRun, type CompareTrial, type TrialValue,
 } from './model';
+import { TEXT, type Lang } from './text';
 
 // ---------------------------------------------------------------------------------------------
 // Manifests
@@ -15,8 +18,26 @@ import {
 const YAML = import.meta.glob('../../../../experiments/*/experiment.yaml', { query: '?raw', import: 'default' });
 const cache = new Map<string, Promise<ExperimentManifest | undefined>>();
 
-/** The package manifest from this workspace's library, if one with that id exists. */
-export function loadManifest(id: string): Promise<ExperimentManifest | undefined> {
+/** A package manifest through the app's one resolver (built library, installed and forked packages, drafts). */
+export async function resolveFor(ref: ManifestRef): Promise<ExperimentManifest | undefined> {
+  return (await resolveWithCode(ref)).manifest;
+}
+
+async function resolveWithCode(ref: ManifestRef): Promise<{ manifest?: ExperimentManifest; code?: string }> {
+  try {
+    const r = await resolveManifest(ref);
+    return r.ok ? { manifest: r.manifest } : { code: r.error.code };
+  } catch {
+    return { code: 'index-unavailable' };
+  }
+}
+
+/** The newest manifest with this id: the resolver first, then this workspace's experiment sources. */
+export async function loadManifest(id: string): Promise<ExperimentManifest | undefined> {
+  return (await resolveFor({ id })) ?? loadRepoManifest(id);
+}
+
+function loadRepoManifest(id: string): Promise<ExperimentManifest | undefined> {
   let p = cache.get(id);
   if (!p) {
     const key = Object.keys(YAML).find((k) => k.endsWith(`/experiments/${id}/experiment.yaml`));
@@ -30,11 +51,19 @@ export function manifestHash(m: ExperimentManifest): string | undefined {
   try { return hashManifest(m); } catch { return undefined; }
 }
 
-/** The manifest a run was analysed with: the run's own, or the library's when the version matches. */
+/**
+ * The manifest a run was analysed with: the one attached to its file, else the exact version (and content hash,
+ * when the run carries one) from the resolver. A package edited since the run was recorded is never swapped in.
+ */
 export async function manifestForRun(run: CompareRun, attached?: ExperimentManifest): Promise<ExperimentManifest | undefined> {
   if (attached && attached.id === run.experiment.id && attached.version === run.experiment.version) return attached;
-  const m = await loadManifest(run.experiment.id);
-  return m && m.version === run.experiment.version ? m : undefined;
+  const { id, version, manifestHash } = run.experiment;
+  const got = await resolveWithCode(manifestHash ? refForRun({ experiment: { id, version, manifestHash } }) : { id, version });
+  if (got.manifest) return got.manifest;
+  // The package content changed since the run: analyse with nothing rather than with a different manifest.
+  if (got.code === 'hash-mismatch') return undefined;
+  const m = await loadRepoManifest(id);
+  return m && m.version === version ? m : undefined;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -85,7 +114,8 @@ export interface RunValues {
 }
 
 /** Reduce each trial to one value with the manifest's analysis graph (or the run's stored outputs). */
-export function computeValues(run: CompareRun, slot: 'a' | 'b', manifest: ExperimentManifest | undefined, storedNode?: string): RunValues {
+export function computeValues(run: CompareRun, slot: 'a' | 'b', manifest: ExperimentManifest | undefined, storedNode?: string, lang: Lang = 'en'): RunValues {
+  const T = TEXT[lang];
   const dep = dependentVariable(manifest);
   const nodeId = dep?.source.kind === 'derived' ? dep.source.node : undefined;
   const storedKey = nodeId ?? storedNode;
@@ -121,7 +151,7 @@ export function computeValues(run: CompareRun, slot: 'a' | 'b', manifest: Experi
       analysedWith = 'stored';
       got = readNumber(t.storedDerived[storedKey]);
     } else {
-      reason = manifest ? 'The package has no derived dependent variable to compare.' : `No v${run.experiment.version} manifest of ${run.experiment.id} in this library, and the run carries no stored result.`;
+      reason = manifest ? T.noDependent : T.noManifest(run.experiment.version, run.experiment.id);
     }
     if (got.value !== undefined) {
       unit ??= got.unit ?? dep?.unit;
@@ -129,12 +159,12 @@ export function computeValues(run: CompareRun, slot: 'a' | 'b', manifest: Experi
       if (got.uncertainty !== undefined) base.uncertainty = got.uncertainty;
       base.unit = got.unit ?? dep?.unit;
     }
-    if (t.state === 'excluded') base.reason = `Excluded by the teacher: ${t.exclusionReason ?? 'no reason given'}`;
-    else if (t.state === 'recording') base.reason = 'Still recording.';
-    else if (t.state === 'interrupted' && excludeInterrupted) base.reason = 'Interrupted; the package excludes interrupted trials.';
-    else if (base.value === undefined) base.reason = reason ?? 'The analysis produced no value for this trial.';
+    if (t.state === 'excluded') base.reason = T.excluded(t.exclusionReason ?? T.noReason);
+    else if (t.state === 'recording') base.reason = T.stillRecording;
+    else if (t.state === 'interrupted' && excludeInterrupted) base.reason = T.interruptedExcluded;
+    else if (base.value === undefined) base.reason = reason ?? T.noTrialValue;
     else base.included = true;
-    if (base.included && t.state === 'interrupted') base.reason = 'Interrupted; partial data included and flagged.';
+    if (base.included && t.state === 'interrupted') base.reason = T.interruptedIncluded;
     return base;
   });
   return { values, ...(unit ? { unit } : {}), analysedWith };
@@ -240,21 +270,10 @@ function fromNotebook(body: Bag, fileName: string, attached?: ExperimentManifest
 }
 
 // ---------------------------------------------------------------------------------------------
-// This device's run store
+// This device's run store (the list itself comes from useRuns() in state/runs)
 // ---------------------------------------------------------------------------------------------
 
-let store: IndexedDbRunStore | undefined;
-const deviceStore = () => (store ??= new IndexedDbRunStore());
-
-export async function listDeviceRuns(): Promise<RunSummary[]> {
-  if (!IndexedDbRunStore.isSupported()) return [];
-  try { return await deviceStore().listRuns(); } catch { return []; }
-}
-
 export async function loadDeviceRun(runId: string): Promise<CompareRun | undefined> {
-  const s = deviceStore();
-  const run = await s.getRun(runId);
-  if (!run) return undefined;
-  const samples = await s.getSamples(runId);
-  return fromRunRecord(run, samples, 'device');
+  const got = await getRun(runId);
+  return got ? fromRunRecord(got.run, got.samples, 'device') : undefined;
 }

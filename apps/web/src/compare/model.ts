@@ -2,9 +2,9 @@
 // reduced to one value per trial, grouped by condition and compared against their combined uncertainty.
 // Nothing here picks a winner: a difference outside the uncertainty is a reason to investigate, not a verdict.
 import type { ExperimentManifest, Sample, SourceKind, Trial } from '@together/protocol';
-import { SOURCE_LABEL } from '@together/protocol';
 import { diffManifests } from '@together/library';
 import { convert, sameDimension } from '@together/units';
+import { sourceLabel, TEXT, type Lang } from './text';
 
 // ---------------------------------------------------------------------------------------------
 // Normalized run
@@ -102,10 +102,10 @@ export function conditionKey(c: Record<string, number>): string {
   return keys.length ? keys.map((k) => `${k}=${roundKey(c[k]!)}`).join('&') : 'all';
 }
 
-export function conditionLabel(c: Record<string, number>, units: Record<string, string>, names: Record<string, string> = {}): string {
+export function conditionLabel(c: Record<string, number>, units: Record<string, string>, names: Record<string, string> = {}, lang: Lang = 'en'): string {
   const keys = Object.keys(c).sort();
-  if (!keys.length) return 'All trials';
-  return keys.map((k) => `${names[k] ?? k} = ${formatNumber(c[k]!, 3)}${units[k] ? ` ${units[k]}` : ''}`).join(', ');
+  if (!keys.length) return TEXT[lang].allTrials;
+  return keys.map((k) => `${names[k] ?? k} = ${formatNumber(c[k]!, 3, lang)}${units[k] ? ` ${units[k]}` : ''}`).join(', ');
 }
 
 /** Short symbol for a condition variable: a single capital in its label ("Pendulum length L (...)" -> "L"), else the id. */
@@ -115,12 +115,17 @@ export function conditionName(manifest: ExperimentManifest | undefined, id: stri
   return m ? m[1]! : id;
 }
 
-export function formatNumber(x: number, sig = 3): string {
-  if (!Number.isFinite(x)) return '—';
+/** A stated value as written (0.001 stays 0.001), with the locale's decimal sign. */
+export const plainNumber = (x: number, lang: Lang = 'en') => (lang === 'sv' ? String(x).replace('.', ',').replace('-', '−') : String(x));
+
+/** Significant-figure formatting; Swedish uses a decimal comma and a true minus sign. */
+export function formatNumber(x: number, sig = 3, lang: Lang = 'en'): string {
+  if (!Number.isFinite(x)) return '–';
   if (x === 0) return '0';
   const mag = Math.floor(Math.log10(Math.abs(x)));
   const decimals = Math.max(0, sig - 1 - mag);
-  return x.toFixed(Math.min(decimals, 6));
+  const text = x.toFixed(Math.min(decimals, 6));
+  return lang === 'sv' ? text.replace('.', ',').replace('-', '−') : text;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -130,14 +135,18 @@ export function formatNumber(x: number, sig = 3): string {
 export type CheckLevel = 'ok' | 'info' | 'warn' | 'refuse';
 
 export interface Check {
-  id: 'experiment' | 'source' | 'version' | 'quantity' | 'conditions' | 'station' | 'calibration' | 'coverage';
+  id: 'experiment' | 'source' | 'version' | 'quantity' | 'conditions' | 'instrument' | 'station' | 'calibration' | 'coverage';
   label: string;
   level: CheckLevel;
   detail: string[];
+  /** Structured facts the investigations reuse (so they never parse translated text). */
+  facts?: { rate?: string; firmware?: string };
 }
 
 export interface Compatibility {
   canCompare: boolean;
+  /** Every refusal, in plain language: one line per refusing check. */
+  refusals: string[];
   /** The first refusal, in plain language. */
   refusal?: string;
   checks: Check[];
@@ -158,6 +167,7 @@ export interface CompatibilityInput {
   unitB?: string;
   condKeysA: string[];
   condKeysB: string[];
+  lang?: Lang;
 }
 
 /** The variable a comparison is about: the first derived dependent variable. */
@@ -166,55 +176,67 @@ export function dependentVariable(m: ExperimentManifest | undefined) {
     ?? m?.variables.find((v) => v.role === 'dependent');
 }
 
+/**
+ * Sensor channels a run actually recorded for each required capability of the package (or all channels when
+ * there is no manifest). Empty when the run carries no samples (a notebook with stored results only).
+ */
+export function recordedChannels(run: CompareRun, manifest?: ExperimentManifest): string[] {
+  const seen = new Set<string>();
+  for (const t of run.trials) for (const s of t.samples) seen.add(s.channelId);
+  if (!seen.size) return [];
+  const groups = manifest?.apparatus.requires.map((r) => r.accepts) ?? [];
+  if (!groups.length) return [...seen].sort();
+  return groups.map((accepts) => accepts.filter((c) => seen.has(c)).sort().join('+') || '–');
+}
+
 export function checkCompatibility(input: CompatibilityInput): Compatibility {
   const { a, b, manifestA, manifestB } = input;
+  const lang = input.lang ?? 'en';
+  const T = TEXT[lang];
   const checks: Check[] = [];
   let convertB = (v: number) => v;
   let unit = input.unitA ?? input.unitB;
 
   // 1. Same experiment.
   checks.push(a.experiment.id === b.experiment.id
-    ? { id: 'experiment', label: 'Same experiment', level: 'ok', detail: [a.experiment.id] }
-    : { id: 'experiment', label: 'Different experiments', level: 'refuse', detail: [`A ran ${a.experiment.id}; B ran ${b.experiment.id}.`] });
+    ? { id: 'experiment', label: T.sameExperiment, level: 'ok', detail: [a.experiment.id] }
+    : { id: 'experiment', label: T.differentExperiments, level: 'refuse', detail: [T.differentExperimentsDetail(a.experiment.id, b.experiment.id)] });
 
   // 2. Evidence source.
   if (a.source === 'theoretical' || b.source === 'theoretical') {
-    checks.push({ id: 'source', label: 'Theory is not a run', level: 'refuse', detail: ['A replication compares two recorded runs. Theory belongs in the model comparison.'] });
+    checks.push({ id: 'source', label: T.theoryNotRun, level: 'refuse', detail: [T.theoryNotRunDetail] });
   } else if (isPhysical(a.source) !== isPhysical(b.source)) {
-    checks.push({ id: 'source', label: 'Rehearsal and physical runs mixed', level: 'refuse', detail: [`A is ${SOURCE_LABEL[a.source]}, B is ${SOURCE_LABEL[b.source]}. Rehearsal data cannot replicate a physical measurement.`] });
+    checks.push({ id: 'source', label: T.mixed, level: 'refuse', detail: [T.mixedDetail(sourceLabel(a.source, lang), sourceLabel(b.source, lang))] });
   } else {
-    checks.push({ id: 'source', label: a.source === 'synthetic-fixture' ? 'Both runs are rehearsals' : 'Both runs are physical', level: a.source === 'synthetic-fixture' ? 'info' : 'ok',
-      detail: a.source === 'synthetic-fixture' ? [] : [`${SOURCE_LABEL[a.source]} and ${SOURCE_LABEL[b.source]}`] });
+    const rehearsal = a.source === 'synthetic-fixture';
+    checks.push({ id: 'source', label: rehearsal ? T.bothRehearsal : T.bothPhysical, level: rehearsal ? 'info' : 'ok',
+      detail: rehearsal ? [] : [`${sourceLabel(a.source, lang)}, ${sourceLabel(b.source, lang)}`] });
   }
 
-  // 3. Version and manifest.
+  // 3. Version and manifest: a protocol, apparatus or acquisition change means the runs measured different things.
   if (a.experiment.id === b.experiment.id) {
     const sameVersion = a.experiment.version === b.experiment.version;
     const hashA = a.experiment.manifestHash;
     const hashB = b.experiment.manifestHash;
     const knownHashes = !!hashA && !!hashB && hashA !== 'local' && hashB !== 'local';
     if (sameVersion && (!knownHashes || hashA === hashB)) {
-      checks.push({ id: 'version', label: 'Same package version', level: 'ok', detail: [`v${a.experiment.version}${knownHashes ? `, manifest ${short(hashA!)}` : ''}`] });
+      checks.push({ id: 'version', label: T.sameVersion, level: 'ok', detail: [`v${a.experiment.version}${knownHashes ? `, ${T.manifestShort(short(hashA!))}` : ''}`] });
     } else if (manifestA && manifestB) {
       const diff = diffManifests(manifestA, manifestB);
       const blocking = diff.changes.filter((c) => c.scope === 'protocol' || c.scope === 'apparatus');
       const analysis = diff.changes.filter((c) => c.scope === 'analysis');
-      const head = `A used v${a.experiment.version}, B used v${b.experiment.version}.`;
+      const head = T.versionHead(a.experiment.version, b.experiment.version);
       if (blocking.length) {
-        checks.push({ id: 'version', label: 'Protocol changed between versions', level: 'refuse',
-          detail: [`${head} The measurement protocol changed, so the runs measured different things:`, ...blocking.slice(0, 5).map((c) => c.summary)] });
+        checks.push({ id: 'version', label: T.protocolChanged, level: 'refuse', detail: [`${head} ${T.protocolChangedDetail}`, ...blocking.slice(0, 5).map((c) => c.summary)] });
       } else if (analysis.length) {
-        checks.push({ id: 'version', label: 'Analysis changed between versions', level: 'warn',
-          detail: [`${head} Each run is analysed with its own version; differences may come from the analysis:`, ...analysis.slice(0, 5).map((c) => c.summary)] });
+        checks.push({ id: 'version', label: T.analysisChanged, level: 'warn', detail: [`${head} ${T.analysisChangedDetail}`, ...analysis.slice(0, 5).map((c) => c.summary)] });
       } else {
-        checks.push({ id: 'version', label: 'Versions differ in wording only', level: 'info', detail: [head, ...diff.changes.slice(0, 3).map((c) => c.summary)] });
+        checks.push({ id: 'version', label: T.wordingOnly, level: 'info', detail: [head, ...diff.changes.slice(0, 3).map((c) => c.summary)] });
       }
     } else if (!sameVersion) {
-      checks.push({ id: 'version', label: 'Versions differ', level: 'warn',
-        detail: [`A used v${a.experiment.version}, B used v${b.experiment.version}. Both manifests are needed to check whether the protocol changed.`] });
+      checks.push({ id: 'version', label: T.versionsDiffer, level: 'warn', detail: [T.versionsDifferDetail(a.experiment.version, b.experiment.version)] });
     } else {
-      checks.push({ id: 'version', label: 'Same version, different manifest', level: 'warn',
-        detail: [`Both say v${a.experiment.version} but the manifest hashes differ (${short(hashA!)} vs ${short(hashB!)}). One package was edited without a version bump.`] });
+      checks.push({ id: 'version', label: T.sameVersionOtherManifest, level: 'warn', detail: [T.sameVersionOtherManifestDetail(a.experiment.version, short(hashA!), short(hashB!))] });
     }
   }
 
@@ -222,20 +244,19 @@ export function checkCompatibility(input: CompatibilityInput): Compatibility {
   const depA = dependentVariable(manifestA);
   const depB = dependentVariable(manifestB ?? manifestA);
   if (!input.unitA || !input.unitB) {
-    checks.push({ id: 'quantity', label: 'No comparable value', level: 'refuse',
-      detail: [`${!input.unitA ? 'A' : 'B'} has no analysed ${depA ? lowerFirst(depA.label) : 'result'} in any trial, so there is nothing to compare.`] });
+    checks.push({ id: 'quantity', label: T.noValue, level: 'refuse', detail: [T.noValueDetail(!input.unitA ? 'A' : 'B', depA ? lowerFirst(depA.label) : T.result)] });
   } else if (depA && depB && (depA.id !== depB.id || depA.quantity !== depB.quantity)) {
-    checks.push({ id: 'quantity', label: 'Different quantities', level: 'refuse', detail: [`A reports ${depA.label} (${depA.quantity}); B reports ${depB.label} (${depB.quantity}).`] });
+    checks.push({ id: 'quantity', label: T.differentQuantities, level: 'refuse', detail: [T.differentQuantitiesDetail(`${depA.label} (${depA.quantity})`, `${depB.label} (${depB.quantity})`)] });
   } else if (input.unitA === input.unitB) {
-    checks.push({ id: 'quantity', label: 'Same quantity and unit', level: 'ok', detail: [`${depA?.label ?? 'Result'} in ${input.unitA}`] });
+    checks.push({ id: 'quantity', label: T.sameQuantity, level: 'ok', detail: [T.inUnit(depA?.label ?? T.result, input.unitA)] });
   } else if (safeSameDimension(input.unitA, input.unitB)) {
     const from = input.unitB;
     const to = input.unitA;
     convertB = (v) => convert(v, from, to);
-    checks.push({ id: 'quantity', label: 'Units converted', level: 'info', detail: [`B converted from ${from} to ${to}.`] });
+    checks.push({ id: 'quantity', label: T.unitsConverted, level: 'info', detail: [T.unitsConvertedDetail(from, to)] });
   } else {
     unit = undefined;
-    checks.push({ id: 'quantity', label: 'Incompatible units', level: 'refuse', detail: [`A reports ${input.unitA}, B reports ${input.unitB}: these measure different dimensions.`] });
+    checks.push({ id: 'quantity', label: T.incompatibleUnits, level: 'refuse', detail: [T.incompatibleUnitsDetail(input.unitA, input.unitB)] });
   }
 
   // 5. Condition variables and their units.
@@ -243,60 +264,75 @@ export function checkCompatibility(input: CompatibilityInput): Compatibility {
     const ca = conditionVariables(manifestA).map((id) => `${id} [${manifestA.variables.find((v) => v.id === id)?.unit ?? '?'}]`);
     const cb = conditionVariables(manifestB).map((id) => `${id} [${manifestB.variables.find((v) => v.id === id)?.unit ?? '?'}]`);
     if (ca.join() !== cb.join()) {
-      checks.push({ id: 'conditions', label: 'Conditions are defined differently', level: 'refuse', detail: [`A varies ${ca.join(', ') || 'nothing'}; B varies ${cb.join(', ') || 'nothing'}.`] });
+      checks.push({ id: 'conditions', label: T.conditionsDiffer, level: 'refuse', detail: [T.conditionsDifferDetail(ca.join(', ') || T.nothing, cb.join(', ') || T.nothing)] });
     }
   }
 
-  // 6. Station configuration.
+  // 6. Instrument configuration: the channels behind the result must be the same kind of reading.
+  const chA = recordedChannels(a, manifestA);
+  const chB = recordedChannels(b, manifestB ?? manifestA);
+  if (chA.length && chB.length && chA.join() !== chB.join()) {
+    checks.push({ id: 'instrument', label: T.instrumentDiffers, level: 'refuse', detail: [T.instrumentDiffersDetail(chA.join(', '), chB.join(', '))] });
+  }
+
+  // 7. Station configuration.
   const sa = a.station;
   const sb = b.station;
   const stationDiffs: string[] = [];
-  const field = (label: string, x?: string, y?: string) => { if ((x ?? '') !== (y ?? '')) stationDiffs.push(`${label}: ${x ?? 'unknown'} vs ${y ?? 'unknown'}`); };
-  field('Board', sa.boardId, sb.boardId);
-  field('Firmware', sa.firmware, sb.firmware);
-  field('Transport', sa.transport, sb.transport);
+  const facts: NonNullable<Check['facts']> = {};
+  const field = (label: string, x?: string, y?: string) => {
+    if ((x ?? '') === (y ?? '')) return undefined;
+    const line = T.versus(label, x ?? T.unknown, y ?? T.unknown);
+    stationDiffs.push(line);
+    return line;
+  };
+  field(T.board, sa.boardId, sb.boardId);
+  const fw = field(T.firmware, sa.firmware, sb.firmware);
+  if (fw) facts.firmware = fw;
+  field(T.transport, sa.transport, sb.transport);
   if (sa.observedRateHz && sb.observedRateHz && Math.abs(sa.observedRateHz - sb.observedRateHz) / Math.max(sa.observedRateHz, sb.observedRateHz) > 0.1) {
-    stationDiffs.push(`Observed sample rate: ${sa.observedRateHz.toFixed(1)} Hz vs ${sb.observedRateHz.toFixed(1)} Hz`);
+    const line = T.versus(T.sampleRate, `${formatNumber(sa.observedRateHz, 3, lang)} Hz`, `${formatNumber(sb.observedRateHz, 3, lang)} Hz`);
+    stationDiffs.push(line);
+    facts.rate = line;
   }
-  field('Configuration hash', sa.configurationHash, sb.configurationHash);
+  field(T.configHash, sa.configurationHash, sb.configurationHash);
   if (sa.stationId === sb.stationId && sa.configurationHash === sb.configurationHash) {
-    checks.push({ id: 'station', label: 'Same station', level: 'warn', detail: ['A repeat, not an independent replication.'] });
+    checks.push({ id: 'station', label: T.sameStation, level: 'warn', detail: [T.sameStationDetail] });
   } else {
-    checks.push({ id: 'station', label: stationDiffs.length ? 'Station configurations differ' : 'Matching station configurations', level: stationDiffs.length ? 'info' : 'ok',
-      detail: stationDiffs });
+    checks.push({ id: 'station', label: stationDiffs.length ? T.stationsDiffer : T.stationsMatch, level: stationDiffs.length ? 'info' : 'ok', detail: stationDiffs, facts });
   }
 
-  // 7. Calibrations.
+  // 8. Calibrations.
   const onlyA = a.calibrations.filter((c) => !b.calibrations.includes(c));
   const onlyB = b.calibrations.filter((c) => !a.calibrations.includes(c));
   if (onlyA.length || onlyB.length) {
-    checks.push({ id: 'calibration', label: 'Calibrations differ', level: 'warn', detail: [
-      ...(onlyA.length ? [`Only A: ${onlyA.join(', ')}`] : []), ...(onlyB.length ? [`Only B: ${onlyB.join(', ')}`] : []),
-      ...(!a.calibrations.length ? ['A recorded no calibration.'] : []), ...(!b.calibrations.length ? ['B recorded no calibration.'] : []),
+    checks.push({ id: 'calibration', label: T.calibrationsDiffer, level: 'warn', detail: [
+      ...(onlyA.length ? [T.onlyA(onlyA.join(', '))] : []), ...(onlyB.length ? [T.onlyB(onlyB.join(', '))] : []),
+      ...(!a.calibrations.length ? [T.noCalA] : []), ...(!b.calibrations.length ? [T.noCalB] : []),
     ] });
   } else {
-    checks.push({ id: 'calibration', label: a.calibrations.length ? 'Same calibrations' : 'Neither run is calibrated', level: 'ok', detail: a.calibrations });
+    checks.push({ id: 'calibration', label: a.calibrations.length ? T.sameCalibrations : T.uncalibrated, level: 'ok', detail: a.calibrations });
   }
 
-  // 8. Condition coverage.
+  // 9. Condition coverage.
   const shared = input.condKeysA.filter((k) => input.condKeysB.includes(k));
   const onlyCA = input.condKeysA.filter((k) => !input.condKeysB.includes(k));
   const onlyCB = input.condKeysB.filter((k) => !input.condKeysA.includes(k));
   if (!shared.length && input.condKeysA.length && input.condKeysB.length) {
-    checks.push({ id: 'coverage', label: 'No shared conditions', level: 'refuse', detail: ['No condition was measured by both runs, so there is nothing to compare like with like.'] });
+    checks.push({ id: 'coverage', label: T.noShared, level: 'refuse', detail: [T.noSharedDetail] });
   } else if (onlyCA.length || onlyCB.length) {
-    checks.push({ id: 'coverage', label: 'Some conditions measured by one run only', level: 'info', detail: [
-      `${shared.length} shared condition${shared.length === 1 ? '' : 's'} compared.`,
-      ...(onlyCA.length ? [`Only A: ${onlyCA.map(prettyKey).join('; ')}`] : []),
-      ...(onlyCB.length ? [`Only B: ${onlyCB.map(prettyKey).join('; ')}`] : []),
+    checks.push({ id: 'coverage', label: T.someShared, level: 'info', detail: [
+      T.sharedCount(shared.length),
+      ...(onlyCA.length ? [T.onlyA(onlyCA.map(prettyKey).join('; '))] : []),
+      ...(onlyCB.length ? [T.onlyB(onlyCB.map(prettyKey).join('; '))] : []),
     ] });
   } else if (shared.length) {
-    checks.push({ id: 'coverage', label: 'Same conditions', level: 'ok', detail: [`${shared.length} condition${shared.length === 1 ? '' : 's'} measured by both runs.`] });
+    checks.push({ id: 'coverage', label: T.sameConditions, level: 'ok', detail: [T.sameConditionsDetail(shared.length)] });
   }
 
-  const refused = checks.find((c) => c.level === 'refuse');
+  const refusals = checks.filter((c) => c.level === 'refuse').map((c) => `${c.label}. ${c.detail.join(' ')}`);
   return {
-    canCompare: !refused, ...(refused ? { refusal: `${refused.label}. ${refused.detail.join(' ')}` } : {}),
+    canCompare: !refusals.length, refusals, ...(refusals.length ? { refusal: refusals[0] } : {}),
     checks, ...(unit ? { unit } : {}), convertB, sharedConditions: shared,
   };
 }
@@ -336,10 +372,20 @@ export function groupStats(values: readonly { value: number; uncertainty?: numbe
   return { n, mean, sd, se: sd / Math.sqrt(n), seBasis: 'repeats' };
 }
 
-/** Coverage factor for "within the combined uncertainty". */
+/**
+ * Coverage factor for "within the combined uncertainty". A defined heuristic: two means count as agreeing
+ * when they differ by at most COVERAGE_K combined standard errors. It is not a significance test and does
+ * not prove the two stations are equivalent.
+ */
 export const COVERAGE_K = 2;
 
 export type Verdict = 'within' | 'outside' | 'undetermined';
+
+/** The agreement rule itself, kept separate so tests and the explanation use the same definition. */
+export function judge(difference: number, seA: number, seB: number): { combined: number; verdict: Exclude<Verdict, 'undetermined'> } {
+  const combined = Math.sqrt(seA ** 2 + seB ** 2);
+  return { combined, verdict: Math.abs(difference) <= COVERAGE_K * combined ? 'within' : 'outside' };
+}
 
 export interface ConditionComparison {
   key: string;
@@ -365,6 +411,7 @@ export interface SummaryContext {
   nameB: string;
   conditionUnits: Record<string, string>;
   conditionNames?: Record<string, string>;
+  lang?: Lang;
 }
 
 export function compareConditions(values: readonly TrialValue[], shared: readonly string[], ctx: SummaryContext): ConditionComparison[] {
@@ -374,7 +421,7 @@ export function compareConditions(values: readonly TrialValue[], shared: readonl
     const va = pick('a');
     const vb = pick('b');
     const conditions = (va[0] ?? vb[0] ?? values.find((v) => v.condKey === key))?.conditions ?? {};
-    const label = conditionLabel(conditions, ctx.conditionUnits, ctx.conditionNames);
+    const label = conditionLabel(conditions, ctx.conditionUnits, ctx.conditionNames, ctx.lang);
     const a = groupStats(va);
     const b = groupStats(vb);
     const row: ConditionComparison = { key, label, conditions, a, b, verdict: 'undetermined', sentence: '' };
@@ -382,8 +429,9 @@ export function compareConditions(values: readonly TrialValue[], shared: readonl
       row.difference = b.mean - a.mean;
       if (a.mean !== 0) row.relative = row.difference / Math.abs(a.mean);
       if (a.se !== undefined && b.se !== undefined) {
-        row.combined = Math.sqrt(a.se ** 2 + b.se ** 2);
-        row.verdict = Math.abs(row.difference) <= COVERAGE_K * row.combined ? 'within' : 'outside';
+        const j = judge(row.difference, a.se, b.se);
+        row.combined = j.combined;
+        row.verdict = j.verdict;
       }
     }
     row.sentence = differenceSentence(row, ctx);
@@ -392,27 +440,24 @@ export function compareConditions(values: readonly TrialValue[], shared: readonl
   return out;
 }
 
+const timeLike = (noun: string) => /period|time|duration/.test(noun);
+
 export function differenceSentence(r: ConditionComparison, ctx: SummaryContext): string {
+  const lang = ctx.lang ?? 'en';
+  const T = TEXT[lang];
   if (r.a.mean === undefined || r.b.mean === undefined) {
-    const missing = r.a.mean === undefined ? ctx.nameA : ctx.nameB;
-    return `At ${r.label}, ${missing} has no usable trial.`;
+    return T.noUsable(r.label, r.a.mean === undefined ? ctx.nameA : ctx.nameB);
   }
   const d = r.difference!;
   const rel = r.relative;
-  const size = rel !== undefined ? `${formatNumber(Math.abs(rel) * 100, 2)}%` : `${formatNumber(Math.abs(d), 2)} ${ctx.unit}`;
-  const direction = d === 0 ? 'the same' : d > 0 ? `${size} ${higherWord(ctx.noun)}` : `${size} ${lowerWord(ctx.noun)}`;
-  const head = d === 0 ? `${ctx.nameB} and ${ctx.nameA} measured the same mean ${ctx.noun} at ${r.label}` : `${ctx.nameB} measured ${ctx.noun} ${direction} than ${ctx.nameA} at ${r.label}`;
-  if (r.verdict === 'undetermined') {
-    return `${head}; ${Math.min(r.a.n, r.b.n)} trial${Math.min(r.a.n, r.b.n) === 1 ? '' : 's'} and no stated uncertainty, so it cannot be judged yet.`;
-  }
-  const u = `±${formatNumber(COVERAGE_K * r.combined!, 2)} ${ctx.unit}, k = ${COVERAGE_K}`;
-  return r.verdict === 'within'
-    ? `${head}; the difference is within the combined uncertainty (${u}).`
-    : `${head}; the difference is outside the combined uncertainty (${u}): investigate before pooling.`;
+  const size = rel !== undefined ? `${formatNumber(Math.abs(rel) * 100, 2, lang)}${lang === 'sv' ? ' %' : '%'}` : `${formatNumber(Math.abs(d), 2, lang)} ${ctx.unit}`;
+  const head = d === 0
+    ? T.sameMean(ctx.nameB, ctx.nameA, ctx.noun, r.label)
+    : T.differs(ctx.nameB, ctx.noun, size, d > 0 ? T.higher(timeLike(ctx.noun)) : T.lower(timeLike(ctx.noun)), ctx.nameA, r.label);
+  if (r.verdict === 'undetermined') return `${head}${T.cannotJudge(Math.min(r.a.n, r.b.n))}`;
+  const u = `±${formatNumber(COVERAGE_K * r.combined!, 2, lang)} ${ctx.unit}, k = ${COVERAGE_K}`;
+  return `${head}${r.verdict === 'within' ? T.within(u) : T.outside(u)}`;
 }
-
-const higherWord = (noun: string) => (/period|time|duration/.test(noun) ? 'longer' : 'higher');
-const lowerWord = (noun: string) => (/period|time|duration/.test(noun) ? 'shorter' : 'lower');
 
 export interface Investigation { text: string; basis: string }
 
@@ -422,10 +467,12 @@ export interface InvestigationInput {
   manifest?: ExperimentManifest;
   a: CompareRun;
   b: CompareRun;
+  lang?: Lang;
 }
 
 /** Proposed next steps, derived from the data and the package. Never names a correct station. */
-export function proposeInvestigations({ rows, compat, manifest, a, b }: InvestigationInput): Investigation[] {
+export function proposeInvestigations({ rows, compat, manifest, a, b, lang = 'en' }: InvestigationInput): Investigation[] {
+  const T = TEXT[lang];
   const out: Investigation[] = [];
   const outside = rows.filter((r) => r.verdict === 'outside');
   const undetermined = rows.filter((r) => r.verdict === 'undetermined');
@@ -440,54 +487,44 @@ export function proposeInvestigations({ rows, compat, manifest, a, b }: Investig
       const shrinking = pts.length >= 2 && pts.every((p, i) => i === 0 || Math.abs(p.relative!) <= Math.abs(pts[i - 1]!.relative!) + 1e-12);
       const v = manifest?.variables.find((x) => x.id === cv);
       if (sameSign && shrinking && Math.abs(pts[0]!.relative!) > Math.abs(pts.at(-1)!.relative!) * 1.2) {
-        out.push({ text: `The relative difference shrinks as ${v ? lowerFirst(v.label) : cv} grows. A constant offset in how ${cv} is set or measured at one station would do that.`, basis: 'Pattern across conditions' });
+        out.push({ text: T.shrinking(v ? lowerFirst(v.label) : cv, cv), basis: 'pattern' });
       } else if (sameSign) {
-        out.push({ text: 'Every outside difference has the same sign: look for a systematic difference between the stations.', basis: 'Pattern across conditions' });
+        out.push({ text: T.sameSign, basis: 'pattern' });
       }
     }
     for (const v of manifest?.variables ?? []) {
       if (v.source.kind !== 'manual' || !(condVars.includes(v.id) || v.role === 'independent')) continue;
-      const res = v.source.resolution !== undefined ? ` to ${v.source.resolution} ${v.unit}` : '';
-      out.push({ text: `Re-measure ${lowerFirst(v.label)} at both stations with the same ${v.source.instrument}${res}, read by two people.`, basis: `Manual measurement (${v.source.instrument})` });
+      const res = v.source.resolution !== undefined ? T.toResolution(plainNumber(v.source.resolution, lang), v.unit) : '';
+      out.push({ text: T.remeasure(lowerFirst(v.label), v.source.instrument, res), basis: 'manual' });
     }
     const checks = manifest?.apparatus.setup.filter((s) => s.check) ?? [];
-    if (checks.length) {
-      out.push({ text: `Walk through the setup checks together at both stations: ${checks.map((s) => s.id).join(', ')}.`, basis: 'Package setup checks' });
-    }
+    if (checks.length) out.push({ text: T.setupChecks(checks.map((s) => s.id).join(', ')), basis: 'setup' });
     for (const c of compat.checks) {
-      if (c.id === 'calibration' && c.level === 'warn') out.push({ text: `Calibrations differ (${c.detail.join('; ')}). Check whether either calibration touches the channel behind this result.`, basis: 'Calibration difference' });
-      if (c.id === 'station' && c.level === 'info') {
-        const rate = c.detail.find((d) => d.startsWith('Observed sample rate'));
-        if (rate) out.push({ text: `${rate}. Coarser sampling blurs event timing; compare the per-trial spread at each station.`, basis: 'Station configuration' });
-        const fw = c.detail.find((d) => d.startsWith('Firmware'));
-        if (fw) out.push({ text: `${fw}. Record a short static capture on both stations to rule out a firmware difference.`, basis: 'Station configuration' });
-      }
-      if (c.id === 'version' && c.level === 'warn') out.push({ text: 'The package changed between the runs. Re-analyse both runs with one version before drawing conclusions.', basis: 'Package version' });
+      if (c.id === 'calibration' && c.level === 'warn') out.push({ text: T.calibrationCheck(c.detail.join('; ')), basis: 'calibration' });
+      if (c.id === 'station' && c.facts?.rate) out.push({ text: T.rateCheck(c.facts.rate), basis: 'station' });
+      if (c.id === 'station' && c.facts?.firmware) out.push({ text: T.firmwareCheck(c.facts.firmware), basis: 'station' });
+      if (c.id === 'version' && c.level === 'warn') out.push({ text: T.versionCheck, basis: 'version' });
     }
     const flagged = (run: CompareRun) => run.trials.filter((t) => Object.keys(qualityCounts(t.samples)).some((q) => q !== 'gap-before')).length;
     const fa = flagged(a);
     const fb = flagged(b);
-    if (fa || fb) out.push({ text: `Inspect flagged trials (!) (A: ${fa}, B: ${fb}); a dropped sample can move a mean.`, basis: 'Quality flags' });
+    if (fa || fb) out.push({ text: T.flagged(fa, fb), basis: 'quality' });
   }
-  if (undetermined.length) {
-    out.push({ text: `Record at least two trials per condition at each station so ${undetermined.map((r) => r.label).join('; ')} can be judged.`, basis: 'Too few trials' });
-  }
-  if (!outside.length && !undetermined.length && rows.length) {
-    out.push({ text: 'Nothing to investigate here. More repeats would narrow the uncertainty.', basis: 'All within uncertainty' });
-  }
+  if (undetermined.length) out.push({ text: T.moreTrials(undetermined.map((r) => r.label).join('; ')), basis: 'trials' });
+  if (!outside.length && !undetermined.length && rows.length) out.push({ text: T.nothingToDo, basis: 'none' });
   return out;
 }
 
 /** One sentence over all conditions. */
-export function overallVerdict(rows: readonly ConditionComparison[], ctx: Pick<SummaryContext, 'nameA' | 'nameB'>): string {
-  if (!rows.length) return 'No shared condition to compare.';
+export function overallVerdict(rows: readonly ConditionComparison[], ctx: Pick<SummaryContext, 'nameA' | 'nameB' | 'lang'>): string {
+  const T = TEXT[ctx.lang ?? 'en'];
+  if (!rows.length) return T.noSharedCondition;
   const w = rows.filter((r) => r.verdict === 'within').length;
   const o = rows.filter((r) => r.verdict === 'outside').length;
   const u = rows.length - w - o;
-  const parts = [`${w} of ${rows.length} condition${rows.length === 1 ? '' : 's'} agree${w === 1 && rows.length === 1 ? 's' : ''} within the combined uncertainty`];
-  if (o) parts.push(`${o} differ${o === 1 ? 's' : ''} by more and need${o === 1 ? 's' : ''} investigating`);
-  if (u) parts.push(`${u} cannot be judged yet`);
-  void ctx;
+  const parts = [T.agree(w, rows.length)];
+  if (o) parts.push(T.differMore(o));
+  if (u) parts.push(T.notYet(u));
   return `${parts.join('; ')}.`;
 }
 
@@ -551,7 +588,8 @@ export function replicationRecord(i: RecordInput) {
     observedRateHz: r.station.observedRateHz !== undefined ? Number(r.station.observedRateHz.toFixed(2)) : null,
   });
   const run = (key: 'a' | 'b', r: CompareRun) => ({
-    runId: r.key, createdAt: r.createdAt, source: r.source, sourceLabel: SOURCE_LABEL[r.source], experimentVersion: r.experiment.version,
+    // File-based keys are built from the file name, which can carry a person's name: never export them.
+    runId: r.key.startsWith('file:') ? null : r.key, createdAt: r.createdAt, source: r.source, sourceLabel: sourceLabel(r.source), experimentVersion: r.experiment.version,
     manifestHash: r.experiment.manifestHash ?? null, analysisVersion: r.analysisVersion ?? null,
     station: station(r), calibrations: [...r.calibrations], trials: trialCounts(key, r, i.values),
   });
@@ -565,7 +603,7 @@ export function replicationRecord(i: RecordInput) {
     method: {
       perTrialValue: 'Each trial is reduced to one value by the package’s own analysis graph.',
       statistics: 'Mean of included trials per condition; standard error = SD/√n (or the trial’s own uncertainty when n = 1).',
-      agreement: `A difference is within when |mean B − mean A| ≤ ${COVERAGE_K}·√(SE_A² + SE_B²).`,
+      agreement: `A difference is within when |mean B − mean A| ≤ ${COVERAGE_K}·√(SE_A² + SE_B²). This is a defined heuristic for spotting differences worth investigating, not a significance test or a proof of equivalence.`,
       alignment: ALIGN_TEXT[i.align],
     },
     runs: { a: run('a', i.a), b: run('b', i.b) },

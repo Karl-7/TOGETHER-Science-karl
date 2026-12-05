@@ -146,41 +146,60 @@ export function renderMath(node: ExprNode, opts: RenderOptions = {}): ReactNode 
 // Spoken form
 // ---------------------------------------------------------------------------------------------
 
-const SPOKEN_FN: Record<string, string> = {
-  sqrt: 'the square root of', sin: 'sine of', cos: 'cosine of', tan: 'tangent of', exp: 'e to the power of',
-  log: 'the natural log of', ln: 'the natural log of', log10: 'log base 10 of', abs: 'the absolute value of',
+type SpeakLang = 'en' | 'sv';
+
+const SPOKEN: Record<SpeakLang, {
+  fn: Record<string, string>; times: string; over: string; squared: string; cubed: string; power: string;
+  plus: string; minus: string; neg: string; open: string; close: string; frac: (a: string, b: string) => string;
+}> = {
+  en: {
+    fn: {
+      sqrt: 'the square root of', sin: 'sine of', cos: 'cosine of', tan: 'tangent of', exp: 'e to the power of',
+      log: 'the natural log of', ln: 'the natural log of', log10: 'log base 10 of', abs: 'the absolute value of',
+    },
+    times: 'times', over: 'over', squared: 'squared', cubed: 'cubed', power: 'to the power', plus: 'plus', minus: 'minus', neg: 'minus',
+    open: 'open bracket', close: 'close bracket', frac: (a, b) => `the fraction ${a}, over ${b}, end fraction`,
+  },
+  sv: {
+    fn: {
+      sqrt: 'roten ur', sin: 'sinus av', cos: 'cosinus av', tan: 'tangens av', exp: 'e upphöjt till',
+      log: 'naturliga logaritmen av', ln: 'naturliga logaritmen av', log10: 'tiologaritmen av', abs: 'absolutbeloppet av',
+    },
+    times: 'gånger', over: 'genom', squared: 'i kvadrat', cubed: 'i kubik', power: 'upphöjt till', plus: 'plus', minus: 'minus', neg: 'minus',
+    open: 'parentes', close: 'slut parentes', frac: (a, b) => `bråket ${a}, genom ${b}, slut på bråket`,
+  },
 };
 
-/** "2*pi*sqrt(L/g)" -> "2 pi times the square root of L over g". */
-export function speak(node: ExprNode, symbolName: (name: string) => string = (s) => s, declared: Iterable<string> = []): string {
+/** "2*pi*sqrt(L/g)" -> "2 pi times the square root of L over g" (or the Swedish reading). */
+export function speak(node: ExprNode, symbolName: (name: string) => string = (s) => s, declared: Iterable<string> = [], lang: SpeakLang = 'en'): string {
   const dec = new Set(declared);
+  const W = SPOKEN[lang];
+  const num = (v: number) => (lang === 'sv' ? String(v).replace('.', ',') : String(v));
   const s = (n: ExprNode): string => {
     switch (n.type) {
-      case 'num': return String(n.value);
+      case 'num': return num(n.value);
       case 'sym': return isConst(n, dec) ? n.name : symbolName(n.name);
-      case 'neg': return `minus ${grouped(n.arg, 1)}`;
-      case 'call': return `${SPOKEN_FN[n.fn]} ${s(n.arg)}`;
+      case 'neg': return `${W.neg} ${grouped(n.arg, 1)}`;
+      case 'call': return `${W.fn[n.fn]} ${s(n.arg)}`;
       case 'bin': {
         const { left, right } = n;
         if (n.op === '^') {
-          if (right.type === 'num' && right.value === 2) return `${grouped(left, 4)} squared`;
-          if (right.type === 'num' && right.value === 3) return `${grouped(left, 4)} cubed`;
-          return `${grouped(left, 4)} to the power ${grouped(right, 4)}`;
+          if (right.type === 'num' && right.value === 2) return `${grouped(left, 4)} ${W.squared}`;
+          if (right.type === 'num' && right.value === 3) return `${grouped(left, 4)} ${W.cubed}`;
+          return `${grouped(left, 4)} ${W.power} ${grouped(right, 4)}`;
         }
         if (n.op === '/') {
-          return prec(left) <= 1 || prec(right) <= 2
-            ?`the fraction ${s(left)}, over ${s(right)}, end fraction`
-            : `${s(left)} over ${s(right)}`;
+          return prec(left) <= 1 || prec(right) <= 2 ? W.frac(s(left), s(right)) : `${s(left)} ${W.over} ${s(right)}`;
         }
         if (n.op === '*') {
           const juxt = left.type === 'num' && right.type === 'sym';
-          return `${grouped(left, 2)}${juxt ? ' ' : ' times '}${grouped(right, 2)}`;
+          return `${grouped(left, 2)}${juxt ? ' ' : ` ${W.times} `}${grouped(right, 2)}`;
         }
-        return `${s(left)} ${n.op === '+' ? 'plus' : 'minus'} ${grouped(right, 2)}`;
+        return `${s(left)} ${n.op === '+' ? W.plus : W.minus} ${grouped(right, 2)}`;
       }
     }
   };
-  const grouped = (n: ExprNode, min: number) => (prec(n) < min ? `open bracket ${s(n)} close bracket` : s(n));
+  const grouped = (n: ExprNode, min: number) => (prec(n) < min ? `${W.open} ${s(n)} ${W.close}` : s(n));
   return s(node);
 }
 

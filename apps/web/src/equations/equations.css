@@ -163,12 +163,35 @@
   border: var(--border-width) solid var(--line-strong); border-radius: var(--radius-sm); padding: 6px 8px; max-width: 22rem;
 }
 .eqp-pick select:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: 1px; }
-.eqp-model { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 20rem); gap: var(--space-6); align-items: start; }
+.eqp-model { border-top: var(--border-width) solid var(--line); padding-top: var(--space-5); display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 20rem); gap: var(--space-6); align-items: start; }
 .eqp-model h2 { margin: 0 0 var(--space-1); font-size: var(--text-lg); }
 .eqp-assume h3 { margin: 0 0 var(--space-2); font-size: var(--text-sm); text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); }
 .eqp-assume ul { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-sm); line-height: var(--leading-body); color: var(--ink-2); }
 .eqp-assume p { margin: var(--space-3) 0 0; font-size: var(--text-sm); color: var(--ink-2); }
 .eqp-status { padding: var(--space-6) 0; color: var(--ink-3); }
 @media (max-width: 760px) {
-  .eqp-model { grid-template-columns: 1fr; }
+  .eqp-model { grid-template-columns: 1fr; gap: var(--space-4); }
+}
+@media (max-width: 700px) {
+  .eqp { padding: var(--space-4) var(--space-4) var(--space-8); gap: var(--space-4); }
+  .eqp-head h1 { font-size: var(--text-xl); }
+  .eqp-controls { width: 100%; }
+  .eqp-pick, .eqp-pick select { width: 100%; max-width: none; }
+  .eqp-pick select { min-height: 44px; }
+}
+
+/* ---- Unit check and compact mode ---- */
+.leq-unitcheck { flex-basis: 100%; margin: 0; font-size: var(--text-sm); color: var(--ink-2); }
+.leq-unitcheck.is-ok::before { content: '✓ '; color: var(--ok); font-weight: 700; }
+.leq-unitcheck.is-bad { color: var(--danger); }
+.leq-toggle { align-self: flex-start; min-height: 44px; }
+.leq--compact { gap: var(--space-1); }
+.leq--compact .leq-math { font-size: clamp(1.25rem, 1rem + 1vw, 1.75rem); padding: var(--space-1) 0; }
+.leq--compact .leq-result { gap: var(--space-1) var(--space-4); }
+.leq--compact .leq-result__item dd { font-size: var(--text-md); }
+.leq--compact .leq-source { min-height: 0; }
+.leq--compact .leq-source:empty { display: none; }
+@media (max-width: 700px) {
+  .leq-chip__main { min-height: 44px; }
+  .leq-math { font-size: clamp(1.5rem, 1.1rem + 2vw, 2rem); }
 }

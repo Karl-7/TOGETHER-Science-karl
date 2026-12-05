@@ -1,35 +1,27 @@
 // Loading experiment manifests and building the labelled rehearsal values shown on the Equations page.
-import { ExperimentManifest, type ModelSpec } from '@together/protocol';
+import type { ExperimentManifest, ModelSpec } from '@together/protocol';
+import { resolveManifest, type ManifestRef } from '../library/data/manifests';
 import { parseManifest } from '@together/compiler';
 import { prettyUnit } from '@together/units';
 import type { Evidence, SymbolValue, SymbolValues } from './model';
 
 const SOURCES = import.meta.glob('../../../../experiments/*/experiment.yaml', { query: '?raw', import: 'default' }) as Record<string, () => Promise<string>>;
 
-async function fetchJson(url: string): Promise<unknown> {
-  try {
-    const res = await fetch(url, { cache: 'no-cache' });
-    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return undefined;
-    return await res.json();
-  } catch {
-    return undefined;
-  }
-}
-
 function sourcePath(id: string): string | undefined {
   return Object.keys(SOURCES).find((p) => p.endsWith(`/${id}/experiment.yaml`));
 }
 
-/** Built library first (/library/<id>-<version>.json via the index), then the experiment source in the repo. */
-export async function loadManifest(id: string): Promise<ExperimentManifest | undefined> {
-  const index = await fetchJson('/library/index.json');
-  const list = Array.isArray(index) ? index : (index as { entries?: unknown[] } | undefined)?.entries;
-  const entry = Array.isArray(list) ? (list as Array<{ id?: string; version?: string }>).find((e) => e?.id === id) : undefined;
-  if (entry?.version) {
-    const raw = await fetchJson(`/library/${id}-${entry.version}.json`);
-    const m = ExperimentManifest.safeParse((raw as { manifest?: unknown } | undefined)?.manifest ?? raw);
-    if (m.success) return m.data;
+/** Through the app's one resolver (built, installed, forked and draft packages), else the experiment source in the repo. */
+export async function loadManifest(ref: ManifestRef | string): Promise<ExperimentManifest | undefined> {
+  const r = typeof ref === 'string' ? { id: ref } : ref;
+  try {
+    const got = await resolveManifest(r);
+    if (got.ok) return got.manifest;
+    if (got.error.code === 'hash-mismatch' || got.error.code === 'version-not-found') return undefined;
+  } catch {
+    /* fall through to the repo source */
   }
+  const id = r.id;
   const path = sourcePath(id);
   if (!path) return undefined;
   const { manifest } = parseManifest(await SOURCES[path]!());
@@ -53,25 +45,32 @@ export async function listModelExperiments(): Promise<Array<{ id: string; title:
   return out.sort((a, b) => a.title.localeCompare(b.title));
 }
 
-/** "var:length" -> "Manual ruler entry: Pendulum length L ..." etc. */
-export function describeRef(m: ExperimentManifest, ref: string | undefined): string {
-  if (!ref) return 'Model constant';
+type Lang = 'en' | 'sv';
+const REF_TEXT = {
+  en: { constant: 'Model constant', channel: 'Sensor channel', manual: (i: string) => `Entered by hand (${i})`, resolution: 'resolution', model: 'Model', condition: 'Trial condition', analysis: 'Analysis', rehearsal: 'Rehearsal' },
+  sv: { constant: 'Modellkonstant', channel: 'Sensorkanal', manual: (i: string) => `Inmatat för hand (${i})`, resolution: 'upplösning', model: 'Modell', condition: 'Försöksvillkor', analysis: 'Analys', rehearsal: 'Övning' },
+};
+
+/** "var:length" -> "Entered by hand (ruler), resolution 0.001 m" etc.: where a symbol's number comes from. */
+export function describeRef(m: ExperimentManifest, ref: string | undefined, lang: Lang = 'en'): string {
+  const T = REF_TEXT[lang];
+  if (!ref) return T.constant;
   const [kind, id] = ref.split(':') as [string, string];
   if (kind === 'var') {
     const v = m.variables.find((x) => x.id === id);
     if (!v) return ref;
     const s = v.source;
-    if (s.kind === 'channel') return `Channel ${s.capability}`;
-    if (s.kind === 'manual') return `Manual ${s.instrument} entry${s.resolution ? ` (resolution ${s.resolution} ${prettyUnit(v.unit)})` : ''}`;
-    if (s.kind === 'derived') return describeRef(m, `node:${s.node}`);
-    if (s.kind === 'model') return `Model ${s.model}`;
-    return `Trial condition: ${v.label}`;
+    if (s.kind === 'channel') return `${T.channel} ${s.capability}`;
+    if (s.kind === 'manual') return `${T.manual(s.instrument)}${s.resolution ? `, ${T.resolution} ${lang === 'sv' ? String(s.resolution).replace('.', ',') : s.resolution} ${prettyUnit(v.unit)}` : ''}`;
+    if (s.kind === 'derived') return describeRef(m, `node:${s.node}`, lang);
+    if (s.kind === 'model') return `${T.model} ${s.model}`;
+    return `${T.condition}: ${v.label}`;
   }
   if (kind === 'node') {
     const n = m.analysis.find((x) => x.id === id);
-    return n ? `Analysis: ${n.label ?? n.id} (${n.op})` : ref;
+    return n ? `${T.analysis}: ${n.label ?? n.id}` : ref;
   }
-  if (kind === 'model') return `Model ${id}`;
+  if (kind === 'model') return `${T.model} ${id}`;
   return ref;
 }
 
@@ -101,23 +100,21 @@ const REHEARSAL: Record<string, RehearsalSet> = {
   },
 };
 
-export const REHEARSAL_LABEL = 'Rehearsal';
-
 /** Values for a model: the rehearsal set where one exists, model constants otherwise. Missing inputs stay missing. */
-export function rehearsalValues(m: ExperimentManifest, model: ModelSpec): SymbolValues {
+export function rehearsalValues(m: ExperimentManifest, model: ModelSpec, lang: Lang = 'en'): SymbolValues {
   const set = REHEARSAL[`${m.id}/${model.id}`] ?? {};
   const out: SymbolValues = {};
   for (const [name, s] of Object.entries(model.symbols)) {
     const r = set[name];
-    if (r) out[name] = toValue(m, r, r.ref ?? s.from);
-    else if (s.value !== undefined) out[name] = { value: s.value, unit: s.unit, evidence: 'predicted', source: 'Model constant' };
+    if (r) out[name] = toValue(m, r, r.ref ?? s.from, lang);
+    else if (s.value !== undefined) out[name] = { value: s.value, unit: s.unit, evidence: 'predicted', source: REF_TEXT[lang].constant };
   }
   const outR = set[model.output.symbol];
-  if (outR) out[model.output.symbol] = toValue(m, outR, outR.ref);
+  if (outR) out[model.output.symbol] = toValue(m, outR, outR.ref, lang);
   return out;
 }
 
-function toValue(m: ExperimentManifest, r: RehearsalValue, ref: string | undefined): SymbolValue {
-  const where = r.note ?? describeRef(m, ref);
-  return { value: r.value, unit: r.unit, evidence: r.evidence, source: `${REHEARSAL_LABEL} · ${where}` };
+function toValue(m: ExperimentManifest, r: RehearsalValue, ref: string | undefined, lang: Lang): SymbolValue {
+  const where = r.note ?? describeRef(m, ref, lang);
+  return { value: r.value, unit: r.unit, evidence: r.evidence, source: `${REF_TEXT[lang].rehearsal} · ${where}` };
 }

@@ -1,7 +1,7 @@
 // A rehearsal set generated on demand: two rehearsal stations run the pendulum package through the same
 // SyntheticAdapter generator and the real RunManager, so trials carry real quality flags and sample ranges.
 // Every sample is synthetic-fixture; the set is labelled Rehearsal wherever it appears.
-import type { ExperimentManifest, Sample, StationProfile } from '@together/protocol';
+import type { ExperimentManifest, RunRecord, Sample, StationProfile } from '@together/protocol';
 import { generateSynthetic, RunManager, SyntheticAdapter, TOF_OUT_OF_RANGE, type SyntheticSpec } from '@together/runtime';
 import { compile } from '@together/compiler';
 import { DEFAULT_MODULES } from '@together/runtime';
@@ -10,7 +10,7 @@ import { fromRunRecord } from './sources';
 
 export const REHEARSAL_EXPERIMENT = 'mechanics.pendulum-period';
 
-interface StationPlan {
+export interface StationPlan {
   stationId: string;
   label: string;
   rateHz: number;
@@ -46,6 +46,12 @@ function profileFor(plan: StationPlan, spec: SyntheticSpec): StationProfile {
 
 /** Run one rehearsal station through every condition × repeat of the manifest. */
 export function rehearseStation(manifest: ExperimentManifest, plan: StationPlan, now = new Date('2026-12-04T09:00:00Z')): CompareRun {
+  const { record, samples } = rehearsalRecord(manifest, plan, now);
+  return fromRunRecord(record, samples, 'rehearsal', `${plan.label}`);
+}
+
+/** The finished run record and its samples, exactly as the run store would hold them. */
+export function rehearsalRecord(manifest: ExperimentManifest, plan: StationPlan, now = new Date('2026-12-04T09:00:00Z')): { record: RunRecord; samples: Sample[] } {
   const lengths = manifest.acquisition.trials.conditions.find((c) => c.variable === 'length')?.values ?? [0.4, 0.6, 0.8];
   const repeats = manifest.acquisition.trials.repeats;
   const durationS = manifest.acquisition.durationS;
@@ -86,7 +92,7 @@ export function rehearseStation(manifest: ExperimentManifest, plan: StationPlan,
     k += n;
   });
   const record = rm.finish();
-  return fromRunRecord(structuredClone(record), [...rm.samples()], 'rehearsal', `Rehearsal · ${plan.label}`);
+  return { record: structuredClone(record), samples: [...rm.samples()] };
 }
 
 /** A forked copy of the package with a protocol change, to show how the workbench refuses to pool. */
@@ -105,19 +111,26 @@ export interface RehearsalSet {
   manifests: Record<string, ExperimentManifest>;
 }
 
-export function rehearsalSet(manifest: ExperimentManifest): RehearsalSet {
-  const a = rehearseStation(manifest, {
-    stationId: 'rehearsal-a', label: 'Station A', rateHz: 15, noiseMm: 3, lengthOffsetM: 0, lengthJitterM: 0.003,
+/** Three rehearsal benches: two independent ones on the same package, and one on an edited fork. */
+export const REHEARSAL_PLANS: { a: StationPlan; b: StationPlan; c: StationPlan } = {
+  a: {
+    stationId: 'rehearsal-a', label: 'Bench 1', rateHz: 15, noiseMm: 3, lengthOffsetM: 0, lengthJitterM: 0.003,
     calibrations: [], seed: 11, excludedExtra: { length: 0.6, reason: 'Bob touched the sensor block on release' },
-  });
-  const b = rehearseStation(manifest, {
-    stationId: 'rehearsal-b', label: 'Station B', rateHz: 12, noiseMm: 4, lengthOffsetM: 0.005, lengthJitterM: 0.003,
+  },
+  b: {
+    stationId: 'rehearsal-b', label: 'Bench 2', rateHz: 12, noiseMm: 4, lengthOffsetM: 0.005, lengthJitterM: 0.003,
     calibrations: ['tof-offset-2026-12-03'], seed: 23, dropouts: [5],
-  });
-  const edited = editedPackage(manifest);
-  const c = rehearseStation(edited, {
-    stationId: 'rehearsal-c', label: 'Station C, edited package v0.2.0', rateHz: 15, noiseMm: 3, lengthOffsetM: 0, lengthJitterM: 0.003,
+  },
+  c: {
+    stationId: 'rehearsal-c', label: 'Bench 3, edited package v0.2.0', rateHz: 15, noiseMm: 3, lengthOffsetM: 0, lengthJitterM: 0.003,
     calibrations: [], seed: 37,
-  }, new Date('2026-12-04T13:00:00Z'));
+  },
+};
+
+export function rehearsalSet(manifest: ExperimentManifest): RehearsalSet {
+  const a = rehearseStation(manifest, REHEARSAL_PLANS.a);
+  const b = rehearseStation(manifest, REHEARSAL_PLANS.b);
+  const edited = editedPackage(manifest);
+  const c = rehearseStation(edited, REHEARSAL_PLANS.c, new Date('2026-12-04T13:00:00Z'));
   return { runs: [a, b, c], manifests: { [a.key]: manifest, [b.key]: manifest, [c.key]: edited } };
 }
