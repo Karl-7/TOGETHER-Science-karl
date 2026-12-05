@@ -1,6 +1,8 @@
 // The chemical traffic light, live in 3D: tip the board like a vial and pour into a flask; the dye turns
 // colour with the air the stream carries in. The scene, physics and look are the TOGETHER-Science teammates'
-// (branch `pitch-video`, commit 6edd4a8, PourLab page); the board input is this app's `tilt` prop.
+// (branch `pitch-video`, commit 6edd4a8, PourLab page); the board input is this app's `tilt` prop. The solution is
+// chosen from the row along the bottom like every reagent (_shared/ReagentStrip): button 1 or a tap picks the vial
+// up; with nothing chosen the vial stands on the bench.
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from '../../design/media';
 import { useProp } from '../../props';
@@ -8,7 +10,9 @@ import { useBoard } from '../_handson/board/useBoard';
 import type { ExperienceProps } from '../registry';
 import '../_friend3d/lab.css';
 import './pour.css';
-import { pourFeedback } from './feedback';
+import { REAGENTS, pourFeedback } from './feedback';
+import { ReagentStrip } from '../_shared/ReagentStrip';
+import { NONE, ReagentPick } from '../_shared/reagentStrip';
 import { PLOT_S, drawPlot, type Sample } from './plot';
 import { MAX_TILT, VIAL, type Shade, type Target } from './pourPhysics';
 import { PourScene, type PourTelemetry } from './pourScene';
@@ -45,6 +49,11 @@ function Stage({ running }: ExperienceProps) {
   const tilt = useProp('tilt', { min: 0, max: (MAX_TILT * 180) / Math.PI, raw: true });
   const tiltRef = useRef(tilt);
   tiltRef.current = tilt;
+  const button = useProp('button');
+  const buttonRef = useRef(button);
+  buttonRef.current = button;
+  const pick = useRef(new ReagentPick(REAGENTS.length)).current;
+  const [picked, setPicked] = useState(NONE);
   const reduced = useReducedMotion();
   const reducedRef = useRef(reduced);
   reducedRef.current = reduced;
@@ -69,17 +78,27 @@ function Stage({ running }: ExperienceProps) {
       const h = hand.current;
       const w = sc.world;
       const now = performance.now();
+      if (Number.isNaN(h.touched)) h.touched = now;
       const dt = Math.min(0.05, (now - prev) / 1000);
       prev = now;
+      if (pick.button(buttonRef.current.read().value > 0.5)) setPicked(pick.index);
       const reading = tiltRef.current.read();
-      if (reading.source !== 'touch') {
+      if (!pick.chosen && reading.source !== 'touch') {
+        // nothing chosen: the vial stands on the bench whatever the board does
+        h.tilt = Math.max(0, h.tilt - rad(120) * dt);
+        h.speed = 0;
+      } else if (reading.source !== 'touch') {
         const raw = clamp(rad(reading.value), 0, MAX_TILT);
         const gap = raw - h.tilt;
         const pull = Math.sign(gap) * Math.max(0, Math.abs(gap) - rad(DEAD));
         h.speed += (SMOOTH * SMOOTH * pull - 2 * SMOOTH * h.speed) * dt;
         h.tilt = clamp(h.tilt + h.speed * dt, 0, MAX_TILT);
       } else if (!reducedRef.current && now - h.touched > 6000) {
-        // nobody is here: pour, wait for the colour to run back to yellow, then pour again
+        // nobody is here: pick the vial up, pour, wait for the colour to run back to yellow, then pour again
+        if (!pick.chosen) {
+          pick.choose(0);
+          setPicked(pick.index);
+        }
         if (t.state === 'done') {
           h.rest += dt;
           if (h.rest > 2.5 && w.yellow > 0.9) h.tilt = Math.max(0, h.tilt - rad(120) * dt);
@@ -124,8 +143,9 @@ function Stage({ running }: ExperienceProps) {
     const el = canvas.current!;
     const touch = () => (hand.current.touched = performance.now());
     const tip = (by: number) => {
-      hand.current.tilt = clamp(hand.current.tilt + by, 0, MAX_TILT);
       touch();
+      if (!pick.chosen) return; // nothing in the hand to tip
+      hand.current.tilt = clamp(hand.current.tilt + by, 0, MAX_TILT);
     };
     let drag: { x: number; y: number } | null = null;
     const down = (e: PointerEvent) => {
@@ -183,6 +203,9 @@ function Stage({ running }: ExperienceProps) {
       off();
       return;
     }
+    // the page's own pour waits for a moment of nobody touching from the run's first frame (the scene may still be
+    // loading now), so a run starts with nothing chosen, as every page does
+    hand.current.touched = Number.NaN;
     const id = setInterval(() => {
       if (!latest.current) return;
       setTel(latest.current);
@@ -201,6 +224,12 @@ function Stage({ running }: ExperienceProps) {
     setSound(!sound);
   };
 
+  const choose = (i: number) => {
+    pick.choose(i);
+    setPicked(pick.index);
+    hand.current.touched = performance.now();
+    if (!pick.chosen) hand.current.tilt = 0;
+  };
   const touchDriven = tilt.source === 'touch';
   const state = tel?.state ?? 'idle';
   const shade = tel?.shade ?? 'yellow';
@@ -270,7 +299,13 @@ function Stage({ running }: ExperienceProps) {
         <canvas ref={plot} aria-hidden="true" />
       </figure>
 
-      {touchDriven && <p className="f3d-hint mono">Drag down or scroll: tilt · Arrow keys: fine tilt · R: pour again</p>}
+      {picked === NONE ? (
+        <p className="f3d-hint mono">Press button 1 or tap the solution below to pick the vial up</p>
+      ) : (
+        touchDriven && <p className="f3d-hint mono">Drag down or scroll: tilt · Arrow keys: fine tilt · R: pour again</p>
+      )}
+
+      <ReagentStrip items={REAGENTS} selected={picked} onPick={choose} label="Reagents" />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { clamp01, scaleRgb } from '../_forces/boardfx';
 import { DYE, dyeMix, type Linear } from './dye';
 import { BAND, CHEM, MAX_TILT, PourWorld, Q_DRIP, type Target } from './pourPhysics';
 import type { PourTelemetry } from './pourScene';
+import type { StripItem } from '../_shared/reagentStrip';
 
 /** A linear-light colour as the 0..255 sRGB the board's lights take (the sRGB transfer function). */
 export const toSrgb = (c: Linear): RGB =>
@@ -20,6 +21,9 @@ export function flaskLights(col: RGB, fill: number): RGB[] {
   }
   return out;
 }
+
+/** The experiment's reagents, for the row along the bottom: the yellow dye solution the vial is filled with. */
+export const REAGENTS: readonly StripItem[] = [{ name: 'Traffic-light solution', color: `rgb(${toSrgb(DYE.yellow).join(',')})` }];
 
 let peak = 0;
 /** The fastest pour the hand can give (ml/s): the full vial tipped at once to the steepest tilt, run through the lab's

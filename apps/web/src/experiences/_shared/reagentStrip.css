@@ -1,0 +1,12 @@
+/* The row of reagents (ReagentStrip.tsx): plain slots on the dark 3D pictures, the chosen one raised and outlined. */
+.rstrip { position: absolute; inset: 0; pointer-events: none; }
+.rstrip-slot {
+  position: absolute; display: flex; align-items: center; gap: 0.6em; padding: 0 0.7em; box-sizing: border-box;
+  pointer-events: auto; cursor: pointer; text-align: left; font-family: var(--font-sans); font-weight: 500; line-height: 1.1;
+  color: #e8ecf1; background: rgba(12, 20, 48, 0.66); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 0.5em;
+  backdrop-filter: blur(8px); transition: transform 0.12s, background 0.12s;
+}
+.rstrip-slot:hover { border-color: rgba(255, 255, 255, 0.5); }
+.rstrip-slot.on { font-weight: 700; color: #fff; background: rgba(40, 54, 110, 0.9); border: 0.12em solid #ffb300; transform: translateY(-18%); }
+.rstrip-slot i { flex: none; width: 1.5em; height: 1.5em; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45); }
+.rstrip-slot span { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }

@@ -5,6 +5,12 @@ import type { BoardFeedback, RGB } from '../_handson/board/useBoard';
 import { clamp01 } from '../_forces/boardfx';
 import { BURETTE_ML, MIX, phenolphthaleinColour, type Linear, type Stage } from './titrationModel';
 
+/**
+ * The experiment's reagents, for the row along the bottom (_shared/ReagentStrip): the burette's sodium hydroxide, by
+ * its message key. It is a colourless solution, so its swatch is clear glass.
+ */
+export const REAGENTS = [{ key: 'titr.reagent.base', color: 'rgba(225, 236, 248, 0.9)' }] as const;
+
 /** One frame of the titration as the board needs it. */
 export interface TitrationFrame {
   /** The burette reading, mL. */

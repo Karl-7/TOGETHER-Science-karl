@@ -3,7 +3,7 @@
 .f3d.titr .f3d-read { flex-wrap: wrap; row-gap: 10px; max-width: 46vw; }
 .titr-goal { display: grid; gap: 2px; margin-bottom: 14px; font-size: 22px; font-weight: 500; }
 .titr-goal small { font-size: 13px; font-weight: 400; color: #8793b8; }
-.titr-controls { position: absolute; right: 28px; bottom: 26px; display: grid; gap: 12px; justify-items: stretch; width: min(280px, 34vw); }
+.titr-controls { position: absolute; right: 28px; bottom: calc(26px + var(--strip, 0px)); display: grid; gap: 12px; justify-items: stretch; width: min(280px, 34vw); }
 .titr-drop { display: grid; gap: 4px; place-items: center; min-height: 96px; border-radius: 18px; border: 2px solid #ff2d95; background: rgba(255, 45, 149, 0.16); color: #fff; font: 600 22px/1.1 var(--font-sans); cursor: pointer; touch-action: none; user-select: none; }
 .titr-drop small { font-size: 12px; font-weight: 400; color: #c5d0f5; }
 .titr-drop:active { background: rgba(255, 45, 149, 0.4); }
@@ -21,7 +21,7 @@
 .titr-curve figcaption { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: #a9b4d6; margin-bottom: 4px; }
 .titr-curve canvas { display: block; width: 100%; height: 120px; }
 @media (max-width: 820px) {
-  .titr-controls { right: 18px; bottom: 18px; width: 44vw; }
+  .titr-controls { right: 18px; bottom: calc(18px + var(--strip, 0px)); width: 44vw; }
   .titr-result { right: 18px; left: 18px; top: 18px; transform: none; width: auto; }
   .f3d.titr .f3d-read { display: none; }
 }

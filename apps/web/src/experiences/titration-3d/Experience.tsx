@@ -1,6 +1,8 @@
-// A titration, live in 3D: sodium hydroxide from a burette into hydrochloric acid with phenolphthalein. The board's
-// button lets drops go (held: a steady stream), swirling or tilting the board swirls the flask, its second button
-// records the end point. Without a board: the on-screen button or Space for drops, a drag or S to swirl.
+// A titration, live in 3D: sodium hydroxide from a burette into hydrochloric acid with phenolphthalein. The sodium
+// hydroxide is chosen from the row along the bottom like every reagent (_shared/ReagentStrip): button 1 steps along
+// it, a tap chooses; with nothing chosen no drop falls. Tilting the board opens the burette's tap, shaking it swirls
+// the flask; its second button, if it has one, records the end point. Without a board: the on-screen button or Space
+// for drops, a drag or S to swirl.
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from '../../design/media';
 import { useLocale, useT } from '../../i18n';
@@ -9,15 +11,20 @@ import { useBoard } from '../_handson/board/useBoard';
 import type { ExperienceProps } from '../registry';
 import '../_friend3d/lab.css';
 import './titration.css';
-import { titrationFeedback, toSrgb } from './feedback';
+import { REAGENTS, titrationFeedback, toSrgb } from './feedback';
+import { ReagentStrip } from '../_shared/ReagentStrip';
+import { NONE, ReagentPick } from '../_shared/reagentStrip';
 import { titrationMessages } from './messages';
 import { drawCurve } from './plot';
 import { DROP_ML, Titration, acidFrom, equivalence, phenolphthaleinColour, randomRecipe, type Stage } from './titrationModel';
 import { TitrationScene, fallSeconds } from './titrationScene';
 
 // How the hands drive it (controls, not chemistry):
-const STREAM = 3; // drops per second while the drop button is held: a burette's tap opened to a fast drip
-const TILT_FULL = 90; // degrees per second of tilting that count as a full swirl
+const STREAM = 3; // drops per second while the drop button is held, or the board tilted fully: a tap opened to a fast drip
+// The board's tilt turns the tap, by the Hands-on Lab's titration rule (engine.js TAP_FROM, TAP_SPAN): shut up to
+// TAP_FROM degrees, fully open TAP_SPAN degrees further, the flow going as the square so a slight tilt gives single drops.
+const TAP_FROM = 20;
+const TAP_SPAN = 60;
 const SWIRL_HOLD = 0.5; // s: a swirl passes through rest twice a turn, so it is held this long
 const DRAG_FADE = 0.15; // s: a drag's swirl fades this fast once the pointer stops
 
@@ -69,7 +76,9 @@ function Bench({ running }: ExperienceProps) {
   const model = useRef<Titration>(null!);
   if (!model.current) model.current = newRound();
   // what the hands do, read by the loop every frame
-  const hand = useRef({ screen: false, key: false, keySwirl: false, drag: 0, wasDown: false, was2: false, acc: 0, swirl: 0, tiltWas: null as number | null, done: false });
+  const hand = useRef({ screen: false, key: false, keySwirl: false, drag: 0, wasDown: false, was2: false, acc: 0, tapAcc: 0, swirl: 0, done: false });
+  const pick = useRef(new ReagentPick(REAGENTS.length)).current;
+  const [picked, setPicked] = useState(NONE);
   const scene = useRef<TitrationScene | null>(null);
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -95,8 +104,10 @@ function Bench({ running }: ExperienceProps) {
       const h = hand.current;
       const m = model.current;
       const { button: b, button2: b2, shake: sh, tilt: tl } = inputs.current;
-      // drops: one on the press, then a steady stream while held
-      const down = b.read().value > 0.5 || h.screen || h.key;
+      // button 1 chooses the reagent; with none chosen nothing drops
+      if (pick.button(b.read().value > 0.5)) setPicked(pick.index);
+      // drops from the screen or keyboard: one on the press, then a steady stream while held
+      const down = pick.chosen && (h.screen || h.key);
       if (down && !h.done) {
         if (!h.wasDown) {
           m.addDrop();
@@ -113,17 +124,24 @@ function Bench({ running }: ExperienceProps) {
       const d2 = b2.read().value > 0.5;
       if (d2 && !h.was2) (h.done ? actions.current.again : actions.current.record)();
       h.was2 = d2;
-      // swirl: the board's shake, how fast it is tilted, a drag or the S key
+      // swirl: the board's shake, a drag or the S key
       let want = h.keySwirl ? 1 : h.drag;
       h.drag *= Math.exp(-dt / DRAG_FADE);
       const sr = sh.read();
       if (sr.source !== 'touch') want = Math.max(want, sr.value);
-      const tr = tl.read();
-      if (tr.source !== 'touch') {
-        if (h.tiltWas !== null && dt > 0) want = Math.max(want, Math.abs(tr.value - h.tiltWas) / dt / TILT_FULL);
-        h.tiltWas = tr.value;
-      } else h.tiltWas = null;
       h.swirl = Math.max(Math.min(1, want), h.swirl * Math.exp(-dt / SWIRL_HOLD));
+      // drops from the board: its tilt opens the tap (not while it is being swirled)
+      const tr = tl.read();
+      let tapOpen = false;
+      if (tr.source !== 'touch' && pick.chosen && !h.done && h.swirl < 0.05) {
+        const k = Math.min(1, Math.max(0, (tr.value - TAP_FROM) / TAP_SPAN));
+        tapOpen = k > 0;
+        h.tapAcc += dt * STREAM * k * k;
+        while (h.tapAcc >= 1) {
+          h.tapAcc -= 1;
+          m.addDrop();
+        }
+      } else h.tapAcc = 0;
       const landed = m.step(dt, h.swirl);
       const flask = phenolphthaleinColour(m.mixedPh);
       show(titrationFeedback({ reading: m.reading, flask, cloud: m.cloud, cloudPh: m.cloudPh, landed, swirl: h.swirl, stage: m.stage, empty: m.empty }));
@@ -135,7 +153,7 @@ function Bench({ running }: ExperienceProps) {
         cloud: m.cloud,
         swirl: reducedRef.current ? 0 : h.swirl,
         falling: m.inAir,
-        tap: down && !h.done && !m.empty,
+        tap: (down || tapOpen) && !h.done && !m.empty,
       };
     });
     sc.calm = reducedRef.current;
@@ -217,6 +235,10 @@ function Bench({ running }: ExperienceProps) {
   const ml = (v: number) => `${formatNumber(v, n2)} mL`;
   const s = snap ?? { reading: 0, drops: 0, stage: 'acid' as Stage, empty: false, tone: '#fff', swirl: 0 };
   const holdDrop = (on: boolean) => () => (hand.current.screen = on);
+  const choose = (i: number) => {
+    pick.choose(i);
+    setPicked(pick.index);
+  };
   const verdict = result
     ? result.over === 0
       ? t('titr.result.spot')
@@ -270,7 +292,7 @@ function Bench({ running }: ExperienceProps) {
           <button
             type="button"
             className="titr-drop"
-            disabled={s.empty}
+            disabled={s.empty || picked === NONE}
             onPointerDown={holdDrop(true)}
             onPointerUp={holdDrop(false)}
             onPointerLeave={holdDrop(false)}
@@ -311,7 +333,13 @@ function Bench({ running }: ExperienceProps) {
         </div>
       )}
 
-      {button.source === 'touch' && <p className="f3d-hint mono">{t('titr.hint')}</p>}
+      {picked === NONE ? (
+        <p className="f3d-hint mono">{t('titr.choose')}</p>
+      ) : (
+        <p className="f3d-hint mono">{t(button.source === 'touch' ? 'titr.hint' : 'titr.boardHint')}</p>
+      )}
+
+      <ReagentStrip items={REAGENTS.map((r) => ({ name: t(r.key), color: r.color }))} selected={picked} onPick={choose} label={t('titr.reagents')} />
     </div>
   );
 }
