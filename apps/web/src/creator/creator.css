@@ -1,0 +1,50 @@
+/* Lab stage, lab player, creator and community. Phones are <=700px. */
+
+/* ---------- Lab stage ---------- */
+.lc { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; width: 100%; height: 100%; min-height: 0;
+  background: #e9edf2; color: var(--ink); --lc-glass: rgb(255 255 255 / 0.72); --lc-glass-line: rgb(20 30 50 / 0.08); --lc-ink: #15171c; --lc-ink-2: #5a606b; }
+.lc[data-dark] { background: #07090d; --lc-glass: rgb(22 26 34 / 0.62); --lc-glass-line: rgb(255 255 255 / 0.09); --lc-ink: #f2f4f8; --lc-ink-2: #a4acb9; }
+.lc-stage { position: relative; min-height: 0; overflow: hidden; touch-action: pan-y; }
+.lc-stage[data-touch] { cursor: ew-resize; touch-action: none; }
+.lc-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+.lc-readouts { position: absolute; top: var(--space-3); left: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2);
+  margin: 0; padding: 0; list-style: none; pointer-events: none; max-width: 46%; }
+.lc-chip { display: grid; gap: 1px; padding: 7px 12px 8px; border-radius: 12px; background: var(--lc-glass); color: var(--lc-ink);
+  border: 1px solid var(--lc-glass-line); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 6px 18px rgb(0 0 0 / 0.08); animation: lc-in 500ms var(--ease-out) both; }
+.lc-chip__label { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--lc-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lc-chip__value { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lc-chip__unit { margin-left: 4px; font-size: 0.8em; font-weight: 500; color: var(--lc-ink-2); }
+.tnum { font-variant-numeric: tabular-nums; }
+.lc-overlay { position: absolute; top: var(--space-3); right: var(--space-3); display: flex; gap: var(--space-2); }
+.lc-hint { position: absolute; left: 50%; bottom: var(--space-4); transform: translateX(-50%); margin: 0; padding: 8px 14px; border-radius: var(--radius-pill);
+  background: var(--lc-glass); color: var(--lc-ink); border: 1px solid var(--lc-glass-line); font-size: var(--text-sm); font-weight: 600;
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); pointer-events: none; animation: lc-hint 2.4s ease-in-out infinite; white-space: nowrap; }
+@keyframes lc-hint { 50% { transform: translateX(-50%) translateX(10px); } }
+@keyframes lc-in { from { opacity: 0; transform: translateY(6px) scale(0.97); } }
+
+.lc-bar { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); padding: var(--space-3) var(--space-4) var(--space-4);
+  background: var(--lc-glass); border-top: 1px solid var(--lc-glass-line); color: var(--lc-ink); }
+.lc-input { flex: 1 1 220px; display: grid; gap: 6px; min-width: 0; max-width: 420px; }
+.lc-input__head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+.lc-input__label { font-size: var(--text-sm); font-weight: 600; color: var(--lc-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lc-input__value { font-size: var(--text-md); font-weight: 600; white-space: nowrap; }
+.lc-input input[type='range'] { width: 100%; height: 28px; margin: 0; accent-color: var(--signal); background: transparent; cursor: pointer; }
+.lc-input input[type='range']:disabled { cursor: default; opacity: 0.55; }
+.lc-input input[type='range']:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
+.lc[data-dark] .lc-input input[type='range'] { accent-color: #5aa9ff; }
+
+.lc-preview { position: relative; width: 100%; height: 100%; background: #e9edf2; }
+.lc-preview[data-dark] { background: #07090d; }
+
+@media (max-width: 700px) {
+  .lc-readouts { top: var(--space-2); left: var(--space-2); gap: 6px; }
+  .lc-chip { padding: 5px 9px 6px; border-radius: 10px; }
+  .lc-chip__value { font-size: 1rem; }
+  .lc-bar { padding: var(--space-3); gap: var(--space-2) var(--space-4); }
+  .lc-input { flex-basis: 100%; max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-hint, .lc-chip { animation: none; }
+}
