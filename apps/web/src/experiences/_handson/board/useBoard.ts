@@ -3,10 +3,10 @@
 // writer the lab bench uses sends only what changed, through the bridge or Web Serial.
 import { useCallback, useEffect, useRef } from 'react';
 import { acquireKit, kitLinkState, sendFx, subscribeKitLink } from '../../../props/kitLink';
-import type { LabOut, RGB } from '../engine/lab';
+import type { LabOut, LabWireValue, RGB } from '../engine/lab';
 import { FrameWriter, quietFrame, screenTokens } from '../host/frame';
 
-export type { RGB };
+export type { LabWireValue, RGB };
 
 export interface BoardScreen {
   /** First line, up to 20 characters. */
@@ -40,6 +40,14 @@ export interface BoardFeedback {
   buttons?: [RGB | null, RGB | null];
   /** The small screen; null leaves it blank. */
   screen?: BoardScreen | null;
+  /**
+   * A picture the board draws itself instead of the text (the text stays as the fallback). Kind 'V' mode 'r' is a
+   * beaker in the hand that the board tips by its own motion sensor, pouring a stream into a big beaker when its
+   * surface passes the lip (fields: ha beaker width/height, hl liquid level 0..1 of the beaker, hc liquid colour,
+   * hm form 'liquid'|'powder'|'lumps', sg stream allowed, bc/bl big beaker colour and level 0..1; see
+   * engine/engine.js `reagents` and engine/boardscreen.js). Lines: up to two short texts, kind 'u' or 's'.
+   */
+  picture?: { kind: string; fields: Record<string, LabWireValue>; lines?: { kind: string; text: string }[] } | null;
 }
 
 export interface Board {
@@ -70,6 +78,7 @@ export function frameOf(fb: BoardFeedback): LabOut {
   O.lcd = fb.screen
     ? { title: fb.screen.title, big: fb.screen.big, note: fb.screen.note ?? '', color: fb.screen.color ?? OFF, level: fb.screen.level ?? 0 }
     : null;
+  O.pic = fb.picture ? { kind: fb.picture.kind, fields: fb.picture.fields, lines: fb.picture.lines ?? [] } : null;
   return O;
 }
 

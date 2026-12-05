@@ -29,4 +29,13 @@ describe('board feedback', () => {
     line({ lights: [0, 0, 255] }, w, 1);
     expect(line({ lights: [0, 0, 255] }, w, 2)).toBe('');
   });
+
+  it('a pouring beaker picture goes to the board, which tips it by its own motion sensor', () => {
+    const l = line({
+      screen: { title: 'Honey', big: '120 mL' },
+      picture: { kind: 'V', fields: { m: 'r', ha: 0.8, hl: 0.6, hc: [200, 140, 20], hm: 'liquid', sg: true, bc: [200, 140, 20], bl: 0.3 }, lines: [{ kind: 'u', text: 'tilt to pour' }] },
+    });
+    expect(fxError(l)).toBeUndefined();
+    expect(l).toMatch(/(^|;)gV,m=r,/);
+  });
 });
