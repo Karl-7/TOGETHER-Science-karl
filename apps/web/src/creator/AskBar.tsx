@@ -1,7 +1,7 @@
 // Speak or type to the lab builder. One bar for building a new lab and for changing the current one.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowUp, Mic, Square, Undo2 } from 'lucide-react';
-import { useSpeech } from './useSpeech';
+import { joinWords, useSpeech } from './useSpeech';
 import { useT } from '../i18n';
 import { creatorMessages, useRuntimeText } from './messages';
 
@@ -20,9 +20,11 @@ export interface AskBarProps {
   autoFocus?: boolean;
   /** Put text back in the bar (a request that failed, ready to rephrase). A new `n` refills again. */
   refill?: { text: string; n: number };
+  /** Called when the microphone starts listening (to stop a reply being read aloud, say). */
+  onListen?: () => void;
 }
 
-export function AskBar({ onAsk, busy, status, showStatus = true, placeholder, onCancel, onUndo, canUndo, size = 'dock', autoFocus, refill }: AskBarProps) {
+export function AskBar({ onAsk, busy, status, showStatus = true, placeholder, onCancel, onUndo, canUndo, size = 'dock', autoFocus, refill, onListen }: AskBarProps) {
   const t = useT(creatorMessages);
   const say = useRuntimeText();
   const [text, setText] = useState('');
@@ -33,7 +35,13 @@ export function AskBar({ onAsk, busy, status, showStatus = true, placeholder, on
     onAsk(v);
     setText('');
   };
-  const speech = useSpeech((heard) => send(heard));
+  // Speech goes into the composer after what was already typed; the teacher reads it, fixes it and sends it.
+  const typed = useRef('');
+  const speech = useSpeech((heard) => {
+    setText(joinWords(typed.current, heard));
+    input.current?.focus({ preventScroll: true });
+  });
+  const shown = speech.listening ? joinWords(typed.current, speech.transcript) : text;
   useEffect(() => {
     if (!refill) return;
     setText(refill.text);
@@ -41,16 +49,12 @@ export function AskBar({ onAsk, busy, status, showStatus = true, placeholder, on
   }, [refill]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    send(text);
+    if (!speech.listening) send(text);
   };
 
   return (
     <div className={`ask ask--${size}`} data-busy={busy || undefined} data-listening={speech.listening || undefined}>
-      {speech.listening && (
-        <p className={speech.transcript ? 'ask__live' : 'visually-hidden'} aria-live="polite">
-          {speech.transcript || t('ask.listening')}
-        </p>
-      )}
+      {speech.listening && <VoiceWave transcript={speech.transcript} />}
       {busy && showStatus && (
         <div className="ask__status" role="status">
           <span className="ask__spinner" aria-hidden="true" />
@@ -62,21 +66,21 @@ export function AskBar({ onAsk, busy, status, showStatus = true, placeholder, on
         <label className="visually-hidden" htmlFor={`ask-${size}`}>
           {placeholder}
         </label>
-        {speech.listening && <VoiceWave transcript={speech.transcript} />}
         <textarea
           id={`ask-${size}`}
           ref={input}
           className="ask__input"
           rows={1}
-          value={text}
-          placeholder={placeholder}
+          value={shown}
+          readOnly={speech.listening}
+          placeholder={speech.listening ? t('ask.listening') : placeholder}
           autoFocus={autoFocus}
           enterKeyHint="send"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              send(text);
+              if (!speech.listening) send(text);
             }
           }}
         />
@@ -94,7 +98,12 @@ export function AskBar({ onAsk, busy, status, showStatus = true, placeholder, on
               aria-label={speech.listening ? t('ask.stopListening') : t('ask.speak')}
               title={speech.listening ? t('ask.stopListening') : t('ask.speak')}
               disabled={busy}
-              onClick={() => (speech.listening ? speech.stop() : speech.start())}
+              onClick={() => {
+                if (speech.listening) return speech.stop();
+                typed.current = text;
+                onListen?.();
+                speech.start();
+              }}
             >
               <Mic size={18} aria-hidden="true" />
             </button>
@@ -104,7 +113,7 @@ export function AskBar({ onAsk, busy, status, showStatus = true, placeholder, on
               <Square size={12} aria-hidden="true" fill="currentColor" />
             </button>
           ) : (
-            <button type="submit" className="ask__send" aria-label={t('ask.send')} title={t('ask.send')} disabled={!text.trim() || busy}>
+            <button type="submit" className="ask__send" aria-label={t('ask.send')} title={t('ask.send')} disabled={!text.trim() || busy || speech.listening}>
               <ArrowUp size={18} aria-hidden="true" />
             </button>
           )}

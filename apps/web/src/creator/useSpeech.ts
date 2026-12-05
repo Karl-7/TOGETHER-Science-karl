@@ -1,5 +1,5 @@
-// Speech to text with the browser's speech recognition. Shows words as they are heard and hands over the
-// sentence when the speaker pauses.
+// Speech to text with the browser's speech recognition, in English. It keeps listening through pauses and shows
+// the words as they are heard; when listening stops (a second tap, or the browser ends it) the text is handed over.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 interface RecognitionResult {
@@ -23,6 +23,12 @@ interface Recognition {
 }
 type RecognitionCtor = new () => Recognition;
 
+/** The language the assistant listens and speaks in. */
+export const SPEECH_LANG = 'en-US';
+
+/** Pieces of English speech, one space between them (browsers differ on whether a new piece starts with one). */
+export const joinWords = (...pieces: string[]) => pieces.map((p) => p.trim()).filter(Boolean).join(' ');
+
 function recognitionCtor(): RecognitionCtor | null {
   if (typeof window === 'undefined') return null;
   const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
@@ -39,8 +45,8 @@ export interface Speech {
   stop: () => void;
 }
 
-/** `onDone` receives the full sentence after a pause. */
-export function useSpeech(onDone: (text: string) => void, lang?: string): Speech {
+/** `onDone` receives everything heard once listening stops. */
+export function useSpeech(onDone: (text: string) => void): Speech {
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const [transcript, setTranscript] = useState('');
@@ -58,8 +64,8 @@ export function useSpeech(onDone: (text: string) => void, lang?: string): Speech
     const Ctor = recognitionCtor();
     if (!Ctor || rec.current) return;
     const r = new Ctor();
-    r.lang = lang ?? (typeof navigator !== 'undefined' ? navigator.language : 'en-US');
-    r.continuous = false;
+    r.lang = SPEECH_LANG;
+    r.continuous = true;
     r.interimResults = true;
     finalText.current = '';
     live.current = '';
@@ -69,10 +75,10 @@ export function useSpeech(onDone: (text: string) => void, lang?: string): Speech
       let interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i]!;
-        if (res.isFinal) finalText.current += res[0].transcript;
-        else interim += res[0].transcript;
+        if (res.isFinal) finalText.current = joinWords(finalText.current, res[0].transcript);
+        else interim = joinWords(interim, res[0].transcript);
       }
-      live.current = (finalText.current + interim).trim();
+      live.current = joinWords(finalText.current, interim);
       setTranscript(live.current);
     };
     r.onerror = (e) => {
@@ -83,8 +89,7 @@ export function useSpeech(onDone: (text: string) => void, lang?: string): Speech
     r.onend = () => {
       rec.current = null;
       setListening(false);
-      const text = (finalText.current || live.current).trim();
-      if (text) done.current(text);
+      if (live.current) done.current(live.current);
     };
     rec.current = r;
     try {
@@ -94,7 +99,7 @@ export function useSpeech(onDone: (text: string) => void, lang?: string): Speech
       rec.current = null;
       setError('The microphone could not start. Type instead.');
     }
-  }, [lang]);
+  }, []);
 
   const stop = useCallback(() => rec.current?.stop(), []);
 
