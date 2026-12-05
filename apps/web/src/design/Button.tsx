@@ -1,8 +1,13 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Link, type LinkProps } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
 import { cx } from './cx';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'quiet';
+/**
+ * primary: solid ink, the single main action on a view. secondary: hairline outline. quiet: no chrome until
+ * hover (toolbars). tertiary: a text link with a trailing arrow (pass `iconEnd={null}` to drop the arrow).
+ */
+export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'tertiary';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 interface CommonProps {
@@ -20,16 +25,23 @@ function classes(variant: ButtonVariant, size: ButtonSize, extra?: string) {
   return cx('ts-btn', `ts-btn--${variant}`, `ts-btn--${size}`, extra);
 }
 
+/** Tertiary buttons read as links: they end in an arrow unless the caller passes its own end icon (or null). */
+function endIcon(variant: ButtonVariant, iconEnd: ReactNode | undefined): ReactNode {
+  if (iconEnd !== undefined) return iconEnd;
+  return variant === 'tertiary' ? <ArrowRight size={16} /> : null;
+}
+
 /** Text button. `primary` is the single main action on a view; use it once per screen. */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = 'secondary', size = 'md', icon, iconEnd, className, children, type = 'button', ...rest },
   ref,
 ) {
+  const end = endIcon(variant, iconEnd);
   return (
     <button ref={ref} type={type} className={classes(variant, size, className)} {...rest}>
       {icon && <span className="ts-btn__icon" aria-hidden="true">{icon}</span>}
       {children}
-      {iconEnd && <span className="ts-btn__icon" aria-hidden="true">{iconEnd}</span>}
+      {end && <span className="ts-btn__icon" aria-hidden="true">{end}</span>}
     </button>
   );
 });
@@ -41,11 +53,12 @@ export const ButtonLink = forwardRef<HTMLAnchorElement, ButtonLinkProps>(functio
   { variant = 'secondary', size = 'md', icon, iconEnd, className, children, ...rest },
   ref,
 ) {
+  const end = endIcon(variant, iconEnd);
   return (
     <Link ref={ref} className={classes(variant, size, className)} {...rest}>
       {icon && <span className="ts-btn__icon" aria-hidden="true">{icon}</span>}
       {children}
-      {iconEnd && <span className="ts-btn__icon" aria-hidden="true">{iconEnd}</span>}
+      {end && <span className="ts-btn__icon" aria-hidden="true">{end}</span>}
     </Link>
   );
 });

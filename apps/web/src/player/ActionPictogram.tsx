@@ -1,33 +1,25 @@
-import { KitIcon, KIT_LABEL, isKitModule } from '../design/kitIcons';
+import { KitIcon } from '../design/kitIcons';
+import { useT } from '../i18n';
+import { kitModule, kitName } from '../course/ExperimentRow';
+import { courseMessages } from '../course/messages';
 
-/** One big picture of the physical action: the kit pieces you hold, moving the way you should. */
+/** How the main module is moved, so its pictogram can hint at the action. */
+export function motionFor(id: string): 'apart' | 'tilt' | 'turn' | 'press' | 'bob' {
+  const m = kitModule(id);
+  return m === 'distance_sensor' ? 'apart' : m === 'icm40608' ? 'tilt' : m === 'rotary_encoder' ? 'turn' : m === 'button' ? 'press' : 'bob';
+}
+
+/** The kit modules an experiment uses, each named; the first one's pictogram moves the way you should. */
 export function ActionPictogram({ needs }: { needs: string[] }) {
-  const main = needs[0] ?? '';
-  const name = needs.map((n) => (isKitModule(n) ? KIT_LABEL[n] : n)).join(', ');
-  const motion = main === 'distance_sensor' ? 'apart' : main === 'icm40608' ? 'tilt' : main === 'rotary_encoder' ? 'turn' : main === 'button' ? 'press' : 'bob';
-  const picture = (
-    <div className={`pic pic--${motion}`} role="img" aria-label={name}>
-      <span className="pic__ring" aria-hidden="true" />
-      {motion === 'apart' ? (
-        <>
-          <span className="pic__item pic__item--l"><KitIcon id={main} size={96} decorative /></span>
-          <span className="pic__item pic__item--r"><KitIcon id={main} size={96} decorative /></span>
-        </>
-      ) : (
-        <span className="pic__item pic__item--c"><KitIcon id={main} size={120} decorative /></span>
-      )}
-    </div>
-  );
-  if (needs.length <= 1) return picture;
-  // Extra modules sit in a row under the picture, not on top of the ring.
+  const t = useT(courseMessages);
   return (
-    <div className="pic-stack">
-      {picture}
-      <span className="pic__extras" aria-hidden="true">
-        {needs.slice(1).map((n) => (
-          <span key={n} className="pic__mini"><KitIcon id={n} size={34} decorative /></span>
-        ))}
-      </span>
-    </div>
+    <ul className="uses" aria-label={t('uses')}>
+      {needs.map((n, i) => (
+        <li key={n} className={i === 0 ? `uses__item uses__item--main pic--${motionFor(n)}` : 'uses__item'}>
+          <span className="uses__icon"><KitIcon id={kitModule(n) ?? n} size={18} decorative /></span>
+          {kitName(n)}
+        </li>
+      ))}
+    </ul>
   );
 }

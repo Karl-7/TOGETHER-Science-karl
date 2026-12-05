@@ -1,4 +1,5 @@
 // The Creator plan, in one line, and a switch to try it on this device.
+import { Button } from '../design';
 import { useCreatorStore } from './store';
 
 export function CreatorPitch({ compact, onDone }: { compact?: boolean; onDone?: () => void }) {
@@ -6,22 +7,25 @@ export function CreatorPitch({ compact, onDone }: { compact?: boolean; onDone?: 
   return (
     <section className={`pitch ${compact ? 'pitch--compact' : ''}`} aria-labelledby={compact ? undefined : 'pitch-title'}>
       {!compact && (
-        <h1 id="pitch-title" className="pitch__title">
-          Build your own labs
-        </h1>
+        <>
+          <p className="pitch__eyebrow">Creator</p>
+          <h1 id="pitch-title" className="pitch__title">
+            Build your own labs
+          </h1>
+        </>
       )}
       <p className="pitch__lead">Describe a lab. Watch it appear. Share it.</p>
       <div className="pitch__go">
-        <button
-          type="button"
-          className="cr-btn cr-btn--primary cr-btn--lg"
+        <Button
+          variant="primary"
+          size={compact ? 'md' : 'lg'}
           onClick={() => {
             setRole('creator');
             onDone?.();
           }}
         >
           Become a Creator
-        </button>
+        </Button>
         <span className="pitch__note">Preview, no payment</span>
       </div>
     </section>

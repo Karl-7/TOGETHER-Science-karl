@@ -127,7 +127,8 @@ export function layoutFor(w: number, h: number, top = 64): Layout {
   const gap = w < 600 ? 10 : 16;
   const y0 = top;
   const avail = Math.max(120, h - y0 - pad);
-  const wide = w >= 700 && w / h > 1.05;
+  // Side by side on wide stages, and on any phone turned sideways, where stacking would crush the reeds.
+  const wide = (w >= 700 && w / h > 1.05) || (w >= 520 && w / h > 1.5);
   if (wide) {
     const scopeH = Math.round(avail * 0.6);
     const lowH = avail - scopeH - gap;

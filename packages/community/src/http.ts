@@ -2,13 +2,31 @@
  * HTTP handlers for the community gallery, written against the slice of the Node/Vercel request and response
  * objects they use. The Vercel functions in api/ and the local dev server serve them.
  *
- * GET  /api/labs?sort=stars|new&q=&topic=&cursor=  -> {labs: [{id, spec, author, stars, createdAt}], next}
- * GET  /api/labs?id=X                              -> one lab
- * GET  /api/labs?health=1                          -> {store: 'memory'|'redis', available}
- * POST /api/labs {spec, author?}                   -> 201 {id}
- * POST /api/labs/star {id, on}  (header x-device)  -> {id, stars, on}
+ * GET    /api/labs?sort=stars|new&q=&topic=&cursor=  -> {labs: [{id, spec, author, stars, createdAt, remixOf?, updatedAt?}], next}
+ * GET    /api/labs?id=X                              -> one lab
+ * GET    /api/labs?health=1                          -> {store: 'memory'|'redis', available}
+ * POST   /api/labs {spec, author?, remixOf?}         -> 201 {id, token, remixOf?}
+ * PUT    /api/labs?id=X {spec, author?}  (header x-owner-token) -> {id, updatedAt}
+ * DELETE /api/labs?id=X                  (header x-owner-token) -> {id, deleted}
+ * POST   /api/labs/star {id, on}         (header x-device)      -> {id, stars, on}; id may be featured:<id> or starter:<id>
+ * GET    /api/labs/star                  (header x-device optional) -> {stars: {key: n}, starred: [key]}
+ * POST   /api/labs/report {id}           (header x-device)      -> {id, reported}
  */
-import { MAX_BODY_BYTES, defaultStore, handleGet, handlePublish, handleStar, type CommunityEnv, type ListQuery, type Result } from './handler';
+import {
+  MAX_BODY_BYTES,
+  defaultStore,
+  handleDelete,
+  handleGet,
+  handlePublish,
+  handleReport,
+  handleSharedStars,
+  handleStar,
+  handleUpdate,
+  type CommunityEnv,
+  type ListQuery,
+  type Result,
+} from './handler';
+import type { ContentFilter } from './moderation';
 import type { CommunityStore } from './store';
 
 type Headers = Record<string, string | string[] | undefined>;
@@ -81,16 +99,19 @@ function send(res: HttpResponse, r: Result): void {
   res.status(r.status).json(r.body);
 }
 
-/** Checks shared by both POST routes. Returns the parsed body, or answers and returns undefined. */
+function sameSite(req: HttpRequest, res: HttpResponse, env: CommunityEnv): boolean {
+  if (originAllowed(req.headers, allowedOrigins(env))) return true;
+  res.status(403).json({ error: 'forbidden-origin', message: 'Requests must come from this site.' });
+  return false;
+}
+
+/** Checks shared by every write with a body. Returns the parsed body, or answers and returns undefined. */
 function postBody(req: HttpRequest, res: HttpResponse, env: CommunityEnv): { body: unknown } | undefined {
   if (!/^application\/json\s*(;|$)/i.test(first(req.headers['content-type']) ?? '')) {
     res.status(415).json({ error: 'unsupported-media-type', message: 'Send the request as application/json.' });
     return undefined;
   }
-  if (!originAllowed(req.headers, allowedOrigins(env))) {
-    res.status(403).json({ error: 'forbidden-origin', message: 'Requests must come from this site.' });
-    return undefined;
-  }
+  if (!sameSite(req, res, env)) return undefined;
   let size = 0;
   let body: unknown;
   try {
@@ -115,38 +136,68 @@ function postBody(req: HttpRequest, res: HttpResponse, env: CommunityEnv): { bod
 export interface CommunitySeams {
   store?: CommunityStore;
   now?: () => number;
+  /** Extra content check on publish and edit, next to the COMMUNITY_DENYLIST setting. */
+  filter?: ContentFilter;
 }
 
-/** /api/labs. A POST to a URL ending in /star is a star, so one function can serve both routes. */
+const notAllowed = (res: HttpResponse, allow: string) => {
+  res.setHeader('Allow', allow);
+  res.status(405).json({ error: 'method-not-allowed', message: `Use ${allow.replace(/, ([A-Z]+)$/, ' or $1')}.` });
+};
+
+/** /api/labs. URLs ending in /star or /report go to those handlers, so one function can serve every route. */
 export async function communityHttpHandler(req: HttpRequest, res: HttpResponse, env: CommunityEnv = process.env, seams: CommunitySeams = {}): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
-  const store = seams.store ?? defaultStore(env);
   const path = (req.url ?? '').split('?')[0]!.replace(/\/+$/, '');
+  if (path.endsWith('/star')) return communityStarHttpHandler(req, res, env, seams);
+  if (path.endsWith('/report')) return communityReportHttpHandler(req, res, env, seams);
+  const store = seams.store ?? defaultStore(env);
+  const ip = clientIp(req.headers, req.socket?.remoteAddress);
+  const token = first(req.headers['x-owner-token']);
   if (req.method === 'GET') {
     send(res, await handleGet(readQuery(req) as ListQuery, env, store));
     return;
   }
-  if (req.method !== 'POST') {
-    res.setHeader('Allow', 'GET, POST');
-    res.status(405).json({ error: 'method-not-allowed', message: 'Use GET or POST.' });
+  if (req.method === 'POST') {
+    const parsed = postBody(req, res, env);
+    if (!parsed) return;
+    send(res, await handlePublish(parsed.body, ip, env, store, seams.now, seams.filter));
     return;
   }
-  if (path.endsWith('/star')) return communityStarHttpHandler(req, res, env, seams);
-  const parsed = postBody(req, res, env);
-  if (!parsed) return;
-  send(res, await handlePublish(parsed.body, clientIp(req.headers, req.socket?.remoteAddress), env, store, seams.now));
+  if (req.method === 'PUT') {
+    const parsed = postBody(req, res, env);
+    if (!parsed) return;
+    send(res, await handleUpdate(readQuery(req).id, parsed.body, token, ip, env, store, seams.now, seams.filter));
+    return;
+  }
+  if (req.method === 'DELETE') {
+    if (!sameSite(req, res, env)) return;
+    send(res, await handleDelete(readQuery(req).id, token, ip, env, store, seams.now));
+    return;
+  }
+  notAllowed(res, 'GET, POST, PUT, DELETE');
 }
 
-/** /api/labs/star */
+/** /api/labs/star: POST stars or unstars, GET reads the shared counts for featured labs and the starter pack. */
 export async function communityStarHttpHandler(req: HttpRequest, res: HttpResponse, env: CommunityEnv = process.env, seams: CommunitySeams = {}): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
-  if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
-    res.status(405).json({ error: 'method-not-allowed', message: 'Use POST.' });
+  const store = seams.store ?? defaultStore(env);
+  if (req.method === 'GET') {
+    send(res, await handleSharedStars(first(req.headers['x-device']), env, store));
     return;
   }
+  if (req.method !== 'POST') return notAllowed(res, 'GET, POST');
+  const parsed = postBody(req, res, env);
+  if (!parsed) return;
+  send(res, await handleStar(parsed.body, first(req.headers['x-device']), clientIp(req.headers, req.socket?.remoteAddress), env, store, seams.now));
+}
+
+/** /api/labs/report */
+export async function communityReportHttpHandler(req: HttpRequest, res: HttpResponse, env: CommunityEnv = process.env, seams: CommunitySeams = {}): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'POST') return notAllowed(res, 'POST');
   const parsed = postBody(req, res, env);
   if (!parsed) return;
   const store = seams.store ?? defaultStore(env);
-  send(res, await handleStar(parsed.body, first(req.headers['x-device']), clientIp(req.headers, req.socket?.remoteAddress), env, store, seams.now));
+  send(res, await handleReport(parsed.body, first(req.headers['x-device']), clientIp(req.headers, req.socket?.remoteAddress), env, store, seams.now));
 }

@@ -389,6 +389,9 @@ export default function Experience({ running }: ExperienceProps) {
   const lastKnob = useRef(knob.normalized);
   const lastBtn = useRef(button.normalized > 0.5);
   const shown = useRef<Rgb>([...levels] as Rgb);
+  const topBox = useRef<HTMLDivElement>(null);
+  const dialBox = useRef<HTMLDivElement>(null);
+  const band = useRef({ key: '', top: 0, bottom: 0 });
 
   const select = useCallback((i: number) => {
     knobState.current = selectChannel(knobState.current, i, lastKnob.current);
@@ -449,10 +452,25 @@ export default function Experience({ running }: ExperienceProps) {
     for (let i = 0; i < 3; i++) sh[i] = sh[i]! + (lv[i]! - sh[i]!) * k;
 
     const narrow = w < 600;
-    const top = narrow ? 84 : 92;
-    const bottom = h - (narrow ? 166 : 186);
     const lensW = narrow ? 30 : 40;
-    const key = `${w}x${h}@${f.dpr}`;
+    // The scene sits in the band between the readout and the dials. On short screens (a phone turned sideways)
+    // the dials shrink, so the band is measured from them instead of the usual fixed margins.
+    const sizeKey = `${w}x${h}`;
+    if (band.current.key !== sizeKey) {
+      let top = narrow ? 84 : 92;
+      let bottom = h - (narrow ? 166 : 186);
+      const cv = ctx.canvas.getBoundingClientRect();
+      const tb = topBox.current?.getBoundingClientRect();
+      const db = dialBox.current?.getBoundingClientRect();
+      if (h < 480 && tb && db && db.height > 0) {
+        top = Math.round(tb.bottom - cv.top + 14);
+        bottom = Math.round(db.top - cv.top - 10);
+        if (bottom - top < 100) bottom = Math.min(h - 8, top + 100);
+      }
+      band.current = { key: sizeKey, top, bottom };
+    }
+    const { top, bottom } = band.current;
+    const key = `${w}x${h}@${f.dpr}|${top}|${bottom}`;
     if (!sceneCache || sceneCache.key !== key) {
       const g = stageGeom(w, top, bottom);
       const kq = Math.min(f.dpr, PHONE ? 1.25 : 1.5);
@@ -537,7 +555,7 @@ export default function Experience({ running }: ExperienceProps) {
   return (
     <div className="cm-stage">
       <canvas ref={ref} className="cm-canvas" role="img" aria-label={`Red, green and blue spotlights on a stage, mixing to ${name}`} />
-      <div className="cm-top">
+      <div className="cm-top" ref={topBox}>
         <span className="cm-disc" style={{ background: toCss(levels) }} aria-hidden="true" />
         <div className="cm-read">
           <span className="cm-k">Mix</span>
@@ -551,7 +569,7 @@ export default function Experience({ running }: ExperienceProps) {
           </span>
         </div>
       </div>
-      <div className="cm-dials" role="group" aria-label="Spotlight dimmers">
+      <div className="cm-dials" ref={dialBox} role="group" aria-label="Spotlight dimmers">
         {CHANNELS.map((ch, i) => (
           <Dial
             key={ch}

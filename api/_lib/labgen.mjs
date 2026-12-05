@@ -44,21 +44,21 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 
 // node_modules/@anthropic-ai/sdk/internal/tslib.mjs
-function __classPrivateFieldSet(receiver, state, value, kind, f) {
+function __classPrivateFieldSet(receiver, state, value, kind, f2) {
   if (kind === "m")
     throw new TypeError("Private method is not writable");
-  if (kind === "a" && !f)
+  if (kind === "a" && !f2)
     throw new TypeError("Private accessor was defined without a setter");
-  if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver))
+  if (typeof state === "function" ? receiver !== state || !f2 : !state.has(receiver))
     throw new TypeError("Cannot write private member to an object whose class did not declare it");
-  return kind === "a" ? f.call(receiver, value) : f ? f.value = value : state.set(receiver, value), value;
+  return kind === "a" ? f2.call(receiver, value) : f2 ? f2.value = value : state.set(receiver, value), value;
 }
-function __classPrivateFieldGet(receiver, state, kind, f) {
-  if (kind === "a" && !f)
+function __classPrivateFieldGet(receiver, state, kind, f2) {
+  if (kind === "a" && !f2)
     throw new TypeError("Private accessor was defined without a getter");
-  if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver))
+  if (typeof state === "function" ? receiver !== state || !f2 : !state.has(receiver))
     throw new TypeError("Cannot read private member from an object whose class did not declare it");
-  return kind === "m" ? f : kind === "a" ? f.call(receiver) : f ? f.value : state.get(receiver);
+  return kind === "m" ? f2 : kind === "a" ? f2.call(receiver) : f2 ? f2.value : state.get(receiver);
 }
 var init_tslib = __esm({
   "node_modules/@anthropic-ai/sdk/internal/tslib.mjs"() {
@@ -6107,14 +6107,14 @@ var require_sha256 = __commonJS({
         3329325298
       ]);
       function hashBlocks(w, v, p, pos, len) {
-        var a, b, c, d, e, f, g, h, u, i, j, t1, t2;
+        var a, b, c, d, e, f2, g, h, u, i, j, t1, t2;
         while (len >= 64) {
           a = v[0];
           b = v[1];
           c = v[2];
           d = v[3];
           e = v[4];
-          f = v[5];
+          f2 = v[5];
           g = v[6];
           h = v[7];
           for (i = 0; i < 16; i++) {
@@ -6129,11 +6129,11 @@ var require_sha256 = __commonJS({
             w[i] = (t1 + w[i - 7] | 0) + (t2 + w[i - 16] | 0);
           }
           for (i = 0; i < 64; i++) {
-            t1 = (((e >>> 6 | e << 32 - 6) ^ (e >>> 11 | e << 32 - 11) ^ (e >>> 25 | e << 32 - 25)) + (e & f ^ ~e & g) | 0) + (h + (K[i] + w[i] | 0) | 0) | 0;
+            t1 = (((e >>> 6 | e << 32 - 6) ^ (e >>> 11 | e << 32 - 11) ^ (e >>> 25 | e << 32 - 25)) + (e & f2 ^ ~e & g) | 0) + (h + (K[i] + w[i] | 0) | 0) | 0;
             t2 = ((a >>> 2 | a << 32 - 2) ^ (a >>> 13 | a << 32 - 13) ^ (a >>> 22 | a << 32 - 22)) + (a & b ^ a & c ^ b & c) | 0;
             h = g;
-            g = f;
-            f = e;
+            g = f2;
+            f2 = e;
             e = d + t1 | 0;
             d = c;
             c = b;
@@ -6145,7 +6145,7 @@ var require_sha256 = __commonJS({
           v[2] += c;
           v[3] += d;
           v[4] += e;
-          v[5] += f;
+          v[5] += f2;
           v[6] += g;
           v[7] += h;
           pos += 64;
@@ -10716,7 +10716,7 @@ function betaGlobTool(ctx) {
       }
       const root = searchPath ? await refusedBy("glob", resolvePath(ctx, searchPath)) : path3.resolve(ctx.workdir);
       const realRoot = searchPath ? root : await canonicalize(root);
-      const matches = [];
+      const matches2 = [];
       let remaining = WALK_MAX_ENTRIES;
       try {
         for await (const entry of fsGlob(pattern, {
@@ -10742,15 +10742,15 @@ function betaGlobTool(ctx) {
             mtime = (await fs4.stat(full)).mtimeMs;
           } catch {
           }
-          matches.push({ path: full, mtime });
+          matches2.push({ path: full, mtime });
         }
       } catch (e) {
         throw new ToolError(`glob: ${e instanceof Error ? e.message : String(e)}`);
       }
-      if (matches.length === 0)
+      if (matches2.length === 0)
         return "no matches";
-      matches.sort((a, b) => b.mtime - a.mtime);
-      return matches.slice(0, GLOB_RESULT_LIMIT).map((m) => m.path).join("\n");
+      matches2.sort((a, b) => b.mtime - a.mtime);
+      return matches2.slice(0, GLOB_RESULT_LIMIT).map((m) => m.path).join("\n");
     }
   });
 }
@@ -33927,6 +33927,9 @@ var TOPICS = ["forces", "matter", "waves", "life", "earth", "space", "electricit
 var INPUT_KINDS = ["distance", "tilt", "sound", "light", "temperature", "co2", "touch"];
 var BACKGROUNDS = ["lab", "dark", "sky", "water", "space", "paper"];
 var FIELD_KINDS = ["lines", "arrows", "heat"];
+var MATERIALS = ["metal", "glass", "wood", "rubber", "plastic", "water", "matte", "leaf", "glow"];
+var BACKDROPS = ["bench", "floor", "grid", "none"];
+var PARTICLE_STYLES = ["ball", "bubble", "glow"];
 var SCENE_OBJECT_TYPES = ["body", "line", "field", "wave", "particles", "liquid", "gauge", "trail"];
 var LIMITS = {
   idChars: 48,
@@ -34196,8 +34199,8 @@ var Parser = class _Parser {
       this.i++;
       const name = t.v;
       if (this.isOp("(")) {
-        const f = hasOwn2.call(EXPR_FUNCTIONS, name) ? EXPR_FUNCTIONS[name] : void 0;
-        if (!f) throw new ExprError(`Unknown function "${name}".`, t.p);
+        const f2 = hasOwn2.call(EXPR_FUNCTIONS, name) ? EXPR_FUNCTIONS[name] : void 0;
+        if (!f2) throw new ExprError(`Unknown function "${name}".`, t.p);
         this.i++;
         const args = [];
         if (!this.isOp(")")) {
@@ -34211,11 +34214,11 @@ var Parser = class _Parser {
           }
         }
         this.expect(")");
-        const [lo, hi] = f.arity;
+        const [lo, hi] = f2.arity;
         if (args.length < lo || args.length > hi) {
           throw new ExprError(`${name}() takes ${lo === hi ? lo : `${lo} to ${hi}`} argument${hi === 1 ? "" : "s"}, got ${args.length}.`, t.p);
         }
-        const fn = f.fn;
+        const fn = f2.fn;
         if (args.length === 1) {
           const a0 = args[0];
           return (s) => fn(a0(s));
@@ -34420,12 +34423,37 @@ function pair(v, path4, c, names, n) {
   if (arr.length !== n) c.err(path4, `must be a list of ${n} expressions`);
   return Array.from({ length: n }, (_, k) => c.expr(arr[k], `${path4}[${k}]`, names, "0"));
 }
-function parseObject(v, i, c, names) {
+var OBJECT_ID = /^[A-Za-z0-9_-]{1,32}$/;
+function withExtras(out, v, ids) {
+  const id = typeof v.id === "string" ? v.id.trim() : "";
+  if (OBJECT_ID.test(id) && !FORBIDDEN_IDS.has(id) && !ids.has(id)) {
+    ids.add(id);
+    out.id = id;
+  }
+  if (out.type === "body" || out.type === "line") {
+    const m = toEnum(v.material, MATERIALS);
+    if (m) out.material = m;
+  }
+  if (out.type === "particles") {
+    const st = toEnum(v.style, PARTICLE_STYLES);
+    if (st) out.style = st;
+  }
+  if (out.type === "gauge") {
+    const d = toNum(v.digits);
+    if (d !== void 0) out.digits = Math.round(Math.min(6, Math.max(0, d)));
+  }
+  return out;
+}
+function parseObject(v, i, c, names, ids) {
   const path4 = `scene.objects[${i}]`;
   if (!isObj2(v)) {
     c.err(path4, "must be an object");
     return null;
   }
+  const o = parseObjectCore(v, path4, c, names);
+  return o ? withExtras(o, v, ids) : null;
+}
+function parseObjectCore(v, path4, c, names) {
   const type = toEnum(v.type, SCENE_OBJECT_TYPES);
   const e = (key, fallback) => c.expr(v[key], `${path4}.${key}`, names, fallback);
   switch (type) {
@@ -34554,17 +34582,24 @@ function check(x, lenient) {
   const sceneIn = isObj2(x.scene) ? x.scene : {};
   if (!isObj2(x.scene)) c.err("scene", "missing");
   const objects = [];
+  const objectIds = /* @__PURE__ */ new Set();
   list(sceneIn.objects, LIMITS.objects).forEach((v, i) => {
-    const o = item(() => parseObject(v, i, c, names));
+    const o = item(
+      () => parseObject(v, i, c, names, objectIds),
+      (k) => {
+        if (k.id) objectIds.delete(k.id);
+      }
+    );
     if (o) objects.push(o);
   });
+  const backdrop = toEnum(sceneIn.backdrop, BACKDROPS);
   if (objects.length === 0) c.err("scene.objects", "add at least one object");
   const readouts = [];
   list(x.readouts, LIMITS.readouts).forEach((v, i) => {
     const r = item(() => parseReadout(v, i, c, names));
     if (r) readouts.push(r);
   });
-  const facts = list(x.facts, LIMITS.facts).map(parseFact).filter((f) => f !== null);
+  const facts = list(x.facts, LIMITS.facts).map(parseFact).filter((f2) => f2 !== null);
   if (c.errors.length && !lenient) return { ok: false, errors: c.errors.slice(0, 40) };
   return {
     ok: true,
@@ -34577,7 +34612,7 @@ function check(x, lenient) {
       input,
       controls,
       variables,
-      scene: { background: toEnum(sceneIn.background, BACKGROUNDS) ?? "lab", objects },
+      scene: { background: toEnum(sceneIn.background, BACKGROUNDS) ?? "lab", ...backdrop ? { backdrop } : {}, objects },
       readouts,
       why,
       facts
@@ -34723,7 +34758,7 @@ var photosynthesis = {
 var EXAMPLE_LABS = [pendulum, standingWave, photosynthesis];
 
 // packages/labgen/src/partial.ts
-var closers = (stack) => stack.map((f) => f.kind === "{" ? "}" : "]").reverse().join("");
+var closers = (stack) => stack.map((f2) => f2.kind === "{" ? "}" : "]").reverse().join("");
 var WS = /\s/;
 function parsePartialJson(input) {
   const start = input.indexOf("{");
@@ -34859,57 +34894,153 @@ function parsePartialJson(input) {
   }
 }
 
+// packages/labgen/src/schema.ts
+var str = { type: "string" };
+var num = { type: "number" };
+var strList = { type: "array", items: str };
+var bool = { type: "boolean" };
+var int = { type: "integer" };
+var oneOf = (values) => ({ type: "string", enum: [...values] });
+function obj(properties) {
+  return { type: "object", properties, required: Object.keys(properties), additionalProperties: false };
+}
+var tag = (v) => ({ type: "string", enum: [v] });
+var f = (schema, doc) => doc ? { schema, doc } : { schema };
+var SCENE_OBJECTS = {
+  body: {
+    fields: { shape: f(oneOf(["circle", "rect"]), "circle or rect"), x: f(str), y: f(str), w: f(str), h: f(str), color: f(str), label: f(str) },
+    doc: 'A solid shape. x, y are the centre; a circle uses w as its diameter. label is a word or two shown beside it, or "".'
+  },
+  line: {
+    fields: { x1: f(str), y1: f(str), x2: f(str), y2: f(str), color: f(str), width: f(str), arrow: f(bool) },
+    doc: 'A rod, string, ramp surface, ray or force arrow. width in scene units ("0.4" is typical, "0.8" for a solid rod or ramp); arrow true draws an arrowhead at x2, y2 (use it for forces, velocities and rays).'
+  },
+  field: {
+    fields: { kind: f(oneOf(FIELD_KINDS), FIELD_KINDS.join(", ")), source: f(strList, "[x, y]"), strength: f(str), color: f(str) },
+    doc: "A field around a source point. strength around 0 to 1."
+  },
+  wave: {
+    fields: { amplitude: f(str), wavelength: f(str), speed: f(str), y: f(str), color: f(str) },
+    doc: 'Drawn across the full width as y + amplitude * sin(2 * pi * (x - speed * t) / wavelength). speed "0" with an amplitude that oscillates in t makes a standing wave with a node at x = 0.'
+  },
+  particles: {
+    fields: { count: f(int), speed: f(str), spread: f(str), color: f(str), region: f(strList, "[x, y, w, h]") },
+    doc: "count (1 to 400) dots drifting inside region, given by its top-left corner and size. speed in scene units per second, spread 0 to 1 is how random the motion is."
+  },
+  liquid: {
+    fields: { level: f(str), color: f(str), x: f(str), w: f(str) },
+    doc: "A glass column with liquid filled from the floor; it draws its own glass from near the top of the stage down to the floor. level is the fill fraction 0 to 1, x the left edge of the column (not its centre), w its width."
+  },
+  gauge: {
+    fields: { value: f(str), min: f(num), max: f(num), label: f(str), x: f(str), y: f(str) },
+    doc: 'A dial centred on x, y showing value between min and max (numbers). label names the quantity with its unit, like "Speed (m/s)".'
+  },
+  trail: {
+    fields: { x: f(str), y: f(str), color: f(str) },
+    doc: "Draws the recent path of a moving point; put it before the body it follows."
+  }
+};
+var SCENE_FIELDS = {
+  background: f(oneOf(BACKGROUNDS), BACKGROUNDS.join(", "))
+};
+var WIRE_ORDER = ["title", "summary", "topic", "input", "controls", "scene", "variables", "readouts", "why", "facts"];
+var fieldSchemas = (fields) => Object.fromEntries(Object.entries(fields).map(([k, d]) => [k, d.schema]));
+var sceneObject = {
+  anyOf: Object.entries(SCENE_OBJECTS).map(([type, def]) => obj({ type: tag(type), ...fieldSchemas(def.fields) }))
+};
+var TOP = {
+  title: str,
+  summary: str,
+  topic: oneOf(TOPICS),
+  input: obj({ kind: oneOf(INPUT_KINDS), label: str, min: num, max: num, unit: str }),
+  controls: { type: "array", items: obj({ id: str, label: str, min: num, max: num, step: num, value: num, unit: str }) },
+  scene: obj({ ...fieldSchemas(SCENE_FIELDS), objects: { type: "array", items: sceneObject } }),
+  variables: { type: "array", items: obj({ id: str, label: str, expr: str, unit: str }) },
+  readouts: { type: "array", items: obj({ label: str, expr: str, unit: str, digits: int }) },
+  why: str,
+  facts: { type: "array", items: obj({ text: str, source: str }) }
+};
+var LABSPEC_OUTPUT_SCHEMA = obj(Object.fromEntries(WIRE_ORDER.map((k) => [k, TOP[k]])));
+function sceneObjectDocs() {
+  return Object.entries(SCENE_OBJECTS).map(([type, def]) => {
+    const fields = Object.entries(def.fields).map(([k, d]) => d.doc ? `${k}: ${d.doc}` : k);
+    return `- ${type}: { type, ${fields.join(", ")} }. ${def.doc}`;
+  }).join("\n");
+}
+function sceneFieldDocs() {
+  return Object.entries(SCENE_FIELDS).map(([k, d]) => d.doc ? `${k} (${d.doc})` : k).join(", ");
+}
+
 // packages/labgen/src/prompt.ts
 function toWire(spec) {
-  const { id: _id, version: _version, ...rest } = spec;
-  return rest;
+  const src = spec;
+  const out = {};
+  for (const k of WIRE_ORDER) if (k in src) out[k] = src[k];
+  for (const k of Object.keys(src)) if (!(k in out) && k !== "id" && k !== "version") out[k] = src[k];
+  return out;
 }
 var examples = [EXAMPLE_LABS[0], EXAMPLE_LABS[2]].filter((l) => !!l).map((l) => JSON.stringify(toWire(l))).join("\n\n");
-var LABGEN_SYSTEM_PROMPT = `You design interactive science labs for a hands-on science platform used by curious adults, teachers and students of every age. A lab is one live input that a person physically changes (a sensor, a phone or a touch slider), a few optional on-screen controls, and an animated scene that responds in real time. You write each lab as a JSON object in the LabSpec format below. A generic engine renders it, so the JSON is the whole lab: never write code, HTML or markdown.
+var LABGEN_SYSTEM_PROMPT = `You design interactive science labs for a hands-on science platform used by curious adults, teachers and students of every age. A lab is one live input that a person physically changes (tilting the phone, their voice, a hand near a sensor, or a touch slider), a few optional on-screen controls, and an animated scene that responds in real time. You write each lab as a JSON object in the LabSpec format below. A generic engine renders it, so the JSON is the whole lab: never write code, HTML or markdown.
 
 # Quality bar
 - Real science, real numbers. Use accurate formulas and realistic constants and ranges (SI units unless a field conventionally uses another unit). When reference material is provided, take real values from it.
 - Professional, calm tone for all ages, like a good museum exhibit or textbook. No exclamation marks, no cartoon or game language, no missions, goals, scores, timers or "you did it" messages: a lab is free exploration.
 - Do not use em dashes. Use plain sentences.
-- The scene should look like a clean scientific illustration: purposeful shapes, restrained colours, clear motion that shows the cause and effect.
+- Work quickly: the person is watching the lab appear as you write it. Decide the design in a few moments, then write.
+
+# Look and layout
+The scene should look like a clean, realistic scientific illustration, not a diagram of floating shapes.
+- One scale for everything. Decide how many scene units one metre (or one centimetre) is and size every object by it, so a 1 m pendulum, a 6 cm ball and a 30 cm beaker look right next to each other. Things too small to see (molecules, electrons) may be drawn larger, keeping their sizes relative to each other.
+- Ground the scene. Draw the setting first: floor or bench, stand, support, container. Then the moving parts on top, then force arrows. Things rest on surfaces or hang from supports; nothing floats unless it really does (space, water, air).
+- Materials through colour: steel and other metals silver or slate, wood brown or "#a0703c", copper copper, gold gold, glass "#cfe3ee", water water, plants leaf, soil "#6b4f3a", air and gas pale tints. Use 3 to 5 colours: muted ones for the setting and one strong accent for what moves or matters. Force and velocity arrows red, amber or blue.
+- No overlaps. Every object has its own space unless it physically touches another (a ball on a ramp, a bob on its string, a block on a table). Keep 3 units clear of the stage edges. The main action uses about x 4 to 74. Gauges sit in a column on the right at x 86, the first at y 14 and a second at y 40; use at most two gauges unless the lab truly needs a third (then y 12, 32, 52). Each gauge is about 16 units across with its label below it, so nothing else goes in x 77 to 96 where a gauge is. Check that moving parts stay inside the stage and clear of the gauges at the extremes of the input and of every control.
+- Labels: give the main bodies a short label ("Bob", "Cart", "Sun") when it helps; leave the setting and decorations unlabelled ("").
+
+# Inputs and controls
+- Pick the input a person would naturally use for the phenomenon. tilt (degrees, typically -45 to 45) for slopes, angles, balance, levels and anything that leans. sound (30 to 100 dB) when the person speaks, sings, claps or whistles: loudness, vibration, sound waves. distance (hand distance from a sensor, typically 2 to 80 cm) when moving a hand nearer or farther is the natural action. light (0 to 2000 lux), temperature (0 to 50 \xB0C) and co2 (400 to 5000 ppm) only when the lab is about them. touch (an on-screen slider, any range and unit) when no sensor fits.
+- input.label says what the person does or senses, like "Phone tilt", "Your voice" or "Hand distance", and unit is the sensor's unit.
+- Controls are sliders for secondary parameters (mass, length, gravity, tension, temperature). Always give a real unit ("kg", "m", "N/m", "m/s\xB2", "\xB0C"); use "" only for a true ratio. Use realistic min and max, a step of about one fiftieth of the range, and a typical real-world starting value.
 
 # Format
-Top level, in this order: title, summary, topic, input, controls, variables, scene, readouts, why, facts.
+Top level, in this order: ${WIRE_ORDER.join(", ")}.
 - title: at most ${LIMITS.titleChars} characters, descriptive (for example "Pendulum length and period").
 - summary: one sentence saying what the person does and what they will see.
 - topic: forces, matter, waves, life, earth, space, electricity, light or other.
-- input: { kind, label, min, max, unit }. kind is one of: distance (hand distance from a sensor, typically 2 to 80 cm), tilt (degrees, typically -45 to 45), sound (sound level, 30 to 100 dB), light (0 to 2000 lux), temperature (0 to 50 \xB0C), co2 (400 to 5000 ppm), touch (an on-screen slider, any range and unit). Pick the input that most naturally drives the phenomenon.
-- controls: 0 to ${LIMITS.controls} sliders { id, label, min, max, step, value, unit } for secondary parameters (mass, gravity, tension, temperature). value is the starting value.
-- variables: up to ${LIMITS.variables} derived quantities { id, label, expr, unit }, computed in order every frame.
-- scene: { background, objects }. background is lab, dark, sky, water, space or paper. objects (at most ${LIMITS.objects}, usually 5 to 20) are drawn in order, later on top.
+- input: { kind, label, min, max, unit }. kind is one of: distance, tilt, sound, light, temperature, co2, touch.
+- controls: 0 to ${LIMITS.controls} sliders { id, label, min, max, step, value, unit }. value is the starting value.
+- scene: { ${sceneFieldDocs()}, objects }. objects (at most ${LIMITS.objects}, usually 6 to 20) are drawn in order, later on top. Write the scene before the variables: first the setting with fixed numbers, then the moving parts, whose expressions may use variable ids that you define right after the scene.
+- variables: up to ${LIMITS.variables} derived quantities { id, label, expr, unit }, computed in order before every frame. Define every variable id the scene uses. Keep them to what the lab needs; write fixed layout numbers directly in the scene instead of as variables.
 - readouts: 2 to 4 live numbers { label, expr, unit, digits } with real units.
 - why: 60 to 150 words explaining the science behind what the person sees, with the key formula in plain text.
 - facts: 2 to 4 short, accurate facts { text, source }. source is the URL of the reference material the fact comes from, or "" when none.
 Write "" for any label or unit you do not need.
 
 # Expressions
-Every expr and every position or size in the scene is a math expression (a JSON string). Names available: input (the live input value), t (seconds since the lab started), each control id, and each variable id defined earlier in the variables list. Operators: + - * / % ^ (power), comparisons < <= > >= == != (give 1 or 0), && || !, and cond ? a : b. Functions: ${Object.keys(EXPR_FUNCTIONS).join(", ")}. Constants: pi, tau. Nothing else exists: no units inside expressions, no property access, no strings.
+Every expr and every position or size in the scene is a math expression (a JSON string). Names available: input (the live input value), t (seconds since the lab started), each control id, and each variable id (a variable may use only the variables listed before it; the scene and readouts may use all of them). Operators: + - * / % ^ (power), comparisons < <= > >= == != (give 1 or 0), && || !, and cond ? a : b. Functions: ${Object.keys(EXPR_FUNCTIONS).join(", ")}. Constants: pi, tau. Nothing else exists: no units inside expressions, no property access, no strings.
 Ids are short names of letters, digits and _, starting with a letter, unique across controls and variables, and must not be input, t, a function or a constant name.
 Animate with t: for example a swing angle A * cos(2 * pi * t / period). Map the input to a physical quantity with clamp and lerp, for example lerp(0.2, 1.5, clamp((input - 5) / 55, 0, 1)).
 
 # Scene
-Coordinates: x from 0 (left) to 100 (right), y from 0 (top) to 62.5 (bottom). Keep everything inside the stage. Gauges usually sit in a corner (for example x 86, y 14) so they do not cover the action.
+Coordinates: x from 0 (left) to 100 (right), y from 0 (top) to 62.5 (bottom).
 Colours: hex like "#3e63dd" or one of: ${Object.keys(PALETTE).join(", ")}.
 Objects (every field is required):
-- body: { type, shape: circle or rect, x, y, w, h, color, label }. x, y are the centre; a circle uses w as its diameter.
-- line: { type, x1, y1, x2, y2, color, width, arrow }. width in scene units ("0.4" is typical); arrow true draws an arrowhead at x2, y2 (use for forces and rays).
-- field: { type, kind: lines, arrows or heat, source: [x, y], strength, color }. strength around 0 to 1.
-- wave: { type, amplitude, wavelength, speed, y, color }. Drawn across the full width as y + amplitude * sin(2 * pi * (x - speed * t) / wavelength). speed "0" with an amplitude that oscillates in t makes a standing wave with a node at x = 0.
-- particles: { type, count (1 to ${LIMITS.particles}), speed, spread, color, region: [x, y, w, h] }. speed in scene units per second, spread 0 to 1 is how random the motion is.
-- liquid: { type, level, color, x, w }. A column filled from the floor; level is the fill fraction 0 to 1 of the stage height.
-- gauge: { type, value, min, max, label, x, y }. min and max are numbers.
-- trail: { type, x, y, color }. Draws the recent path of a moving point.
+${sceneObjectDocs()}
 
 # Examples
 ${examples}
 
+# Editing a lab
+When the message gives you a current lab and a change request, reply with a patch, not the whole lab:
+{"ops":[{"op":"replace","path":"/scene/objects/3/color","value":"red"},{"op":"add","path":"/controls/-","value":{"id":"m","label":"Mass","min":0.1,"max":5,"step":0.1,"value":1,"unit":"kg"}}]}
+- op is replace, add or remove. path is a JSON Pointer into the current lab exactly as shown, like /title, /controls/0/max, /scene/objects/5 or /variables/-. value is any JSON value (string, number, object or list); remove has no value. add at a list index inserts before it, and "-" appends.
+- Ops apply in order, so an add or remove shifts the later indexes of that list. Remove from the highest index down.
+- Edits should feel instant: decide quickly and keep the patch small. Put the most visible change first.
+- Change what the request asks for and what it implies, and keep everything else as it is. A new control must be used in the expressions it should affect; renaming a variable means updating every expression that uses it; a much heavier or larger object may need a new size and gauge range.
+- Replace a whole object or list when most of it changes; use single fields for small edits.
+- If the request asks for a different lab altogether, reply {"rewrite":true}.
+
 # Output
-Reply with only the JSON object for the lab.`;
+For a new lab, reply with only the JSON object for the lab. For an edit, reply with only the patch JSON.`;
 function buildCreateMessage(prompt, snippets) {
   let msg = `Design a lab for this request:
 ${prompt}`;
@@ -34920,6 +35051,38 @@ ${s.content}`).join("\n\n");
   }
   return msg;
 }
+var short = (s, n = 32) => s.length > n ? `${s.slice(0, n - 1)}\u2026` : s;
+function labIndex(spec) {
+  const lines = [];
+  const objs = spec.scene.objects.map((o, i) => {
+    const r = o;
+    const bits = [String(i), o.type];
+    if (o.type === "body") bits.push(o.shape);
+    const label = typeof r.label === "string" && r.label ? `"${short(r.label)}"` : "";
+    if (label) bits.push(label);
+    if ("color" in o) bits.push(o.color);
+    if ("value" in o) bits.push(`value ${short(o.value)}`);
+    return bits.join(" ");
+  });
+  if (objs.length) lines.push(`scene.objects: ${objs.join("; ")}`);
+  if (spec.controls.length) lines.push(`controls: ${spec.controls.map((c, i) => `${i} ${c.id}`).join("; ")}`);
+  if (spec.variables.length) lines.push(`variables: ${spec.variables.map((v, i) => `${i} ${v.id}`).join("; ")}`);
+  if (spec.readouts.length) lines.push(`readouts: ${spec.readouts.map((r, i) => `${i} "${short(r.label)}"`).join("; ")}`);
+  if (spec.facts.length) lines.push(`facts: ${spec.facts.length} items`);
+  return lines.join("\n");
+}
+function buildPatchMessage(instruction, current) {
+  return `Here is the current lab:
+${JSON.stringify(toWire(current))}
+
+List indexes, for paths:
+${labIndex(current)}
+
+Change request (it may be spoken, informal or brief; interpret it sensibly):
+${instruction}
+
+Reply with the patch.`;
+}
 function buildRefineMessage(instruction, current) {
   return `Here is the current lab:
 ${JSON.stringify(toWire(current))}
@@ -34927,7 +35090,13 @@ ${JSON.stringify(toWire(current))}
 Change request (it may be spoken, informal or brief; interpret it sensibly):
 ${instruction}
 
-Return the complete updated lab. Change what the request asks for, fix anything that is clearly broken, and keep everything else as it is.`;
+This time return the complete updated lab as one JSON object, not a patch. Change what the request asks for, fix anything that is clearly broken, and keep everything else as it is.`;
+}
+function buildPatchRepairMessage(errors) {
+  return `That lab did not pass validation:
+${errors.map((e) => `- ${e}`).join("\n")}
+
+Reply with a patch, as in Editing a lab, that fixes these problems. Paths point into the lab you just wrote. For an unknown name, define the missing variable (add it to /variables at a position before anything that uses it) or correct the expression.`;
 }
 function buildRepairMessage(errors) {
   return `That lab did not pass validation:
@@ -34935,39 +35104,6 @@ ${errors.map((e) => `- ${e}`).join("\n")}
 
 Return the complete corrected lab as one JSON object.`;
 }
-
-// packages/labgen/src/schema.ts
-var str = { type: "string" };
-var num = { type: "number" };
-var strList = { type: "array", items: str };
-function obj(properties) {
-  return { type: "object", properties, required: Object.keys(properties), additionalProperties: false };
-}
-var tag = (v) => ({ type: "string", enum: [v] });
-var sceneObject = {
-  anyOf: [
-    obj({ type: tag("body"), shape: { type: "string", enum: ["circle", "rect"] }, x: str, y: str, w: str, h: str, color: str, label: str }),
-    obj({ type: tag("line"), x1: str, y1: str, x2: str, y2: str, color: str, width: str, arrow: { type: "boolean" } }),
-    obj({ type: tag("field"), kind: { type: "string", enum: [...FIELD_KINDS] }, source: strList, strength: str, color: str }),
-    obj({ type: tag("wave"), amplitude: str, wavelength: str, speed: str, y: str, color: str }),
-    obj({ type: tag("particles"), count: { type: "integer" }, speed: str, spread: str, color: str, region: strList }),
-    obj({ type: tag("liquid"), level: str, color: str, x: str, w: str }),
-    obj({ type: tag("gauge"), value: str, min: num, max: num, label: str, x: str, y: str }),
-    obj({ type: tag("trail"), x: str, y: str, color: str })
-  ]
-};
-var LABSPEC_OUTPUT_SCHEMA = obj({
-  title: str,
-  summary: str,
-  topic: { type: "string", enum: [...TOPICS] },
-  input: obj({ kind: { type: "string", enum: [...INPUT_KINDS] }, label: str, min: num, max: num, unit: str }),
-  controls: { type: "array", items: obj({ id: str, label: str, min: num, max: num, step: num, value: num, unit: str }) },
-  variables: { type: "array", items: obj({ id: str, label: str, expr: str, unit: str }) },
-  scene: obj({ background: { type: "string", enum: [...BACKGROUNDS] }, objects: { type: "array", items: sceneObject } }),
-  readouts: { type: "array", items: obj({ label: str, expr: str, unit: str, digits: { type: "integer" } }) },
-  why: str,
-  facts: { type: "array", items: obj({ text: str, source: str }) }
-});
 
 // packages/labgen/src/limits.ts
 var RateLimiter = class {
@@ -35033,7 +35169,121 @@ var DailyCounter = class {
 // packages/labgen/src/search.ts
 var SEARCH_URL = "https://api.tavily.com/search";
 var SEARCH_TIMEOUT_MS = 1500;
+var MAX_SOURCES = 3;
+var SEARCH_RESULTS = 8;
+var PREFERRED_DOMAINS = [
+  "wikipedia.org",
+  "britannica.com",
+  "hyperphysics.phy-astr.gsu.edu",
+  "physicsclassroom.com",
+  "openstax.org",
+  "khanacademy.org",
+  "phet.colorado.edu",
+  "libretexts.org",
+  "physics.info",
+  "ck12.org",
+  "nasa.gov",
+  "noaa.gov",
+  "usgs.gov",
+  "nist.gov",
+  "energy.gov",
+  "epa.gov",
+  "metoffice.gov.uk",
+  "si.edu",
+  "exploratorium.edu",
+  "iop.org",
+  "rsc.org",
+  "acs.org",
+  "nature.com",
+  "physicsworld.com",
+  "scientificamerican.com",
+  "nationalgeographic.com",
+  "bbc.co.uk",
+  "sciencelearn.org.nz"
+];
+var EXCLUDED_DOMAINS = [
+  "instagram.com",
+  "facebook.com",
+  "tiktok.com",
+  "twitter.com",
+  "x.com",
+  "threads.net",
+  "pinterest.com",
+  "tumblr.com",
+  "reddit.com",
+  "linkedin.com",
+  "youtube.com",
+  "medium.com",
+  "quora.com",
+  "answers.com",
+  "reference.com",
+  "ask.com",
+  "yahoo.com",
+  "stackexchange.com",
+  "physicsforums.com",
+  "socratic.org",
+  "brainly.com",
+  "brainly.in",
+  "chegg.com",
+  "coursehero.com",
+  "studocu.com",
+  "scribd.com",
+  "quizlet.com",
+  "slideshare.net",
+  "wikihow.com",
+  "ehow.com",
+  "sciencing.com",
+  "bartleby.com",
+  "gauthmath.com",
+  "numerade.com",
+  "cliffsnotes.com",
+  "sparknotes.com",
+  "byjus.com",
+  "vedantu.com",
+  "toppr.com",
+  "doubtnut.com"
+];
 var isHttp = (u) => typeof u === "string" && /^https?:\/\//i.test(u) && u.length <= 500;
+function hostOf(url) {
+  try {
+    return new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+var matches = (host, domain) => host === domain || host.endsWith(`.${domain}`);
+function sourceTier(url) {
+  const host = hostOf(url);
+  if (!host || EXCLUDED_DOMAINS.some((d) => matches(host, d))) return void 0;
+  if (PREFERRED_DOMAINS.some((d) => matches(host, d))) return 0;
+  if (/\.(edu|gov)$/.test(host) || /\.(ac|edu|gov)\.[a-z]{2}$/.test(host)) return 1;
+  return 2;
+}
+function cleanTitle(title, url) {
+  if (typeof title !== "string") return void 0;
+  const t = title.replace(/\s+/g, " ").replace(/^[\s|:–-]+|[\s|:–-]+$/g, "").trim();
+  if (t.length < 4 || t === url || /^https?:\/\//i.test(t) || /^untitled\b/i.test(t) || /\.(pdf|docx?|pptx?|txt|html?)$/i.test(t)) return void 0;
+  return t.slice(0, 160);
+}
+function pickSources(results) {
+  const seen = /* @__PURE__ */ new Set();
+  const titles = /* @__PURE__ */ new Set();
+  const ranked = [];
+  results.forEach((r, order) => {
+    if (!r || typeof r !== "object") return;
+    const { title, url, content } = r;
+    if (!isHttp(url) || seen.has(url)) return;
+    const tier = sourceTier(url);
+    const name = cleanTitle(title, url);
+    if (tier === void 0 || !name || titles.has(name.toLowerCase())) return;
+    seen.add(url);
+    titles.add(name.toLowerCase());
+    ranked.push({ tier, order, snippet: { title: name, url, content: typeof content === "string" ? content.replace(/\s+/g, " ").trim().slice(0, 600) : "" } });
+  });
+  ranked.sort((a, b) => a.tier - b.tier || a.order - b.order);
+  const good = ranked.filter((r) => r.tier < 2);
+  return (good.length ? good : ranked.slice(0, 2)).slice(0, MAX_SOURCES).map((r) => r.snippet);
+}
 async function searchSources(query, key, fetchFn, timeoutMs = SEARCH_TIMEOUT_MS) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -35041,29 +35291,106 @@ async function searchSources(query, key, fetchFn, timeoutMs = SEARCH_TIMEOUT_MS)
     const res = await fetchFn(SEARCH_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ query: query.slice(0, 400), search_depth: "basic", max_results: 5 }),
+      body: JSON.stringify({ query: query.slice(0, 400), search_depth: "basic", max_results: SEARCH_RESULTS, include_domains: [...PREFERRED_DOMAINS] }),
       signal: ctrl.signal
     });
     if (!res.ok) return [];
     const data = await res.json();
     if (!Array.isArray(data.results)) return [];
-    const out = [];
-    for (const r of data.results.slice(0, 5)) {
-      if (!r || typeof r !== "object") continue;
-      const { title, url, content } = r;
-      if (!isHttp(url)) continue;
-      out.push({
-        title: typeof title === "string" && title.trim() ? title.trim().slice(0, 160) : url,
-        url,
-        content: typeof content === "string" ? content.replace(/\s+/g, " ").trim().slice(0, 600) : ""
-      });
-    }
-    return out;
+    return pickSources(data.results.slice(0, 20));
   } catch {
     return [];
   } finally {
     clearTimeout(timer);
   }
+}
+
+// packages/labgen/src/patch.ts
+var MAX_PATCH_OPS = 60;
+var MAX_DEPTH2 = 8;
+var FORBIDDEN = /* @__PURE__ */ new Set(["__proto__", "prototype", "constructor"]);
+var isObj3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+function readOp(v) {
+  if (!isObj3(v) || typeof v.path !== "string") return void 0;
+  const op = v.op === "set" ? "replace" : v.op;
+  if (op === "remove") return { op, path: v.path };
+  if ((op === "add" || op === "replace") && "value" in v) return { op, path: v.path, value: v.value };
+  return void 0;
+}
+function readOps(value) {
+  if (!isObj3(value) || !Array.isArray(value.ops)) return void 0;
+  const ops = [];
+  for (const raw of value.ops.slice(0, MAX_PATCH_OPS)) {
+    const op = readOp(raw);
+    if (!op) break;
+    ops.push(op);
+  }
+  return ops;
+}
+function readPatchReply(value) {
+  if (!isObj3(value)) return { kind: "invalid" };
+  if (value.rewrite === true) return { kind: "rewrite" };
+  if (Array.isArray(value.ops)) {
+    const ops = readOps(value);
+    return ops && ops.length === Math.min(value.ops.length, MAX_PATCH_OPS) ? { kind: "ops", ops } : { kind: "invalid" };
+  }
+  if (isObj3(value.scene) && typeof value.title === "string") return { kind: "lab", lab: value };
+  return { kind: "invalid" };
+}
+function parsePointer(path4) {
+  if (path4 === "") return [];
+  if (!path4.startsWith("/")) throw new Error(`path "${path4}" must start with /`);
+  const tokens = path4.slice(1).split("/").map((t) => t.replace(/~1/g, "/").replace(/~0/g, "~"));
+  if (tokens.length > MAX_DEPTH2) throw new Error(`path "${path4}" is too deep`);
+  for (const t of tokens) if (FORBIDDEN.has(t)) throw new Error(`path "${path4}" is not allowed`);
+  return tokens;
+}
+function arrayIndex(token, length, allowEnd, path4) {
+  if (allowEnd && token === "-") return length;
+  if (!/^(0|[1-9]\d*)$/.test(token)) throw new Error(`"${token}" in "${path4}" is not a list index`);
+  const i = Number(token);
+  if (i > length || !allowEnd && i === length) throw new Error(`index ${i} in "${path4}" is past the end of the list (${length} items)`);
+  return i;
+}
+var clone = (v) => v === void 0 ? v : JSON.parse(JSON.stringify(v));
+function applyOne(root, op) {
+  const tokens = parsePointer(op.path);
+  if (tokens.length === 0) {
+    if (op.op === "remove" || !isObj3(op.value)) throw new Error("the whole lab can only be replaced by an object");
+    return clone(op.value);
+  }
+  let parent = root;
+  for (let i = 0; i < tokens.length - 1; i++) {
+    const t = tokens[i];
+    if (Array.isArray(parent)) parent = parent[arrayIndex(t, parent.length, false, op.path)];
+    else if (isObj3(parent) && Object.prototype.hasOwnProperty.call(parent, t)) parent = parent[t];
+    else throw new Error(`"${op.path}" does not exist in the lab`);
+  }
+  const last = tokens[tokens.length - 1];
+  const value = clone(op.value);
+  if (Array.isArray(parent)) {
+    if (op.op === "add") parent.splice(arrayIndex(last, parent.length, true, op.path), 0, value);
+    else if (op.op === "replace") parent[arrayIndex(last, parent.length, false, op.path)] = value;
+    else parent.splice(arrayIndex(last, parent.length, false, op.path), 1);
+  } else if (isObj3(parent)) {
+    if (op.op === "remove") delete parent[last];
+    else parent[last] = value;
+  } else {
+    throw new Error(`"${op.path}" does not exist in the lab`);
+  }
+  return root;
+}
+function applyPatch(doc, ops) {
+  let cur = clone(doc);
+  for (let i = 0; i < ops.length; i++) {
+    const before = clone(cur);
+    try {
+      cur = applyOne(cur, ops[i]);
+    } catch (err) {
+      return { ok: false, error: `ops[${i}]: ${err instanceof Error ? err.message : "cannot be applied"}`, doc: before };
+    }
+  }
+  return { ok: true, doc: cur };
 }
 
 // packages/labgen/src/handler.ts
@@ -35086,8 +35413,10 @@ function labgenConfig(env) {
     reason: off ? "off" : key === "" ? "no-key" : void 0,
     model: (env.LABGEN_MODEL ?? "").trim() || DEFAULT_MODEL,
     effort: EFFORTS.includes(effort) ? effort : "low",
-    fast: flag(env.LABGEN_FAST),
+    // Fast output mode is on unless LABGEN_FAST is set to something other than a yes value.
+    fast: (env.LABGEN_FAST ?? "").trim() === "" ? true : flag(env.LABGEN_FAST),
     search: (env.TAVILY_API_KEY ?? "").trim() !== "",
+    searchMs: Math.round(clamp(num2(env.LABGEN_SEARCH_MS, SEARCH_TIMEOUT_MS), 0, 5e3)),
     dailyCalls: Math.max(0, Math.round(num2(env.LABGEN_DAILY_CALLS, 200))),
     perMinute: Math.max(1, Math.round(num2(env.LABGEN_RATE_PER_MIN, 10))),
     perDay: Math.max(1, Math.round(num2(env.LABGEN_RATE_PER_DAY, 100))),
@@ -35189,6 +35518,12 @@ function prepareCreateLab(body, env, ctx = {}) {
   return { ok: true, run: (emit) => runJob(req, cfg, env, state, ctx, emit ?? (() => {
   })) };
 }
+function isCapacityError(err) {
+  return err instanceof Anthropic.RateLimitError || err instanceof Anthropic.APIError && err.status === 529;
+}
+var MAX_CALLS = 4;
+var PATCH_MAX_TOKENS = 4e3;
+var DECLINED = { error: "declined", message: "This request cannot be turned into a lab. Try describing a science topic." };
 async function runJob(req, cfg, env, state, ctx, emit) {
   const key = (env.ANTHROPIC_API_KEY ?? "").trim();
   const searchKey = (env.TAVILY_API_KEY ?? "").trim();
@@ -35205,32 +35540,129 @@ async function runJob(req, cfg, env, state, ctx, emit) {
   };
   try {
     let snippets = [];
-    if (!req.refine && cfg.search) {
+    if (!req.refine && cfg.search && cfg.searchMs > 0) {
       safeEmit({ type: "status", text: "Searching sources" });
       const fetchFn = ctx.fetch ?? globalThis.fetch;
-      snippets = await searchSources(req.prompt, searchKey, fetchFn);
+      snippets = await searchSources(req.prompt, searchKey, fetchFn, cfg.searchMs);
     }
     const sources = snippets.map((s) => ({ title: s.title, url: s.url }));
+    const allowed = /* @__PURE__ */ new Set([...sources.map((s) => s.url), ...(req.refine?.facts ?? []).flatMap((f2) => f2.source ? [f2.source] : [])]);
+    const success = (spec) => ({
+      status: 200,
+      body: { spec: { ...spec, facts: spec.facts.map((f2) => f2.source && !allowed.has(f2.source) ? { text: f2.text } : f2) }, sources }
+    });
     safeEmit({ type: "status", text: req.refine ? "Updating the lab" : "Designing the lab" });
     const client = ctx.client ?? new Anthropic({ apiKey: key, maxRetries: 1 });
+    let counted = true;
+    let made = 0;
+    const takeCall = () => {
+      if (made >= MAX_CALLS) return false;
+      if (counted) counted = false;
+      else if (!state.calls.take(cfg.dailyCalls)) return false;
+      made++;
+      return true;
+    };
+    const request = (messages2, format, maxTokens) => ({
+      model: cfg.model,
+      max_tokens: maxTokens,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system: [{ type: "text", text: LABGEN_SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+      messages: messages2,
+      output_config: format ? { effort: cfg.effort, format: { type: "json_schema", schema: LABSPEC_OUTPUT_SCHEMA } } : { effort: cfg.effort },
+      ...cfg.fast ? { speed: "fast" } : {}
+    });
+    const debug = flag(env.LABGEN_DEBUG);
+    const callModel = async (params, onSnapshot) => {
+      const once2 = (p) => {
+        const stream2 = client.beta.messages.stream(p, { signal: deadline.signal, ...p.speed ? { maxRetries: 0 } : {} });
+        stream2.on("text", (_delta, snapshot) => onSnapshot(snapshot));
+        if (!debug) return stream2.finalMessage();
+        const t0 = Date.now();
+        return stream2.finalMessage().then((m) => {
+          const u = m.usage;
+          console.log(`labgen: ${String(u.speed ?? "standard")} out=${String(u.output_tokens)} in=${String(u.input_tokens)} cached=${String(u.cache_read_input_tokens ?? 0)} ${Date.now() - t0} ms`);
+          return m;
+        });
+      };
+      try {
+        return await once2(params);
+      } catch (err) {
+        if (!params.speed || deadline.signal.aborted || !isCapacityError(err)) throw err;
+        const { speed: _speed, ...standard } = params;
+        return once2(standard);
+      }
+    };
+    if (req.refine) {
+      takeCall();
+      const refine = req.refine;
+      const base = toWire(refine);
+      const refineValid = validateLabSpec(refine).ok;
+      let working = base;
+      let applied = 0;
+      let broken = false;
+      let lastJson = "";
+      const show = (doc) => {
+        const checked = validateLabSpec(finish(doc, refine));
+        const spec = checked.ok ? checked.spec : refineValid ? null : sanitizePartialLabSpec(finish(doc, refine));
+        if (!spec) return;
+        const json = JSON.stringify(spec);
+        if (json === lastJson) return;
+        lastJson = json;
+        safeEmit({ type: "partial", spec });
+      };
+      const onSnapshot = (snapshot) => {
+        if (broken) return;
+        const parsed = parsePartialJson(snapshot);
+        const value = parsed?.value;
+        const ops = readOps(value);
+        if (!parsed || !ops || !Array.isArray(value?.ops)) return;
+        const ready = Math.min(ops.length, parsed.complete ? value.ops.length : value.ops.length - 1);
+        if (ready <= applied) return;
+        const r = applyPatch(working, ops.slice(applied, ready));
+        applied = ready;
+        if (!r.ok) {
+          broken = true;
+          return;
+        }
+        working = r.doc;
+        show(working);
+      };
+      let msg;
+      try {
+        msg = await callModel(request([{ role: "user", content: buildPatchMessage(req.prompt, refine) }], false, Math.min(cfg.maxTokens, PATCH_MAX_TOKENS)), onSnapshot);
+      } catch (err) {
+        if (!(err instanceof Anthropic.BadRequestError) || deadline.signal.aborted) return upstreamFailure(err, secrets, deadline.signal.aborted);
+      }
+      if (msg?.stop_reason === "refusal") return fail(422, DECLINED);
+      if (msg && msg.stop_reason !== "max_tokens") {
+        const reply = readPatchReply(parseOutput(readText(msg)));
+        let doc;
+        if (reply.kind === "ops") {
+          const r = applyPatch(base, reply.ops);
+          if (r.ok) doc = r.doc;
+        } else if (reply.kind === "lab") {
+          doc = reply.lab;
+        }
+        if (doc) {
+          const checked = validateLabSpec(finish(doc, refine));
+          if (checked.ok) return success(checked.spec);
+        }
+      }
+      safeEmit({ type: "status", text: "Rewriting the lab" });
+    }
     const messages = [
       { role: "user", content: req.refine ? buildRefineMessage(req.prompt, req.refine) : buildCreateMessage(req.prompt, snippets) }
     ];
     let useFormat = true;
     let repaired = false;
     let lastErrors = [];
-    for (let call = 1; call <= 3; call++) {
-      if (call > 1 && !state.calls.take(cfg.dailyCalls)) break;
-      const params = {
-        model: cfg.model,
-        max_tokens: cfg.maxTokens,
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
-        system: [{ type: "text", text: LABGEN_SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
-        messages,
-        output_config: useFormat ? { effort: cfg.effort, format: { type: "json_schema", schema: LABSPEC_OUTPUT_SCHEMA } } : { effort: cfg.effort },
-        ...cfg.fast ? { speed: "fast" } : {}
-      };
+    for (let call = 1; call <= MAX_CALLS; call++) {
+      if (!takeCall()) {
+        if (call === 1) return fail(503, unavailable("daily-cap"));
+        break;
+      }
+      const params = request(messages, useFormat, cfg.maxTokens);
       let msg;
       let lastPartialAt = 0;
       let lastPartialJson = "";
@@ -35251,14 +35683,12 @@ async function runJob(req, cfg, env, state, ctx, emit) {
         safeEmit({ type: "partial", spec });
       };
       try {
-        const stream2 = client.beta.messages.stream(params, { signal: deadline.signal });
-        stream2.on("text", (_delta, snapshot) => {
+        msg = await callModel(params, (snapshot) => {
           const now = Date.now();
           if (now - lastPartialAt < 150) return;
           lastPartialAt = now;
           sendPartial(snapshot);
         });
-        msg = await stream2.finalMessage();
       } catch (err) {
         if (useFormat && err instanceof Anthropic.BadRequestError && !deadline.signal.aborted) {
           useFormat = false;
@@ -35266,26 +35696,38 @@ async function runJob(req, cfg, env, state, ctx, emit) {
         }
         return upstreamFailure(err, secrets, deadline.signal.aborted);
       }
-      if (msg.stop_reason === "refusal") {
-        return fail(422, { error: "declined", message: "This request cannot be turned into a lab. Try describing a science topic." });
-      }
+      if (msg.stop_reason === "refusal") return fail(422, DECLINED);
       const text = readText(msg);
       let raw = parseOutput(text);
       if (msg.stop_reason === "max_tokens") raw = parsePartialJson(text)?.value;
       const checked = validateLabSpec(finish(raw, req.refine));
-      if (checked.ok) {
-        const allowed = new Set(sources.map((s) => s.url));
-        const spec = { ...checked.spec, facts: checked.spec.facts.map((f) => f.source && !allowed.has(f.source) ? { text: f.text } : f) };
-        return { status: 200, body: { spec, sources } };
-      }
+      if (checked.ok) return success(checked.spec);
       if (msg.stop_reason === "max_tokens") {
         return fail(502, { error: "incomplete", message: "The lab was too large to finish. Try a simpler request." });
       }
       lastErrors = raw === void 0 ? ["spec: the reply was not a JSON object"] : checked.errors;
+      if (debug) console.log(`labgen: validation failed (${lastErrors.length}): ${lastErrors.slice(0, 3).join(" | ")}`);
       if (repaired) break;
       repaired = true;
       safeEmit({ type: "status", text: "Checking the details" });
       messages.push({ role: "assistant", content: text || "{}" });
+      if (raw && typeof raw === "object" && !Array.isArray(raw) && takeCall()) {
+        let fix;
+        try {
+          fix = await callModel(request([...messages, { role: "user", content: buildPatchRepairMessage(lastErrors.slice(0, 20)) }], false, Math.min(cfg.maxTokens, PATCH_MAX_TOKENS)), () => {
+          });
+        } catch (err) {
+          if (deadline.signal.aborted) return upstreamFailure(err, secrets, true);
+        }
+        if (fix?.stop_reason === "refusal") return fail(422, DECLINED);
+        if (fix && fix.stop_reason !== "max_tokens") {
+          const reply = readPatchReply(parseOutput(readText(fix)));
+          const r = reply.kind === "ops" ? applyPatch(raw, reply.ops) : reply.kind === "lab" ? { ok: true, doc: reply.lab } : void 0;
+          const fixed = r?.ok ? validateLabSpec(finish(r.doc, req.refine)) : void 0;
+          if (fixed?.ok) return success(fixed.spec);
+          if (debug) console.log(`labgen: patch repair did not validate (${r && !r.ok ? r.error : fixed && !fixed.ok ? fixed.errors.slice(0, 2).join(" | ") : reply.kind})`);
+        }
+      }
       messages.push({ role: "user", content: buildRepairMessage(lastErrors.slice(0, 20)) });
     }
     return fail(422, { error: "invalid-spec", message: "The lab did not pass the checks. Try rephrasing the request.", errors: lastErrors.slice(0, 20) });

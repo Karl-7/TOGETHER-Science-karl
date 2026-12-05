@@ -3,11 +3,15 @@
  * and an in-memory store (local development and tests) that forgets everything on restart.
  *
  * Redis layout:
- *   lab:<id>          hash   spec (JSON), author, createdAt, stars
- *   labs:new          zset   id scored by createdAt
- *   labs:stars        zset   id scored by star count
- *   lab:<id>:devices  set    device tokens that starred the lab
- *   rl:<key>          string counter with an expiry, for rate limits
+ *   lab:<id>            hash   spec (JSON), author, createdAt, stars, and when set: owner (SHA-256 of the
+ *                              author's token), remixOf, updatedAt, reports, hidden
+ *   labs:new            zset   id scored by createdAt (hidden labs are taken out)
+ *   labs:stars          zset   id scored by star count (hidden labs are taken out)
+ *   lab:<id>:devices    set    device tokens that starred the lab
+ *   lab:<id>:reporters  set    device tokens that reported the lab
+ *   shared:stars        hash   star count per shared key (featured:<id>, starter:<id>)
+ *   shared:<key>:devices set   device tokens that starred that shared key
+ *   rl:<key>            string counter with an expiry, for rate limits
  */
 import type { LabSpec } from '@together/labspec';
 
@@ -17,6 +21,21 @@ export interface StoredLab {
   author: string;
   stars: number;
   createdAt: number;
+  /** SHA-256 (hex) of the token that lets the author edit or delete the lab. */
+  ownerHash?: string;
+  /** The lab this one was remixed from. */
+  remixOf?: string;
+  updatedAt?: number;
+  reports?: number;
+  /** Taken out of the lists after enough reports. */
+  hidden?: boolean;
+}
+
+/** The fields an author's edit changes. */
+export interface LabEdit {
+  spec: LabSpec;
+  author: string;
+  updatedAt: number;
 }
 
 export type SortOrder = 'stars' | 'new';
@@ -30,8 +49,18 @@ export interface CommunityStore {
   get(id: string): Promise<StoredLab | null>;
   count(): Promise<number>;
   put(lab: StoredLab): Promise<void>;
-  /** Star or unstar once per device. Returns the new count, or null when the lab does not exist. */
+  /** Change a lab's spec and author, keeping its stars, reports and place in the lists. False when it is gone. */
+  update(id: string, edit: LabEdit): Promise<boolean>;
+  /** Delete a lab with its stars and reports. */
+  remove(id: string): Promise<void>;
+  /** Star or unstar once per device. Returns the new count, or null when the lab does not exist or is hidden. */
   star(id: string, device: string, on: boolean): Promise<number | null>;
+  /** Report once per device. Hides the lab when the count reaches `hideAt`. Null when the lab does not exist. */
+  report(id: string, device: string, hideAt: number): Promise<{ reports: number; hidden: boolean } | null>;
+  /** Star or unstar a shared key (featured:<id>, starter:<id>) once per device. Returns the new count. */
+  starShared(key: string, device: string, on: boolean): Promise<number>;
+  /** Star counts for these shared keys, and which of them this device starred. */
+  sharedStars(keys: string[], device?: string): Promise<{ stars: Record<string, number>; starred: string[] }>;
   /** Count one hit in a fixed window of `windowS` seconds. Returns the hits so far in this window. */
   hit(key: string, windowS: number): Promise<number>;
 }
@@ -44,12 +73,15 @@ export class MemoryStore implements CommunityStore {
   readonly kind = 'memory' as const;
   private readonly labs = new Map<string, StoredLab>();
   private readonly devices = new Map<string, Set<string>>();
+  private readonly reporters = new Map<string, Set<string>>();
+  private readonly shared = new Map<string, number>();
+  private readonly sharedDevices = new Map<string, Set<string>>();
   private readonly hits = new Map<string, { until: number; n: number }>();
 
   constructor(private readonly now: () => number = Date.now) {}
 
   async ids(sort: SortOrder, offset: number, count: number): Promise<string[]> {
-    const all = [...this.labs.values()];
+    const all = [...this.labs.values()].filter((l) => !l.hidden);
     all.sort((a, b) => (sort === 'stars' ? b.stars - a.stars || b.createdAt - a.createdAt : b.createdAt - a.createdAt));
     return all.slice(offset, offset + count).map((l) => l.id);
   }
@@ -64,23 +96,53 @@ export class MemoryStore implements CommunityStore {
   }
 
   async count(): Promise<number> {
-    return this.labs.size;
+    let n = 0;
+    for (const l of this.labs.values()) if (!l.hidden) n++;
+    return n;
   }
 
   async put(lab: StoredLab): Promise<void> {
     this.labs.set(lab.id, { ...lab });
   }
 
+  async update(id: string, edit: LabEdit): Promise<boolean> {
+    const lab = this.labs.get(id);
+    if (!lab) return false;
+    Object.assign(lab, edit);
+    return true;
+  }
+
+  async remove(id: string): Promise<void> {
+    this.labs.delete(id);
+    this.devices.delete(id);
+    this.reporters.delete(id);
+  }
+
   async star(id: string, device: string, on: boolean): Promise<number | null> {
     const lab = this.labs.get(id);
-    if (!lab) return null;
-    const set = this.devices.get(id) ?? new Set<string>();
-    this.devices.set(id, set);
-    if (on && !set.has(device)) {
-      set.add(device);
-      lab.stars++;
-    } else if (!on && set.delete(device)) lab.stars = Math.max(0, lab.stars - 1);
+    if (!lab || lab.hidden) return null;
+    lab.stars = toggle(this.devices, id, device, on, lab.stars);
     return lab.stars;
+  }
+
+  async report(id: string, device: string, hideAt: number): Promise<{ reports: number; hidden: boolean } | null> {
+    const lab = this.labs.get(id);
+    if (!lab) return null;
+    lab.reports = toggle(this.reporters, id, device, true, lab.reports ?? 0);
+    if (lab.reports >= hideAt) lab.hidden = true;
+    return { reports: lab.reports, hidden: !!lab.hidden };
+  }
+
+  async starShared(key: string, device: string, on: boolean): Promise<number> {
+    const n = toggle(this.sharedDevices, key, device, on, this.shared.get(key) ?? 0);
+    this.shared.set(key, n);
+    return n;
+  }
+
+  async sharedStars(keys: string[], device?: string): Promise<{ stars: Record<string, number>; starred: string[] }> {
+    const stars: Record<string, number> = {};
+    for (const k of keys) stars[k] = this.shared.get(k) ?? 0;
+    return { stars, starred: device ? keys.filter((k) => this.sharedDevices.get(k)?.has(device)) : [] };
   }
 
   async hit(key: string, windowS: number): Promise<number> {
@@ -94,6 +156,18 @@ export class MemoryStore implements CommunityStore {
     cur.n++;
     return cur.n;
   }
+}
+
+/** Add or remove a device from a per-key set; returns the count moved by one when the set changed. */
+function toggle(sets: Map<string, Set<string>>, key: string, device: string, on: boolean, count: number): number {
+  const set = sets.get(key) ?? new Set<string>();
+  sets.set(key, set);
+  if (on && !set.has(device)) {
+    set.add(device);
+    return count + 1;
+  }
+  if (!on && set.delete(device)) return Math.max(0, count - 1);
+  return count;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -117,6 +191,9 @@ export class RedisError extends Error {
 
 const labKey = (id: string) => `lab:${id}`;
 const devicesKey = (id: string) => `lab:${id}:devices`;
+const reportersKey = (id: string) => `lab:${id}:reporters`;
+const sharedDevicesKey = (key: string) => `shared:${key}:devices`;
+const FIELDS = ['spec', 'author', 'createdAt', 'stars', 'owner', 'remixOf', 'updatedAt', 'reports', 'hidden'] as const;
 
 export class RedisStore implements CommunityStore {
   readonly kind = 'redis' as const;
@@ -151,7 +228,7 @@ export class RedisStore implements CommunityStore {
   }
 
   async getMany(ids: string[]): Promise<StoredLab[]> {
-    const rows = await this.pipeline(ids.map((id) => ['HMGET', labKey(id), 'spec', 'author', 'createdAt', 'stars']));
+    const rows = await this.pipeline(ids.map((id) => ['HMGET', labKey(id), ...FIELDS]));
     const out: StoredLab[] = [];
     rows.forEach((row, i) => {
       const lab = parseRow(ids[i]!, row);
@@ -170,16 +247,35 @@ export class RedisStore implements CommunityStore {
   }
 
   async put(lab: StoredLab): Promise<void> {
+    const extra: (string | number)[] = [];
+    if (lab.ownerHash) extra.push('owner', lab.ownerHash);
+    if (lab.remixOf) extra.push('remixOf', lab.remixOf);
+    if (lab.updatedAt) extra.push('updatedAt', lab.updatedAt);
     await this.pipeline([
-      ['HSET', labKey(lab.id), 'spec', JSON.stringify(lab.spec), 'author', lab.author, 'createdAt', lab.createdAt, 'stars', lab.stars],
+      ['HSET', labKey(lab.id), 'spec', JSON.stringify(lab.spec), 'author', lab.author, 'createdAt', lab.createdAt, 'stars', lab.stars, ...extra],
       ['ZADD', 'labs:new', lab.createdAt, lab.id],
       ['ZADD', 'labs:stars', lab.stars, lab.id],
     ]);
   }
 
-  async star(id: string, device: string, on: boolean): Promise<number | null> {
+  async update(id: string, edit: LabEdit): Promise<boolean> {
     const [exists] = await this.pipeline([['EXISTS', labKey(id)]]);
-    if (Number(exists) !== 1) return null;
+    if (Number(exists) !== 1) return false;
+    await this.pipeline([['HSET', labKey(id), 'spec', JSON.stringify(edit.spec), 'author', edit.author, 'updatedAt', edit.updatedAt]]);
+    return true;
+  }
+
+  async remove(id: string): Promise<void> {
+    await this.pipeline([
+      ['DEL', labKey(id), devicesKey(id), reportersKey(id)],
+      ['ZREM', 'labs:new', id],
+      ['ZREM', 'labs:stars', id],
+    ]);
+  }
+
+  async star(id: string, device: string, on: boolean): Promise<number | null> {
+    const [row] = await this.pipeline([['HMGET', labKey(id), 'spec', 'hidden']]);
+    if (!Array.isArray(row) || typeof row[0] !== 'string' || row[1] === '1') return null;
     const [changed] = await this.pipeline([[on ? 'SADD' : 'SREM', devicesKey(id), device]]);
     if (Number(changed) === 1) {
       const delta = on ? 1 : -1;
@@ -191,6 +287,43 @@ export class RedisStore implements CommunityStore {
     }
     const [stars] = await this.pipeline([['HGET', labKey(id), 'stars']]);
     return Math.max(0, Number(stars) || 0);
+  }
+
+  async report(id: string, device: string, hideAt: number): Promise<{ reports: number; hidden: boolean } | null> {
+    const [exists] = await this.pipeline([['EXISTS', labKey(id)]]);
+    if (Number(exists) !== 1) return null;
+    const [changed] = await this.pipeline([['SADD', reportersKey(id), device]]);
+    const [n, hiddenNow] = await this.pipeline(
+      Number(changed) === 1 ? [['HINCRBY', labKey(id), 'reports', 1], ['HGET', labKey(id), 'hidden']] : [['HGET', labKey(id), 'reports'], ['HGET', labKey(id), 'hidden']],
+    );
+    const reports = Math.max(0, Number(n) || 0);
+    let hidden = hiddenNow === '1';
+    if (!hidden && reports >= hideAt) {
+      await this.pipeline([
+        ['HSET', labKey(id), 'hidden', '1'],
+        ['ZREM', 'labs:new', id],
+        ['ZREM', 'labs:stars', id],
+      ]);
+      hidden = true;
+    }
+    return { reports, hidden };
+  }
+
+  async starShared(key: string, device: string, on: boolean): Promise<number> {
+    const [changed] = await this.pipeline([[on ? 'SADD' : 'SREM', sharedDevicesKey(key), device]]);
+    const [n] = await this.pipeline([Number(changed) === 1 ? ['HINCRBY', 'shared:stars', key, on ? 1 : -1] : ['HGET', 'shared:stars', key]]);
+    return Math.max(0, Number(n) || 0);
+  }
+
+  async sharedStars(keys: string[], device?: string): Promise<{ stars: Record<string, number>; starred: string[] }> {
+    if (keys.length === 0) return { stars: {}, starred: [] };
+    const [counts, ...mine] = await this.pipeline([
+      ['HMGET', 'shared:stars', ...keys],
+      ...(device ? keys.map((k): Cmd => ['SISMEMBER', sharedDevicesKey(k), device]) : []),
+    ]);
+    const stars: Record<string, number> = {};
+    keys.forEach((k, i) => (stars[k] = Math.max(0, Number(Array.isArray(counts) ? counts[i] : 0) || 0)));
+    return { stars, starred: device ? keys.filter((_, i) => Number(mine[i]) === 1) : [] };
   }
 
   async hit(key: string, windowS: number): Promise<number> {
@@ -207,7 +340,14 @@ function parseRow(id: string, row: unknown): StoredLab | null {
   if (!Array.isArray(row) || typeof row[0] !== 'string') return null;
   try {
     const spec = JSON.parse(row[0]) as LabSpec;
-    return { id, spec, author: typeof row[1] === 'string' ? row[1] : '', createdAt: Number(row[2]) || 0, stars: Math.max(0, Number(row[3]) || 0) };
+    const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
+    const lab: StoredLab = { id, spec, author: str(row[1]) ?? '', createdAt: Number(row[2]) || 0, stars: Math.max(0, Number(row[3]) || 0) };
+    if (str(row[4])) lab.ownerHash = str(row[4]);
+    if (str(row[5])) lab.remixOf = str(row[5]);
+    if (Number(row[6]) > 0) lab.updatedAt = Number(row[6]);
+    if (Number(row[7]) > 0) lab.reports = Number(row[7]);
+    if (row[8] === '1') lab.hidden = true;
+    return lab;
   } catch {
     return null;
   }

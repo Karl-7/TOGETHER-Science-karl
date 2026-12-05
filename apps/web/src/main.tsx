@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './shell/App';
 import { applyTheme, useTheme, type Theme } from './state';
+import '@fontsource-variable/inter/wght.css';
 import './design/tokens.css';
 
 /**

@@ -112,6 +112,8 @@ describe('layout', () => {
       [1408, 800],
       [390, 740],
       [800, 500],
+      [667, 330],
+      [568, 300],
     ] as const) {
       const L = layoutFor(w, h, 64);
       for (const r of [L.scope, L.spec, L.reeds]) {
@@ -121,6 +123,8 @@ describe('layout', () => {
         expect(r.y + r.h).toBeLessThanOrEqual(h);
         expect(r.h).toBeGreaterThan(40);
       }
+      // The reed bank needs room for its clamp bar, reeds and labels.
+      expect(L.reeds.h).toBeGreaterThanOrEqual(70);
     }
   });
 });

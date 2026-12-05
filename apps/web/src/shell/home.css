@@ -1,0 +1,168 @@
+/* Home: hero with a live scene, the starter areas as an indexed list, then community and creator. Phones are <=700px. */
+
+.home {
+  --home-line: var(--hairline, color-mix(in srgb, var(--ink) 9%, transparent));
+  --home-hover: var(--hover, color-mix(in srgb, var(--ink) 4.5%, transparent));
+  --home-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --home-pad-l: max(var(--gutter), var(--safe-left));
+  --home-pad-r: max(var(--gutter), var(--safe-right));
+  width: 100%; overflow-x: clip; padding: var(--space-8) 0 var(--space-8);
+}
+/* The reading column. The hero scene runs past it, edge to edge. */
+.home-wrap { width: 100%; max-width: calc(var(--content-max) + 2 * var(--gutter)); margin-inline: auto; padding-inline: var(--home-pad-l) var(--home-pad-r); }
+
+.home-h2 { margin: 0; font-family: var(--font-display); font-size: var(--text-3xl, var(--text-2xl)); font-weight: 600; line-height: 1.04;
+  letter-spacing: -0.035em; text-wrap: balance; }
+
+/* Tertiary action: text with an arrow that nudges on hover. */
+.home-link { display: inline-flex; align-items: center; gap: 6px; min-height: var(--touch, 44px); color: var(--ink);
+  font-size: var(--text-sm); font-weight: 500; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.home-link svg { flex: none; transition: transform 200ms var(--home-ease); }
+.home-link:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.25em; }
+.home-link:hover svg { transform: translateX(3px); }
+.home-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+
+/* ---------- Hero ---------- */
+.hero { padding-bottom: var(--space-9); }
+/* The headline owns the row; the subtitle and actions sit beside its short last line. */
+.hero__copy { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; margin-bottom: var(--space-6); }
+.hero__title { grid-area: 1 / 1 / 2 / 3; margin: 0; max-width: 10ch; font-family: var(--font-display);
+  font-size: clamp(3rem, 0.9rem + 6.6vw, 7rem); font-weight: 600; line-height: 0.98; letter-spacing: -0.045em; }
+/* Each word rises out of its own mask, one after the other. */
+.hero__word { display: inline-block; overflow: clip; padding: 0.04em 0.02em 0.14em; margin: -0.04em -0.02em -0.14em; vertical-align: top; }
+.hero__word > span { display: inline-block; padding-bottom: 0.14em; margin-bottom: -0.14em; animation: home-rise 1100ms var(--home-ease) both; animation-delay: calc(80ms + var(--i, 0) * 75ms); }
+.hero__aside { grid-area: 1 / 2 / 2 / 3; justify-self: end; width: min(26rem, 40vw); padding-bottom: 0.6rem;
+  animation: home-fade 900ms var(--home-ease) 420ms both; }
+.hero__sub { margin: 0 0 var(--space-5); color: var(--ink-2); font-size: var(--text-lg); line-height: 1.5; letter-spacing: -0.01em; text-wrap: pretty; }
+.hero__ctas { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+
+/* 3D scene slot: edge to edge, no frame. It rises under the copy, whose edges it already fades into. */
+.hero[data-scene='3d'] .hero__copy { position: relative; z-index: 1; margin-bottom: 0; pointer-events: none; }
+.hero[data-scene='3d'] .hero__copy a, .hero[data-scene='3d'] .hero__copy button { pointer-events: auto; }
+.hero__scene { position: relative; height: clamp(440px, 46vw, 700px); margin-top: calc(-1 * clamp(40px, 7vw, 120px));
+  animation: home-fade 1400ms var(--home-ease) 200ms both; }
+.hero__scene > *, .hero__canvas { display: block; width: 100%; height: 100%; }
+.hero__wait { background: radial-gradient(60% 70% at 60% 50%, color-mix(in srgb, var(--ink) 5%, transparent), transparent 70%); }
+
+/* Lab preview: a running lab across the full width. */
+.hero__media { margin: 0; animation: home-fade 1400ms var(--home-ease) 200ms both; }
+.hero__frame { position: relative; }
+.hero__stage { position: relative; display: block; aspect-ratio: 2.4 / 1; overflow: hidden; border-radius: var(--radius-media, 12px); background: #12151b;
+  box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.35), 0 12px 24px -16px rgb(0 0 0 / 0.2); -webkit-tap-highlight-color: transparent; }
+/* A hairline ring keeps a dark scene's edge crisp on a dark page. */
+.hero__stage::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px var(--home-line); }
+.hero__stage > *, .hero__stage canvas { display: block; width: 100%; height: 100%; }
+.hero__art { display: grid; place-items: center; padding: 6%; background: var(--bg-subtle); color: var(--ac); }
+.hero__art .cart { width: min(100%, 520px); height: auto; }
+/* On a phone the open link sits on the scene, so the lab names get the whole caption row. */
+.hero__chip { display: none; }
+
+.hero__caption { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-top: var(--space-2); }
+.hero__picks { display: flex; gap: var(--space-1); min-width: 0; overflow-x: auto; scrollbar-width: none; margin-left: calc(-1 * var(--space-3)); }
+.hero__picks::-webkit-scrollbar { display: none; }
+.hero__pick { flex: none; display: inline-flex; align-items: center; min-height: var(--touch, 44px); padding: 0 var(--space-3);
+  border: 0; border-radius: 8px; background: none; color: var(--ink-3); font: inherit; font-size: var(--text-sm); font-weight: 500;
+  cursor: pointer; white-space: nowrap; transition: color 180ms var(--home-ease); -webkit-tap-highlight-color: transparent; }
+.hero__pick:hover, .hero__pick[aria-pressed='true'] { color: var(--ink); }
+.hero__pick[aria-pressed='true']::before { content: ''; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: var(--accent, var(--focus)); }
+.hero__pick:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; }
+.hero__now { color: var(--ink-2); font-size: var(--text-sm); font-weight: 500; }
+.hero__open { flex: none; }
+
+/* ---------- Starter pack ---------- */
+.home-starter > .home-h2 { margin-bottom: var(--space-6); }
+
+.home-areas { margin: 0; padding: 0; list-style: none; }
+.home-areas > li { border-bottom: 1px solid var(--home-line); }
+.home-areas > li:first-child { border-top: 1px solid var(--home-line); }
+.home-area { display: grid; grid-template-columns: 160px minmax(0, 1fr) auto 18px;
+  align-items: center; gap: var(--space-5); padding: var(--space-4) var(--space-3); margin: 0 calc(-1 * var(--space-3)); border-radius: 10px;
+  color: var(--ink); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+/* .spot adds the light that follows the pointer; the row itself takes a flat tint. */
+.home-area { transition: background-color 240ms var(--home-ease); }
+.home-area:hover { background: var(--home-hover); }
+.home-area:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.home-area__thumb { position: relative; display: block; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 6px; background: var(--bg-subtle); color: var(--ac); }
+.home-area__thumb::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--home-line); pointer-events: none; }
+.home-area__thumb > canvas { display: block; width: 100%; height: 100%; }
+.home-area__thumb > .cart { display: block; width: 100%; height: 100%; padding: 8%; }
+.home-area__text { display: grid; gap: 2px; min-width: 0; }
+.home-area__name { font-family: var(--font-display); font-size: var(--text-xl);
+  font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; }
+.home-area__labs { overflow: hidden; color: var(--ink-3); font-size: var(--text-sm); white-space: nowrap; text-overflow: ellipsis; }
+.home-area__count { color: var(--ink-3); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home-area__go { color: var(--ink-3); transition: transform 240ms var(--home-ease), color 240ms var(--home-ease); }
+.home-area:hover .home-area__go { color: var(--ink); transform: translateX(4px); }
+
+/* ---------- Community and Create ---------- */
+.home-more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: var(--space-9); }
+.home-more__col { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: var(--space-6) var(--space-7) 0 0;
+  border-top: 1px solid var(--home-line); }
+.home-more__col + .home-more__col { padding-left: var(--space-7); padding-right: 0; box-shadow: inset 1px 0 0 var(--home-line); }
+.home-more__title { margin: 0; font-family: var(--font-display); font-size: var(--text-2xl); font-weight: 600; line-height: 1.1; letter-spacing: -0.03em; }
+.home-more__link { display: inline-flex; align-items: center; gap: 10px; min-height: var(--touch, 44px); color: var(--ink); text-decoration: none; }
+.home-more__link svg { flex: none; color: var(--ink-3); transition: transform 240ms var(--home-ease), color 240ms var(--home-ease); }
+.home-more__link:hover svg { color: var(--ink); transform: translateX(4px); }
+.home-more__link:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+.home-more__link:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: 4px; }
+.home-more__body { margin: 0; max-width: 40ch; color: var(--ink-2); font-size: var(--text-md); line-height: 1.5; }
+
+/* ---------- Motion ---------- */
+@keyframes home-rise { from { transform: translateY(108%); } }
+@keyframes home-fade { from { opacity: 0; transform: translateY(14px); } }
+
+/* ---------- Tablet ---------- */
+@media (max-width: 1023px) {
+  .hero__copy { grid-template-columns: 1fr; row-gap: var(--space-5); }
+  .hero__title { grid-area: auto; max-width: 11ch; }
+  .hero__aside { grid-area: auto; justify-self: start; width: auto; max-width: 30rem; padding: 0; }
+  .home-area { grid-template-columns: 128px minmax(0, 1fr) auto 18px; gap: var(--space-4); }
+}
+
+/* ---------- Phone ---------- */
+@media (max-width: 700px) {
+  .home { padding-top: var(--space-6); padding-bottom: var(--space-6); }
+  .hero { padding-bottom: var(--space-8); }
+  .hero__copy { row-gap: var(--space-4); margin-bottom: var(--space-6); }
+  .hero__title { font-size: clamp(2.75rem, 13.5vw, 3.5rem); letter-spacing: -0.045em; }
+  .hero__sub { font-size: var(--text-md); margin-bottom: var(--space-5); }
+  .hero__ctas { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+  .hero__ctas > .ts-btn { width: 100%; }
+  .hero__scene { height: auto; aspect-ratio: 1 / 1; }
+  /* The lab runs edge to edge on a phone. */
+  .hero__frame { padding-inline: 0; }
+  .hero__stage { aspect-ratio: 1 / 1; border-radius: 0; box-shadow: none; }
+  .hero__stage::after { box-shadow: inset 0 1px 0 var(--home-line), inset 0 -1px 0 var(--home-line); }
+  .hero__chip { right: var(--home-pad-r); }
+  .hero__caption { margin-top: var(--space-1); }
+  .hero__open { display: none; }
+  .hero__picks { margin-right: calc(-1 * var(--home-pad-r)); padding-right: var(--space-4);
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+  .hero__chip { position: absolute; bottom: var(--space-3); display: inline-flex; align-items: center; gap: 6px;
+    height: 36px; padding: 0 var(--space-3); border-radius: 10px; background: rgb(20 22 26 / 0.62); color: #fff;
+    backdrop-filter: blur(12px) saturate(160%); -webkit-backdrop-filter: blur(12px) saturate(160%);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14); font-size: var(--text-sm); font-weight: 500; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+  /* A 44px touch target around the 36px chip. */
+  .hero__chip::before { content: ''; position: absolute; inset: -4px; }
+  .hero__chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  .home-starter > .home-h2 { margin-bottom: var(--space-4); }
+  .home-area { grid-template-columns: 104px minmax(0, 1fr) 16px; grid-template-rows: auto auto; column-gap: var(--space-4); row-gap: 2px;
+    padding: var(--space-3) var(--space-2); margin: 0 calc(-1 * var(--space-2)); }
+  .home-area__thumb { grid-row: 1 / span 2; }
+  .home-area__text { grid-column: 2; grid-row: 1; align-self: end; gap: 2px; }
+  .home-area__name { font-size: var(--text-lg); }
+  .home-area__labs { white-space: normal; }
+  .home-area__count { grid-column: 2; grid-row: 2; align-self: start; font-size: var(--text-xs); }
+  .home-area__go { grid-column: 3; grid-row: 1 / span 2; }
+
+  .home-more { grid-template-columns: 1fr; margin-top: var(--space-8); }
+  .home-more__col { padding: var(--space-6) 0; }
+  .home-more__col + .home-more__col { padding-left: 0; box-shadow: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero__word > span, .hero__aside, .hero__scene, .hero__media { animation: none; }
+  .home-link svg, .home-more__link svg, .home-area, .home-area__go, .hero__pick { transition: none; }
+  .home-link:hover svg, .home-more__link:hover svg, .home-area:hover .home-area__go { transform: none; }
+}

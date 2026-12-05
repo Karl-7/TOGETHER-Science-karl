@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { FlaskConical, PackageOpen, PlusCircle, Settings2 } from 'lucide-react';
-import { IconButton, Segmented, Sheet } from '../design';
+import { FlaskConical, PackageOpen, PlusCircle, Search, Settings2 } from 'lucide-react';
+import { IconButton, Kbd, Segmented, Sheet } from '../design';
 import { LOCALE_NAME, LOCALES, useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import { THEMES, usePresentation, useTheme, type Theme } from '../state';
 import { shellMessages } from './messages';
+import { openPalette, searchMessages } from './palette';
 
 type Key = MessageKey<typeof shellMessages>;
 
@@ -12,7 +13,7 @@ export function Wordmark() {
   const t = useT(shellMessages);
   return (
     <Link to="/" className="wordmark" aria-label={t('frame.home')}>
-      <svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+      <svg width="22" height="22" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
         <circle cx="14" cy="22" r="10" fill="var(--course-forces)" />
         <circle cx="26" cy="22" r="10" fill="var(--course-matter)" opacity=".85" />
         <circle cx="20" cy="12" r="10" fill="var(--course-sound)" opacity=".85" />
@@ -41,6 +42,7 @@ export function TopBar() {
           </NavLink>
         </nav>
         <div className="topbar__tools">
+          <SearchButton />
           <SettingsButton />
         </div>
       </div>
@@ -54,9 +56,9 @@ export function BottomNav() {
   const { pathname } = useLocation();
   const starter = pathname === '/' || pathname.startsWith('/course');
   const items = [
-    { to: '/community', label: t('nav.community'), icon: <FlaskConical size={24} />, current: pathname.startsWith('/community') },
-    { to: '/', label: t('nav.courses'), icon: <PackageOpen size={24} />, current: starter },
-    { to: '/create', label: t('nav.create'), icon: <PlusCircle size={24} />, current: pathname.startsWith('/create') },
+    { to: '/community', label: t('nav.community'), icon: <FlaskConical size={22} strokeWidth={1.5} />, current: pathname.startsWith('/community') },
+    { to: '/', label: t('nav.courses'), icon: <PackageOpen size={22} strokeWidth={1.5} />, current: starter },
+    { to: '/create', label: t('nav.create'), icon: <PlusCircle size={22} strokeWidth={1.5} />, current: pathname.startsWith('/create') },
   ];
   return (
     <nav className="bottomnav" aria-label={t('nav.main')}>
@@ -80,6 +82,20 @@ export function Footer() {
   );
 }
 
+const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+/** Opens the command palette (also Ctrl/Cmd+K). Shows the shortcut on wide screens. */
+function SearchButton() {
+  const t = useT(searchMessages);
+  return (
+    <button type="button" className="topbar__search" onClick={openPalette} aria-haspopup="dialog" aria-label={t('search')}>
+      <Search size={16} strokeWidth={1.75} aria-hidden="true" />
+      <span className="topbar__search-text" aria-hidden="true">{t('search')}</span>
+      <Kbd>{isMac() ? '⌘K' : 'Ctrl K'}</Kbd>
+    </button>
+  );
+}
+
 const THEME_KEY: Record<Theme, Key> = { light: 'theme.light', dark: 'theme.dark', contrast: 'theme.contrast' };
 
 /** Language and theme, as visible choices in one place (a bottom sheet on phones, a dialog above). */
@@ -91,7 +107,7 @@ function SettingsButton() {
   const setTheme = useTheme((s) => s.setTheme);
   return (
     <>
-      <IconButton label={t('tools.settings')} icon={<Settings2 size={24} />} onClick={() => setOpen(true)} aria-haspopup="dialog" className="topbar__settings" />
+      <IconButton label={t('tools.settings')} icon={<Settings2 size={18} strokeWidth={1.75} />} onClick={() => setOpen(true)} aria-haspopup="dialog" className="topbar__settings" />
       <Sheet open={open} onClose={() => setOpen(false)} title={t('tools.settings')} desktop="dialog" size="sm">
         <div className="shell-settings">
           <div className="shell-settings__row">

@@ -4,7 +4,18 @@ import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { slugify, type InputKind, type LabSpec, type LabTopic } from './spec';
 import { FEATURED_LABS } from './featured';
-import { cachedLab, fetchAllLabs, publishLab, starLab, CommunityError, type ServerLab } from './community';
+import {
+  cachedLab,
+  deleteLab as deleteServerLab,
+  fetchAllLabs,
+  fetchSharedStars,
+  publishLab,
+  reportLab,
+  sharedStarKey,
+  starLab,
+  CommunityError,
+  type ServerLab,
+} from './community';
 
 export type Role = 'explorer' | 'creator';
 
@@ -36,8 +47,14 @@ interface CreatorState {
   /** Community labs from the server (not saved on the device). */
   server: ServerLab[];
   serverStatus: 'idle' | 'loading' | 'ready' | 'offline';
-  /** Load the shared community labs. */
+  /** Shared star counts for featured and starter labs, by star key (featured:<id>, starter:<id>). */
+  shared: Record<string, number>;
+  /** Load the shared community labs and the shared star counts. */
   loadServer: () => Promise<void>;
+  /** Take one of my shared labs out of the community. It stays saved on this device. */
+  deleteShared: (id: string) => Promise<{ ok: true } | { ok: false; message: string }>;
+  /** Flag a shared lab for review. */
+  reportShared: (id: string) => Promise<boolean>;
   /** Publish one of my saved labs to the shared community. The lab stays saved here either way. */
   publishShared: (id: string, author?: string) => Promise<{ ok: true; id: string } | { ok: false; message: string }>;
   /** Star or unstar any gallery item: shared labs on the server, the rest on this device. */
@@ -93,14 +110,46 @@ export const useCreatorStore = create<CreatorState>()(
       remote: {},
       server: [],
       serverStatus: 'idle',
+      shared: {},
       setRole: (role) => set({ role }),
       loadServer: async () => {
         if (get().serverStatus === 'loading') return;
         set({ serverStatus: 'loading' });
+        const [labs, stars] = await Promise.allSettled([fetchAllLabs(), fetchSharedStars()]);
+        if (stars.status === 'fulfilled') {
+          // Stars this device gave on another visit count as mine here too.
+          const votes = { ...get().votes };
+          for (const key of stars.value.starred) votes[key.startsWith('featured:') ? key.slice('featured:'.length) : key] = true;
+          set({ shared: stars.value.stars, votes });
+        }
+        if (labs.status === 'fulfilled') set({ server: labs.value, serverStatus: 'ready' });
+        else set({ serverStatus: 'offline' });
+      },
+      deleteShared: async (id) => {
         try {
-          set({ server: await fetchAllLabs(), serverStatus: 'ready' });
+          await deleteServerLab(id);
+        } catch (e) {
+          const why = e instanceof CommunityError && e.message ? e.message : 'The community cannot be reached right now.';
+          return { ok: false, message: why };
+        }
+        set((st) => {
+          const local = Object.keys(st.remote).filter((k) => st.remote[k] === id);
+          const remote = { ...st.remote };
+          for (const k of local) delete remote[k];
+          return {
+            server: st.server.filter((l) => l.id !== id),
+            remote,
+            published: st.published.filter((p) => !local.includes(p.spec.id)),
+          };
+        });
+        return { ok: true };
+      },
+      reportShared: async (id) => {
+        try {
+          await reportLab(id);
+          return true;
         } catch {
-          set({ serverStatus: 'offline' });
+          return false;
         }
       },
       publishShared: async (id, author) => {
@@ -125,16 +174,38 @@ export const useCreatorStore = create<CreatorState>()(
         const s = get();
         const shared = s.server.find((l) => l.id === id);
         s.toggleVote(id);
-        if (!shared) return;
         const on = !!get().votes[id];
-        const setStars = (stars: number) => set((st) => ({ server: st.server.map((l) => (l.id === id ? { ...l, stars } : l)) }));
-        setStars(Math.max(0, shared.stars + (on ? 1 : -1)));
+        if (shared) {
+          const setStars = (stars: number) => set((st) => ({ server: st.server.map((l) => (l.id === id ? { ...l, stars } : l)) }));
+          setStars(Math.max(0, shared.stars + (on ? 1 : -1)));
+          try {
+            setStars(await starLab(id, on));
+          } catch {
+            // Put the star back the way it was.
+            get().toggleVote(id);
+            setStars(shared.stars);
+          }
+          return;
+        }
+        // Featured and starter labs keep one shared count too; my own unshared labs count on this device only.
+        const key = sharedKeyFor(id, s);
+        if (!key) return;
+        const before = s.shared[key];
+        const setShared = (n: number | undefined) =>
+          set((st) => {
+            const next = { ...st.shared };
+            if (n === undefined) delete next[key];
+            else next[key] = n;
+            return { shared: next };
+          });
+        if (before !== undefined) setShared(Math.max(0, before + (on ? 1 : -1)));
         try {
-          setStars(await starLab(id, on));
+          setShared(await starLab(key, on));
         } catch {
-          // Put the star back the way it was.
+          // Offline from the start: the star stays on this device. Otherwise put it back the way it was.
+          if (before === undefined) return;
           get().toggleVote(id);
-          setStars(shared.stars);
+          setShared(before);
         }
       },
       saveLab: (spec, sources, remixOf) => {
@@ -187,6 +258,13 @@ export const useCreatorStore = create<CreatorState>()(
   ),
 );
 
+/** The shared star key for a featured or starter gallery item, or null for labs only on this device. */
+export function sharedKeyFor(id: string, s: Pick<CreatorState, 'published'> = useCreatorStore.getState()): string | null {
+  if (id.startsWith('starter:')) return sharedStarKey('starter', id);
+  if (s.published.some((p) => p.spec.id === id)) return null;
+  return FEATURED_LABS.some((l) => l.id === id) ? sharedStarKey('featured', id) : null;
+}
+
 /** A lab by id: mine first, then published, then the examples, then shared labs already loaded. */
 export function findLab(id: string | undefined, s: Pick<CreatorState, 'mine' | 'published'> = useCreatorStore.getState()): SavedLab | null {
   if (!id) return null;
@@ -214,6 +292,8 @@ export interface CommunityLab {
   /** Published to the community (not a featured lab). */
   community: boolean;
   author?: string;
+  /** Id of the lab this one was remixed from. */
+  remixOf?: string;
 }
 
 export interface StarterItem {
@@ -237,10 +317,11 @@ export type CommunitySort = 'votes' | 'newest';
  * starter items given. Shared labs show the shared star count; the rest count this device's star.
  */
 export function communityItems(
-  s: Pick<CreatorState, 'published' | 'votes'> & Partial<Pick<CreatorState, 'server' | 'remote'>>,
+  s: Pick<CreatorState, 'published' | 'votes'> & Partial<Pick<CreatorState, 'server' | 'remote' | 'shared'>>,
   starters: Omit<StarterItem, 'kind' | 'votes' | 'voted' | 'publishedAt'>[] = [],
 ): CommunityItem[] {
   const vote = (id: string) => (s.votes[id] ? 1 : 0);
+  const sharedCount = s.shared ?? {};
   const remote = s.remote ?? {};
   const myServerIds = new Set(Object.values(remote));
   const server = s.server ?? [];
@@ -248,18 +329,23 @@ export function communityItems(
   const shared: CommunityLab[] = server.map((l) => ({
     kind: 'lab', id: l.id, title: l.spec.title, summary: l.spec.summary, topic: l.spec.topic, spec: l.spec, sensor: l.spec.input.kind,
     publishedAt: l.createdAt, votes: l.stars, voted: !!s.votes[l.id], mine: myServerIds.has(l.id), community: true, ...(l.author ? { author: l.author } : {}),
+    ...(l.remixOf ? { remixOf: l.remixOf } : {}),
   }));
   const pub: CommunityLab[] = s.published
     .filter((p) => !onServer.has(remote[p.spec.id] ?? ''))
     .map((p) => ({
       kind: 'lab', id: p.spec.id, title: p.spec.title, summary: p.spec.summary, topic: p.spec.topic, spec: p.spec, sensor: p.spec.input.kind,
       publishedAt: p.publishedAt, votes: vote(p.spec.id), voted: !!s.votes[p.spec.id], mine: true, community: true,
+      ...(p.remixOf ? { remixOf: p.remixOf } : {}),
     }));
   const seen = new Set([...shared, ...pub].map((p) => p.id));
   const ex: CommunityLab[] = FEATURED_LABS.filter((l) => !seen.has(l.id)).map((l) => ({
-    kind: 'lab', id: l.id, title: l.title, summary: l.summary, topic: l.topic, spec: l, sensor: l.input.kind, publishedAt: 0, votes: vote(l.id), voted: !!s.votes[l.id], mine: false, community: false,
+    kind: 'lab', id: l.id, title: l.title, summary: l.summary, topic: l.topic, spec: l, sensor: l.input.kind, publishedAt: 0,
+    votes: sharedCount[sharedStarKey('featured', l.id)] ?? vote(l.id), voted: !!s.votes[l.id], mine: false, community: false,
   }));
-  const st: StarterItem[] = starters.map((x) => ({ ...x, kind: 'starter', publishedAt: 0, votes: vote(x.id), voted: !!s.votes[x.id] }));
+  const st: StarterItem[] = starters.map((x) => ({
+    ...x, kind: 'starter', publishedAt: 0, votes: sharedCount[sharedStarKey('starter', x.id)] ?? vote(x.id), voted: !!s.votes[x.id],
+  }));
   return [...shared, ...pub, ...ex, ...st];
 }
 

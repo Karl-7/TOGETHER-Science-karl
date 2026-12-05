@@ -1,48 +1,53 @@
 // Every lab anyone can play: published labs, featured labs and the starter course pack.
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Plus } from 'lucide-react';
+import { ArrowRight, Plus, Star } from 'lucide-react';
+import { ButtonLink } from '../design';
 import { COURSES, EXPERIENCES } from '../experiences/registry';
 import { LabGallery, TOPIC_LABEL } from './LabGallery';
-import { useCreatorStore, type SavedLab } from './store';
-import './creator.css';
+import { LabPreview } from './engine/LabCanvas';
+import { communityItems, sortItems, useCreatorStore, type CommunityLab, type SavedLab } from './store';
+import './gallery.css';
 
 export default function CommunityPage() {
   const role = useCreatorStore((s) => s.role);
   const mine = useCreatorStore((s) => s.mine);
 
   return (
-    <main className="cm">
-      <header className="cm-head">
-        <div>
-          <h1 className="cm-title">Labs</h1>
-          <p className="cm-lead">Explore science hands-on with the kit, a phone or touch.</p>
+    <main className="lb-page">
+      <header className="lb-head">
+        <div className="lb-head__text">
+          <h1 className="lb-head__title">Labs</h1>
+          <p className="lb-head__lead">Hands-on science with the kit, a phone or touch.</p>
+          {role === 'creator' ? (
+            <ButtonLink to="/create" variant="primary" icon={<Plus size={16} strokeWidth={1.75} />}>
+              New lab
+            </ButtonLink>
+          ) : (
+            <ButtonLink to="/create" variant="secondary">
+              Become a Creator
+            </ButtonLink>
+          )}
         </div>
-        {role === 'creator' ? (
-          <Link to="/create" className="cr-btn cr-btn--primary">
-            <Plus size={18} aria-hidden="true" />
-            New lab
-          </Link>
-        ) : (
-          <Link to="/create" className="cr-btn cr-btn--secondary">
-            Become a Creator
-          </Link>
-        )}
+        <Spotlight />
       </header>
 
       {role === 'creator' && mine.length > 0 && <MyLabs labs={mine} />}
 
       <LabGallery />
 
-      <section className="cm-courses" aria-labelledby="courses-title">
-        <h2 id="courses-title">Starter course pack</h2>
-        <ul className="cm-course-list">
+      <section className="lb-section" aria-labelledby="courses-title">
+        <h2 id="courses-title" className="lb-eyebrow">
+          Starter pack
+        </h2>
+        <ul className="lb-links">
           {COURSES.map((c) => (
             <li key={c.id}>
-              <Link to={`/course/${c.id}`} className="cm-course" style={{ ['--ac' as string]: c.accent }}>
-                <span className="cm-course__dot" aria-hidden="true" />
-                <span className="cm-course__name">{c.title}</span>
-                <span className="cm-course__count">{EXPERIENCES.filter((e) => e.course === c.id).length} labs</span>
-                <ArrowRight size={18} aria-hidden="true" />
+              <Link to={`/course/${c.id}`} className="lb-link" style={{ ['--ac' as string]: c.accent }}>
+                <span className="lb-link__dot" aria-hidden="true" />
+                <span className="lb-link__name">{c.title}</span>
+                <span className="lb-link__meta tnum">{EXPERIENCES.filter((e) => e.course === c.id).length} labs</span>
+                <ArrowRight className="lb-link__arrow" size={16} strokeWidth={1.75} aria-hidden="true" />
               </Link>
             </li>
           ))}
@@ -52,16 +57,51 @@ export default function CommunityPage() {
   );
 }
 
+/** The most starred lab, running live beside the page title. */
+function Spotlight() {
+  const published = useCreatorStore((s) => s.published);
+  const votes = useCreatorStore((s) => s.votes);
+  const server = useCreatorStore((s) => s.server);
+  const remote = useCreatorStore((s) => s.remote);
+  const top = useMemo(
+    () => sortItems(communityItems({ published, votes, server, remote }), 'votes').find((i): i is CommunityLab => i.kind === 'lab'),
+    [published, votes, server, remote],
+  );
+  if (!top) return null;
+  const href = `/lab/${encodeURIComponent(top.id)}`;
+  return (
+    <figure className="lb-spot">
+      <Link to={href} className="lb-spot__media" tabIndex={-1} aria-hidden="true">
+        <LabPreview spec={top.spec} />
+      </Link>
+      <figcaption className="lb-spot__cap">
+        <Link to={href} className="lb-spot__title">
+          {top.title}
+        </Link>
+        {top.votes > 0 && (
+          <span className="lb-spot__stars tnum" aria-label={`${top.votes} ${top.votes === 1 ? 'star' : 'stars'}`}>
+            <Star size={14} strokeWidth={1.75} aria-hidden="true" />
+            {top.votes}
+          </span>
+        )}
+      </figcaption>
+    </figure>
+  );
+}
+
 function MyLabs({ labs }: { labs: SavedLab[] }) {
   return (
-    <section className="cm-mine" aria-labelledby="mine-title">
-      <h2 id="mine-title">My labs</h2>
-      <ul className="cm-mine__list">
+    <section className="lb-section lb-section--mine" aria-labelledby="mine-title">
+      <h2 id="mine-title" className="lb-eyebrow">
+        My labs
+      </h2>
+      <ul className="lb-links">
         {labs.map((l) => (
           <li key={l.spec.id}>
-            <Link to={`/lab/${encodeURIComponent(l.spec.id)}`} className="cm-mine__item">
-              <span className="cm-mine__title">{l.spec.title}</span>
-              <span className="cm-mine__meta">{TOPIC_LABEL[l.spec.topic]}</span>
+            <Link to={`/lab/${encodeURIComponent(l.spec.id)}`} className="lb-link">
+              <span className="lb-link__name">{l.spec.title}</span>
+              <span className="lb-link__meta">{TOPIC_LABEL[l.spec.topic]}</span>
+              <ArrowRight className="lb-link__arrow" size={16} strokeWidth={1.75} aria-hidden="true" />
             </Link>
           </li>
         ))}

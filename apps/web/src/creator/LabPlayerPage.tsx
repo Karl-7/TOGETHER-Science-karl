@@ -2,10 +2,10 @@
 // that carries the lab.
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, Hand, Info, Link2 } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Hand, Info, Link2, Star } from 'lucide-react';
 import { usePhoneTap } from '../props/phoneNeeds';
 import { phoneLikely } from '../player/phoneLikely';
-import { Sheet } from '../design';
+import { ButtonLink, Sheet } from '../design';
 import { LabCanvas } from './engine/LabCanvas';
 import { AskBar } from './AskBar';
 import { CreatorPitch } from './CreatorPitch';
@@ -16,7 +16,9 @@ import { findLab, useCreatorStore, type LabSource } from './store';
 import { fetchLab } from './community';
 import { useConversation } from './useConversation';
 import { FailureNote } from './FailureNote';
+import { Count, LabMenu, useRemixTitle, type MenuExtra } from './LabGallery';
 import './creator.css';
+import './gallery.css';
 
 type Loaded = { spec: LabSpec; sources: LabSource[] } | 'loading' | 'missing';
 
@@ -25,13 +27,21 @@ export default function LabPlayerPage() {
   const { hash } = useLocation();
   const mine = useCreatorStore((s) => s.mine);
   const published = useCreatorStore((s) => s.published);
-  const [loaded, setLoaded] = useState<Loaded>('loading');
-  const [key, setKey] = useState('');
+  // A lab already on this device opens on the first frame, so the transition from the list lands on it.
+  const [first] = useState(() => (labFromHash(hash) ? null : findLab(labId, { mine, published })));
+  const [loaded, setLoaded] = useState<Loaded>(first ? { spec: first.spec, sources: first.sources } : 'loading');
+  const [key, setKey] = useState(first ? `id:${labId}` : '');
   /** Ids this page navigated to itself (after a remix), so the open lab is not reloaded. */
   const own = useRef(new Set<string>());
+  const opened = useRef(first ? labId : undefined);
 
   useEffect(() => {
     if (labId && own.current.has(labId)) return;
+    if (opened.current !== undefined && opened.current === labId && !labFromHash(hash)) {
+      opened.current = undefined;
+      return;
+    }
+    opened.current = undefined;
     let alive = true;
     const packed = labFromHash(hash);
     if (packed) {
@@ -64,16 +74,25 @@ export default function LabPlayerPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [labId, hash]);
 
-  if (loaded === 'loading') return <main className="lp lp--empty" aria-busy="true" />;
+  if (loaded === 'loading') {
+    return (
+      <main className="lv lv--loading" aria-busy="true">
+        <span className="visually-hidden">Opening lab</span>
+        <div className="lv-skeleton" aria-hidden="true">
+          <span className="lv-skeleton__bar" />
+          <span className="lv-skeleton__dock" />
+        </div>
+      </main>
+    );
+  }
   if (loaded === 'missing') {
     return (
-      <main className="lp lp--empty">
-        <div className="lp-missing">
-          <h1>Lab not found</h1>
-          <p>Open it from its share link.</p>
-          <Link className="cr-btn cr-btn--primary" to="/community">
-            Community labs
-          </Link>
+      <main className="lv lv--empty">
+        <div className="lv-missing">
+          <h1 className="lv-missing__title">Lab not found</h1>
+          <ButtonLink to="/community" variant="primary">
+            Browse labs
+          </ButtonLink>
         </div>
       </main>
     );
@@ -83,6 +102,8 @@ export default function LabPlayerPage() {
 
 function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources: LabSource[] }; onOwnNavigate: (id: string) => void }) {
   const navigate = useNavigate();
+  const { labId } = useParams();
+  const { hash } = useLocation();
   const role = useCreatorStore((s) => s.role);
   const isMine = useCreatorStore((s) => s.mine.some((l) => l.spec.id === initial.spec.id));
   const conv = useConversation(initial);
@@ -91,6 +112,24 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
   const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
   const ownId = useRef<string | null>(isMine ? initial.spec.id : null);
   const spec = conv.shown ?? initial.spec;
+
+  // Stars: a lab opened by id can be starred; shared labs keep the shared count.
+  const starId = labFromHash(hash) ? undefined : labId;
+  const voted = useCreatorStore((s) => !!(starId && s.votes[starId]));
+  const shared = useCreatorStore((s) => (starId ? s.server.find((l) => l.id === starId)?.stars : undefined));
+  const stars = shared ?? (voted ? 1 : 0);
+  const star = useCreatorStore((s) => s.star);
+  const [pop, setPop] = useState(0);
+  const onServer = useCreatorStore((s) => !!starId && s.server.some((l) => l.id === starId));
+  const remixOf = useCreatorStore((s) =>
+    starId ? (s.server.find((l) => l.id === starId)?.remixOf ?? s.mine.find((l) => l.spec.id === starId)?.remixOf) : undefined,
+  );
+  const remixed = useRemixTitle(remixOf);
+  const remix = useCreatorStore((s) => s.remix);
+  useEffect(() => {
+    const s = useCreatorStore.getState();
+    if (s.serverStatus === 'idle') void s.loadServer();
+  }, []);
 
   // Every finished change is kept: on my own lab it updates the lab, on any other lab it becomes my remix.
   const lastSaved = useRef(conv.spec);
@@ -134,34 +173,85 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
     window.setTimeout(() => setCopied('idle'), 2200);
   };
 
-  return (
-    <main className="lp">
-      <header className="lp-bar">
-        <Link to="/community" className="lp-round" aria-label="Back to community labs">
-          <ArrowLeft size={22} aria-hidden="true" />
-        </Link>
-        <div className="lp-title">
-          <h1>{spec.title || 'Untitled lab'}</h1>
-        </div>
-        <div className="lp-tools">
-          <PhoneTap />
-          {(spec.why || spec.facts.length > 0) && (
-            <button type="button" className="lp-round" aria-label="Why" title="Why" onClick={() => setWhy(true)}>
-              <Info size={22} aria-hidden="true" />
-            </button>
-          )}
-          <button type="button" className="cr-btn cr-btn--secondary lp-share" onClick={() => void share()}>
-            {copied === 'copied' ? <Check size={18} aria-hidden="true" /> : <Link2 size={18} aria-hidden="true" />}
-            <span>{copied === 'copied' ? 'Link copied' : copied === 'failed' ? 'Copy failed' : 'Share'}</span>
-          </button>
-        </div>
-      </header>
+  const title = spec.title || 'Untitled lab';
+  const hasWhy = !!spec.why || spec.facts.length > 0;
+  const canRemix = role === 'creator' && !ownId.current;
+  const doRemix = () => {
+    const id = remix(conv.spec ?? initial.spec, conv.sources);
+    navigate(`/lab/${encodeURIComponent(id)}`);
+  };
+  // On phones Why and Remix move into the More menu so the title keeps its room.
+  const extras: MenuExtra[] = [
+    ...(hasWhy ? [{ label: 'Why', icon: <Info size={16} strokeWidth={1.75} aria-hidden="true" />, onSelect: () => setWhy(true) }] : []),
+    ...(canRemix ? [{ label: 'Remix', icon: <Copy size={16} strokeWidth={1.75} aria-hidden="true" />, onSelect: doRemix }] : []),
+  ];
 
-      <div className="lp-stage" data-building={conv.busy || undefined}>
-        <LabCanvas spec={spec} />
+  return (
+    <main className="lv">
+      <div className="lv-stage" data-building={conv.busy || undefined}>
+        <LabCanvas spec={spec} className="lv-lab" />
+        <header className="lv-bar">
+          <div className="lv-group lv-group--start">
+            <Link to="/community" className="lv-btn" aria-label="Back to labs">
+              <ArrowLeft size={18} strokeWidth={1.75} aria-hidden="true" />
+            </Link>
+            <div className="lv-titles">
+              <h1 className="lv-title" title={title}>
+                {title}
+              </h1>
+              {remixed && <p className="lv-sub">Remix of {remixed}</p>}
+            </div>
+          </div>
+          <div className="lv-group">
+            <PhoneTap />
+            {hasWhy && (
+              <button type="button" className="lv-btn lv-wide" aria-label="Why" title="Why" onClick={() => setWhy(true)}>
+                <Info size={18} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            )}
+            {starId && (
+              <button
+                type="button"
+                className="lv-btn lv-btn--count lv-star lb-star"
+                aria-pressed={voted}
+                aria-label={`${voted ? 'Unstar' : 'Star'} ${title}`}
+                data-pop={pop > 0 || undefined}
+                onClick={() => {
+                  if (!voted) setPop((n) => n + 1);
+                  void star(starId);
+                }}
+              >
+                <span key={pop} className="lb-star__icon" aria-hidden="true">
+                  <Star size={18} strokeWidth={1.75} fill={voted ? 'currentColor' : 'none'} />
+                </span>
+                {stars > 0 && (
+                  <span aria-hidden="true">
+                    <Count value={stars} />
+                  </span>
+                )}
+              </button>
+            )}
+            {canRemix && (
+              <button type="button" className="lv-btn lv-wide" aria-label="Remix" title="Remix" onClick={doRemix}>
+                <Copy size={18} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            )}
+            {(onServer || extras.length > 0) && (
+              <span className={onServer ? undefined : 'lv-narrow'}>
+                <LabMenu id={onServer ? starId : undefined} title={title} className="lv-btn" extra={extras} onDeleted={() => navigate('/community')} />
+              </span>
+            )}
+            <button type="button" className="lv-btn lv-btn--label" onClick={() => void share()}>
+              {copied === 'copied' ? <Check size={18} strokeWidth={1.75} aria-hidden="true" /> : <Link2 size={18} strokeWidth={1.75} aria-hidden="true" />}
+              <span className="lv-btn__text" aria-live="polite">
+                {copied === 'copied' ? 'Copied' : copied === 'failed' ? 'Copy failed' : 'Share'}
+              </span>
+            </button>
+          </div>
+        </header>
       </div>
 
-      <div className="lp-dock">
+      <div className="lv-dock">
         {conv.failure && <FailureNote failure={conv.failure} onDismiss={conv.dismiss} />}
         <AskBar
           onAsk={ask}
@@ -187,9 +277,9 @@ function PhoneTap() {
   const tap = usePhoneTap();
   if (!tap.visible || !phoneLikely()) return null;
   return (
-    <button type="button" className="cr-btn cr-btn--secondary" onClick={() => void tap.request()}>
-      <Hand size={18} aria-hidden="true" />
-      Use phone
+    <button type="button" className="lv-btn lv-btn--label lv-btn--tap" onClick={() => void tap.request()}>
+      <Hand size={18} strokeWidth={1.75} aria-hidden="true" />
+      <span>Use phone</span>
     </button>
   );
 }

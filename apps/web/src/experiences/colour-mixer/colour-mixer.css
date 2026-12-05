@@ -168,3 +168,31 @@
     font-size: 1.05rem;
   }
 }
+@media (max-height: 560px) {
+  /* A phone turned sideways: fit the stage it is given, with smaller dials so the lights keep room. */
+  .cm-stage {
+    min-height: 0;
+  }
+  .cm-top {
+    top: calc(env(safe-area-inset-top, 0px) + 10px);
+    gap: 12px;
+    padding: 6px 14px 6px 6px;
+  }
+  .cm-disc {
+    width: 30px;
+    height: 30px;
+  }
+  .cm-v {
+    font-size: 1rem;
+  }
+  .cm-dials {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
+  }
+  .cm-dial {
+    gap: 3px;
+  }
+  .cm-knob {
+    width: clamp(64px, 19vh, 92px);
+    height: clamp(64px, 19vh, 92px);
+  }
+}

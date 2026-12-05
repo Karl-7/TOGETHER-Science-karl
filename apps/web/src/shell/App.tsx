@@ -44,5 +44,12 @@ function Page({ children }: { children: ReactNode }) {
 
 function Loading() {
   const t = useT(shellMessages);
-  return <div className="shell-loading" aria-busy="true" aria-label={t('frame.loading')} />;
+  return (
+    <div className="shell-loading" role="status" aria-busy="true" aria-label={t('frame.loading')}>
+      <span className="skeleton skeleton--text shell-loading__eyebrow" />
+      <span className="skeleton skeleton--title" />
+      <span className="skeleton skeleton--text shell-loading__line" />
+      <span className="skeleton skeleton--media shell-loading__media" />
+    </div>
+  );
 }

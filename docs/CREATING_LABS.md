@@ -54,26 +54,41 @@ Environment variables (server side only, never commit them): `ANTHROPIC_API_KEY`
 
 **Publish** in the creator sends the saved lab to the shared community gallery, so every device sees it and can star it. The lab also stays saved on the device that made it; if publishing fails (offline, rate limit, server off) the creator says so plainly and nothing is lost. Committed files in `labs/` are separate: they ship with the app as **Featured** and need no publishing.
 
-Endpoints (implementation in `packages/community/src`, served by `api/labs.ts`, `api/labs/star.ts` and locally by `scripts/api-dev.mjs`):
+Publishing answers with an owner token. The app keeps it in localStorage, and it is the only way to edit or delete that lab later, so a lab can be changed from the device that published it. The server stores only a SHA-256 hash of the token. A lab that started as a copy of another one can name it in `remixOf`, and lists show that link.
+
+Endpoints (implementation in `packages/community/src`, served by `api/labs.ts`, `api/labs/star.ts`, `api/labs/report.ts` and locally by `scripts/api-dev.mjs`):
 
 | Request | Answer |
 |---|---|
-| `GET /api/labs?sort=stars\|new&q=&topic=&cursor=` | `{labs: [{id, spec, author, stars, createdAt}], next}`. 24 per page; pass `next` back as `cursor`; `next` is `null` on the last page. `q` searches title, summary, topic and author; `topic` is a LabSpec topic. |
+| `GET /api/labs?sort=stars\|new&q=&topic=&cursor=` | `{labs: [{id, spec, author, stars, createdAt, remixOf?, updatedAt?}], next}`. 24 per page; pass `next` back as `cursor`; `next` is `null` on the last page. `q` searches title, summary, topic and author; `topic` is a LabSpec topic. |
 | `GET /api/labs?id=<id>` | One lab, or 404. `/lab/<id>` in the app opens it on any device. |
 | `GET /api/labs?health=1` | `{store: "redis"\|"memory", available}`. |
-| `POST /api/labs` `{spec, author?}` | `201 {id}`. The spec must pass `validateLabSpec`; the server gives it a new id (title slug plus a short random suffix). Body at most 60 KB. |
-| `POST /api/labs/star` `{id, on}` with header `x-device: <token>` | `{id, stars, on}`. Each device token counts once per lab; the app keeps a random token in localStorage. |
+| `POST /api/labs` `{spec, author?, remixOf?}` | `201 {id, token, remixOf?}`. The spec must pass `validateLabSpec`; the server gives it a new id (title slug plus a short random suffix). `remixOf` is a community lab id or a featured lab id (`featured:<id>` also works); it is kept only when that lab exists. Body at most 60 KB. |
+| `PUT /api/labs?id=<id>` `{spec, author?}` with header `x-owner-token: <token>` | `{id, updatedAt}`. Replaces the spec (validated like a publish) and, when given, the author. The id, stars, creation time and `remixOf` stay. 401 without a token, 403 with the wrong one. |
+| `DELETE /api/labs?id=<id>` with header `x-owner-token: <token>` | `{id, deleted: true}`. Removes the lab with its stars and reports. |
+| `POST /api/labs/star` `{id, on}` with header `x-device: <token>` | `{id, stars, on}`. Each device token counts once per lab; the app keeps a random token in localStorage. `id` can also be `featured:<lab id>` (a file in `labs/` or a reference example) or `starter:<experience id>` (a starter-pack experience), so those counts are shared by every device too. |
+| `GET /api/labs/star` with optional header `x-device: <token>` | `{stars: {"featured:<id>": n, "starter:<id>": n}, starred: [...]}`: the shared count of every featured lab and starter-pack experience, and the ones this device starred. |
+| `POST /api/labs/report` `{id}` with header `x-device: <token>` | `{id, reported: true}`. Each device counts once per lab. At `COMMUNITY_HIDE_AT` reports the lab leaves the lists and `?id=` answers 404; its author can still delete it. |
 
 ```bash
 curl -X POST http://localhost:5190/api/labs -H 'content-type: application/json' \
   -d "{\"spec\": $(cat labs/pendulum-length-and-period.json), \"author\": \"Ada\"}"
 curl -X POST http://localhost:5190/api/labs/star -H 'content-type: application/json' \
   -H 'x-device: 0b7c1f2e-demo-device' -d '{"id":"<id from above>","on":true}'
+curl -X DELETE 'http://localhost:5190/api/labs?id=<id from above>' -H 'x-owner-token: <token from above>'
+curl -X POST http://localhost:5190/api/labs/star -H 'content-type: application/json' \
+  -H 'x-device: 0b7c1f2e-demo-device' -d '{"id":"starter:magnets","on":true}'
 ```
 
-Storage: with `KV_REST_API_URL` and `KV_REST_API_TOKEN` (Vercel KV / Upstash Redis integration; `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` also work) labs live in Redis: a hash per lab, sorted sets for "new" and "stars", and a set per lab of the devices that starred it. Without them the server keeps labs in memory, which is right for local development and tests but forgets everything on restart; `?health=1` reports which one is active.
+The server knows which featured labs and starter-pack experiences exist from `packages/community/src/catalog.generated.json`. After adding a file to `labs/` or a new experience, run `node packages/community/scripts/sync-catalog.mjs`; the community tests fail while the file is out of date.
 
-Limits and switches: `COMMUNITY_PUBLISH_PER_HOUR` (publishes per IP per hour, default 10), `COMMUNITY_STARS_PER_MIN` (stars per IP per minute, default 60), `COMMUNITY_MAX_LABS` (total, default 5000), `COMMUNITY_ALLOWED_ORIGINS` (extra origins allowed to POST), `COMMUNITY_OFF=1` (kill switch: reads and writes answer 503). Writes from other sites are refused, as for `/api/create-lab`.
+The web client in `apps/web/src/creator/community.ts` wraps all of this: `publishLab`, `updateLab`, `deleteLab`, `canEditLab`, `starLab` with `sharedStarKey`, `fetchSharedStars` and `reportLab`.
+
+Content checks: every string in a published or edited lab is stripped of control, zero-width and text-direction characters; the title is capped at 80 characters, the summary at 220 and the author at 40. `COMMUNITY_DENYLIST` (comma-separated words or phrases, matched as whole words, case and accents ignored) refuses a lab whose visible text contains one of them with `422 rejected-content`. Code that serves the handlers can add its own check through the `filter` option of `communityHttpHandler`.
+
+Storage: with `KV_REST_API_URL` and `KV_REST_API_TOKEN` (Vercel KV / Upstash Redis integration; `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` also work) labs live in Redis: a hash per lab, sorted sets for "new" and "stars", a set per lab of the devices that starred it and of the devices that reported it, and a hash of shared star counts for featured labs and the starter pack with a set of devices per key. Without them the server keeps labs in memory, which is right for local development and tests but forgets everything on restart; `?health=1` reports which one is active.
+
+Limits and switches: `COMMUNITY_PUBLISH_PER_HOUR` (publishes per IP per hour, default 10), `COMMUNITY_EDITS_PER_HOUR` (edits and deletes per IP per hour, default 30), `COMMUNITY_STARS_PER_MIN` (stars per IP per minute, default 60), `COMMUNITY_REPORTS_PER_HOUR` (reports per IP per hour, default 20), `COMMUNITY_HIDE_AT` (reports that hide a lab, default 3), `COMMUNITY_MAX_LABS` (total, default 5000), `COMMUNITY_DENYLIST`, `COMMUNITY_ALLOWED_ORIGINS` (extra origins allowed to write), `COMMUNITY_OFF=1` (kill switch: reads and writes answer 503). Writes from other sites are refused, as for `/api/create-lab`.
 
 ## LabSpec reference
 

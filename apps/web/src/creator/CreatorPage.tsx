@@ -1,8 +1,10 @@
 // Build a lab by describing it, then shape it by asking for changes. Creators only; others see the plan.
-import { useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ExternalLink, Info, Link2, Undo2 } from 'lucide-react';
-import { Sheet } from '../design';
+import {
+  ArrowUpRight, Check, ExternalLink, Info, Link2, MoreHorizontal, SlidersHorizontal, Undo2, X,
+} from 'lucide-react';
+import { Button, IconButton, Sheet, useCompact } from '../design';
 import { LabCanvas, LabPreview } from './engine/LabCanvas';
 import { AskBar } from './AskBar';
 import { CreatorPitch } from './CreatorPitch';
@@ -12,15 +14,19 @@ import { WhyPanel } from './WhyPanel';
 import { validateLabSpec, type LabControl, type LabReadout, type LabSpec } from './spec';
 import { useCreatorStore, type LabSource } from './store';
 import { FEATURED_LABS } from './featured';
-import { useConversation } from './useConversation';
+import { useConversation, type Turn } from './useConversation';
 import { shareUrl } from './share';
+import { StageFx, TypedText } from './StageFx';
 import './creator.css';
 
 export const EXAMPLE_PROMPTS = [
   'The magnetic field between two magnets',
   'A louder sound makes a bigger wave',
   'Planets orbit faster closer to the sun',
+  'A longer pendulum swings more slowly',
 ];
+
+const PITCH_LAB = FEATURED_LABS.find((l) => l.id === 'standing-wave-on-a-string') ?? FEATURED_LABS[0];
 
 export default function CreatorPage() {
   const role = useCreatorStore((s) => s.role);
@@ -28,55 +34,126 @@ export default function CreatorPage() {
     return (
       <main className="cr cr--pitch">
         <CreatorPitch />
+        {PITCH_LAB && (
+          <div className="cr-pitch-media" aria-hidden="true">
+            <LabPreview spec={PITCH_LAB} />
+          </div>
+        )}
       </main>
     );
   }
   return <Studio />;
 }
 
+/** Fit the studio between the app's top bar and the phone tab bar, whatever height they end up. */
+function useFitToViewport() {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof window === 'undefined') return;
+    const measure = () => {
+      const bar = document.querySelector<HTMLElement>('.topbar');
+      const nav = document.querySelector<HTMLElement>('.bottomnav');
+      const navH = nav && getComputedStyle(nav).display !== 'none' ? nav.offsetHeight : 0;
+      if (bar) el.style.setProperty('--cr-top', `${bar.offsetHeight}px`);
+      el.style.setProperty('--cr-bottom', `${navH}px`);
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    const bar = document.querySelector('.topbar');
+    const nav = document.querySelector('.bottomnav');
+    if (ro && bar) ro.observe(bar);
+    if (ro && nav) ro.observe(nav);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
+  return ref;
+}
+
 export function Studio() {
   const conv = useConversation();
+  const compact = useCompact();
+  const ref = useFitToViewport();
+  const stage = useRef<HTMLDivElement>(null);
   const [why, setWhy] = useState(false);
   const [details, setDetails] = useState(false);
   const shown = conv.shown;
+  const empty = !conv.spec && !conv.busy && !shown;
   const pick = (s: LabSpec) => conv.setSpec(s, [], { undoable: false });
   const edit = (s: LabSpec) => conv.setSpec(s, undefined, { undoable: false });
 
+  // A finished build settles into place.
+  const [settle, setSettle] = useState(0);
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    if (wasBusy.current && !conv.busy && conv.spec && !conv.failure) setSettle((n) => n + 1);
+    wasBusy.current = conv.busy;
+  }, [conv.busy, conv.spec, conv.failure]);
+  useEffect(() => {
+    if (!settle) return;
+    const t = window.setTimeout(() => setSettle(0), 1100);
+    return () => window.clearTimeout(t);
+  }, [settle]);
+
   return (
-    <main className="cr cr--studio">
-      {conv.spec && (
-        <StudioBar
-          spec={conv.spec}
-          sources={conv.sources}
-          busy={conv.busy}
-          canUndo={conv.canUndo}
-          onUndo={conv.undo}
-          onWhy={conv.spec.why || conv.spec.facts.length > 0 ? () => setWhy(true) : undefined}
-          onDetails={() => setDetails(true)}
-          onIdChange={(id) => edit({ ...conv.spec!, id })}
-        />
-      )}
-      <div className="cr-stage" data-building={conv.busy || undefined}>
+    <main ref={ref} className="cr cr--studio" data-empty={empty || undefined}>
+      <StudioBar
+        spec={conv.spec}
+        draftTitle={conv.draft?.title}
+        sources={conv.sources}
+        busy={conv.busy}
+        canUndo={conv.canUndo}
+        onUndo={conv.undo}
+        onWhy={conv.spec && (conv.spec.why || conv.spec.facts.length > 0) ? () => setWhy(true) : undefined}
+        onDetails={() => setDetails(true)}
+        onIdChange={(id) => edit({ ...conv.spec!, id })}
+      />
+      <div
+        ref={stage}
+        className="cr-stage"
+        data-building={conv.busy || undefined}
+        data-drawing={(conv.busy && !!shown) || undefined}
+        data-settle={settle ? settle % 2 : undefined}
+        data-idle={empty || undefined}
+      >
         {shown ? (
           // A half-written draft that cannot be drawn must not take the page down; the finished lab redraws.
           <Safe key={conv.busy ? 'draft' : `lab:${conv.spec?.id ?? ''}`} fallback={<div className="cr-skeleton" aria-hidden="true" />}>
             <LabCanvas spec={shown} />
           </Safe>
         ) : conv.busy ? (
-          <div className="cr-skeleton" aria-hidden="true">
-            <span className="cr-skeleton__glow" />
-          </div>
+          <div className="cr-skeleton" aria-hidden="true" />
         ) : (
-          <div className="cr-empty">
-            <h1 className="cr-empty__title">What do you want to explore?</h1>
+          <div className="cr-idle">
+            <div className="cr-idle__content">
+              <h1 className="cr-idle__title">What do you want to explore?</h1>
+              <ul className="cr-examples" aria-label="Examples">
+                {EXAMPLE_PROMPTS.map((p, i) => (
+                  <li key={p} style={{ animationDelay: `${120 + i * 60}ms` }}>
+                    <button type="button" className="cr-example" onClick={() => void conv.ask(p)}>
+                      <span>{p}</span>
+                      <ArrowUpRight size={16} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         )}
         {conv.busy && (
-          <div className="cr-buildline" role="status">
-            <span className="ask__line" aria-hidden="true" />
-            <span>{conv.status || 'Building'}</span>
-          </div>
+          <>
+            <StageFx objects={conv.draft?.scene?.objects} host={stage} />
+            <span className="cr-stage__sweep" aria-hidden="true" />
+            <p className="cr-status" role="status" data-centered={!shown || undefined}>
+              <span className="cr-spinner" aria-hidden="true" />
+              <TypedText text={conv.status || 'Building'} />
+            </p>
+          </>
         )}
+        <span className="cr-stage__progress" aria-hidden="true" />
       </div>
 
       <div className="cr-dock">
@@ -85,26 +162,17 @@ export function Studio() {
             {conv.failure.kind === 'unavailable' && !conv.spec && <ExamplePicker onPick={pick} />}
           </FailureNote>
         )}
+        <TurnLog turns={conv.turns} />
         <AskBar
-          size={conv.spec ? 'dock' : 'hero'}
+          size={empty ? 'hero' : 'dock'}
           onAsk={(t) => void conv.ask(t)}
           busy={conv.busy}
           status={conv.status}
+          showStatus={false}
           onCancel={conv.cancel}
-          placeholder={conv.spec ? 'Ask for a change' : 'Describe the lab you want to build'}
-          autoFocus={!conv.spec}
+          placeholder={conv.spec ? 'Ask for a change' : 'Describe a lab to build'}
+          autoFocus={!conv.spec && !compact}
         />
-        {!conv.spec && !conv.busy && (
-          <ul className="cr-chips" aria-label="Examples">
-            {EXAMPLE_PROMPTS.map((p) => (
-              <li key={p}>
-                <button type="button" className="cr-chip" onClick={() => void conv.ask(p)}>
-                  {p}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
       {conv.spec && (
         <>
@@ -118,7 +186,79 @@ export function Studio() {
   );
 }
 
+/** The latest request, with earlier ones folded away. */
+function TurnLog({ turns }: { turns: Turn[] }) {
+  const [open, setOpen] = useState(false);
+  const last = turns[turns.length - 1];
+  if (!last) return null;
+  const earlier = turns.slice(0, -1);
+  return (
+    <div className="cr-log">
+      {open && earlier.length > 0 && (
+        <ol className="cr-log__earlier" aria-label="Earlier requests">
+          {earlier.map((t) => (
+            <li key={t.id} className="cr-log__turn" data-state={t.state}>
+              <TurnIcon state={t.state} />
+              <span className="cr-log__text">{t.text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="cr-log__turn cr-log__turn--last" data-state={last.state}>
+        <TurnIcon state={last.state} />
+        <span className="cr-log__text">{last.text}</span>
+        {earlier.length > 0 && (
+          <button type="button" className="cr-log__toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+            {open ? 'Hide' : `${earlier.length} earlier`}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TurnIcon({ state }: { state: Turn['state'] }) {
+  if (state === 'working') return <span className="cr-log__dot" aria-label="Working" role="img" />;
+  if (state === 'failed') return <X size={14} className="cr-log__icon" aria-label="Not applied" role="img" />;
+  return <Check size={14} className="cr-log__icon" aria-label="Done" role="img" />;
+}
+
 function StudioBar({
+  spec, draftTitle, sources, busy, canUndo, onUndo, onWhy, onDetails, onIdChange,
+}: {
+  spec: LabSpec | null;
+  draftTitle?: string;
+  sources: LabSource[];
+  busy: boolean;
+  canUndo: boolean;
+  onUndo: () => void;
+  onWhy?: () => void;
+  onDetails: () => void;
+  onIdChange: (id: string) => void;
+}) {
+  const title = (busy && draftTitle) || spec?.title || draftTitle;
+  return (
+    <header className="cr-head">
+      <p className="cr-head__title" data-placeholder={!title || undefined}>
+        {title || 'New lab'}
+      </p>
+      {spec && (
+        <LabActions
+          spec={spec}
+          sources={sources}
+          busy={busy}
+          canUndo={canUndo}
+          onUndo={onUndo}
+          onWhy={onWhy}
+          onDetails={onDetails}
+          onIdChange={onIdChange}
+        />
+      )}
+    </header>
+  );
+}
+
+function LabActions({
   spec, sources, busy, canUndo, onUndo, onWhy, onDetails, onIdChange,
 }: {
   spec: LabSpec;
@@ -138,8 +278,17 @@ function StudioBar({
   // Published means on the shared community; a failed attempt leaves the button ready to try again.
   const isPublished = !!sharedId && published.some((p) => p.spec.id === spec.id);
   const [publishing, setPublishing] = useState(false);
-  const [pubNote, setPubNote] = useState('');
+  const [note, setNote] = useState<{ text: string; alert?: boolean } | null>(null);
+  const [copied, setCopied] = useState(false);
   const check = useMemo(() => validateLabSpec(spec), [spec]);
+  const timer = useRef<number>();
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const flash = (text: string, alert = false) => {
+    setNote({ text, alert });
+    window.clearTimeout(timer.current);
+    if (!alert) timer.current = window.setTimeout(() => setNote(null), 2400);
+  };
 
   const save = (): string | null => {
     if (!check.ok) return null;
@@ -151,74 +300,160 @@ function StudioBar({
     const id = save();
     if (!id) return;
     setPublishing(true);
-    setPubNote('');
+    setNote(null);
     const r = await useCreatorStore.getState().publishShared(id);
     setPublishing(false);
-    if (!r.ok) setPubNote(r.message);
+    if (!r.ok) flash(r.message, true);
+  };
+  const share = async () => {
+    if (!check.ok) return;
+    const url = await shareUrl(check.spec);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2400);
+      flash('Link copied');
+    } catch {
+      try {
+        if (!navigator.share) throw new Error('no share');
+        await navigator.share({ title: spec.title, url });
+      } catch {
+        flash('Copy failed', true);
+      }
+    }
   };
 
+  const saveLabel = isSaved ? 'Saved' : 'Save';
+  const publishLabel = publishing ? 'Publishing' : isPublished ? (isSaved ? 'Published' : 'Update') : 'Publish';
+  const invalid = !check.ok || undefined;
+
   return (
-    <div className="cr-top">
-      <h1 className="cr-top__title">{spec.title || 'Untitled lab'}</h1>
-      <div className="cr-top__tools">
+    <div className="cr-actions" data-busy={busy || undefined}>
+      <IconButton label="Undo" icon={<Undo2 size={18} />} disabled={!canUndo} onClick={onUndo} />
+      {onWhy && <IconButton className="cr-wide" label="Why" icon={<Info size={18} />} disabled={busy} onClick={onWhy} />}
+      <IconButton className="cr-wide" label="Details" icon={<SlidersHorizontal size={18} />} disabled={busy} onClick={onDetails} aria-invalid={invalid} />
+      <IconButton
+        label={copied ? 'Link copied' : 'Copy share link'}
+        icon={copied ? <Check size={18} /> : <Link2 size={18} />}
+        disabled={busy || !check.ok}
+        onClick={() => void share()}
+      />
+      <MoreMenu disabled={busy}>
         {onWhy && (
-          <button type="button" className="lp-round" aria-label="Why" title="Why" onClick={onWhy}>
-            <Info size={20} aria-hidden="true" />
-          </button>
+          <MenuItem icon={<Info size={16} />} onSelect={onWhy}>
+            Why
+          </MenuItem>
         )}
-        <button type="button" className="lp-round" aria-label="Undo" title="Undo" disabled={!canUndo} onClick={onUndo}>
-          <Undo2 size={20} aria-hidden="true" />
-        </button>
-        <button type="button" className="cr-btn cr-btn--quiet" onClick={onDetails} aria-invalid={!check.ok || undefined}>
-          Details
-        </button>
-        <button type="button" className="cr-btn cr-btn--secondary" disabled={busy || !check.ok || isSaved} onClick={() => save()}>
-          {isSaved ? 'Saved' : 'Save'}
-        </button>
-        <button type="button" className="cr-btn cr-btn--primary" disabled={busy || publishing || !check.ok || (isPublished && isSaved)} onClick={() => void publish()}>
-          {publishing ? 'Publishing' : isPublished ? (isSaved ? 'Published' : 'Update') : 'Publish'}
-        </button>
-      </div>
-      {pubNote && (
-        <p className="cr-top__note" role="alert">
-          {pubNote}
+        <MenuItem icon={<SlidersHorizontal size={16} />} onSelect={onDetails}>
+          Details{invalid && <span className="cr-menu__flag">Needs a fix</span>}
+        </MenuItem>
+        <MenuItem icon={<Check size={16} />} onSelect={() => save()} disabled={!check.ok || isSaved}>
+          {saveLabel}
+        </MenuItem>
+      </MoreMenu>
+      <span className="cr-actions__sep cr-wide" aria-hidden="true" />
+      <Button className="cr-wide" variant="secondary" disabled={busy || !check.ok || isSaved} onClick={() => save()}>
+        {saveLabel}
+      </Button>
+      <Button variant="primary" disabled={busy || publishing || !check.ok || (isPublished && isSaved)} onClick={() => void publish()}>
+        {publishLabel}
+      </Button>
+      {note && (
+        <p className="cr-actions__note" data-alert={note.alert || undefined} role={note.alert ? 'alert' : 'status'}>
+          {note.text}
         </p>
       )}
     </div>
   );
 }
 
+/** Overflow for the actions that do not fit on a phone. Hidden on wider screens, where they show inline. */
+function MoreMenu({ children, disabled }: { children: ReactNode; disabled?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    wrap.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not([disabled])')?.focus();
+    const onDown = (e: PointerEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        btn.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const onMenuKey = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const items = Array.from(wrap.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ?? []);
+    const i = items.indexOf(document.activeElement as HTMLButtonElement);
+    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+  };
+
+  return (
+    <div className="cr-more" ref={wrap}>
+      <IconButton
+        ref={btn}
+        label="More"
+        icon={<MoreHorizontal size={18} />}
+        disabled={disabled}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      />
+      {open && (
+        <div className="cr-menu" role="menu" aria-label="More" onKeyDown={onMenuKey} onClick={() => setOpen(false)}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MenuItem({ icon, onSelect, disabled, children }: { icon: ReactNode; onSelect: () => void; disabled?: boolean; children: ReactNode }) {
+  return (
+    <button type="button" role="menuitem" className="cr-menu__item" disabled={disabled} onClick={onSelect}>
+      <span aria-hidden="true" className="cr-menu__icon">{icon}</span>
+      <span className="cr-menu__label">{children}</span>
+    </button>
+  );
+}
+
 function ExamplePicker({ onPick }: { onPick: (s: LabSpec) => void }) {
   return (
-    <ul className="cr-exgrid">
-      {FEATURED_LABS.map((l) => (
-        <li key={l.id}>
-          <button type="button" className="cr-excard" onClick={() => onPick(l)}>
-            <span className="cr-excard__art">
-              <LabPreview spec={l} />
-            </span>
-            <span className="cr-excard__title">{l.title}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <div className="cr-picks">
+      <p className="cr-picks__label">Open a ready-made lab</p>
+      <ul className="cr-picks__list">
+        {FEATURED_LABS.map((l) => (
+          <li key={l.id}>
+            <button type="button" className="cr-pick" onClick={() => onPick(l)}>
+              <span className="cr-pick__art">
+                <LabPreview spec={l} />
+              </span>
+              <span className="cr-pick__title">{l.title}</span>
+              <ArrowUpRight size={16} aria-hidden="true" className="cr-pick__go" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
 function Details({ spec, sources, onChange }: { spec: LabSpec; sources: { title: string; url: string }[]; onChange: (s: LabSpec) => void }) {
   const saved = useCreatorStore((s) => s.mine.find((l) => l.spec.id === spec.id));
   const check = useMemo(() => validateLabSpec(spec), [spec]);
-  const [note, setNote] = useState('');
-
-  const copyLink = async () => {
-    if (!check.ok) return;
-    try {
-      await navigator.clipboard.writeText(await shareUrl(check.spec));
-      setNote('Link copied');
-    } catch {
-      setNote('Copy failed');
-    }
-  };
 
   const setControl = (i: number, patch: Partial<LabControl>) =>
     onChange({ ...spec, controls: spec.controls.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
@@ -292,22 +527,11 @@ function Details({ spec, sources, onChange }: { spec: LabSpec; sources: { title:
         </div>
       )}
 
-      <div className="cr-actions">
-        <button type="button" className="cr-btn cr-btn--secondary" disabled={!check.ok} onClick={() => void copyLink()}>
-          <Link2 size={18} aria-hidden="true" />
-          Copy link
-        </button>
-        {saved && (
-          <Link className="cr-btn cr-btn--quiet" to={`/lab/${encodeURIComponent(spec.id)}`}>
-            <ExternalLink size={18} aria-hidden="true" />
-            Open
-          </Link>
-        )}
-      </div>
-      {note && (
-        <p className="cr-note" role="status">
-          {note}
-        </p>
+      {saved && (
+        <Link className="cr-open" to={`/lab/${encodeURIComponent(spec.id)}`}>
+          Open saved lab
+          <ExternalLink size={16} aria-hidden="true" />
+        </Link>
       )}
     </div>
   );
@@ -338,3 +562,4 @@ function NumberBox({ label, value, onChange }: { label: string; value: number; o
     </label>
   );
 }
+
