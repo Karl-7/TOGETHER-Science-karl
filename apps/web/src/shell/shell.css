@@ -180,3 +180,28 @@
   .palette { margin-top: calc(var(--safe-top) + var(--space-4)); max-height: calc(var(--app-h) - var(--safe-top) - 2 * var(--space-4)); }
 }
 
+/* ---------- Page grain, loading, 404, footer ---------- */
+.shell { position: relative; isolation: isolate; }
+.shell::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background-image: var(--grain); background-size: 160px 160px;
+  opacity: calc(var(--grain-opacity) * 0.55); filter: invert(var(--grain-invert)); }
+.shell-loading { display: grid; align-content: start; gap: var(--space-3); width: 100%; max-width: calc(var(--content-max) + 2 * var(--gutter)); margin: 0 auto;
+  padding: var(--space-7) max(var(--gutter), var(--safe-right)) var(--space-7) max(var(--gutter), var(--safe-left)); }
+.shell-loading__eyebrow { width: 6rem; }
+.shell-loading__line { width: min(40%, 360px); }
+.shell-loading__media { margin-top: var(--space-5); }
+.notfound { display: grid; place-content: center; justify-items: center; gap: var(--space-5); min-height: 60vh; padding: var(--space-8) var(--gutter); text-align: center; }
+.notfound__code { margin: 0; font-family: var(--font-display); font-size: var(--text-mega); font-weight: 600; line-height: var(--leading-mega); letter-spacing: var(--tracking-mega);
+  background: linear-gradient(180deg, var(--ink) 10%, color-mix(in srgb, var(--ink) 30%, var(--bg)) 110%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.notfound__title { font-size: var(--text-xl); font-weight: 500; letter-spacing: var(--tracking-tight); color: var(--ink-2); }
+:root[data-theme='contrast'] .notfound__code { background: none; color: var(--ink); }
+.footer { display: block; }
+.footer__inner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap;
+  max-width: var(--content-max); margin: 0 auto; }
+.footer__brand { font-family: var(--font-display); font-size: var(--text-sm); font-weight: 600; letter-spacing: -0.01em; color: var(--ink-2); }
+.footer__brand b { font-weight: 400; color: var(--ink-3); }
+.footer__nav { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-right: calc(-1 * var(--space-3)); }
+@media (max-width: 700px) {
+  .footer__inner { flex-direction: column; justify-content: center; gap: var(--space-2); }
+  .footer__nav { margin-right: 0; justify-content: center; }
+}
+
