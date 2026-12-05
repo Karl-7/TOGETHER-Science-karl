@@ -11,4 +11,5 @@ export * from './adapters/synthetic';
 export * from './run-manager';
 export * from './store';
 export * from './export';
+export * from './persist';
 export * from './analysis';

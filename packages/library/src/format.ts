@@ -256,6 +256,33 @@ export function toBytes(files: PackageFilesInput): PackageFiles {
   return out;
 }
 
+/** True for paths whose bytes are text in the package format (manifest, readme, content, fixtures, svg/gltf). */
+export function isTextPath(path: string): boolean {
+  const kind = classifyPath(path);
+  if (!kind || kind === 'meta') return false;
+  return kind !== 'asset' || TEXT_ASSETS.has(extensionOf(path));
+}
+
+/**
+ * CRLF and lone CR become LF in text files. A package's identity (its file checksums and package hash)
+ * must not depend on the line-ending setting of the computer that packed it: the same experiment folder
+ * checked out on Windows and on Linux has to produce the same package hash. Byte-level, so it is safe on
+ * any UTF-8 text (0x0D never occurs inside a multi-byte sequence).
+ */
+export function normalizeLineEndings(bytes: Uint8Array): Uint8Array {
+  if (!bytes.includes(0x0d)) return bytes;
+  const out = new Uint8Array(bytes.length);
+  let n = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i]!;
+    if (b === 0x0d) {
+      out[n++] = 0x0a;
+      if (bytes[i + 1] === 0x0a) i++;
+    } else out[n++] = b;
+  }
+  return out.slice(0, n);
+}
+
 // ---------------------------------------------------------------------------------------------
 // SVG: an allowlist, not a blacklist. Only plain drawing elements, no links, no event handlers,
 // no style url(), no DOCTYPE/entities. Anything the scanner cannot read is rejected.
@@ -266,7 +293,7 @@ export const SVG_ELEMENTS: ReadonlySet<string> = new Set([
   'defs', 'linearGradient', 'radialGradient', 'stop',
 ]);
 
-const NAMED_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const NAMED_ENTITIES: Record<string, string> = Object.assign(Object.create(null) as Record<string, string>, { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" });
 
 /** Decodes XML character references; returns null for anything else (custom entities need a DOCTYPE). */
 function decodeEntities(value: string): string | null {
@@ -276,7 +303,7 @@ function decodeEntities(value: string): string | null {
     let cp: number | undefined;
     if (/^#x[0-9a-f]+$/.test(lower)) cp = parseInt(lower.slice(2), 16);
     else if (/^#[0-9]+$/.test(lower)) cp = parseInt(lower.slice(1), 10);
-    else if (ref in NAMED_ENTITIES) return NAMED_ENTITIES[ref]!;
+    else if (Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, ref)) return NAMED_ENTITIES[ref]!;
     if (cp === undefined || cp > 0x10ffff) { bad = true; return ''; }
     return String.fromCodePoint(cp);
   });

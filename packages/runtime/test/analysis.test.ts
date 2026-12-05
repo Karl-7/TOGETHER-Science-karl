@@ -35,6 +35,26 @@ describe('executeAnalysis', () => {
     expect(r.trialsUsed).toEqual(['t1']);
   });
 
+  it('refuses a per-trial summary as a trial value, and aggregates once summary_stat picks the statistic', () => {
+    const samples = [0, 1, 2].flatMap((k) => generateSynthetic({ kind: 'oscillation', periodS: 1.5, rateHz: 20, seed: k + 1 }, 0, 100));
+    const trials = [0, 1, 2].map((k) => trial(`t${k + 1}`, k + 1, [k * 100, (k + 1) * 100], 0.5 + k * 0.1));
+    const direct = manifest([
+      { id: 'sum', op: 'robust_summary', inputs: { signal: 'channel:tof.min_distance' } },
+      { id: 'agg', op: 'trial_aggregate', inputs: { trials: 'node:sum' }, params: { by: ['length'] } },
+    ]);
+    const r1 = executeAnalysis(direct, report(['sum', 'agg']), samples, trials);
+    expect(r1.derived.agg!.refusal?.code).toBe('SUMMARY_NOT_SCALAR');
+    expect(r1.derived.agg!.refusal?.message).toMatch(/summary_stat/);
+    const picked = manifest([
+      { id: 'sum', op: 'robust_summary', inputs: { signal: 'channel:tof.min_distance' } },
+      { id: 'mean', op: 'summary_stat', inputs: { summary: 'node:sum' }, params: { stat: 'mean' } },
+      { id: 'agg', op: 'trial_aggregate', inputs: { trials: 'node:mean' }, params: { by: ['length'] } },
+    ]);
+    const r2 = executeAnalysis(picked, report(['sum', 'mean', 'agg']), samples, trials);
+    expect(r2.derived.agg!.refusal).toBeUndefined();
+    expect((r2.derived.agg!.value as { groups: unknown[] }).groups).toHaveLength(3);
+  });
+
   it('runs per trial, aggregates across trials, and labels model output as predicted', () => {
     const periods = [1.2, 1.6, 2.0];
     const samples = periods.flatMap((p, i) => generateSynthetic({ kind: 'oscillation', periodS: p, rateHz: 20, seed: i + 1 }, 0, 200));

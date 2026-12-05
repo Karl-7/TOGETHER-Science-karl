@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import type { SourceKind, StationProfile, StationState } from '@together/protocol';
 import { readBridgeMessage, summarizeFeed, type Reading } from './stationProbe';
@@ -29,6 +30,15 @@ export interface StationStore {
   /** True when the feed's sequence advanced since the previous poll. */
   streaming: boolean;
   checkedAt?: number;
+  /** Host time (ms) the link opened. */
+  connectedAt?: number;
+  /** Host time (ms) the most recent real reading arrived (bridge sample, or a feed sequence that advanced). */
+  lastSampleAt?: number;
+  /** A real reading has arrived at some point in this session. */
+  everReceived: boolean;
+  /** What the current space is showing instead of live data (set by the Lab): rehearsal or a recording. */
+  activity: SourceActivity;
+  setActivity: (a: SourceActivity) => void;
   /** Start probing (reference-counted). Returns a stop function. */
   start: () => () => void;
   /** Probe now. */
@@ -70,7 +80,7 @@ function tryBridge(set: (p: Partial<StationStore>) => void): Promise<boolean> {
     }, 1500);
     ws.onopen = () => {
       socket = ws;
-      set({ link: 'bridge', source: 'physical-live', readable: true, checkedAt: Date.now() });
+      set({ link: 'bridge', source: 'physical-live', readable: true, checkedAt: Date.now(), connectedAt: Date.now() });
       try {
         ws.send(JSON.stringify({ type: 'describe' }));
       } catch {
@@ -85,7 +95,7 @@ function tryBridge(set: (p: Partial<StationStore>) => void): Promise<boolean> {
         ...(u.profile !== undefined && { profile: u.profile }),
         ...(u.state && { state: u.state }),
         ...(u.detail !== undefined && { detail: u.detail }),
-        ...(u.latest && { latest: u.latest, streaming: true }),
+        ...(u.latest && { latest: u.latest, streaming: true, lastSampleAt: Date.now(), everReceived: true }),
       });
     };
     ws.onerror = () => done(false);
@@ -113,7 +123,11 @@ async function tryFeed(set: (p: Partial<StationStore>) => void): Promise<boolean
       const f = summarizeFeed(await res.json());
       const streaming = f.lastSeq !== undefined && lastSeq !== undefined && f.lastSeq > lastSeq;
       lastSeq = f.lastSeq;
-      set({ link: 'feed', source: 'physical-live', readable: true, detail: f.state, latest: f.latest, streaming, checkedAt: Date.now() });
+      const now = Date.now();
+      set({
+        link: 'feed', source: 'physical-live', readable: true, detail: f.state, latest: f.latest, streaming, checkedAt: now,
+        ...(streaming ? { lastSampleAt: now, everReceived: true } : {}),
+      });
       return true;
     }
   } catch {
@@ -172,6 +186,9 @@ export const useStation = create<StationStore>()((set, get) => {
     profile: null,
     readable: false,
     streaming: false,
+    everReceived: false,
+    activity: 'none',
+    setActivity: (activity) => set({ activity }),
     start: () => {
       users += 1;
       if (users === 1) {
@@ -203,4 +220,92 @@ function onVisible() {
     backoff = 4000;
     schedule(0);
   }
+}
+
+// ---- Honest source status ----------------------------------------------------------------------
+
+/** What a space shows instead of live data. */
+export type SourceActivity = 'none' | 'rehearsal' | 'recorded';
+
+/**
+ * The one status every source label, chip and badge should show. Derived from when real readings
+ * actually arrived, never from the link alone, so nothing can say "live" without data.
+ *   no-instrument   nothing found, and nothing has been received this session
+ *   connecting      looking for the instrument, or linked and waiting for the first reading
+ *   live-receiving  real readings arriving now (the last one within the stale window)
+ *   stale           linked, but no reading within the stale window
+ *   disconnected    readings were received earlier in this session and the instrument is gone
+ *   rehearsal       the space is showing synthetic data (always labelled Rehearsal)
+ *   recorded        the space is replaying a recording
+ */
+export type SourceStatus = 'no-instrument' | 'connecting' | 'live-receiving' | 'stale' | 'disconnected' | 'rehearsal' | 'recorded';
+
+export interface SourceStatusInput {
+  link: StationLink;
+  state?: StationState;
+  readable: boolean;
+  connectedAt?: number;
+  lastSampleAt?: number;
+  everReceived: boolean;
+  activity?: SourceActivity;
+}
+
+/** Default: three seconds without a reading is stale (the bridge streams several readings a second). */
+export const STALE_AFTER_MS = 3000;
+/** The HTTP feed is polled every 1.5 s, so it gets a longer window. */
+export const FEED_STALE_AFTER_MS = 5000;
+
+/** Status of the instrument link alone (ignores rehearsal/recorded activity). */
+export function deriveInstrumentStatus(s: SourceStatusInput, now: number, staleAfterMs?: number): Exclude<SourceStatus, 'rehearsal' | 'recorded'> {
+  const windowMs = staleAfterMs ?? (s.link === 'feed' ? FEED_STALE_AFTER_MS : STALE_AFTER_MS);
+  const lost = s.everReceived ? 'disconnected' : 'no-instrument';
+  if (s.link === 'offline') return lost;
+  if (s.link === 'probing') return s.everReceived ? 'disconnected' : 'connecting';
+  // Linked to a bridge or feed. The board behind it may still be absent.
+  if (s.state === 'disconnected' || s.state === 'permission-required') return lost;
+  if (s.state === 'interrupted' || s.state === 'recovering') return 'disconnected';
+  if (!s.readable) return 'stale'; // reachable, but its data cannot be read from this page
+  if (s.lastSampleAt !== undefined && now - s.lastSampleAt <= windowMs) return 'live-receiving';
+  if (s.lastSampleAt === undefined && (s.connectedAt === undefined || now - s.connectedAt <= windowMs)) return 'connecting';
+  return 'stale';
+}
+
+/** The status to show for the data on screen: rehearsal or recorded activity first, else the instrument. */
+export function deriveSourceStatus(s: SourceStatusInput, now: number, staleAfterMs?: number): SourceStatus {
+  if (s.activity === 'rehearsal') return 'rehearsal';
+  if (s.activity === 'recorded') return 'recorded';
+  return deriveInstrumentStatus(s, now, staleAfterMs);
+}
+
+export interface SourceStatusView {
+  /** Status for the data on screen. */
+  status: SourceStatus;
+  /** Status of the instrument link, independent of rehearsal/recorded. */
+  instrument: Exclude<SourceStatus, 'rehearsal' | 'recorded'>;
+  /** Milliseconds since the last real reading, if any arrived. */
+  lastSampleAgeMs?: number;
+  /** True only while real readings are arriving: the only state in which "Live" may be shown. */
+  live: boolean;
+}
+
+/**
+ * Hook: the honest source status, re-evaluated every second so it turns stale without new events.
+ * Starts station probing for as long as it is mounted.
+ */
+export function useSourceStatus(opts: { probe?: boolean } = {}): SourceStatusView {
+  const s = useStation();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => (opts.probe === false ? undefined : useStation.getState().start()), [opts.probe]);
+  const instrument = deriveInstrumentStatus(s, now);
+  const status = deriveSourceStatus(s, now);
+  return {
+    status,
+    instrument,
+    ...(s.lastSampleAt !== undefined ? { lastSampleAgeMs: Math.max(0, now - s.lastSampleAt) } : {}),
+    live: status === 'live-receiving',
+  };
 }

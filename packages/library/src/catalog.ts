@@ -83,6 +83,7 @@ export function toLibraryEntry(input: IndexInput, ctx: BadgeContext = {}): Libra
     license: m.provenance.license,
     ...(m.provenance.parent ? { parent: `${m.provenance.parent.id}@${m.provenance.parent.version}` } : {}),
     packageHash,
+    manifestHash: hashManifest(m),
     href,
     sharing,
   });

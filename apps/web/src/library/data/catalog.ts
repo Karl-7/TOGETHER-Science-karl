@@ -6,6 +6,7 @@ import { openDB } from 'idb';
 import { ExperimentManifest, LibraryEntry } from '@together/protocol';
 import { compareVersions } from '@together/library';
 import { currentWorkspace, useWorkspaces, workspaceDbName } from './workspaces';
+import { builtFilePath, loadBuiltInIndex, resolveManifest, type ManifestError, type ManifestRef } from './manifests';
 
 export type Origin = 'project' | 'installed';
 
@@ -18,6 +19,10 @@ export interface CatalogItem {
   packageUrl?: string;
   /** The workspace record, for installed items. */
   installed?: InstalledPackage;
+  /** Exact reference for this item: pass it to labHref()/manifestHref() or resolveManifest(). */
+  ref: ManifestRef;
+  /** Why the manifest could not be loaded, when `manifest` is missing. */
+  problem?: ManifestError;
 }
 
 const sources = import.meta.glob('../../../../../experiments/*/experiment.yaml', { query: '?raw', import: 'default' });
@@ -44,30 +49,20 @@ export function entryFromManifest(m: ExperimentManifest, packageHash = ''): Libr
   };
 }
 
-async function fetchJson(url: string): Promise<unknown | undefined> {
-  try {
-    const res = await fetch(url);
-    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return undefined;
-    return await res.json();
-  } catch {
-    return undefined;
-  }
-}
-
+/** Built library: the validated index, each manifest through the shared resolver (version-exact, hash-checked). */
 async function loadBuilt(): Promise<CatalogItem[] | undefined> {
-  const index = await fetchJson('/library/index.json');
-  const list = Array.isArray(index) ? index : (index as { entries?: unknown[] } | undefined)?.entries;
-  if (!Array.isArray(list)) return undefined;
-  const entries = list.flatMap((e) => {
-    const p = LibraryEntry.safeParse(e);
-    return p.success ? [p.data] : [];
-  });
+  const index = await loadBuiltInIndex();
+  if (index.status !== 'ready') return undefined;
   return Promise.all(
-    entries.map(async (entry) => {
-      const raw = await fetchJson(`/library/${entry.id}.json`);
-      const m = ExperimentManifest.safeParse((raw as { manifest?: unknown })?.manifest ?? raw);
-      const packageUrl = entry.href.endsWith('.tgpkg') ? `/library/${entry.href.replace(/^.*\//, '')}` : `/library/${entry.id}-${entry.version}.tgpkg`;
-      return { key: `${entry.id}@${entry.version}`, entry, manifest: m.success ? m.data : undefined, origin: 'project' as const, packageUrl };
+    index.entries.map(async (entry) => {
+      const ref: ManifestRef = { id: entry.id, version: entry.version, from: 'builtin' };
+      const r = await resolveManifest(ref);
+      const packageUrl = builtFilePath(entry, 'tgpkg');
+      return {
+        key: `${entry.id}@${entry.version}`, entry, origin: 'project' as const, ref,
+        ...(r.ok ? { manifest: r.manifest } : { problem: r.error }),
+        ...(packageUrl ? { packageUrl } : {}),
+      };
     }),
   );
 }
@@ -78,7 +73,7 @@ async function loadSources(): Promise<CatalogItem[]> {
     if (path.includes('/_template/')) continue;
     try {
       const m = ExperimentManifest.safeParse(parseYaml((await load()) as string));
-      if (m.success) out.push({ key: `${m.data.id}@${m.data.version}`, entry: entryFromManifest(m.data), manifest: m.data, origin: 'project' });
+      if (m.success) out.push({ key: `${m.data.id}@${m.data.version}`, entry: entryFromManifest(m.data), manifest: m.data, origin: 'project', ref: { id: m.data.id, version: m.data.version, from: 'source' } });
     } catch {
       /* unreadable source: skip */
     }
@@ -161,6 +156,12 @@ function invalidateCatalog() {
   listeners.forEach((l) => l());
 }
 
+/** Called whenever packages are installed or removed, or the workspace changes. Returns an unsubscribe. */
+export function onCatalogChange(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => void listeners.delete(cb);
+}
+
 async function loadCatalog(): Promise<Catalog> {
   const built = await loadBuilt();
   const project = built ?? (await loadSources());
@@ -170,6 +171,7 @@ async function loadCatalog(): Promise<Catalog> {
     manifest: p.manifest,
     origin: 'installed',
     installed: p,
+    ref: { id: p.manifest.id, version: p.manifest.version, from: 'installed' },
     packageUrl: URL.createObjectURL(new Blob([p.bytes as BlobPart], { type: 'application/octet-stream' })),
   }));
   return { items: [...project, ...installed], built: Boolean(built), loading: false };

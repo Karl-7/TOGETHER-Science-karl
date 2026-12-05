@@ -448,6 +448,8 @@ export const LibraryEntry = z.object({
   license: z.string(),
   parent: z.string().optional(),
   packageHash: z.string(),
+  /** Canonical manifest hash (status excluded), so a client can tell the manifest it fetched is the one indexed. */
+  manifestHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   /** Relative URL of the packed archive / manifest in the hosted catalog. */
   href: z.string(),
   sharing: z.enum(['public', 'school', 'private']).default('public'),

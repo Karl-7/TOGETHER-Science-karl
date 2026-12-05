@@ -229,7 +229,10 @@ export function executeAnalysis(
     const items: { id: string; conditions: Record<string, number>; value: number; uncertainty?: number; state?: Trial['state'] }[] = [];
     let unit: string | undefined;
     for (const scope of scopes) {
-      const val = resolveInTrial(ref, scope, () => {}) as { value?: unknown; unit?: unknown; uncertainty?: unknown } | undefined;
+      const val = resolveInTrial(ref, scope, () => {}) as { value?: unknown; unit?: unknown; uncertainty?: unknown; kind?: unknown } | undefined;
+      // A summary has several statistics and none is "the" value; picking one silently would change the
+      // science. The manifest must say which one it means (summary_stat).
+      if (val && val.kind === 'summary') return new SummaryInput();
       if (!val || typeof val.value !== 'number' || !Number.isFinite(val.value)) continue;
       unit ??= typeof val.unit === 'string' ? val.unit : undefined;
       items.push({
@@ -281,15 +284,19 @@ export function executeAnalysis(
       else {
         const inputs: Record<string, unknown> = {};
         let missing: string | undefined;
+        let summaryInput: string | undefined;
         for (const [name, , ref] of refs) {
           let v: unknown;
           if (ref!.kind === 'node' && across.has(ref!.id)) v = acrossResults.get(ref!.id)?.output ?? undefined;
           else if (ref!.kind === 'model') v = models.get(ref!.id);
           else v = trialSet(ref!);
-          if (v === undefined) missing ??= name;
+          if (v instanceof SummaryInput) summaryInput ??= name;
+          else if (v === undefined) missing ??= name;
           else inputs[name] = v;
         }
-        result = missing ? refusal('MISSING_INPUT', `No value for input "${missing}".`) : call(node, inputs);
+        result = summaryInput
+          ? refusal('SUMMARY_NOT_SCALAR', `Input "${summaryInput}" gets a summary for each trial (mean, sd, n and more), not one value. Add a summary_stat step that picks the statistic to compare across trials.`)
+          : missing ? refusal('MISSING_INPUT', `No value for input "${missing}".`) : call(node, inputs);
       }
       acrossResults.set(id, result);
       derived[id] = {
@@ -331,3 +338,6 @@ export function executeAnalysis(
 
   return { derived, evidence, warnings, trialsUsed: scopes.filter((s) => s.trial).map((s) => s.id), ...(focusId ? { focusTrialId: focusId } : {}) };
 }
+
+/** Marker: a trial-set input whose per-trial values are summaries, which are refused (see trialSet). */
+class SummaryInput {}

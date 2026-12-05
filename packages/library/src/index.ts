@@ -6,4 +6,5 @@ export * from './lineage.js';
 export * from './diff.js';
 export * from './catalog.js';
 export * from './explain.js';
+export * from './json.js';
 export { sha256, sha256Hex } from './sha256.js';

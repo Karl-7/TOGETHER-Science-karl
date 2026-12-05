@@ -4,13 +4,13 @@
  * nothing: names, entry types, sizes, file types, checksums and schema version are all checked
  * before any file is handed back.
  */
-import { deflateSync, inflateSync, zipSync, type Zippable } from 'fflate';
+import { Inflate, deflateSync, zipSync, type Zippable } from 'fflate';
 import { parse as parseYaml } from 'yaml';
 import { hashManifest, parseManifest } from '@together/compiler';
 import type { CompilerDiagnostic, ExperimentManifest } from '@together/protocol';
 import {
   LIMITS, MANIFEST_FILE, emptyFiles, sizeLimitFor, META_FILE, PACKAGE_FORMAT, PACKAGE_FORMAT_VERSION, SUPPORTED_FORMAT_VERSIONS,
-  SUPPORTED_SCHEMAS, checkFiles, classifyPath, diag, fixtureLabel, formatBytes, hasErrors, toBytes, unsafePathReason,
+  SUPPORTED_SCHEMAS, checkFiles, classifyPath, diag, fixtureLabel, formatBytes, hasErrors, isTextPath, normalizeLineEndings, toBytes, unsafePathReason,
   type FileKind, type FixtureLabel, type PackageFiles, type PackageFilesInput,
 } from './format.js';
 import { sha256Hex } from './sha256.js';
@@ -67,6 +67,18 @@ const STORED_EXTENSIONS = /\.(png|jpe?g|webp|gif|glb)$/i;
 export const RATIO_CHECK_MIN_BYTES = 64 * 1024;
 export const MAX_RATIO = 100;
 
+/**
+ * The most compressed bytes a deflate stream of `size` output bytes can need: stored blocks cost 5 bytes per
+ * 64 KiB, and encoders fall back to them when compression would expand the data. Generous slack for
+ * other zip tools; anything beyond it carries data the declared size cannot account for.
+ */
+export function maxDeflatedSize(size: number): number {
+  return size + 5 * Math.ceil(size / 16384) + 1024;
+}
+
+/** Input is fed to the decoder in pieces this big, so one piece can never expand into much work. */
+const INFLATE_CHUNK = 4 * 1024;
+
 /** Compression level for a file: stored when already compressed, or when deflate would exceed MAX_RATIO. */
 function levelFor(path: string, bytes: Uint8Array): 0 | 6 {
   if (STORED_EXTENSIONS.test(path)) return 0;
@@ -110,6 +122,7 @@ export async function packExperiment(
   options: { packedAt?: string } = {},
 ): Promise<PackResult> {
   const files = toBytes(input);
+  for (const path of Object.keys(files)) if (isTextPath(path)) files[path] = normalizeLineEndings(files[path]!);
   const diagnostics = checkFiles(files);
   const { manifest, diagnostics: manifestDiagnostics } = readManifest(files);
   diagnostics.push(...manifestDiagnostics);
@@ -201,8 +214,9 @@ function readCentralDirectory(bytes: Uint8Array): CentralEntry[] | string {
 }
 
 /**
- * Inflates one entry into a buffer of exactly its declared size, which was checked against the
- * limits beforehand. A stream that claims less than it holds is cut off here and then fails its checksum.
+ * Inflates one entry, counting real output bytes as it streams: decoding stops the moment output passes
+ * the declared size (checked against the limits beforehand), so a stream that claims less than it holds
+ * costs at most one small input piece of work, never its full expansion.
  */
 function extractEntry(bytes: Uint8Array, e: CentralEntry): Uint8Array | string {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -214,12 +228,30 @@ function extractEntry(bytes: Uint8Array, e: CentralEntry): Uint8Array | string {
   const data = bytes.subarray(start, end);
   if (e.method === 0) return e.compressedSize === e.size ? data.slice() : 'stored entry size mismatch';
   if (e.method !== 8) return `unsupported compression method ${e.method}`;
+  if (e.compressedSize > maxDeflatedSize(e.size)) return 'compressed data is larger than its declared size can need';
+  const out = new Uint8Array(e.size);
+  let produced = 0;
+  let overflow = false;
+  const inflater = new Inflate((chunk) => {
+    if (overflow) return;
+    if (produced + chunk.length > e.size) {
+      overflow = true;
+      return;
+    }
+    out.set(chunk, produced);
+    produced += chunk.length;
+  });
   try {
-    const out = inflateSync(data, { out: new Uint8Array(e.size) });
-    return out.length === e.size ? out : 'entry is shorter than declared';
+    for (let i = 0; i < data.length && !overflow; i += INFLATE_CHUNK) {
+      const end = Math.min(i + INFLATE_CHUNK, data.length);
+      inflater.push(data.subarray(i, end), end === data.length);
+    }
+    if (data.length === 0) inflater.push(new Uint8Array(0), true);
   } catch (err) {
     return (err as Error).message;
   }
+  if (overflow) return 'entry expands beyond its declared size';
+  return produced === e.size ? out : 'entry is shorter than declared';
 }
 
 const reject = (diagnostics: CompilerDiagnostic[]): UnpackResult => ({ ok: false, files: emptyFiles(), diagnostics });
@@ -253,6 +285,8 @@ export async function unpackExperiment(bytes: Uint8Array): Promise<UnpackResult>
     const limit = e.name === META_FILE ? LIMITS.meta : sizeLimitFor(e.name);
     if (e.size > limit) {
       diagnostics.push(diag('error', 'FILE_TOO_LARGE', e.name, `"${e.name}" expands to ${formatBytes(e.size)}; the limit for this kind of file is ${formatBytes(limit)}.`));
+    } else if (e.method === 8 && e.compressedSize > maxDeflatedSize(e.size)) {
+      diagnostics.push(diag('error', 'COMPRESSION_BOMB', e.name, `"${e.name}" carries ${formatBytes(e.compressedSize)} of compressed data for a declared ${formatBytes(e.size)}; the archive was crafted to expand beyond its stated size.`));
     } else if (e.size > RATIO_CHECK_MIN_BYTES && e.size > MAX_RATIO * e.compressedSize) {
       diagnostics.push(diag('error', 'COMPRESSION_BOMB', e.name, `"${e.name}" expands ${Math.round(e.size / Math.max(1, e.compressedSize))} times; packages never compress more than ${MAX_RATIO} times.`));
     }

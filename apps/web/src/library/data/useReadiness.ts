@@ -5,7 +5,7 @@ import { Readiness, type ModuleDescriptor } from '@together/protocol';
 import type { CatalogItem } from './catalog';
 import { useStation as useConnection } from '../../state';
 import { useInventory, useRegistry, ownedDescriptors } from './inventory';
-import { assess, extraApparatus, type Assessment, type Station } from './readiness';
+import { assess, extraApparatus, READINESS_SEVERITY, type Assessment, type Station } from './readiness';
 import { tryCall } from './optional';
 
 function fromPlanner(raw: unknown, id: string): Partial<Assessment> | undefined {
@@ -66,9 +66,11 @@ export function useReadiness(items: CatalogItem[], station: Station): Map<string
     for (const item of items) {
       const local = assess(item.manifest, item.entry.requires, station, descriptors);
       const p = station.kind === 'kit' ? fromPlanner(planner, item.entry.id) : undefined;
+      // The planner may refine the local answer but never make it more optimistic.
+      const usePlanner = p?.readiness && READINESS_SEVERITY[p.readiness] >= READINESS_SEVERITY[local.readiness];
       out.set(
         item.key,
-        p?.readiness
+        usePlanner && p?.readiness
           ? {
               ...local,
               readiness: p.readiness,

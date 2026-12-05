@@ -291,7 +291,7 @@ describe('buildIndex', () => {
       id: 'kinematics.distance-basics', version: '1.2.0', title: 'How far is it?',
       summary: a.summary, family: 'kinematics', question: a.learning.question, mode: 'guided', durationMin: 30,
       requires: ['tof.min_distance'], validation: 'hardware-tested', hardwareTested: true, authors: ['A. Teacher'],
-      license: 'CC-BY-4.0', packageHash: 'ha', href: 'library/a.tgpkg', sharing: 'public',
+      license: 'CC-BY-4.0', packageHash: 'ha', manifestHash: hashManifest(a), href: 'library/a.tgpkg', sharing: 'public',
     });
     expect(index[0]).toMatchObject({ parent: 'kinematics.distance-basics@1.2.0', hardwareTested: false, validation: 'draft', sharing: 'school' });
     expect(() => buildIndex([{ manifest: a, packageHash: '1', href: 'x' }, { manifest: a, packageHash: '2', href: 'y' }])).toThrow(/twice/);
@@ -343,9 +343,9 @@ describe('decompression bombs', () => {
     await rejected(forge(archive, (f) => { f['content/notes.md'] = new Uint8Array(LIMITS.content + 1).fill(0x61); }), 'FILE_TOO_LARGE');
   });
 
-  it('never inflates past the declared size: an understated entry is cut off and fails its checksum', async () => {
+  it('never inflates past the declared size: an understated entry is cut off while streaming', async () => {
     const { archive } = await packed();
-    await rejected(patchDeclaredSize(archive, 'README.md', 5), 'CHECKSUM_MISMATCH');
+    await rejected(patchDeclaredSize(archive, 'README.md', 5), 'NOT_A_PACKAGE');
   });
 
   it('still packs and unpacks large, very compressible real files', async () => {
@@ -487,5 +487,59 @@ describe('hardware-tested badge must be backed', () => {
     fork.status.hardwareTested = [{ configurationHash: 'cfg-2', boardId: 'b2', date: '2026-12-05', evidence: 'evidence/hardware/fork.json' }];
     const index = buildIndex([entry(parent), entry(fork)], { repoEvidenceExists: () => true });
     expect(index.find((e) => e.id === fork.id)!.hardwareTested).toBe(true);
+  });
+});
+
+describe('inflation is bounded by real output bytes', () => {
+  /** Offset of an entry's central directory record. */
+  const central = (z: Uint8Array, name: string): number => {
+    const dv = new DataView(z.buffer, z.byteOffset, z.byteLength);
+    for (let i = 0; i + 46 < z.length; i++) {
+      if (dv.getUint32(i, true) !== 0x02014b50) continue;
+      const len = dv.getUint16(i + 28, true);
+      if (new TextDecoder().decode(z.subarray(i + 46, i + 46 + len)) === name) return i;
+    }
+    throw new Error(`no central record for ${name}`);
+  };
+
+  it('an entry that understates its size inside every pre-check is cut off while streaming', async () => {
+    const { archive } = await packed();
+    // 6 MiB of zeros deflates to a few KiB: within the stored-size bound and the ratio check for a declared 256 KiB.
+    const big = forge(archive, (f) => { f['fixtures/synthetic-zeros.csv'] = new Uint8Array(6 * 1024 * 1024).fill(0x30); });
+    const z = big.slice();
+    const rec = central(z, 'fixtures/synthetic-zeros.csv');
+    const dv = new DataView(z.buffer);
+    const compressed = dv.getUint32(rec + 20, true);
+    const declared = 256 * 1024;
+    expect(compressed * MAX_RATIO).toBeGreaterThan(declared); // passes the ratio check
+    dv.setUint32(rec + 24, declared, true);
+    const t0 = performance.now();
+    const u = await unpackExperiment(z);
+    expect(performance.now() - t0).toBeLessThan(500);
+    expect(u.ok).toBe(false);
+    expect(u.files).toEqual({});
+    expect(codes(u)).toContain('NOT_A_PACKAGE');
+    expect(u.diagnostics.map((d) => d.message).join(' ')).toMatch(/beyond its declared size/);
+  });
+
+  it('compressed data larger than the declared size could need is refused before inflating', async () => {
+    const { archive } = await packed();
+    // Text that hardly compresses, so its compressed size is far above anything 10 bytes could need.
+    let text = '';
+    let x = 12345;
+    for (let i = 0; i < 20000; i++) { x = (x * 1103515245 + 12345) % 2147483648; text += String.fromCharCode(97 + (x % 26)); }
+    const z = forge(archive, (f) => { f['content/noise.md'] = enc(text); }).slice();
+    const rec = central(z, 'content/noise.md');
+    new DataView(z.buffer).setUint32(rec + 24, 10, true);
+    const u = await unpackExperiment(z);
+    expect(u.ok).toBe(false);
+    expect(codes(u)).toContain('COMPRESSION_BOMB');
+  });
+
+  it('svg entities that are inherited object names are unknown', () => {
+    for (const ent of ['&constructor;', '&toString;', '&__proto__;', '&hasOwnProperty;']) {
+      expect(svgProblem(`<svg xmlns="http://www.w3.org/2000/svg"><text x="${ent}">a</text></svg>`)).toMatch(/entity/);
+    }
+    expect(svgProblem('<svg xmlns="http://www.w3.org/2000/svg"><text x="1">a &amp; b</text></svg>')).toBeNull();
   });
 });

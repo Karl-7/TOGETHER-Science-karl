@@ -94,6 +94,11 @@ let started = false;
 export function registerOffline(): void {
   if (typeof document === 'undefined') return;
   ensureManifestLink();
+  if (!import.meta.env.PROD) {
+    // Development never runs the worker; drop one left over on this origin so it cannot serve stale files.
+    void navigator.serviceWorker?.getRegistrations?.().then((regs) => regs.forEach((r) => r.active?.scriptURL.includes(SW_URL) && void r.unregister())).catch(() => {});
+    return;
+  }
   if (started || !canRegister()) return;
   started = true;
 

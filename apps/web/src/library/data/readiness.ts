@@ -33,11 +33,23 @@ export const READINESS_LABEL: Record<Readiness, string> = {
   invalid: 'Invalid package',
 };
 
-const INSTRUMENT = /\b(atech|board|sensor|module|usb|cable|laptop|computer|tablet)\b/i;
+/** The instrument itself: an item that starts with "Atech" ("Atech board with the distance sensor ..."). */
+const INSTRUMENT_ITEM = /^\s*(?:an?\s+|the\s+)?atech\b/i;
+/** An item that is only the computer or its cable ("USB cable", "Laptop or tablet"), nothing else. */
+const DEVICE = String.raw`(?:usb(?:\s+data)?\s+cable|laptop|computer|tablet|chromebook)`;
+const DEVICE_ITEM = new RegExp(String.raw`^\s*(?:an?\s+|the\s+)?${DEVICE}(?:\s*(?:,|/|\bor\b|\band\b)\s*(?:an?\s+|the\s+)?${DEVICE})*\s*$`, 'i');
 
-/** Physical objects beyond the instrument itself. */
+/** True when an apparatus line names the instrument or the computer running the app, not a classroom material. */
+export function isInstrumentItem(item: string): boolean {
+  return INSTRUMENT_ITEM.test(item) || DEVICE_ITEM.test(item);
+}
+
+/**
+ * Physical objects beyond the instrument itself. Matching is on the whole item, so ordinary materials
+ * that mention a board ("a book or board", "Stack of books to raise the board") stay on the list.
+ */
 export function extraApparatus(objects: string[]): string[] {
-  return objects.filter((o) => !INSTRUMENT.test(o));
+  return objects.filter((o) => !isInstrumentItem(o));
 }
 
 /** Requirements from a manifest, or the plain capability list from a catalog entry. */
@@ -69,6 +81,7 @@ export function assess(
   let missing = false;
   let alternative = false;
   let calibration = false;
+  let unconfirmed = false;
 
   for (const req of requirementsOf(manifest, requires)) {
     const hitIndex = req.accepts.findIndex((cap) => channels.some((c) => c.id === cap));
@@ -90,6 +103,15 @@ export function assess(
       why.push(`${cap} runs at ${channel.rateHz} Hz; this experiment needs ${req.minRateHz} Hz.`);
       continue;
     }
+    // A kit is the modules a school owns, with no measured configuration. A channel only documented for
+    // the module (e.g. zones that need a firmware profile the stock firmware never sends) is not ready
+    // there; a connected station's channels are its actual configuration and count as they are.
+    if (station.kind === 'kit' && channel.evidence !== 'measured-on-configuration') {
+      unconfirmed = true;
+      const firmware = channel.cautions.find((c) => /firmware/i.test(c));
+      why.push(`${cap} is documented for this module but not measured on a known configuration${firmware ? `: ${firmware}` : '.'} Connect the instrument to check it.`);
+      continue;
+    }
     if (hitIndex > 0) {
       alternative = true;
       why.push(`Uses ${cap} in place of ${req.accepts[0]}.`);
@@ -105,6 +127,7 @@ export function assess(
 
   let readiness: Readiness = 'ready';
   if (missing) readiness = 'missing-module';
+  else if (unconfirmed) readiness = 'rehearsal-only';
   else if (calibration) readiness = 'needs-calibration';
   else if (apparatus.length) {
     readiness = 'needs-apparatus';
@@ -113,6 +136,11 @@ export function assess(
   if (readiness === 'ready') why.push('Every required channel is present at this station.');
   return { readiness, why, missingModules: [...missingModules], apparatus };
 }
+
+/** How far from ready each readiness is; used to keep the more cautious of two answers. */
+export const READINESS_SEVERITY: Record<Readiness, number> = {
+  ready: 0, 'compatible-alternative': 1, 'needs-apparatus': 2, 'needs-calibration': 3, 'rehearsal-only': 4, 'missing-module': 5, invalid: 6,
+};
 
 /** True when the station's modules cover every required capability (apparatus ignored). */
 export function capabilitiesMet(requires: RequiredCapability[], modules: ModuleDescriptor[]): boolean {
