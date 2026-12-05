@@ -225,6 +225,12 @@ export interface LabBoard {
   tone?: Expr;
   /** One short beep each time this expression turns true (non-zero): a bounce, a crossing, a threshold. */
   beepWhen?: Expr;
+  /**
+   * A beaker the board draws on its small screen instead of the text, filled to level 0..1 with color; the board
+   * tips it by its own motion sensor, so the liquid's surface stays level in the hand. Only for a lab about a
+   * liquid. The live reading and label (at most LIMITS.boardTextChars) go on the picture's two text lines.
+   */
+  vessel?: { level: Expr; color?: Color; label?: string };
   /** The small screen: a title (at most LIMITS.boardTitleChars, default the lab title) and the readout (index) shown big. */
   screen?: { title?: string; readout?: number };
 }
@@ -270,6 +276,8 @@ export const LIMITS = {
   numberAbs: 1e6,
   /** The board screen's title line holds 20 characters. */
   boardTitleChars: 20,
+  /** A text line under the board's picture holds 26 characters. */
+  boardTextChars: 26,
 } as const;
 
 /** Named colors accepted in specs, mapped to the hex a renderer should use. */

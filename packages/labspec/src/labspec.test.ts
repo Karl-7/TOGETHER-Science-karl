@@ -283,6 +283,14 @@ describe('board section', () => {
     if (r.ok) expect(r.spec.board).toEqual({ lights: { level: 'input / 100', color: 'red' }, tone: '200 + 4 * input', beepWhen: 'input > 50', screen: { title: 'Swing', readout: 1 } });
   });
 
+  it('keeps a vessel, fixing its colour and shortening its label', () => {
+    const r = check({ vessel: { level: 'input / 100', color: 'nope', label: 'y'.repeat(40) }, extra: 1 });
+    expect(r.ok && r.spec.board).toEqual({ vessel: { level: 'input / 100', color: 'water', label: 'y'.repeat(26) } });
+    expect(check({ vessel: { color: 'red' } }).ok && (check({ vessel: { color: 'red' } }) as { spec: { board?: unknown } }).spec.board).toBe(undefined);
+    const bad = check({ vessel: { level: 'input +' } });
+    expect(!bad.ok && bad.errors.some((e) => e.startsWith('board.vessel.level'))).toBe(true);
+  });
+
   it('reports an expression that does not parse, with its path', () => {
     const r = check({ tone: 'input +', beepWhen: 'nosuchname > 1' });
     expect(r.ok).toBe(false);

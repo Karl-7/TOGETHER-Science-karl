@@ -92,3 +92,38 @@ describe('a lab board section', () => {
     expect(r.level({ input: EXAMPLE_LABS[0]!.input.max })).toBe(1);
   });
 });
+
+describe('the vessel picture', () => {
+  const spec = lab({ board: { vessel: { level: 'input / 100', color: '#0080ff', label: 'Water in the tank' } } });
+
+  it('draws a beaker filled to the level, in the colour, that the board tips but does not pour', () => {
+    const fb = labBoardFeedback(buildModel(spec))(scopeOf(spec, 40));
+    expect(fb.picture?.kind).toBe('V');
+    expect(fb.picture?.fields).toMatchObject({ m: 'r', hl: 0.4, hc: [0, 128, 255], hm: 'liquid', sg: false });
+    expect(fb.picture?.lines?.[0]).toEqual({ kind: 'u', text: 'Water in the tank' });
+    expect(fb.picture?.lines?.[1]?.text).toContain(fb.screen!.big);
+    expect(fb.picture!.lines!.every((l) => l.text.length <= 26)).toBe(true);
+    expect(fb.screen?.title).toBeTruthy(); // the text stays as the fallback
+  });
+
+  it('clamps the level and labels the beaker with the title when it has no label', () => {
+    const s2 = lab({ board: { vessel: { level: 'input' } } });
+    const fb = labBoardFeedback(buildModel(s2))(scopeOf(s2, 50));
+    expect(fb.picture?.fields.hl).toBe(1);
+    expect(fb.picture?.lines?.[0]?.text).toBe(EXAMPLE_LABS[0]!.title.slice(0, 26));
+  });
+
+  it('is absent without a vessel', () => {
+    expect(labBoardFeedback(buildModel(lab()))(scopeOf(lab(), 10)).picture).toBe(undefined);
+  });
+
+  it('turns into a picture token the board accepts', async () => {
+    const { fxError } = await import('@together/runtime');
+    const { FrameWriter, screenTokens } = await import('../../experiences/_handson/host/frame');
+    const { frameOf } = await import('../../experiences/_handson/board/useBoard');
+    const O = frameOf(labBoardFeedback(buildModel(spec))(scopeOf(spec, 40)));
+    const l = new FrameWriter().build(O, 1, screenTokens(O), false, () => {});
+    expect(fxError(l)).toBeUndefined();
+    expect(l).toMatch(/(^|;)gV,m=r,/);
+  });
+});

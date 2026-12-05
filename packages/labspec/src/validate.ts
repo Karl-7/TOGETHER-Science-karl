@@ -343,6 +343,13 @@ function parseBoard(v: unknown, c: Ctx, names: ReadonlySet<string>, readouts: nu
     if (v.lights.color !== undefined) lights.color = toColor(v.lights.color);
     out.lights = lights;
   }
+  if (isObj(v.vessel) && v.vessel.level !== undefined) {
+    const vessel: NonNullable<LabBoard['vessel']> = { level: c.expr(v.vessel.level, 'board.vessel.level', names) };
+    if (v.vessel.color !== undefined) vessel.color = toColor(v.vessel.color, 'water');
+    const label = cleanText(v.vessel.label, LIMITS.boardTextChars);
+    if (label) vessel.label = label;
+    out.vessel = vessel;
+  }
   if (v.tone !== undefined) out.tone = c.expr(v.tone, 'board.tone', names);
   if (v.beepWhen !== undefined) out.beepWhen = c.expr(v.beepWhen, 'board.beepWhen', names);
   if (isObj(v.screen)) {

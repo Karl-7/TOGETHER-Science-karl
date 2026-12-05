@@ -14,6 +14,8 @@ const AUDIBLE_HZ: [number, number] = [20, 20000];
 /** Ordinary settings: how loud a lab's tone plays, and the beep of beepWhen. */
 const TONE_VOL = 0.5;
 const BEEP = { f: 880, ms: 80 } as const;
+/** Width over height of the beaker the board draws (the Hands-on Lab's hand beaker, engine.js HAND: 50 by 70). */
+const BEAKER_ASPECT = 50 / 70;
 /** Used only when the scene has no coloured object at all. */
 const FALLBACK_COLOR = 'cyan';
 
@@ -57,6 +59,8 @@ export interface ResolvedBoard {
   beepWhen: ((s: Scope) => number) | null;
   title: string;
   readout: number;
+  /** The beaker picture, or null for the screen's text. */
+  vessel: { level: (s: Scope) => number; color: string; label: string } | null;
 }
 
 /** The lab's board section with every missing part filled from the lab itself. */
@@ -74,6 +78,9 @@ export function resolveBoard(model: LabModel): ResolvedBoard {
     beepWhen: b.beepWhen !== undefined ? safeExpr(b.beepWhen, 0, names) : null,
     title: cut(b.screen?.title || spec.title, SCREEN.title),
     readout: readout >= 0 && readout < model.readouts.length ? readout : 0,
+    vessel: b.vessel
+      ? { level: safeExpr(b.vessel.level, 0, names), color: b.vessel.color ?? 'water', label: cut(b.vessel.label || b.screen?.title || spec.title, LIMITS.boardTextChars) }
+      : null,
   };
 }
 
@@ -96,7 +103,9 @@ export function labBoardFeedback(model: LabModel): (scope: Scope) => BoardFeedba
       if (now && was === false) fb.beep = { ...BEEP };
       was = now;
     }
-    fb.screen = { title: r.title, ...readoutLines(model.readouts[r.readout], scope), color: rgb, level };
+    const lines = readoutLines(model.readouts[r.readout], scope);
+    fb.screen = { title: r.title, ...lines, color: rgb, level };
+    if (r.vessel) fb.picture = vesselPicture(r.vessel, scope, lines);
     return fb;
   };
 }
@@ -108,4 +117,22 @@ function readoutLines(ro: LabModel['readouts'][number] | undefined, scope: Scope
   const withUnit = ro.unit ? `${v} ${ro.unit}` : v;
   if (withUnit.length <= SCREEN.big) return { big: withUnit, note: cut(ro.label, SCREEN.note) };
   return { big: cut(v, SCREEN.big), note: cut(ro.unit ? `${ro.label} (${ro.unit})` : ro.label, SCREEN.note) };
+}
+
+/**
+ * The beaker picture: the board draws it filled to the vessel's level and tips it by its own motion sensor. It does
+ * not pour (sg off): the lab, not the board, decides how much liquid there is. Its two text lines carry the label
+ * and the live reading, since the picture replaces the screen's text.
+ */
+export function vesselPicture(v: NonNullable<ResolvedBoard['vessel']>, scope: Scope, reading: { big: string; note: string }): NonNullable<BoardFeedback['picture']> {
+  const rgb = rgbOf(v.color);
+  const text = [reading.note, reading.big].filter(Boolean).join(' ');
+  return {
+    kind: 'V',
+    fields: { m: 'r', ha: BEAKER_ASPECT, hl: clamp01(v.level(scope)), hc: rgb, hm: 'liquid', sg: false, bc: rgb, bl: 0 },
+    lines: [
+      { kind: 'u', text: v.label },
+      ...(text ? [{ kind: 'c', text: cut(text, LIMITS.boardTextChars) }] : []),
+    ],
+  };
 }
