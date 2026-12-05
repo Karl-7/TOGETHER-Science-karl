@@ -1,14 +1,17 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ExperienceProps } from '../registry';
 import { useCanvas2D, type CanvasFrame } from '../../sims/kit/useCanvas2D';
 import { useProp } from '../../props';
 import { Readouts, writeReadout } from '../_forces/readout';
+import { useBoard } from '../_handson/board/useBoard';
+import { driftOf, floorsFromDistance, freqFromKnob, quakeFeedback } from './feedback';
 import './earthquake.css';
 import {
   FLOORS_MAX,
   FLOORS_MIN,
   FREQ_MAX,
   FREQ_MIN,
+  PGA_MAX,
   STOREY_M,
   clamp,
   makeCracks,
@@ -53,12 +56,30 @@ interface Sim {
   dust: Dust[];
   scale: number;
   shownCracks: number;
+  hist: number[];
+  histPeak: number;
+  histAge: number;
+  btnWas: boolean;
+  floorsSet: number;
+  alarmed: number;
 }
 
 export default function Experience({ running }: ExperienceProps) {
   const shake = useProp('shake');
   const shakeRef = useRef(shake);
   shakeRef.current = shake;
+  const knob = useProp('knob', { steps: 16 });
+  const knobRef = useRef(knob);
+  knobRef.current = knob;
+  const button = useProp('button');
+  const buttonRef = useRef(button);
+  buttonRef.current = button;
+  const hand = useProp('distance');
+  const handRef = useRef(hand);
+  handRef.current = hand;
+  const board = useBoard();
+  const boardRef = useRef(board);
+  boardRef.current = board;
   const sim = useRef<Sim>({
     tower: makeTower(INITIAL_FLOORS),
     cracks: makeCracks(INITIAL_FLOORS),
@@ -66,6 +87,12 @@ export default function Experience({ running }: ExperienceProps) {
     dust: [],
     scale: 0,
     shownCracks: 0,
+    hist: [0, 0, 0],
+    histPeak: 0,
+    histAge: 0,
+    btnWas: false,
+    floorsSet: INITIAL_FLOORS,
+    alarmed: 0,
   }).current;
   const panel = useRef<HTMLDListElement>(null);
   const controls = useRef<HTMLDivElement>(null);
@@ -88,6 +115,33 @@ export default function Experience({ running }: ExperienceProps) {
         clear.current = { key: sizeKey, y: Math.round(y) };
       }
       const L = layoutFor(w, h, clear.current.y);
+
+      // ---- board controls: knob = rhythm, button 1 = base isolation, hand height = storeys ------------------------
+      const kn = knobRef.current.read();
+      if (kn.source === 'kit') {
+        const fq = freqFromKnob(kn.normalized, stepFromFreq(INITIAL_FREQ), STEPS);
+        if (Math.abs(fq - sim.freq) > 1e-6) {
+          sim.freq = fq;
+          setFreqStep(stepFromFreq(fq));
+        }
+      }
+      const down = buttonRef.current.read().value > 0.5;
+      if (down && !sim.btnWas) {
+        t.isolated = !t.isolated;
+        setIsolated(t.isolated);
+      }
+      sim.btnWas = down;
+      const hd = handRef.current.read();
+      if (hd.source === 'kit' && hd.ready) {
+        const fl = floorsFromDistance(hd.normalized, sim.floorsSet);
+        if (fl !== sim.floorsSet) {
+          sim.floorsSet = fl;
+          setFloorsUi(fl);
+          setFloors(t, fl);
+          sim.cracks = makeCracks(t.floors);
+          sim.shownCracks = 0;
+        }
+      }
 
       // ---- physics -----------------------------------------------------------------------------------------
       const n = clamp(shakeRef.current.read().normalized, 0, 1);
@@ -125,6 +179,33 @@ export default function Experience({ running }: ExperienceProps) {
         sim.dust.length = 0;
       }
 
+      // ---- board feedback -----------------------------------------------------------------------------------
+      if (running && d > 0) {
+        const n01 = pga / PGA_MAX;
+        sim.histPeak = Math.max(sim.histPeak, n01);
+        sim.histAge += d;
+        if (sim.histAge >= 0.18) {
+          sim.hist = [sim.hist[1]!, sim.hist[2]!, sim.histPeak];
+          sim.histPeak = 0;
+          sim.histAge = 0;
+        }
+        let shownNow = 0;
+        for (const c of sim.cracks) if (c.at <= t.damage) shownNow++;
+        boardRef.current.show(
+          quakeFeedback({
+            pga,
+            history: sim.hist,
+            freq: sim.freq,
+            floors: t.floors,
+            isolated: t.isolated,
+            drift: driftOf(t),
+            damage: t.damage,
+            newCracks: Math.max(0, shownNow - sim.alarmed),
+          }),
+        );
+        sim.alarmed = shownNow;
+      }
+
       // ---- draw --------------------------------------------------------------------------------------------
       drawBackdrop(ctx, L, dpr, ground);
       drawFoundation(ctx, L, pose);
@@ -144,6 +225,10 @@ export default function Experience({ running }: ExperienceProps) {
     },
     { running, maxDpr: typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 600 ? 1.5 : 2 },
   );
+
+  useEffect(() => {
+    if (!running) board.off();
+  }, [running, board]);
 
   const freq = freqFromStep(freqStep);
 

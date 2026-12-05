@@ -3,6 +3,9 @@ import {
   CRACK_DRIFT,
   FLOORS_MAX,
   FLOORS_MIN,
+  FREQ_MAX,
+  FREQ_MIN,
+  PGA_MAX,
   clampFloors,
   heightOf,
   makeCracks,
@@ -14,6 +17,7 @@ import {
   stepTower,
 } from './model';
 import { meta } from './meta';
+import { floorsFromDistance, freqFromKnob, quakeFeedback, resonanceOf, seismoLights } from './feedback';
 
 describe('earthquake tower model', () => {
   it('natural frequency is about 10 / storeys', () => {
@@ -81,7 +85,42 @@ describe('earthquake tower model', () => {
   });
 
   it('is free play: an open prompt and no goal', () => {
-    expect(meta.prompt).toBe('Try: shake hard, then turn on the base');
+    expect(meta.prompt).toBe('Try: shake the board, turn the knob to the building rhythm, press the button');
     expect('goal' in meta).toBe(false);
+  });
+});
+
+describe('board feedback', () => {
+  const state = { pga: 0, history: [0, 0, 0], freq: 1, floors: 10, isolated: false, drift: 0, damage: 0, newCracks: 0 };
+  const bright = (c: unknown) => (c as number[]).reduce((a, b) => a + b, 0);
+  it('draws a seismograph: taller bars light more rows, bottom row first', () => {
+    const calm = seismoLights([0, 0, 0]);
+    const strong = seismoLights([0.2, 0.6, 1]);
+    expect(strong.map(bright).reduce((a, b) => a + b)).toBeGreaterThan(calm.map(bright).reduce((a, b) => a + b));
+    // Right column full: the top row (index 2) is lit; left column weak: its top row (index 0) stays dim.
+    expect(bright(strong[2])).toBeGreaterThan(bright(strong[0]) * 3);
+    expect(bright(strong[8])).toBeGreaterThan(bright(strong[6]));
+  });
+  it('rumbles with the ground, beeps on a new crack and reports ground and drift', () => {
+    const q = quakeFeedback({ ...state, pga: PGA_MAX });
+    expect(q.noise).toBe(1);
+    expect(quakeFeedback(state).noise).toBe(0);
+    expect(quakeFeedback(state).beep).toBeUndefined();
+    expect(quakeFeedback({ ...state, newCracks: 1 }).beep).toBeDefined();
+    expect(quakeFeedback({ ...state, pga: 0.3, drift: 0.0123 }).screen!.note).toContain('1.23%');
+  });
+  it('resonance is 1 at the natural frequency and the knob and hand map onto the ranges', () => {
+    expect(resonanceOf(naturalFreq(10), 10)).toBe(1);
+    expect(resonanceOf(naturalFreq(10) * 4, 10)).toBe(0);
+    expect(freqFromKnob(0.5, 500, 1000)).toBeCloseTo(Math.sqrt(FREQ_MIN * FREQ_MAX), 6);
+    expect(freqFromKnob(5, 500, 1000)).toBeCloseTo(FREQ_MAX, 6);
+    expect(floorsFromDistance(0)).toBe(FLOORS_MIN);
+    expect(floorsFromDistance(1)).toBe(FLOORS_MAX);
+    // Held at a boundary, the jitter does not change the count: it takes a whole floor's height.
+    const mid = (k: number) => (k + 0.5 - FLOORS_MIN) / (FLOORS_MAX - FLOORS_MIN);
+    const k = FLOORS_MIN + 1;
+    expect(floorsFromDistance(mid(k) + 0.001, k)).toBe(k);
+    expect(floorsFromDistance(mid(k) - 0.001, k + 1)).toBe(k + 1);
+    expect(floorsFromDistance(mid(k + 1) + 0.001, k)).toBe(k + 2);
   });
 });

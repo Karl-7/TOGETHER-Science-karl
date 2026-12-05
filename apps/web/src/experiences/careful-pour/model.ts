@@ -29,6 +29,11 @@ export const LIQUIDS: readonly Liquid[] = [
 
 export const liquidAt = (i: number): Liquid => LIQUIDS[Math.max(0, Math.min(LIQUIDS.length - 1, i))] as Liquid;
 
+/** The pouring jug is this much taller than it is wide (the scene draws it so; the board draws the same shape). */
+export const JUG_HEIGHT_PER_WIDTH = 1.12;
+/** The jug is an endless supply, drawn this full. */
+export const JUG_LEVEL = 0.7;
+
 export const CAPACITY = 500;
 export const CELLS = 80;
 export const CELL = CAPACITY / CELLS;

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { ExperienceProps } from '../registry';
 import { useCanvas2D, usePointerDrag, type CanvasFrame } from '../../sims/kit/useCanvas2D';
 import { useProp } from '../../props';
+import { useBoard } from '../_handson/board/useBoard';
+import { marbleFeedback } from './feedback';
 import { kitHub } from '../../props/kitHub';
 import '../_forces/forces.css';
 import './marble-run.css';
@@ -55,6 +57,13 @@ const makeSim = (): Sim => ({
 
 export default function Experience({ running }: ExperienceProps) {
   const tilt = useProp('tilt');
+  const button = useProp('button');
+  const buttonRef = useRef(button);
+  buttonRef.current = button;
+  const board = useBoard();
+  const boardRef = useRef(board);
+  boardRef.current = board;
+  const btnWas = useRef(false);
   const sim = useRef<Sim>(makeSim()).current;
   const tiltRef = useRef(tilt);
   tiltRef.current = tilt;
@@ -78,6 +87,10 @@ export default function Experience({ running }: ExperienceProps) {
     return () => window.removeEventListener('deviceorientation', on);
   }, [phone, sim]);
 
+  useEffect(() => {
+    if (!running) board.off();
+  }, [running, board]);
+
   const { ref, invalidate } = useCanvas2D(
     (f: CanvasFrame) => {
       const { ctx, width: w, height: h, dpr, reduced } = f;
@@ -86,6 +99,14 @@ export default function Experience({ running }: ExperienceProps) {
       const fr = frameFor(w, h, small ? 76 : 14, small ? 96 : 14);
       lay.current = fr;
       const p = tiltRef.current.read();
+      // Button 1 puts the marble back at the start.
+      const down = buttonRef.current.read().value > 0.5;
+      if (down && !btnWas.current) {
+        sim.marble = spawn(BOARD);
+        sim.pv = [0, 0];
+        sim.acc = 0;
+      }
+      btnWas.current = down;
 
       // ---- input to a screen-frame vector ------------------------------------------------------------------
       let want: [number, number] = sim.target;
@@ -159,6 +180,7 @@ export default function Experience({ running }: ExperienceProps) {
       ctx.restore();
 
       const speed = Math.hypot(m.vx, m.vy);
+      if (running && d > 0) boardRef.current.show(marbleFeedback({ x: m.x, y: m.y, vx: m.vx, vy: m.vy, bump: m.bump, tiltDeg: tiltAngle(bt) / DEG }));
       const acc = sim.acc / G;
       writeReadout(
         panel.current,

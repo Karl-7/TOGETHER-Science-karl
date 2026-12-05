@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CAPACITY, CELLS, LIQUIDS, addVolume, createState, flowFor, mixColor, mixedness, step, totals, turbulenceFor, type PourState } from './model';
+import { fillLights, liquidFromKnob, pourFeedback, rowColors, thirdsOf } from './feedback';
 
 const HONEY = 0;
 const WATER = 1;
@@ -143,5 +144,45 @@ describe('colour', () => {
     s.disp[0] = 0;
     const clear = mixColor(s, 0);
     expect(milky[0] + milky[1] + milky[2]).toBeGreaterThan(clear[0] + clear[1] + clear[2]);
+  });
+});
+
+describe('board feedback', () => {
+  const sum = (c: unknown) => (c as number[]).reduce((a, b) => a + b, 0);
+  it('fills the grid from the bottom in the colours of the layers', () => {
+    const s = createState();
+    pour(s, HONEY, 0.4, 30);
+    pour(s, WATER, 0.2, 20);
+    const rows = rowColors(s);
+    expect(rows[0]).not.toBeNull();
+    const low = fillLights(s.volume * 0.4, rows);
+    const high = fillLights(s.volume, rows);
+    // Cells 6..8 are the bottom row, 0..2 the top row.
+    expect(sum(low[7])).toBeGreaterThan(sum(low[1]));
+    expect(low.map(sum).reduce((a, b) => a + b)).toBeLessThan(high.map(sum).reduce((a, b) => a + b));
+    expect(rowColors(createState())).toEqual([null, null, null]);
+  });
+  it('raises the pouring note as the beaker fills, is silent when not pouring, and beeps at each third', () => {
+    const base = { rows: [null, null, null], turbulence: 0.2, liquid: LIQUIDS[WATER]!, crossed: 0, full: false, flowMax: 80 };
+    const early = pourFeedback({ ...base, volume: 50, flow: 20 });
+    const late = pourFeedback({ ...base, volume: 450, flow: 20 });
+    expect(late.tone!.f).toBeGreaterThan(early.tone!.f);
+    expect(pourFeedback({ ...base, volume: 50, flow: 0 }).tone).toBeNull();
+    expect(pourFeedback({ ...base, volume: 50, flow: 0, crossed: 1 }).beep).toBeDefined();
+    expect(thirdsOf(0)).toBe(0);
+    expect(thirdsOf(CAPACITY)).toBe(3);
+    expect(early.screen!.title).toBe('WATER');
+    expect(early.screen!.big).toBe('50 mL');
+    expect(early.picture!.kind).toBe('V');
+    expect(early.picture!.fields.bl).toBeCloseTo(0.1, 6);
+    expect(early.picture!.fields.sg).toBe(true);
+    expect(pourFeedback({ ...base, volume: 500, flow: 0, full: true }).picture!.fields.sg).toBe(false);
+  });
+  it('picks a liquid one detent at a time, starting from water', () => {
+    expect(liquidFromKnob(0.5, 6)).toBe(1);
+    expect(liquidFromKnob(0.5 - 1 / 6, 6)).toBe(0);
+    expect(liquidFromKnob(0.5 + 1 / 6, 6)).toBe(2);
+    expect(liquidFromKnob(1, 6)).toBe(2);
+    expect(liquidFromKnob(0, 6)).toBe(0);
   });
 });

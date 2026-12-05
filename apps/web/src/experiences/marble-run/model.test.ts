@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SPEED_TOP, dotCells, marbleFeedback } from './feedback';
 import {
   BOARD,
   BOARD_H,
@@ -148,5 +149,30 @@ describe('rolling without slipping', () => {
     const r = m.rot;
     const det = r[0]! * (r[4]! * r[8]! - r[5]! * r[7]!) - r[1]! * (r[3]! * r[8]! - r[5]! * r[6]!) + r[2]! * (r[3]! * r[7]! - r[4]! * r[6]!);
     expect(det).toBeCloseTo(1, 9);
+  });
+});
+
+describe('board feedback', () => {
+  const rest = { vx: 0, vy: 0, bump: 0, tiltDeg: 0 };
+  const sum = (c: number[]) => c[0]! + c[1]! + c[2]!;
+  it('lights the cell the marble is in and moves with it', () => {
+    const nine = (x: number, y: number) => marbleFeedback({ ...rest, x, y }).lights as number[][];
+    const top = nine(BOARD_W * 0.1, BOARD_H * 0.1);
+    const bottom = nine(BOARD_W * 0.9, BOARD_H * 0.9);
+    expect(top.map(sum).indexOf(Math.max(...top.map(sum)))).toBe(0);
+    expect(bottom.map(sum).indexOf(Math.max(...bottom.map(sum)))).toBe(8);
+    const mid = dotCells(BOARD_W / 2, BOARD_H / 2);
+    expect(mid[4]).toBe(1);
+  });
+  it('is silent at rest, rises in pitch and heat with speed, and beeps on a wall hit', () => {
+    const at = { x: 0.1, y: 0.2 };
+    expect(marbleFeedback({ ...rest, ...at }).tone).toBeNull();
+    const slow = marbleFeedback({ ...rest, ...at, vx: 0.1 });
+    const fast = marbleFeedback({ ...rest, ...at, vx: SPEED_TOP });
+    expect(fast.tone!.f).toBeGreaterThan(slow.tone!.f);
+    expect((fast.screen!.color as number[])[0]).toBeGreaterThan((slow.screen!.color as number[])[0]!);
+    expect(marbleFeedback({ ...rest, ...at, bump: 1 }).beep).toBeDefined();
+    expect(marbleFeedback({ ...rest, ...at, bump: 0.1 }).beep).toBeUndefined();
+    expect(fast.screen!.big.length).toBeLessThanOrEqual(10);
   });
 });

@@ -3,10 +3,12 @@ import { useProp } from '../../props';
 import { useCanvas2D, usePointerDrag, type CanvasFrame } from '../../sims/kit/useCanvas2D';
 import type { ExperienceProps } from '../registry';
 import { drawDragCue } from '../_forces/cue';
+import { useBoard } from '../_handson/board/useBoard';
+import { liquidFromKnob, pourFeedback, rowColors, thirdsOf } from './feedback';
 import { Readouts, writeReadout } from '../_forces/readout';
 import '../_air/air.css';
 import './careful-pour.css';
-import { LIQUIDS, createState, liquidAt, mixedness, step, type PourState } from './model';
+import { LIQUIDS, createState, flowFor, liquidAt, mixedness, step, type PourState } from './model';
 import {
   Motes,
   drawColumn,
@@ -40,8 +42,9 @@ interface World {
   angle: number;
   shown: number;
   touched: boolean;
+  thirds: number;
 }
-const newWorld = (): World => ({ s: createState(), waves: makeWaves(), motes: new Motes(), angle: 0.42, shown: 0, touched: false });
+const newWorld = (): World => ({ s: createState(), waves: makeWaves(), motes: new Motes(), angle: 0.42, shown: 0, touched: false, thirds: 0 });
 
 const small = () => typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 600;
 
@@ -49,7 +52,17 @@ export default function Experience({ running }: ExperienceProps) {
   const prop = useProp('pourRate');
   const propRef = useRef(prop);
   propRef.current = prop;
-  const [liquid, setLiquid] = useState(0);
+  const knob = useProp('knob', { steps: 6 });
+  const knobRef = useRef(knob);
+  knobRef.current = knob;
+  const button = useProp('button');
+  const buttonRef = useRef(button);
+  buttonRef.current = button;
+  const btnWas = useRef(false);
+  const board = useBoard();
+  const boardRef = useRef(board);
+  boardRef.current = board;
+  const [liquid, setLiquid] = useState(1);
   const liquidRef = useRef(liquid);
   liquidRef.current = liquid;
   const [full, setFull] = useState(false);
@@ -70,6 +83,18 @@ export default function Experience({ running }: ExperienceProps) {
       if (!g || g.w !== w || g.h !== h) g = geo.current = makeGeo(w, h, w < 520 ? 92 : 96, portrait ? 150 : 16);
       const W = world.current;
       const s = W.s;
+      // Board controls: the knob picks the liquid, button 1 empties the beaker.
+      const kn = knobRef.current.read();
+      if (kn.source === 'kit') {
+        const want = liquidFromKnob(kn.normalized, 6);
+        if (want !== liquidRef.current) {
+          liquidRef.current = want;
+          setLiquid(want);
+        }
+      }
+      const down = buttonRef.current.read().value > 0.5;
+      if (down && !btnWas.current) resetRef.current();
+      btnWas.current = down;
       const idx = liquidRef.current;
       const L = liquidAt(idx);
       const rate = running ? Math.max(0, Math.min(1, propRef.current.read().normalized)) : 0;
@@ -86,6 +111,22 @@ export default function Experience({ running }: ExperienceProps) {
           fullRef.current = info.full;
           setFull(info.full);
         }
+      }
+      if (running && d > 0) {
+        const third = thirdsOf(s.volume);
+        boardRef.current.show(
+          pourFeedback({
+            volume: s.volume,
+            rows: rowColors(s),
+            flow,
+            turbulence: turb,
+            liquid: L,
+            crossed: Math.max(0, third - W.thirds),
+            full: fullRef.current,
+            flowMax: flowFor(1, L),
+          }),
+        );
+        W.thirds = third;
       }
       const target = rate > 0.02 ? 0.6 + rate * 0.95 : 0.42;
       W.angle += (target - W.angle) * (reduced ? 1 : 1 - Math.exp(-d * 10));
@@ -148,6 +189,13 @@ export default function Experience({ running }: ExperienceProps) {
     propRef.current.setTouch(0);
     invalidate();
   }, [invalidate]);
+
+  const resetRef = useRef(reset);
+  resetRef.current = reset;
+
+  useEffect(() => {
+    if (!running) board.off();
+  }, [running, board]);
 
   useEffect(() => {
     if (!running) propRef.current.setTouch(0);
