@@ -490,7 +490,7 @@ class LabbaseStationTest(unittest.TestCase):
         s = n.normalize(arrival(event("s", [90, 0, 0, 1, 0, 0, 0, 4, 1, 1, 0, 0, 0, 2000])))
         self.assertEqual({x["channelId"] for x in s},
                          {"labbase.raw", "tof.min_distance", "imu.accel", "imu.gyro", "imu.pitch", "imu.roll",
-                          "imu.tilt", "knob.position", "button.pressed"})
+                          "imu.tilt", "knob.position", "button.pressed", "button2.pressed"})
         self.assertTrue(all(x["clockDomain"] == "device-monotonic" and x["t"] == 2.0 for x in s))
         self.assertEqual({x["channelId"]: x["unit"] for x in s}["imu.accel"], "g0")
         z = n.normalize(arrival(event("z", [0] * 63 + [700])))
