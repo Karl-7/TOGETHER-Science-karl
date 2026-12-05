@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import Anthropic from '@anthropic-ai/sdk';
-import { EXAMPLE_LABS, type LabSpec } from '@together/labspec';
+import { EXAMPLE_LABS, SCENE_OBJECT_TYPES, type LabSpec } from '@together/labspec';
 import {
   createLabgenState,
   createLabHttpHandler,
@@ -9,11 +9,13 @@ import {
   parsePartialJson,
   prepareCreateLab,
   LABGEN_SYSTEM_PROMPT,
+  LABSPEC_OUTPUT_SCHEMA,
   type LabClient,
   type LabEvent,
   type LabStream,
 } from './index';
 import { toWire } from './prompt';
+import { SCENE_OBJECTS, WIRE_ORDER } from './schema';
 
 const ENV = { ANTHROPIC_API_KEY: 'sk-test-secret' };
 const lab = EXAMPLE_LABS[0]!;
@@ -97,8 +99,12 @@ describe('parsePartialJson', () => {
 describe('config and caps', () => {
   it('defaults', () => {
     const c = labgenConfig(ENV);
-    expect(c).toMatchObject({ available: true, model: 'claude-opus-5-5', effort: 'low', fast: false, search: false, dailyCalls: 200, maxTokens: 8000 });
+    expect(c).toMatchObject({ available: true, model: 'claude-opus-5-5', effort: 'low', fast: true, search: false, searchMs: 1000, dailyCalls: 200, maxTokens: 8000 });
     expect(labgenConfig({ ...ENV, LABGEN_MAX_TOKENS: '999999' }).maxTokens).toBe(16000);
+    expect(labgenConfig({ ...ENV, LABGEN_FAST: '0' }).fast).toBe(false);
+    expect(labgenConfig({ ...ENV, LABGEN_FAST: 'off' }).fast).toBe(false);
+    expect(labgenConfig({ ...ENV, LABGEN_FAST: '1' }).fast).toBe(true);
+    expect(labgenConfig({ ...ENV, LABGEN_SEARCH_MS: '0' }).searchMs).toBe(0);
   });
 
   it('refuses without a key or when switched off, before any call', () => {
@@ -151,7 +157,7 @@ describe('create and refine', () => {
     expect(p.model).toBe('claude-opus-5-5');
     expect(p.max_tokens).toBe(8000);
     expect(p.thinking).toBeUndefined();
-    expect(p.speed).toBeUndefined();
+    expect(p.speed).toBe('fast');
     expect(p.output_config).toMatchObject({ effort: 'low', format: { type: 'json_schema' } });
     expect(p.system).toEqual([{ type: 'text', text: LABGEN_SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }]);
   });
@@ -252,6 +258,131 @@ describe('create and refine', () => {
     });
     const result = await handleCreateLab({ prompt: 'pendulum' }, { ...ENV, TAVILY_API_KEY: 'k' }, ctx(client, { fetch: fetchFn }));
     expect(result).toMatchObject({ status: 200, body: { sources: [] } });
+  });
+});
+
+describe('edits as patches', () => {
+  const original: LabSpec = { ...lab, id: 'my-lab', facts: [{ text: 'Cited before.', source: 'https://example.org/old' }, ...lab.facts] };
+  const patch = (ops: unknown[]) => JSON.stringify({ ops });
+  const bobRed = { op: 'replace', path: '/scene/objects/4/color', value: 'red' };
+  const massControl = { op: 'add', path: '/controls/-', value: { id: 'm', label: 'Mass', min: 0.1, max: 5, step: 0.1, value: 1, unit: 'kg' } };
+  const run = async (replies: Reply[], env: Record<string, string> = ENV, refine: LabSpec = original) => {
+    const { client, calls } = fakeClient(replies);
+    const events: LabEvent[] = [];
+    const job = prepareCreateLab({ prompt: 'make the bob red and add a mass slider', refine }, env, { client, state: createLabgenState(env), ip: '1.2.3.4' });
+    if (!job.ok) throw new Error('refused');
+    const result = await job.run((e) => events.push(e));
+    return { result, events, calls };
+  };
+
+  it('applies a patch, keeps the id and existing sources, and asks without a schema', async () => {
+    const { result, events, calls } = await run([{ text: patch([bobRed, massControl]) }]);
+    expect(result.status).toBe(200);
+    if (!('spec' in result.body)) throw new Error('no spec');
+    expect(result.body.spec.id).toBe('my-lab');
+    expect(result.body.spec.scene.objects[4]).toMatchObject({ type: 'body', color: 'red', label: 'Bob' });
+    expect(result.body.spec.controls.map((c) => c.id)).toEqual(['amplitude', 'g', 'm']);
+    expect(result.body.spec.facts[0]).toEqual({ text: 'Cited before.', source: 'https://example.org/old' });
+    expect(result.body.spec.title).toBe(lab.title);
+    expect(calls).toHaveLength(1);
+    const p = calls[0]!;
+    expect((p.output_config as { format?: unknown }).format).toBeUndefined();
+    expect(p.max_tokens).toBe(4000);
+    expect(p.speed).toBe('fast');
+    const user = (p.messages as { content: string }[])[0]!.content;
+    expect(user).toContain('scene.objects: 0 body rect slate; 1 line #3a4250');
+    expect(user).toContain('4 body circle "Bob" copper');
+    expect(user).toContain('Reply with the patch.');
+    expect(events.filter((e) => e.type === 'partial').length).toBeGreaterThan(0);
+  });
+
+  it('streams the first operation before the reply is finished', async () => {
+    const long = { op: 'replace', path: '/why', value: 'x '.repeat(400) + 'end.' };
+    const { events } = await run([{ text: patch([bobRed, long]) }]);
+    const partials = events.filter((e): e is Extract<LabEvent, { type: 'partial' }> => e.type === 'partial');
+    expect(partials.length).toBeGreaterThanOrEqual(2);
+    expect(partials[0]!.spec.scene.objects[4]).toMatchObject({ color: 'red' });
+    expect(partials[0]!.spec.why).toBe(lab.why);
+    expect(partials.at(-1)!.spec.why.endsWith('end.')).toBe(true);
+  });
+
+  it('never shows a half-applied state that does not validate', async () => {
+    const rename = [
+      { op: 'replace', path: '/variables/0/id', value: 'len' },
+      { op: 'replace', path: '/variables/1/expr', value: '2 * pi * sqrt(len / g)' },
+      { op: 'replace', path: '/variables/3/expr', value: 'len * 34' },
+      { op: 'replace', path: '/readouts/0/expr', value: 'len' },
+    ];
+    const { result, events } = await run([{ text: patch(rename) }]);
+    expect(result.status).toBe(200);
+    const partials = events.filter((e): e is Extract<LabEvent, { type: 'partial' }> => e.type === 'partial');
+    for (const p of partials) expect(p.spec.scene.objects).toHaveLength(lab.scene.objects.length);
+  });
+
+  it('falls back to a full rewrite when the patch does not apply', async () => {
+    const edited = JSON.stringify({ ...JSON.parse(labJson), title: 'Rewritten pendulum' });
+    const { result, events, calls } = await run([{ text: patch([{ op: 'replace', path: '/scene/objects/99/color', value: 'red' }]) }, { text: edited }]);
+    expect(result).toMatchObject({ status: 200, body: { spec: { id: 'my-lab', title: 'Rewritten pendulum' } } });
+    expect(calls).toHaveLength(2);
+    expect((calls[1]!.output_config as { format?: { type: string } }).format?.type).toBe('json_schema');
+    expect((calls[1]!.messages as { content: string }[])[0]!.content).toContain('not a patch');
+    expect(events).toContainEqual({ type: 'status', text: 'Rewriting the lab' });
+  });
+
+  it('falls back when the patched lab does not validate, or the model asks to rewrite', async () => {
+    const bad = await run([{ text: patch([{ op: 'replace', path: '/variables/1/expr', value: 'nope * 2' }]) }, { text: labJson }]);
+    expect(bad.result.status).toBe(200);
+    expect(bad.calls).toHaveLength(2);
+    const rewrite = await run([{ text: '{"rewrite":true}' }, { text: labJson }]);
+    expect(rewrite.result.status).toBe(200);
+    expect(rewrite.calls).toHaveLength(2);
+  });
+
+  it('accepts a whole lab in edit mode', async () => {
+    const edited = JSON.stringify({ ...JSON.parse(labJson), title: 'Whole lab instead' });
+    const { result, calls } = await run([{ text: edited }]);
+    expect(result).toMatchObject({ status: 200, body: { spec: { id: 'my-lab', title: 'Whole lab instead' } } });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('counts the fallback against the daily budget', async () => {
+    const env = { ...ENV, LABGEN_DAILY_CALLS: '1' };
+    const { result, calls } = await run([{ text: '{"rewrite":true}' }, { text: labJson }], env);
+    expect(result).toMatchObject({ status: 503, body: { reason: 'daily-cap' } });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('retries at standard speed when fast mode is at capacity', async () => {
+    const limited = new Anthropic.RateLimitError(429, { error: { message: 'fast mode limit' } }, 'fast mode limit', new Headers());
+    const { result, calls } = await run([limited, { text: patch([bobRed]) }]);
+    expect(result.status).toBe(200);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.speed).toBe('fast');
+    expect(calls[1]!.speed).toBeUndefined();
+  });
+
+  it('does not retry a rate limit at standard speed when fast mode is off', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const limited = new Anthropic.RateLimitError(429, { error: { message: 'limit' } }, 'limit', new Headers());
+    const { result, calls } = await run([limited], { ...ENV, LABGEN_FAST: '0' });
+    errSpy.mockRestore();
+    expect(result).toMatchObject({ status: 503, body: { reason: 'upstream-busy' } });
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe('output schema and prompt', () => {
+  it('writes the scene before the variables, and covers every scene object type', () => {
+    const props = Object.keys((LABSPEC_OUTPUT_SCHEMA as { properties: Record<string, unknown> }).properties);
+    expect(props).toEqual([...WIRE_ORDER]);
+    expect(props.indexOf('scene')).toBeLessThan(props.indexOf('variables'));
+    expect(Object.keys(SCENE_OBJECTS).sort()).toEqual([...SCENE_OBJECT_TYPES].sort());
+    for (const type of SCENE_OBJECT_TYPES) expect(LABGEN_SYSTEM_PROMPT).toContain(`- ${type}: { type, `);
+  });
+
+  it('keeps the examples in writing order and valid', () => {
+    expect(Object.keys(toWire(lab))).toEqual([...WIRE_ORDER]);
+    expect(LABGEN_SYSTEM_PROMPT).toContain(labJson);
   });
 });
 

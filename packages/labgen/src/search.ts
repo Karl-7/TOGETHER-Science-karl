@@ -5,7 +5,8 @@
 import type { SearchSnippet } from './prompt';
 
 export const SEARCH_URL = 'https://api.tavily.com/search';
-export const SEARCH_TIMEOUT_MS = 1500;
+/** Default time box. Short on purpose: the lab starts appearing only after the search, so a slow search is skipped. */
+export const SEARCH_TIMEOUT_MS = 1000;
 
 export type FetchFn = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal: AbortSignal }) => Promise<{
   ok: boolean;

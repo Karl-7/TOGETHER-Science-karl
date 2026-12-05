@@ -6,10 +6,11 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { sanitizePartialLabSpec, validateLabSpec, type LabSpec } from '@together/labspec';
 import { parsePartialJson } from './partial';
-import { LABGEN_SYSTEM_PROMPT, buildCreateMessage, buildRefineMessage, buildRepairMessage, type SearchSnippet } from './prompt';
+import { LABGEN_SYSTEM_PROMPT, buildCreateMessage, buildPatchMessage, buildRefineMessage, buildRepairMessage, toWire, type SearchSnippet } from './prompt';
 import { LABSPEC_OUTPUT_SCHEMA } from './schema';
 import { DailyCounter, RateLimiter } from './limits';
-import { searchSources, type FetchFn } from './search';
+import { SEARCH_TIMEOUT_MS, searchSources, type FetchFn } from './search';
+import { applyPatch, readOps, readPatchReply } from './patch';
 
 export const MAX_PROMPT_CHARS = 1500;
 const MAX_REFINE_JSON_CHARS = 60_000;
@@ -25,6 +26,9 @@ export interface LabgenEnv {
   LABGEN_MODEL?: string;
   LABGEN_EFFORT?: string;
   LABGEN_FAST?: string;
+  LABGEN_SEARCH_MS?: string;
+  /** Log speed, token counts and duration of each model call (never the request or the key). */
+  LABGEN_DEBUG?: string;
   LABGEN_DAILY_CALLS?: string;
   LABGEN_RATE_PER_MIN?: string;
   LABGEN_RATE_PER_DAY?: string;
@@ -48,6 +52,8 @@ export interface LabgenConfig {
   effort: Effort;
   fast: boolean;
   search: boolean;
+  /** Time box for the grounding search; 0 skips it. */
+  searchMs: number;
   dailyCalls: number;
   perMinute: number;
   perDay: number;
@@ -64,8 +70,10 @@ export function labgenConfig(env: LabgenEnv): LabgenConfig {
     reason: off ? 'off' : key === '' ? 'no-key' : undefined,
     model: (env.LABGEN_MODEL ?? '').trim() || DEFAULT_MODEL,
     effort: EFFORTS.includes(effort) ? effort : 'low',
-    fast: flag(env.LABGEN_FAST),
+    // Fast output mode is on unless LABGEN_FAST is set to something other than a yes value.
+    fast: (env.LABGEN_FAST ?? '').trim() === '' ? true : flag(env.LABGEN_FAST),
     search: (env.TAVILY_API_KEY ?? '').trim() !== '',
+    searchMs: Math.round(clamp(num(env.LABGEN_SEARCH_MS, SEARCH_TIMEOUT_MS), 0, 5000)),
     dailyCalls: Math.max(0, Math.round(num(env.LABGEN_DAILY_CALLS, 200))),
     perMinute: Math.max(1, Math.round(num(env.LABGEN_RATE_PER_MIN, 10))),
     perDay: Math.max(1, Math.round(num(env.LABGEN_RATE_PER_DAY, 100))),
@@ -115,7 +123,7 @@ export interface LabStream {
 
 /** The slice of the SDK client the handler uses. */
 export interface LabClient {
-  beta: { messages: { stream(params: Omit<StreamParams, 'stream'>, options?: { signal?: AbortSignal }): LabStream } };
+  beta: { messages: { stream(params: Omit<StreamParams, 'stream'>, options?: { signal?: AbortSignal; maxRetries?: number }): LabStream } };
 }
 
 export interface LabContext {
@@ -262,6 +270,16 @@ export function prepareCreateLab(body: unknown, env: LabgenEnv, ctx: LabContext 
   return { ok: true, run: (emit) => runJob(req, cfg, env, state, ctx, emit ?? (() => {})) };
 }
 
+/** Fast mode has its own rate limit and capacity: a 429 or 529 there is retried at standard speed. */
+function isCapacityError(err: unknown): boolean {
+  return err instanceof Anthropic.RateLimitError || (err instanceof Anthropic.APIError && err.status === 529);
+}
+
+/** A patch is a few hundred tokens; this only bounds a reply that goes wrong. */
+const PATCH_MAX_TOKENS = 4000;
+
+const DECLINED: LabErrorBody = { error: 'declined', message: 'This request cannot be turned into a lab. Try describing a science topic.' };
+
 async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state: LabgenState, ctx: LabContext, emit: (ev: LabEvent) => void): Promise<LabResult> {
   const key = (env.ANTHROPIC_API_KEY ?? '').trim();
   const searchKey = (env.TAVILY_API_KEY ?? '').trim();
@@ -281,15 +299,128 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
   try {
     // 4. Optional grounding search, time-boxed, new labs only.
     let snippets: SearchSnippet[] = [];
-    if (!req.refine && cfg.search) {
+    if (!req.refine && cfg.search && cfg.searchMs > 0) {
       safeEmit({ type: 'status', text: 'Searching sources' });
       const fetchFn = ctx.fetch ?? (globalThis.fetch as unknown as FetchFn);
-      snippets = await searchSources(req.prompt, searchKey, fetchFn);
+      snippets = await searchSources(req.prompt, searchKey, fetchFn, cfg.searchMs);
     }
     const sources: LabSource[] = snippets.map((s) => ({ title: s.title, url: s.url }));
+    // Facts may only cite URLs the search returned, or that the lab being edited already cited.
+    const allowed = new Set([...sources.map((s) => s.url), ...(req.refine?.facts ?? []).flatMap((f) => (f.source ? [f.source] : []))]);
+    const success = (spec: LabSpec): LabResult => ({
+      status: 200,
+      body: { spec: { ...spec, facts: spec.facts.map((f) => (f.source && !allowed.has(f.source) ? { text: f.text } : f)) }, sources },
+    });
     safeEmit({ type: 'status', text: req.refine ? 'Updating the lab' : 'Designing the lab' });
 
     const client: LabClient = ctx.client ?? (new Anthropic({ apiKey: key, maxRetries: 1 }) as unknown as LabClient);
+    // prepareCreateLab counted the first call; every later call counts again.
+    let counted = true;
+    const takeCall = () => {
+      if (counted) {
+        counted = false;
+        return true;
+      }
+      return state.calls.take(cfg.dailyCalls);
+    };
+    const request = (messages: MessageParam[], format: boolean, maxTokens: number): Omit<StreamParams, 'stream'> => ({
+      model: cfg.model,
+      max_tokens: maxTokens,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      system: [{ type: 'text', text: LABGEN_SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
+      messages,
+      output_config: format ? { effort: cfg.effort, format: { type: 'json_schema', schema: LABSPEC_OUTPUT_SCHEMA } } : { effort: cfg.effort },
+      ...(cfg.fast ? { speed: 'fast' as const } : {}),
+    });
+    const debug = flag(env.LABGEN_DEBUG);
+    /** One streamed call. In fast mode a capacity error fails fast and the call runs again at standard speed. */
+    const callModel = async (params: Omit<StreamParams, 'stream'>, onSnapshot: (snapshot: string) => void): Promise<BetaMessage> => {
+      const once = (p: Omit<StreamParams, 'stream'>) => {
+        const stream = client.beta.messages.stream(p, { signal: deadline.signal, ...(p.speed ? { maxRetries: 0 } : {}) });
+        stream.on('text', (_delta, snapshot) => onSnapshot(snapshot));
+        if (!debug) return stream.finalMessage();
+        const t0 = Date.now();
+        return stream.finalMessage().then((m) => {
+          const u = m.usage as unknown as Record<string, unknown>;
+          console.log(`labgen: ${String(u.speed ?? 'standard')} out=${String(u.output_tokens)} in=${String(u.input_tokens)} cached=${String(u.cache_read_input_tokens ?? 0)} ${Date.now() - t0} ms`);
+          return m;
+        });
+      };
+      try {
+        return await once(params);
+      } catch (err) {
+        if (!params.speed || deadline.signal.aborted || !isCapacityError(err)) throw err;
+        const { speed: _speed, ...standard } = params;
+        return once(standard);
+      }
+    };
+
+    // 5. Edits: ask for a patch first, apply it here and stream each step. Fall back to a full rewrite when the
+    // patch does not apply or the result does not validate.
+    if (req.refine) {
+      takeCall();
+      const refine = req.refine;
+      const base = toWire(refine);
+      const refineValid = validateLabSpec(refine).ok;
+      let working = base;
+      let applied = 0;
+      let broken = false;
+      let lastJson = '';
+      const show = (doc: Record<string, unknown>) => {
+        const checked = validateLabSpec(finish(doc, refine));
+        // Show only states that validate, so a half-applied rename never blanks part of the scene.
+        const spec = checked.ok ? checked.spec : refineValid ? null : sanitizePartialLabSpec(finish(doc, refine));
+        if (!spec) return;
+        const json = JSON.stringify(spec);
+        if (json === lastJson) return;
+        lastJson = json;
+        safeEmit({ type: 'partial', spec });
+      };
+      const onSnapshot = (snapshot: string) => {
+        if (broken) return;
+        const parsed = parsePartialJson(snapshot);
+        const value = parsed?.value as { ops?: unknown } | undefined;
+        const ops = readOps(value);
+        if (!parsed || !ops || !Array.isArray(value?.ops)) return;
+        // The last operation in an unfinished reply may still be growing.
+        const ready = Math.min(ops.length, parsed.complete ? value.ops.length : value.ops.length - 1);
+        if (ready <= applied) return;
+        const r = applyPatch(working, ops.slice(applied, ready));
+        applied = ready;
+        if (!r.ok) {
+          broken = true;
+          return;
+        }
+        working = r.doc;
+        show(working);
+      };
+
+      let msg: BetaMessage | undefined;
+      try {
+        msg = await callModel(request([{ role: 'user', content: buildPatchMessage(req.prompt, refine) }], false, Math.min(cfg.maxTokens, PATCH_MAX_TOKENS)), onSnapshot);
+      } catch (err) {
+        if (!(err instanceof Anthropic.BadRequestError) || deadline.signal.aborted) return upstreamFailure(err, secrets, deadline.signal.aborted);
+      }
+      if (msg?.stop_reason === 'refusal') return fail(422, DECLINED);
+      if (msg && msg.stop_reason !== 'max_tokens') {
+        const reply = readPatchReply(parseOutput(readText(msg)));
+        let doc: Record<string, unknown> | undefined;
+        if (reply.kind === 'ops') {
+          const r = applyPatch(base, reply.ops);
+          if (r.ok) doc = r.doc;
+        } else if (reply.kind === 'lab') {
+          doc = reply.lab;
+        }
+        if (doc) {
+          const checked = validateLabSpec(finish(doc, refine));
+          if (checked.ok) return success(checked.spec);
+        }
+      }
+      safeEmit({ type: 'status', text: 'Rewriting the lab' });
+    }
+
+    // 6. New labs, and edits whose patch failed: the whole lab, streamed, with one repair round.
     const messages: MessageParam[] = [
       { role: 'user', content: req.refine ? buildRefineMessage(req.prompt, req.refine) : buildCreateMessage(req.prompt, snippets) },
     ];
@@ -298,18 +429,11 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
     let lastErrors: string[] = [];
 
     for (let call = 1; call <= 3; call++) {
-      // The first call was counted by prepareCreateLab; a retry or repair counts again.
-      if (call > 1 && !state.calls.take(cfg.dailyCalls)) break;
-      const params: Omit<StreamParams, 'stream'> = {
-        model: cfg.model,
-        max_tokens: cfg.maxTokens,
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-        system: [{ type: 'text', text: LABGEN_SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
-        messages,
-        output_config: useFormat ? { effort: cfg.effort, format: { type: 'json_schema', schema: LABSPEC_OUTPUT_SCHEMA } } : { effort: cfg.effort },
-        ...(cfg.fast ? { speed: 'fast' as const } : {}),
-      };
+      if (!takeCall()) {
+        if (call === 1) return fail(503, unavailable('daily-cap'));
+        break;
+      }
+      const params = request(messages, useFormat, cfg.maxTokens);
 
       let msg: BetaMessage;
       let lastPartialAt = 0;
@@ -332,14 +456,12 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
         safeEmit({ type: 'partial', spec });
       };
       try {
-        const stream = client.beta.messages.stream(params, { signal: deadline.signal });
-        stream.on('text', (_delta, snapshot) => {
+        msg = await callModel(params, (snapshot) => {
           const now = Date.now();
           if (now - lastPartialAt < 150) return;
           lastPartialAt = now;
           sendPartial(snapshot);
         });
-        msg = await stream.finalMessage();
       } catch (err) {
         // A schema the API will not accept must not take the assistant down: retry once without it.
         if (useFormat && err instanceof Anthropic.BadRequestError && !deadline.signal.aborted) {
@@ -349,26 +471,19 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
         return upstreamFailure(err, secrets, deadline.signal.aborted);
       }
 
-      if (msg.stop_reason === 'refusal') {
-        return fail(422, { error: 'declined', message: 'This request cannot be turned into a lab. Try describing a science topic.' });
-      }
+      if (msg.stop_reason === 'refusal') return fail(422, DECLINED);
       const text = readText(msg);
       let raw = parseOutput(text);
       if (msg.stop_reason === 'max_tokens') raw = parsePartialJson(text)?.value;
       const checked = validateLabSpec(finish(raw, req.refine));
-      if (checked.ok) {
-        // Facts may only cite URLs the search returned.
-        const allowed = new Set(sources.map((s) => s.url));
-        const spec: LabSpec = { ...checked.spec, facts: checked.spec.facts.map((f) => (f.source && !allowed.has(f.source) ? { text: f.text } : f)) };
-        return { status: 200, body: { spec, sources } };
-      }
+      if (checked.ok) return success(checked.spec);
       if (msg.stop_reason === 'max_tokens') {
         return fail(502, { error: 'incomplete', message: 'The lab was too large to finish. Try a simpler request.' });
       }
       lastErrors = raw === undefined ? ['spec: the reply was not a JSON object'] : checked.errors;
       if (repaired) break;
       repaired = true;
-      // 5. One repair round, showing the model what failed.
+      // One repair round, showing the model what failed.
       safeEmit({ type: 'status', text: 'Checking the details' });
       messages.push({ role: 'assistant', content: text || '{}' });
       messages.push({ role: 'user', content: buildRepairMessage(lastErrors.slice(0, 20)) });
