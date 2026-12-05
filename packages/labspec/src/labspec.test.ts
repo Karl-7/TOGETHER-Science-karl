@@ -201,3 +201,69 @@ describe('sanitizePartialLabSpec', () => {
     expect(sanitizePartialLabSpec('nope')).toBeNull();
   });
 });
+
+describe('optional presentation fields', () => {
+  const withScene = (scene: Record<string, unknown>) => ({ ...base(), scene });
+  const ok = (x: unknown) => {
+    const r = validateLabSpec(x);
+    if (!r.ok) throw new Error(r.errors.join('; '));
+    return r.spec;
+  };
+
+  it('keeps known materials, backdrop, particle style, gauge digits and object ids', () => {
+    const spec = ok(
+      withScene({
+        background: 'lab',
+        backdrop: 'Bench',
+        objects: [
+          { id: 'bob', type: 'body', shape: 'circle', x: '50', y: '30', w: '5', color: 'copper', material: 'METAL' },
+          { id: 'rod', type: 'line', x1: '50', y1: '5', x2: '50', y2: '30', color: 'silver', material: 'wood' },
+          { type: 'particles', count: 10, speed: '2', spread: '0.3', color: 'white', region: ['0', '0', '10', '10'], style: 'bubble' },
+          { type: 'gauge', value: '1', min: 0, max: 6, label: 'Period', x: '80', y: '12', digits: 2.4 },
+        ],
+      }),
+    );
+    expect(spec.scene.backdrop).toBe('bench');
+    expect(spec.scene.objects[0]).toMatchObject({ id: 'bob', material: 'metal' });
+    expect(spec.scene.objects[1]).toMatchObject({ id: 'rod', material: 'wood' });
+    expect(spec.scene.objects[2]).toMatchObject({ style: 'bubble' });
+    expect(spec.scene.objects[3]).toMatchObject({ digits: 2 });
+  });
+
+  it('drops unknown or misplaced values quietly instead of failing', () => {
+    const spec = ok(
+      withScene({
+        background: 'lab',
+        backdrop: 'marble',
+        objects: [
+          { id: 'a', type: 'body', shape: 'rect', x: '1', y: '1', w: '1', h: '1', color: 'red', material: 'unobtainium' },
+          { id: 'a', type: 'body', shape: 'rect', x: '1', y: '1', w: '1', h: '1', color: 'red' },
+          { id: 'bad id!', type: 'wave', amplitude: '1', wavelength: '10', speed: '0', y: '30', color: 'cyan', material: 'metal' },
+          { id: '__proto__', type: 'trail', x: '1', y: '1', color: 'amber' },
+          { type: 'particles', count: 5, speed: '1', spread: '0', color: 'white', region: ['0', '0', '5', '5'], style: 'smoke' },
+          { type: 'gauge', value: '1', min: 0, max: 1, label: 'G', x: '1', y: '1', digits: 99 },
+        ],
+      }),
+    );
+    expect('backdrop' in spec.scene).toBe(false);
+    const [a, dup, wave, trail, parts, gauge] = spec.scene.objects as unknown as Record<string, unknown>[];
+    expect(a).toMatchObject({ id: 'a' });
+    expect('material' in a!).toBe(false);
+    expect('id' in dup!).toBe(false);
+    expect('id' in wave! || 'material' in wave!).toBe(false);
+    expect('id' in trail!).toBe(false);
+    expect('style' in parts!).toBe(false);
+    expect(gauge!.digits).toBe(6);
+  });
+
+  it('leaves specs without them unchanged, and the lenient sanitizer keeps them too', () => {
+    for (const lab of EXAMPLE_LABS) expect(ok(lab)).toEqual(lab);
+    const partial = sanitizePartialLabSpec({
+      title: 'x',
+      scene: { backdrop: 'grid', objects: [{ id: 'p', type: 'body', shape: 'circle', x: '1', y: '1', w: '2', color: 'blue', material: 'glass' }, { id: 'p', type: 'body', x: 'nope(' }] },
+    });
+    expect(partial?.scene.backdrop).toBe('grid');
+    expect(partial?.scene.objects).toHaveLength(1);
+    expect(partial?.scene.objects[0]).toMatchObject({ id: 'p', material: 'glass' });
+  });
+});

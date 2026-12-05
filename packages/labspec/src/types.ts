@@ -30,6 +30,21 @@ export type LabBackground = (typeof BACKGROUNDS)[number];
 export const FIELD_KINDS = ['lines', 'arrows', 'heat'] as const;
 export type FieldKind = (typeof FIELD_KINDS)[number];
 
+/**
+ * Optional surface a body or line is made of. It changes only how the object is shaded (highlights, reflections,
+ * grain, transparency), never how it moves. Left out, the engine picks one from the color and shape.
+ */
+export const MATERIALS = ['metal', 'glass', 'wood', 'rubber', 'plastic', 'water', 'matte', 'leaf', 'glow'] as const;
+export type Material = (typeof MATERIALS)[number];
+
+/** Optional surface drawn behind the scene. Left out, the engine picks one that suits the background. */
+export const BACKDROPS = ['bench', 'floor', 'grid', 'none'] as const;
+export type Backdrop = (typeof BACKDROPS)[number];
+
+/** Optional look for particles. Left out, particles under a liquid surface are bubbles, others are shaded balls. */
+export const PARTICLE_STYLES = ['ball', 'bubble', 'glow'] as const;
+export type ParticleStyle = (typeof PARTICLE_STYLES)[number];
+
 export const SCENE_OBJECT_TYPES = ['body', 'line', 'field', 'wave', 'particles', 'liquid', 'gauge', 'trail'] as const;
 export type SceneObjectType = (typeof SCENE_OBJECT_TYPES)[number];
 
@@ -72,8 +87,17 @@ export interface LabVariable {
   unit?: string;
 }
 
+/** Fields every scene object may carry. */
+export interface SceneObjectBase {
+  /**
+   * Optional stable name (letters, digits, _ and -, at most 32 characters, unique in the scene). It keeps an
+   * object's identity when a lab is refined, so only objects that are really new animate in.
+   */
+  id?: string;
+}
+
 /** A solid shape. x, y are its centre; w, h its size (a circle uses w as its diameter). */
-export interface BodyObject {
+export interface BodyObject extends SceneObjectBase {
   type: 'body';
   shape: 'circle' | 'rect';
   x: Expr;
@@ -82,10 +106,11 @@ export interface BodyObject {
   h: Expr;
   color: Color;
   label?: string;
+  material?: Material;
 }
 
 /** A straight segment from (x1, y1) to (x2, y2): a rod, string, ray or force arrow. */
-export interface LineObject {
+export interface LineObject extends SceneObjectBase {
   type: 'line';
   x1: Expr;
   y1: Expr;
@@ -96,10 +121,11 @@ export interface LineObject {
   width?: Expr;
   /** Draw an arrowhead at (x2, y2). */
   arrow?: boolean;
+  material?: Material;
 }
 
 /** A field around a source point. strength is a non-negative intensity, roughly 0..1 for a typical view. */
-export interface FieldObject {
+export interface FieldObject extends SceneObjectBase {
   type: 'field';
   kind: FieldKind;
   source: [Expr, Expr];
@@ -113,7 +139,7 @@ export interface FieldObject {
  * so with speed 0 there is a node at x = 0 (oscillate the amplitude over time for a standing wave).
  * amplitude and wavelength are in scene units, speed in scene units per second.
  */
-export interface WaveObject {
+export interface WaveObject extends SceneObjectBase {
   type: 'wave';
   amplitude: Expr;
   wavelength: Expr;
@@ -123,17 +149,18 @@ export interface WaveObject {
 }
 
 /** count dots drifting inside region [x, y, w, h]. speed in scene units/s; spread 0..1 is how random their motion is. */
-export interface ParticlesObject {
+export interface ParticlesObject extends SceneObjectBase {
   type: 'particles';
   count: number;
   speed: Expr;
   spread: Expr;
   color: Color;
   region: [Expr, Expr, Expr, Expr];
+  style?: ParticleStyle;
 }
 
 /** Liquid filling a column from the stage floor. level is a fill fraction 0..1 of the stage height; x, w the column. */
-export interface LiquidObject {
+export interface LiquidObject extends SceneObjectBase {
   type: 'liquid';
   level: Expr;
   color: Color;
@@ -142,7 +169,7 @@ export interface LiquidObject {
 }
 
 /** A dial showing value between min and max, centred on (x, y). */
-export interface GaugeObject {
+export interface GaugeObject extends SceneObjectBase {
   type: 'gauge';
   value: Expr;
   min: number;
@@ -150,10 +177,12 @@ export interface GaugeObject {
   label: string;
   x: Expr;
   y: Expr;
+  /** Decimal places of the value shown on the dial (0..6). Left out, it follows the scale. */
+  digits?: number;
 }
 
 /** The recent path of the point (x, y), drawn as a fading line. */
-export interface TrailObject {
+export interface TrailObject extends SceneObjectBase {
   type: 'trail';
   x: Expr;
   y: Expr;
@@ -164,6 +193,7 @@ export type SceneObject = BodyObject | LineObject | FieldObject | WaveObject | P
 
 export interface LabScene {
   background: LabBackground;
+  backdrop?: Backdrop;
   /** Drawn in order: later objects on top. */
   objects: SceneObject[];
 }

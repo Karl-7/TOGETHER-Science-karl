@@ -6,7 +6,7 @@ import { SourcePill, useProp } from '../../props';
 import type { PropKind } from '../../props';
 import type { InputKind, LabSpec } from '../spec';
 import { buildModel, formatValue, initialControls, type LabModel, type PartialSpec } from './model';
-import { isDarkStage, LabRenderer } from './render';
+import { isDarkStage, LabRenderer, type Look } from './render';
 import '../creator.css';
 
 /** The shared input kind that drives each lab input. Light and touch labs use the on-screen control (or the kit knob). */
@@ -54,11 +54,17 @@ interface SceneProps {
   onTick?: (scope: Record<string, number>, dt: number) => void;
   /** A change of key restarts motion state (a different lab). */
   resetKey?: string;
+  /**
+   * Objects that join the scene after it first drew (a spec still streaming in, or a refinement) animate in:
+   * they scale up, go from blurred to sharp and catch a sweep of light over about 0.4 s. Off by default.
+   */
+  animateNewObjects?: boolean;
 }
 
 /** The canvas alone. Used by the live stage and by gallery previews. */
-export function LabScene({ model, getInput, controls, running = true, lite, onTick, resetKey }: SceneProps) {
+export function LabScene({ model, getInput, controls, running = true, lite, onTick, resetKey, animateNewObjects }: SceneProps) {
   const pal = usePalette();
+  const look = useRef<Look>({ dark: false, font: 'system-ui, sans-serif' });
   const renderer = useRef(new LabRenderer());
   const ctl = useRef(controls);
   ctl.current = controls;
@@ -73,7 +79,12 @@ export function LabScene({ model, getInput, controls, running = true, lite, onTi
     (f: CanvasFrame) => {
       const m = modelRef.current;
       const scope = m.evaluate(getInput(), ctl.current, f.time);
-      renderer.current.draw(f.ctx, f.width, f.height, f.dt, f.time, m, scope, { dark: pal.dark, font: pal.font, lite }, f.dpr);
+      const lk = look.current;
+      lk.dark = pal.dark;
+      lk.font = pal.font;
+      lk.lite = lite;
+      lk.animateNew = animateNewObjects;
+      renderer.current.draw(f.ctx, f.width, f.height, f.dt, f.time, m, scope, lk, f.dpr);
       tickAcc.current += f.dt;
       if (tickRef.current && (tickAcc.current >= 0.1 || f.dt === 0)) {
         tickRef.current(scope, tickAcc.current);
@@ -110,10 +121,12 @@ export interface LabCanvasProps {
   /** Extra content placed over the stage (top right). */
   overlay?: React.ReactNode;
   className?: string;
+  /** New objects animate in as the spec grows or changes (for the Creator). See LabScene. */
+  animateNewObjects?: boolean;
 }
 
 /** The live lab: canvas, readout chips, the input bar and on-screen controls. */
-export function LabCanvas({ spec, running = true, bare, overlay, className }: LabCanvasProps) {
+export function LabCanvas({ spec, running = true, bare, overlay, className, animateNewObjects }: LabCanvasProps) {
   const model = useMemo(() => buildModel(spec), [spec]);
   const s = model.spec;
   const prop = useProp(propKindFor(s.input.kind));
@@ -167,7 +180,15 @@ export function LabCanvas({ spec, running = true, bare, overlay, className }: La
   return (
     <div className={`lc ${className ?? ''}`} data-dark={dark || undefined}>
       <div className="lc-stage" ref={stage} data-touch={touch || undefined}>
-        <LabScene model={model} getInput={getInput} controls={controls} running={running} onTick={onTick} resetKey={s.id} />
+        <LabScene
+          model={model}
+          getInput={getInput}
+          controls={controls}
+          running={running}
+          onTick={onTick}
+          resetKey={s.id}
+          animateNewObjects={animateNewObjects}
+        />
         {model.readouts.length > 0 && (
           <ul className="lc-readouts" aria-label="Readouts">
             {model.readouts.map((r, i) => (
