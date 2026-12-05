@@ -2,7 +2,7 @@
 // The synthetic pendulum at L = 0.50 m has T = 2π√(0.5/9.82) ≈ 1.418 s, so a real analysis lands in
 // 1.30-1.55 s; a hard-coded or missing result does not.
 import { readFile } from 'node:fs/promises';
-import { dataSource, expect, HERO_PATH, test } from './support/fixtures';
+import { expect, HERO_PATH, test } from './support/fixtures';
 
 const RECORD_MS = 9_000; // about 8 s of swinging plus margin for the first pass
 
@@ -12,22 +12,23 @@ test.describe('Lab rehearsal run', () => {
     await page.goto(HERO_PATH);
     await expect(page.getByRole('heading', { level: 1, name: /pendulum/i })).toBeVisible({ timeout: 20_000 });
 
-    // 1. Choose the rehearsal source.
-    const station = page.getByRole('region', { name: 'Station' });
-    await station.getByRole('button', { name: /^Rehearsal/ }).click();
-    const rehearsal = dataSource(page, /Data source: Rehearsal/);
+    // 1. Choose the rehearsal source (the "Source" step lists the sources; Rehearsal is simulated).
+    const source = page.getByRole('region', { name: 'Source' });
+    await source.getByRole('button', { name: /^Rehearsal/ }).click();
+    // The Lab's source line reads "Rehearsal . Rehearsal data, not a measurement" (no live announcement).
+    const sourceLine = page.locator('.lab-sourceline');
+    const rehearsal = sourceLine.filter({ hasText: 'Rehearsal data, not a measurement' });
     await expect(rehearsal).toBeVisible();
-    await expect(page.getByRole('status', { name: /Data source: Live/i })).toHaveCount(0);
+    await expect(sourceLine).not.toContainText(/\bLive\b/);
 
-    // 2. Commit a prediction.
-    const prediction = page.getByRole('region', { name: /prediction/i });
-    await prediction.getByRole('radio', { name: /1\.4 times/ }).check();
-    await prediction.getByRole('button', { name: 'Commit prediction' }).click();
+    // 2. Commit a prediction: a tap on a choice commits it.
+    const prediction = page.getByRole('region', { name: 'Predict' });
+    await prediction.getByRole('button', { name: /1\.4 times longer/ }).click();
     await expect(prediction).toContainText('1.4 times longer');
     await expect(rehearsal).toBeVisible();
 
     // 3. Enter L = 0.50 m, record about 8 s, stop.
-    await page.getByLabel(/Pendulum length L/).fill('0.50');
+    await page.getByRole('spinbutton', { name: /Pendulum length L/ }).fill('0.50');
     const record = page.locator('#lab-record');
     await expect(record).toBeEnabled();
     await record.click();
@@ -40,7 +41,7 @@ test.describe('Lab rehearsal run', () => {
     await expect(record).toHaveText('Record');
 
     // 4. A period appears, derived from the recording, in the expected range.
-    const result = page.getByRole('region', { name: /result/i });
+    const result = page.getByRole('region', { name: /^Trial 1/ }); // the trial card with its derived result
     await expect(result).toBeVisible();
     const periodLine = result.getByRole('listitem').filter({ hasText: /period/i }).first();
     await expect(periodLine).toBeVisible();
@@ -58,14 +59,14 @@ test.describe('Lab rehearsal run', () => {
     const legends = page.getByRole('list', { name: 'Legend' });
     await expect(legends.first()).toContainText(/measured/i);
     let legendText = (await legends.allInnerTexts()).join(' | ');
-    await page.getByRole('tab', { name: /^Compare/ }).click();
+    await page.getByRole('tab', { name: 'Graph' }).click();
     await expect(page.getByRole('list', { name: 'Legend' }).first()).toBeVisible();
     legendText += ' | ' + (await page.getByRole('list', { name: 'Legend' }).allInnerTexts()).join(' | ');
     for (const word of ['measured', 'derived', 'predicted']) expect(legendText.toLowerCase(), `legends: ${legendText}`).toContain(word);
     await expect(rehearsal).toBeVisible();
 
     // 6. Export: every sample in the file is labelled synthetic-fixture.
-    await page.getByRole('tab', { name: 'Notebook' }).click();
+    await page.getByRole('tab', { name: 'Result' }).click();
     await expect(rehearsal).toBeVisible();
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export JSON' }).click()]);
     expect(download.suggestedFilename()).toMatch(/\.json$/);

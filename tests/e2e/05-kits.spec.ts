@@ -18,7 +18,7 @@ test.describe('Kits', () => {
     });
   });
 
-  test('distance sensor only: pendulum enabled, IMU experiment missing a module, prices unknown', async ({ page }) => {
+  test('distance sensor only: pendulum blocked by stock firmware rate, IMU experiment missing a module, prices unknown', async ({ page }) => {
     await page.goto('/kits');
     await expect(page.getByRole('heading', { level: 1, name: 'Kits' })).toBeVisible({ timeout: 20_000 });
 
@@ -31,10 +31,14 @@ test.describe('Kits', () => {
     const notYet = column(/^Not possible yet/);
     await expect(enabled).toBeVisible({ timeout: 20_000 });
 
-    // The pendulum's module needs are met; the IMU-only experiment's are not.
-    await expect(notYet.getByText(PENDULUM), 'pendulum must not be blocked by modules').toHaveCount(0);
-    const pendulumEnabled = (await enabled.getByText(PENDULUM).count()) + (await needsApparatus.getByText(PENDULUM).count());
-    expect(pendulumEnabled, 'pendulum appears as enabled (modules met)').toBe(1);
+    // The pendulum needs 8 Hz of distance readings; the stock firmware documents 2 Hz (registry/modules/distance_sensor.json),
+    // so it is not possible on the stock firmware. The reason must say so, and it must not be a missing module.
+    const pendulumItem = notYet.locator('li').filter({ hasText: PENDULUM });
+    await expect(pendulumItem, 'pendulum is listed as not possible yet').toHaveCount(1);
+    await expect(pendulumItem, 'pendulum reason is the stock firmware rate').toContainText(/runs at 2 Hz; this experiment needs 8 Hz/);
+    await expect(pendulumItem, 'no module is missing for the pendulum').not.toContainText(/Needs /);
+    await expect(enabled.getByText(PENDULUM)).toHaveCount(0);
+    await expect(needsApparatus.getByText(PENDULUM)).toHaveCount(0);
     await expect(notYet.getByText(IMU_ONLY), 'IMU-only experiment shows as missing a module').toBeVisible();
     await expect(enabled.getByText(IMU_ONLY)).toHaveCount(0);
 
@@ -44,6 +48,13 @@ test.describe('Kits', () => {
     await expect(plan.getByRole('table')).toBeVisible();
     await expect(plan.getByRole('table')).toContainText(/ICM|IMU|motion|accel/i);
     await expect(plan.getByText(/price unknown/i).first()).toBeVisible();
-    await expect(plan).not.toContainText(/[$€£]\s*\d|\d\s*(kr|SEK|USD|EUR)\b/i);
+    // Prices appear only as a published list price with its source and check date; no SEK price or total is invented.
+    await expect(plan).toContainText('SEK price unknown');
+    await expect(plan).toContainText('no total is given');
+    const planText = await plan.innerText(); // visible text: table cells stay separated
+    // A published list price, when the catalogue has one, carries its source and date; the rest of the plan has none.
+    const sourced = /Published list prices \([^)]*\)[^.]*\./;
+    // "SEK price unknown" is a label, not an amount: the count column before it is not a price.
+    expect(planText.replace(sourced, ''), 'no other price or currency amount').not.toMatch(/[$€£]\s*\d|\d\s*(kr|SEK|USD|EUR)\b(?!\s+price)|\b(kr|SEK|USD|EUR)\s*\d/i);
   });
 });
