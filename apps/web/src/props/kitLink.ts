@@ -107,17 +107,27 @@ export function connectBridge() {
   openBridge();
 }
 
-/** Open the Web Serial picker (needs a tap) and stream into the hub. Throws a readable message on failure. */
-export async function connectSerial(): Promise<void> {
+let connecting: Promise<void> | undefined;
+
+/**
+ * Open the Web Serial picker (needs a tap) and stream into the hub. Throws a readable message on failure. A call
+ * while one is under way joins it (two adapters on one port read nothing).
+ */
+export function connectSerial(): Promise<void> {
+  return (connecting ??= openSerial().finally(() => (connecting = undefined)));
+}
+
+async function openSerial(): Promise<void> {
   if (!webSerialAvailable()) throw new Error('USB needs Chrome or Edge on a computer.');
+  // Let go of the port we hold first: a second adapter on a port still open would find its stream locked and read
+  // nothing, and closing the old one afterwards would close the port under it.
+  await releaseSerial();
   const { adapter } = await createAdapter('serial');
   await adapter.connect();
   // No port allowed for this site yet: show the browser's port picker (still inside the click that asked for USB).
   const status = (adapter as unknown as { status?: unknown }).status;
   const waiting = typeof status === 'object' && status !== null && (status as { state?: unknown }).state === 'permission-required';
   if (waiting && adapter.requestPermission) await adapter.requestPermission();
-  serialOff?.();
-  void serial?.close();
   serial = adapter;
   kitHub.reset();
   const off = adapter.onSamples((s: Sample[]) => kitHub.ingest(s, performance.now()));
