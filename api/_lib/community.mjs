@@ -26,7 +26,9 @@ var LIMITS = {
   readouts: 6,
   facts: 6,
   particles: 400,
-  numberAbs: 1e6
+  numberAbs: 1e6,
+  /** The board screen's title line holds 20 characters. */
+  boardTitleChars: 20
 };
 var PALETTE = {
   white: "#f5f7fa",
@@ -606,6 +608,26 @@ function parseFact(v) {
   const source = toHttpUrl(o.source);
   return source ? { text, source } : { text };
 }
+function parseBoard(v, c, names, readouts) {
+  if (!isObj(v)) return void 0;
+  const out = {};
+  if (isObj(v.lights) && v.lights.level !== void 0) {
+    const lights = { level: c.expr(v.lights.level, "board.lights.level", names) };
+    if (v.lights.color !== void 0) lights.color = toColor(v.lights.color);
+    out.lights = lights;
+  }
+  if (v.tone !== void 0) out.tone = c.expr(v.tone, "board.tone", names);
+  if (v.beepWhen !== void 0) out.beepWhen = c.expr(v.beepWhen, "board.beepWhen", names);
+  if (isObj(v.screen)) {
+    const screen = {};
+    const title = cleanText(v.screen.title, LIMITS.boardTitleChars);
+    if (title) screen.title = title;
+    const r = toNum(v.screen.readout);
+    if (r !== void 0 && readouts > 0) screen.readout = Math.round(Math.min(readouts - 1, Math.max(0, r)));
+    if (Object.keys(screen).length) out.screen = screen;
+  }
+  return Object.keys(out).length ? out : void 0;
+}
 function validateLabSpec(x) {
   return check(x, false);
 }
@@ -674,6 +696,7 @@ function check(x, lenient) {
     if (r) readouts.push(r);
   });
   const facts = list(x.facts, LIMITS.facts).map(parseFact).filter((f) => f !== null);
+  const board = item(() => parseBoard(x.board, c, names, readouts.length) ?? null) ?? void 0;
   if (c.errors.length && !lenient) return { ok: false, errors: c.errors.slice(0, 40) };
   return {
     ok: true,
@@ -689,7 +712,8 @@ function check(x, lenient) {
       scene: { background: toEnum(sceneIn.background, BACKGROUNDS) ?? "lab", ...backdrop ? { backdrop } : {}, objects },
       readouts,
       why,
-      facts
+      facts,
+      ...board ? { board } : {}
     }
   };
 }
@@ -915,6 +939,7 @@ function publicText(spec, author) {
   for (const v of spec.variables) parts.push(v.label ?? "", v.unit ?? "");
   for (const r of spec.readouts) parts.push(r.label, r.unit ?? "");
   for (const f of spec.facts) parts.push(f.text);
+  parts.push(spec.board?.screen?.title ?? "");
   for (const o of spec.scene.objects) {
     const label = o.label;
     const text = o.text;
