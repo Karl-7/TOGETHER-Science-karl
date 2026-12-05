@@ -3,28 +3,65 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="Real experiments with a real sensor: predict what will happen, measure it, and compare the result with theory. Teachers create and share new experiments." />
-    <meta name="theme-color" content="#ffffff" />
-    <meta name="color-scheme" content="light dark" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>TOGETHER Science</title>
+    <meta name="description" content="Browse community science labs or build your own by voice or text. Runs on your phone's sensors." />
+    <link rel="canonical" href="https://together-science-seven.vercel.app/" />
+    <meta name="theme-color" content="#f7f6f3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#17181b" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="application-name" content="TOGETHER Science" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="TOGETHER" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="format-detection" content="telephone=no" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TOGETHER Science" />
+    <meta property="og:title" content="TOGETHER Science" />
+    <meta property="og:description" content="Browse community science labs or build your own by voice or text. Runs on your phone's sensors." />
+    <meta property="og:url" content="https://together-science-seven.vercel.app/" />
+    <meta property="og:image" content="https://together-science-seven.vercel.app/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="TOGETHER Science: Describe a lab. Watch it come alive." />
+    <meta property="og:locale" content="en_US" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="TOGETHER Science" />
+    <meta name="twitter:description" content="Browse community science labs or build your own by voice or text. Runs on your phone's sensors." />
+    <meta name="twitter:image" content="https://together-science-seven.vercel.app/og-image.png" />
+    <meta name="twitter:image:alt" content="TOGETHER Science: Describe a lab. Watch it come alive." />
     <script>
       // Apply the saved theme and presentation mode before first paint (no flash).
       (function () {
         var d = document.documentElement;
+        var t = null;
         try {
-          var t = localStorage.getItem('together.theme');
+          t = localStorage.getItem('together.theme');
+        } catch (e) {}
+        try {
           if (t === 'dark' || t === 'contrast') d.setAttribute('data-theme', t);
-          if (t === 'dark') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#17181b');
           // The app's own theme wins over the OS preference (light is the default for projectors).
           document.querySelector('meta[name="color-scheme"]').setAttribute('content', t === 'dark' ? 'dark' : 'light');
+          // The static tags follow the OS for crawlers and installers; once the app knows its theme it keeps
+          // one tag without a media query, which the app updates when the theme changes.
+          var metas = document.querySelectorAll('meta[name="theme-color"]');
+          for (var i = 1; i < metas.length; i++) metas[i].parentNode.removeChild(metas[i]);
+          metas[0].removeAttribute('media');
+          metas[0].setAttribute('content', t === 'dark' ? '#17181b' : '#f7f6f3');
         } catch (e) {}
         if (/[?&]present=(1|true)\b/.test(location.search)) d.setAttribute('data-present', '');
       })();
     </script>
   </head>
   <body>
-    <noscript>TOGETHER Science needs JavaScript to connect to classroom instruments.</noscript>
+    <noscript>TOGETHER Science needs JavaScript.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
