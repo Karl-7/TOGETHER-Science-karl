@@ -404,7 +404,7 @@ const colorOf = (o: SceneObject) => colorHex((o as { color?: string }).color ?? 
 
 function label(e: Env, s: string, x: number, y: number, size: number, color: string, weight = 600, align: CanvasTextAlign = 'center') {
   const { ctx } = e;
-  ctx.font = `${weight} ${Math.max(10, size)}px ${e.look.font}`;
+  ctx.font = `${weight} ${Math.max(7, size)}px ${e.look.font}`;
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
   ctx.fillStyle = color;
@@ -1084,14 +1084,15 @@ function drawGauge(e: Env, co: CompiledObject, st: ObjState, appear: number) {
     ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
     ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
     ctx.stroke();
-    if (major) label(e, tickText(Math.round(v / stepV) * stepV), cx + Math.cos(a) * R * 0.52, cy + Math.sin(a) * R * 0.52, Math.max(10, R * 0.1), ink, 500);
+    // Numbers only on larger dials, and never near the ends where the value sits.
+    if (major && R >= 64 && k > 0.12 && k < 0.88) label(e, tickText(Math.round(v / stepV) * stepV), cx + Math.cos(a) * R * 0.54, cy + Math.sin(a) * R * 0.54, R * 0.1, ink, 500);
   }
   ctx.globalAlpha = appear;
 
   // Value centred in the lower face; the label sits below the dial.
-  label(e, Number.isFinite(value) ? tickText(value) : '-', cx, cy + R * 0.45, Math.max(12, R * 0.2), ink, 650);
+  label(e, Number.isFinite(value) ? tickText(value) : '-', cx, cy + R * 0.56, R * 0.2, ink, 650);
   if (o.label) {
-    const ls = clamp(R * 0.15, 11, 18);
+    const ls = clamp(R * 0.15, 8, 18);
     ctx.font = `600 ${ls}px ${e.look.font}`;
     const tw = ctx.measureText(o.label).width;
     const lx = clamp(cx, e.ox + tw / 2 + 4, e.ox + SCENE_W * u - tw / 2 - 4);
