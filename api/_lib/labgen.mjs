@@ -6353,12 +6353,12 @@ var require_sha256 = __commonJS({
       }
       exports2.hmac = hmac;
       function fillBuffer(buffer, hmac2, info, counter) {
-        var num3 = counter[0];
-        if (num3 === 0) {
+        var num4 = counter[0];
+        if (num4 === 0) {
           throw new Error("hkdf: cannot expand more");
         }
         hmac2.reset();
-        if (num3 > 1) {
+        if (num4 > 1) {
           hmac2.update(buffer);
         }
         if (info) {
@@ -39136,18 +39136,98 @@ var coerce = {
 };
 var NEVER = INVALID;
 
+// packages/labgen/src/plan/stage.ts
+var STAGE_PROPS = [
+  { id: "wall", real: true, rest: "stand", size: { of: "height", min: 100, max: 300 } },
+  { id: "book", real: true, rest: "held", size: { of: "height", min: 15, max: 35 } },
+  { id: "hand", real: true, rest: "held", size: { of: "length", min: 12, max: 20 } },
+  { id: "box", real: true, rest: "stand", size: { of: "edge", min: 10, max: 60 } },
+  { id: "ball", real: true, rest: "stand", size: { of: "diameter", min: 3, max: 30 } },
+  { id: "cup", real: true, rest: "stand", size: { of: "height", min: 6, max: 15 } },
+  { id: "lamp", real: true, rest: "stand", size: { of: "height", min: 20, max: 60 } },
+  { id: "table", real: true, rest: "support", size: { of: "length", min: 60, max: 200 } },
+  { id: "string", real: true, rest: "hang", size: { of: "length", min: 10, max: 200 } },
+  { id: "ruler", real: true, rest: "along", size: { of: "length", min: 15, max: 100 } },
+  { id: "flask", real: false, rest: "ride", size: { of: "height", min: 8, max: 30 } },
+  { id: "candle", real: false, rest: "stand", size: { of: "height", min: 5, max: 30 } }
+];
+var PROP_IDS = STAGE_PROPS.map((p) => p.id);
+var PROP_BY_ID = new Map(STAGE_PROPS.map((p) => [p.id, p]));
+var propById = (id) => PROP_BY_ID.get(id);
+var facesModule = (id) => ["stand", "held"].includes(propById(id)?.rest ?? "");
+var STAGE_POSES = {
+  flat: "lies face up on a table or the floor",
+  upright: "stands on its edge, its modules facing sideways",
+  held: "lies flat in a child's hand",
+  hanging: "hangs from the string, its modules facing sideways"
+};
+var POSE_IDS = Object.keys(STAGE_POSES);
+var STAGE_MOTIONS = {
+  still: { about: "nothing moves", unit: "none", max: 0 },
+  approach: { about: "the board moves toward the nearest prop in front of the module and back", unit: "cm", max: Infinity },
+  bring: { about: "the nearest prop in front of the module is moved toward it and back", unit: "cm", max: Infinity },
+  tilt: { about: "the board tips from side to side", unit: "degrees each way", max: 90 },
+  turn: { about: "the board turns round on the spot", unit: "degrees each way", max: 180 },
+  swing: { about: "the board swings on its string", unit: "degrees each way", max: 90 }
+};
+var MOTION_IDS = Object.keys(STAGE_MOTIONS);
+var clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+var StagePropSchema = external_exports.object({ prop: external_exports.enum(PROP_IDS), size: external_exports.number().finite(), distance: external_exports.number().finite() }).transform((p) => {
+  const { min, max } = propById(p.prop).size;
+  return { ...p, size: clamp(p.size, min, max), distance: Math.max(p.distance, 0) };
+});
+function stageTarget(props) {
+  let best = -1;
+  props.forEach((p, i) => {
+    if (facesModule(p.prop) && (best < 0 || p.distance < props[best].distance)) best = i;
+  });
+  return best;
+}
+var StageSchema = external_exports.object({
+  /** The module the experiment senses with; absent: the board's middle. */
+  module: external_exports.preprocess((v) => v === "" || v === null ? void 0 : v, external_exports.enum(MODULE_IDS).optional()),
+  board: external_exports.enum(POSE_IDS),
+  motion: external_exports.enum(MOTION_IDS),
+  amount: external_exports.number().finite(),
+  // Each prop at most once, so the library's size bounds the count.
+  props: external_exports.array(StagePropSchema).max(STAGE_PROPS.length)
+}).superRefine((s, ctx) => {
+  const err = (path4, message) => ctx.addIssue({ code: external_exports.ZodIssueCode.custom, path: path4, message });
+  const seen = /* @__PURE__ */ new Set();
+  s.props.forEach((p, i) => {
+    if (seen.has(p.prop)) err(["props", i, "prop"], `${p.prop} is listed twice`);
+    seen.add(p.prop);
+  });
+  const hangs = s.props.some((p) => propById(p.prop)?.rest === "hang");
+  if (s.board === "hanging" && !hangs) err(["board"], "a hanging board needs the string prop");
+  if (s.board !== "hanging" && hangs) err(["props"], "the string is for a hanging board");
+  if (s.motion === "swing" && s.board !== "hanging") err(["motion"], "swing needs a hanging board");
+  if ((s.motion === "approach" || s.motion === "bring") && stageTarget(s.props) < 0) err(["motion"], `${s.motion} needs a prop that stands or is held in front of the module`);
+}).transform((s) => {
+  const t = stageTarget(s.props);
+  const max = s.motion === "approach" || s.motion === "bring" ? t >= 0 ? s.props[t].distance : 0 : STAGE_MOTIONS[s.motion].max;
+  return { ...s, amount: clamp(s.amount, 0, max) };
+});
+
 // packages/labgen/src/plan/plan.ts
 var MAX_PARTS = Math.max(...BOARDS.map((b) => b.ports.length));
 var optional = (t) => external_exports.preprocess((v) => v === "" || v === null ? void 0 : v, t.optional());
 var text = external_exports.string().trim().min(1);
 var PlanPart = external_exports.object({ module: external_exports.enum(MODULE_IDS), purpose: text });
-var PlanSchema = external_exports.object({
+var PlanFields = external_exports.object({
   title: text.max(LIMITS.titleChars),
   goal: text,
   board: optional(external_exports.enum(BOARD_IDS)),
-  parts: external_exports.array(PlanPart).max(MAX_PARTS)
+  parts: external_exports.array(PlanPart).max(MAX_PARTS),
+  /** A stage whose board is "" is absent: the model writes every field. */
+  stage: external_exports.preprocess((v) => v && typeof v === "object" && v.board === "" ? void 0 : v, optional(StageSchema))
 });
-var PlanTurnSchema = PlanSchema.extend({ reply: text });
+var stageInPlan = (p, ctx) => {
+  const m = p.stage?.module;
+  if (m && !p.parts.some((x) => x.module === m)) ctx.addIssue({ code: external_exports.ZodIssueCode.custom, path: ["stage", "module"], message: `${m} is not one of the parts` });
+};
+var PlanSchema = PlanFields.superRefine(stageInPlan);
+var PlanTurnSchema = PlanFields.extend({ reply: text }).superRefine(stageInPlan);
 var issues = (e) => e.issues.map((i) => `${i.path.join(".") || "plan"}: ${i.message}`);
 function checkPlan(raw) {
   const r = PlanSchema.safeParse(raw);
@@ -39166,13 +39246,21 @@ function plannedInputKinds(plan) {
 var ChatLineSchema = external_exports.object({ role: external_exports.enum(["teacher", "assistant"]), text });
 var obj2 = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 var str2 = { type: "string" };
+var num2 = { type: "number" };
 var oneOf2 = (values) => ({ type: "string", enum: [...values] });
 var PLAN_OUTPUT_SCHEMA = obj2({
   reply: str2,
   title: str2,
   goal: str2,
   board: oneOf2(["", ...BOARD_IDS]),
-  parts: { type: "array", items: obj2({ module: oneOf2(MODULE_IDS), purpose: str2 }) }
+  parts: { type: "array", items: obj2({ module: oneOf2(MODULE_IDS), purpose: str2 }) },
+  stage: obj2({
+    module: oneOf2(["", ...MODULE_IDS]),
+    board: oneOf2(["", ...POSE_IDS]),
+    motion: oneOf2(MOTION_IDS),
+    amount: num2,
+    props: { type: "array", items: obj2({ prop: oneOf2(PROP_IDS), size: num2, distance: num2 }) }
+  })
 });
 
 // packages/labgen/src/plan/ports.ts
@@ -39228,6 +39316,10 @@ var moduleLines = ATECH_MODULES.map((m) => {
   return `- ${m.id} (${m.ports} ${m.ports === 1 ? "port" : "ports"}): ${m.name}. ${m.about}${input}`;
 }).join("\n");
 var boardLines = [...BOARDS].sort((a, b) => a.ports.length - b.ports.length).map((b) => `- ${b.id}: ${b.name}, ${b.ports.length} module ports, room for at most ${pairCapacity(b)} two-port modules.`).join("\n");
+var WHERE = { support: "under the board", hang: "holds the board up", along: "lies along the module's line", ride: "floats over the board, distance above the module" };
+var propLines = STAGE_PROPS.map((p) => `${p.id}${p.real ? "" : "*"} (${p.size.of} ${p.size.min}-${p.size.max} cm${WHERE[p.rest] ? `, ${WHERE[p.rest]}` : ""})`).join(", ");
+var poseLines = Object.entries(STAGE_POSES).map(([k, v]) => `${k} (${v})`).join(", ");
+var motionLines = Object.entries(STAGE_MOTIONS).map(([k, v]) => `${k} (${v.about}${v.unit === "none" ? ", amount 0" : `, amount in ${v.unit}`})`).join(", ");
 var PLAN_SYSTEM_PROMPT = `You help teachers set up hands-on science experiments for school classes that use the Atech kit: a microcontroller board with numbered ports and plug-in modules (sensors, buttons, knobs, displays, lights, speakers, motors). You talk with the teacher, who usually speaks, informally and briefly, until you both know what the class will do and which modules go on the board. Your reply is read aloud to the teacher. When the teacher is happy, software builds a lab page from the plan: an animated scene on screen that follows one live input from the board, with a few readouts; the board's own screen, lights and speaker can show results too.
 
 # Modules (id, ports it takes, what it is)
@@ -39244,10 +39336,11 @@ Reply with one JSON object:
 - goal: one or two sentences: what the class finds out and how.
 - board: the smallest board that holds every part, or "" to use the ${DEFAULT_BOARD} board.
 - parts: the plan so far, one entry per physical module (two buttons are two entries), each { module, purpose } with the module id and what it does in this experiment in a few words. Use only modules from the list. Include every module the experiment senses or shows with, and nothing it does not use. When the lab page follows a measured quantity, include the module whose live input is that quantity. Keep the parts the teacher agreed to unless they ask for a change.
+- stage: what the experiment looks like in the classroom, drawn for the teacher. module: the part it senses with, or "". board: ${poseLines}; "" while the setup is unclear. motion: ${motionLines}. props: the few things the children use, each once, { prop, size, distance } with distance in cm in front of the module (0 where unused). Props (* = only the app draws it): ${propLines}.
 Write title, goal and purposes in English too.
 
 # Output
-Reply with only the JSON object { reply, title, goal, board, parts }.`;
+Reply with only the JSON object { reply, title, goal, board, parts, stage }.`;
 function buildPlanMessage(said, history, plan) {
   const parts = [];
   if (history.length) parts.push(`The conversation so far:
@@ -39776,11 +39869,11 @@ var MAX_PROMPT_CHARS = 1500;
 var MAX_REFINE_JSON_CHARS = 6e4;
 var DEFAULT_MODEL = "claude-opus-5-5";
 var EFFORTS = ["low", "medium", "high", "xhigh", "max"];
-var num2 = (v, fallback) => {
+var num3 = (v, fallback) => {
   const n = v === void 0 || v.trim() === "" ? NaN : Number(v);
   return Number.isFinite(n) ? n : fallback;
 };
-var clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+var clamp2 = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 var flag = (v) => ["1", "true", "yes", "on"].includes((v ?? "").trim().toLowerCase());
 function labgenConfig(env) {
   const off = flag(env.LABGEN_OFF);
@@ -39794,13 +39887,13 @@ function labgenConfig(env) {
     // Fast output mode is on unless LABGEN_FAST is set to something other than a yes value.
     fast: (env.LABGEN_FAST ?? "").trim() === "" ? true : flag(env.LABGEN_FAST),
     search: (env.TAVILY_API_KEY ?? "").trim() !== "",
-    searchMs: Math.round(clamp(num2(env.LABGEN_SEARCH_MS, SEARCH_TIMEOUT_MS), 0, 5e3)),
-    dailyCalls: Math.max(0, Math.round(num2(env.LABGEN_DAILY_CALLS, 200))),
-    perMinute: Math.max(1, Math.round(num2(env.LABGEN_RATE_PER_MIN, 10))),
-    perDay: Math.max(1, Math.round(num2(env.LABGEN_RATE_PER_DAY, 100))),
-    maxTokens: Math.round(clamp(num2(env.LABGEN_MAX_TOKENS, 8e3), 1e3, 16e3)),
-    maxUsd: Math.max(0, num2(env.LABGEN_MAX_USD, 5)),
-    timeoutMs: Math.round(clamp(num2(env.LABGEN_TIMEOUT_S, 150), 10, 170) * 1e3)
+    searchMs: Math.round(clamp2(num3(env.LABGEN_SEARCH_MS, SEARCH_TIMEOUT_MS), 0, 5e3)),
+    dailyCalls: Math.max(0, Math.round(num3(env.LABGEN_DAILY_CALLS, 200))),
+    perMinute: Math.max(1, Math.round(num3(env.LABGEN_RATE_PER_MIN, 10))),
+    perDay: Math.max(1, Math.round(num3(env.LABGEN_RATE_PER_DAY, 100))),
+    maxTokens: Math.round(clamp2(num3(env.LABGEN_MAX_TOKENS, 8e3), 1e3, 16e3)),
+    maxUsd: Math.max(0, num3(env.LABGEN_MAX_USD, 5)),
+    timeoutMs: Math.round(clamp2(num3(env.LABGEN_TIMEOUT_S, 150), 10, 170) * 1e3)
   };
 }
 function createLabgenState(env, now = Date.now) {

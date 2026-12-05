@@ -468,3 +468,26 @@
 @media (prefers-reduced-motion: reduce) {
   .pc, .pc-line, .pc-line--typing span { animation: none; }
 }
+.pv-stage-text { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.st-svg { display: block; width: 100%; height: auto; max-height: min(56vh, 440px); border-radius: 10px; font-family: var(--font-sans);
+  background: color-mix(in srgb, var(--ink) 3%, var(--surface)); }
+.st-svg * { vector-effect: non-scaling-stroke; }
+.st-floor { stroke: var(--ink-3); stroke-width: 1.5px; }
+.st-pcb { fill: #1b1d22; stroke: #1b1d22; stroke-width: 2px; }
+.st-mod { stroke: color-mix(in srgb, var(--ink) 35%, transparent); stroke-width: 1px; opacity: 0.55; }
+.st-mod.is-sensing { opacity: 1; stroke: var(--ink); stroke-width: 1.5px; }
+.st-prop { stroke: color-mix(in srgb, var(--ink) 55%, transparent); stroke-width: 1.2px; }
+.st-prop.is-drawn { stroke: var(--cr-accent); stroke-dasharray: 4 3; fill-opacity: 0.3; }
+.st-prop.is-drawn * { fill-opacity: 0.3; }
+.st-tick { stroke: #3b3326; stroke-width: 1px; }
+.st-string { stroke: var(--ink-2); stroke-width: 1.2px; }
+.st-hook { stroke: var(--ink-2); stroke-width: 4px; stroke-linecap: round; }
+.st-beam line { stroke: var(--cr-accent); stroke-width: 2px; stroke-dasharray: 6 4; }
+.st-beam text { fill: var(--cr-accent); font-weight: 600; }
+.st-ghost { opacity: 0.28; }
+.st-arrow { fill: none; stroke: var(--cr-accent); stroke-width: 2px; }
+.st-arrowhead { fill: var(--cr-accent); }
+.st-labels text { fill: var(--ink-2); font-weight: 500; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.st-labels text.is-drawn { font-style: italic; fill: var(--cr-accent); }
+.st-labels text.st-module { font-weight: 600; fill: var(--ink); }
+.st-svg[data-paused] * { animation-play-state: paused !important; }

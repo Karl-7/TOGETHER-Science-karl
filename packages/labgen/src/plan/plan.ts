@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import { LIMITS, type InputKind } from '@together/labspec';
 import { BOARDS, BOARD_IDS, DEFAULT_BOARD, MODULE_IDS, moduleById, type BoardId, type ModuleId } from './atech';
+import { MOTION_IDS, POSE_IDS, PROP_IDS, StageSchema } from './stage';
 
 /** No board holds more modules than the largest one has ports. */
 const MAX_PARTS = Math.max(...BOARDS.map((b) => b.ports.length));
@@ -16,18 +17,28 @@ const text = z.string().trim().min(1);
 
 const PlanPart = z.object({ module: z.enum(MODULE_IDS), purpose: text });
 
-export const PlanSchema = z.object({
+const PlanFields = z.object({
   title: text.max(LIMITS.titleChars),
   goal: text,
   board: optional(z.enum(BOARD_IDS)),
   parts: z.array(PlanPart).max(MAX_PARTS),
+  /** A stage whose board is "" is absent: the model writes every field. */
+  stage: z.preprocess((v) => (v && typeof v === 'object' && (v as { board?: unknown }).board === '' ? undefined : v), optional(StageSchema)),
 });
 
-export type Plan = z.infer<typeof PlanSchema>;
+/** The stage is about a module the plan uses. */
+const stageInPlan = (p: z.output<typeof PlanFields>, ctx: z.RefinementCtx) => {
+  const m = p.stage?.module;
+  if (m && !p.parts.some((x) => x.module === m)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['stage', 'module'], message: `${m} is not one of the parts` });
+};
+
+export const PlanSchema = PlanFields.superRefine(stageInPlan);
+
+export type Plan = z.output<typeof PlanSchema>;
 export type PlanPart = Plan['parts'][number];
 
 /** One turn of the planning conversation as the model writes it: the spoken reply and the plan. */
-const PlanTurnSchema = PlanSchema.extend({ reply: text });
+const PlanTurnSchema = PlanFields.extend({ reply: text }).superRefine(stageInPlan);
 
 const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join('.') || 'plan'}: ${i.message}`);
 
@@ -82,13 +93,21 @@ export type ChatLine = z.infer<typeof ChatLineSchema>;
 type Schema = Record<string, unknown>;
 const obj = (properties: Record<string, Schema>): Schema => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const str: Schema = { type: 'string' };
+const num: Schema = { type: 'number' };
 const oneOf = (values: readonly string[]): Schema => ({ type: 'string', enum: [...values] });
 
-/** JSON schema of one turn for structured output. Every field is required; "" stands for an absent board. */
+/** JSON schema of one turn for structured output. Every field is required; "" stands for an absent board, module or stage. */
 export const PLAN_OUTPUT_SCHEMA: Schema = obj({
   reply: str,
   title: str,
   goal: str,
   board: oneOf(['', ...BOARD_IDS]),
   parts: { type: 'array', items: obj({ module: oneOf(MODULE_IDS), purpose: str }) },
+  stage: obj({
+    module: oneOf(['', ...MODULE_IDS]),
+    board: oneOf(['', ...POSE_IDS]),
+    motion: oneOf(MOTION_IDS),
+    amount: num,
+    props: { type: 'array', items: obj({ prop: oneOf(PROP_IDS), size: num, distance: num }) },
+  }),
 });

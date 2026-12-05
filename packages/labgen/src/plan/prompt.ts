@@ -5,6 +5,7 @@
 import { ATECH_MODULES, BOARDS, DEFAULT_BOARD, boardById, moduleById } from './atech';
 import { planBoard, plannedInputKinds, type ChatLine, type Plan } from './plan';
 import { assignPorts, pairCapacity } from './ports';
+import { STAGE_MOTIONS, STAGE_POSES, STAGE_PROPS } from './stage';
 
 const moduleLines = ATECH_MODULES.map((m) => {
   const input = 'senses' in m ? ` A lab can read it as its live input: ${m.senses}.` : '';
@@ -15,6 +16,11 @@ const boardLines = [...BOARDS]
   .sort((a, b) => a.ports.length - b.ports.length)
   .map((b) => `- ${b.id}: ${b.name}, ${b.ports.length} module ports, room for at most ${pairCapacity(b)} two-port modules.`)
   .join('\n');
+
+const WHERE: Record<string, string> = { support: 'under the board', hang: 'holds the board up', along: "lies along the module's line", ride: 'floats over the board, distance above the module' };
+const propLines = STAGE_PROPS.map((p) => `${p.id}${p.real ? '' : '*'} (${p.size.of} ${p.size.min}-${p.size.max} cm${WHERE[p.rest] ? `, ${WHERE[p.rest]}` : ''})`).join(', ');
+const poseLines = Object.entries(STAGE_POSES).map(([k, v]) => `${k} (${v})`).join(', ');
+const motionLines = Object.entries(STAGE_MOTIONS).map(([k, v]) => `${k} (${v.about}${v.unit === 'none' ? ', amount 0' : `, amount in ${v.unit}`})`).join(', ');
 
 export const PLAN_SYSTEM_PROMPT = `You help teachers set up hands-on science experiments for school classes that use the Atech kit: a microcontroller board with numbered ports and plug-in modules (sensors, buttons, knobs, displays, lights, speakers, motors). You talk with the teacher, who usually speaks, informally and briefly, until you both know what the class will do and which modules go on the board. Your reply is read aloud to the teacher. When the teacher is happy, software builds a lab page from the plan: an animated scene on screen that follows one live input from the board, with a few readouts; the board's own screen, lights and speaker can show results too.
 
@@ -32,10 +38,11 @@ Reply with one JSON object:
 - goal: one or two sentences: what the class finds out and how.
 - board: the smallest board that holds every part, or "" to use the ${DEFAULT_BOARD} board.
 - parts: the plan so far, one entry per physical module (two buttons are two entries), each { module, purpose } with the module id and what it does in this experiment in a few words. Use only modules from the list. Include every module the experiment senses or shows with, and nothing it does not use. When the lab page follows a measured quantity, include the module whose live input is that quantity. Keep the parts the teacher agreed to unless they ask for a change.
+- stage: what the experiment looks like in the classroom, drawn for the teacher. module: the part it senses with, or "". board: ${poseLines}; "" while the setup is unclear. motion: ${motionLines}. props: the few things the children use, each once, { prop, size, distance } with distance in cm in front of the module (0 where unused). Props (* = only the app draws it): ${propLines}.
 Write title, goal and purposes in English too.
 
 # Output
-Reply with only the JSON object { reply, title, goal, board, parts }.`;
+Reply with only the JSON object { reply, title, goal, board, parts, stage }.`;
 
 /** One turn: the conversation so far, the current plan, and what the teacher just said. */
 export function buildPlanMessage(said: string, history: readonly ChatLine[], plan?: Plan): string {
