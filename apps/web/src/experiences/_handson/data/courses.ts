@@ -87,6 +87,7 @@ export const LAB_SEE_ALSO: readonly (readonly [lab: string, app: string])[] = [
   ['quake', 'earthquake'],
   ['slope', 'marble-run'],
   ['states', 'melt-and-boil'],
+  ['titration', 'titration-3d'],
   ['colors', 'colour-mixer'],
   ['pitch', 'see-sound'],
   ['waves', 'see-sound'],
