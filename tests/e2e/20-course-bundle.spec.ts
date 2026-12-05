@@ -103,6 +103,8 @@ for (const exp of experiments) {
 
     // Touch is selected by default and Start applies it, so no source click is needed.
     await page.getByRole('button', { name: 'Start' }).click();
+    // The earthquake tower rests until the learner applies a shake.
+    if (exp.id === 'earthquake') await page.getByRole('slider', { name: 'Shake' }).click();
 
     // The stage draws and keeps moving: two frames a moment apart must differ.
     const surface = await surfaceOf(page);
