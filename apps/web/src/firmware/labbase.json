@@ -3,8 +3,8 @@
   "chip": "esp32s3",
   "baud": 460800,
   "bytes": 546240,
-  "md5": "f8e134193e739799dce6d6abe9886f44",
-  "source": "5e8df519f9df86a9",
+  "md5": "08ccc865b1cbe0324aa6440adf075213",
+  "source": "addc5674cf689b4d",
   "sdk": "atech 1.0.0a16",
   "images": [
     {

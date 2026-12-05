@@ -1008,12 +1008,12 @@ code:
     enum { LAB_DRIP, LAB_SPLASH, LAB_POP, LAB_CLINK, LAB_THUD, LAB_WHOOSH,
            LAB_POUR, LAB_BUBBLE, LAB_FIZZ, LAB_HISS, LAB_CRACKLE, LAB_FLAME, LAB_SCRAPE };
     // drip: a drop into liquid. The air it traps rings and rises in pitch as the bubble shrinks (Minnaert).
-    #define LAB_DRIP_HZ_SMALL 1500.0f
-    #define LAB_DRIP_HZ_BIG 400.0f
+    #define LAB_DRIP_HZ_SMALL 900.0f
+    #define LAB_DRIP_HZ_BIG 300.0f
     #define LAB_DRIP_TAU_SMALL 0.015f                 // ring time, s
     #define LAB_DRIP_TAU_BIG 0.05f
-    #define LAB_DRIP_RISE 1.2f                        // pitch climbs by this share over the sound
-    #define LAB_DRIP_GAIN 0.8f
+    #define LAB_DRIP_RISE 0.6f                        // pitch climbs by this share over the sound
+    #define LAB_DRIP_GAIN 0.35f                       // soft: one plays for every drop that lands
     // splash: something falls into liquid. A burst of noise, then droplets falling back.
     #define LAB_SPLASH_HZ_SMALL 3500.0f               // top of the noise band
     #define LAB_SPLASH_HZ_BIG 1200.0f
