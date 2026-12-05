@@ -23,7 +23,7 @@
       "cautions": [
         "32767 is the out-of-range sentinel (nothing in range), not a distance; it is flagged out-of-range and never plotted as 32.8 m.",
         "Closest object anywhere in the field of view: a hand, the table edge or a wall can win over the intended target.",
-        "rateHz 2 is the stock firmware 500 ms event, measured on a recorded development board session: 2.00 Hz (95 % CI 1.995-2.013, 39 samples), evidence/conformance/2026-12-04-distance-min-static.json.",
+        "rateHz 2 is the stock firmware 500 ms event (SDK: emitted every 500 ms), measured in two recorded sessions: 2.0009 Hz (95 % CI 1.9915-2.0103, 39 samples) and 2.0011 Hz (95 % CI 1.9961-2.0061, 30 samples); evidence/conformance/2026-12-05-stock-captures-analysis.md. Host arrival jitter (sd 41-84 ms) belongs to the recording path.",
         "With the stream-tof firmware profile this channel is sent once per 8x8 frame, 15 Hz documented (driver setting), not yet measured on hardware.",
         "Stock and tester firmware take the minimum over every zone with a positive distance, low-confidence zones included; the stream-tof profile uses only zones with target status 5 or 9.",
         "Accuracy depends on target reflectance, size and ambient light; the SDK documents range (~4000 mm) but not accuracy."

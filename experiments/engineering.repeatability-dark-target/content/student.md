@@ -4,16 +4,16 @@ You already measured how repeatable the sensor is with a white card. Now do exac
 
 ## Predict
 
-At 1000 mm, will the black card give more spread, less spread or about the same as the white card?
+At 600 mm, will the black card give more spread, less spread or about the same as the white card?
 
 ## Do
 
-Follow the same steps as before: three 10-second trials at 100, 200, 300, 500, 700 and 1000 mm.
+Follow the same steps as before: three 30-second trials at 100, 200, 300, 450 and 600 mm.
 
 ## Compare with your white-card results
 
-- Spread (MAD) at each distance.
-- Error against the ruler at each distance.
+- Repeatability (standard deviation) at each distance.
+- Bias (mean reading minus ruler distance) at each distance.
 - Number of "no target" readings.
 
 ## Think

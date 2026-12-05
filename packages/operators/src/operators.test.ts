@@ -40,7 +40,7 @@ describe('registry', () => {
   it('lists every required operator with id, version, schema and unit rule', () => {
     const required = ['unit_convert', 'window', 'resample_uniform', 'moving_median', 'robust_summary', 'threshold_events', 'zero_crossings',
       'peak_detect', 'period_estimate', 'linear_fit', 'power_fit', 'derivative', 'fft', 'model_eval', 'residual', 'trial_aggregate',
-      'quality_classify', 'grid_select_zone', 'grid_min', 'grid_to_points'];
+      'quality_classify', 'grid_select_zone', 'grid_min', 'grid_to_points', 'summary_stat'];
     expect(OPERATOR_IDS.sort()).toEqual([...required].sort());
     for (const id of required) {
       const op = OPERATORS[id]!;
@@ -120,6 +120,28 @@ describe('robust_summary', () => {
     // sd = sqrt(sum((x-22)^2)/4) = sqrt((441+400+361+324+6084)/4)
     expect(r.out.sd).toBeCloseTo(Math.sqrt(7610 / 4), 10);
     expect(r.warnings.join(' ')).toMatch(/1 sample\(s\) excluded/);
+  });
+});
+
+describe('summary_stat', () => {
+  const summary: Summary = { kind: 'summary', unit: 'mm', n: 4, median: 2.5, mad: 1, mean: 3, sd: 2, min: 1, max: 6 };
+
+  it('picks a statistic as a scalar; the mean carries sd/sqrt(n)', () => {
+    const mean = run<Scalar>('summary_stat', { summary }, { stat: 'mean' });
+    expect(mean.out).toEqual({ value: 3, unit: 'mm', uncertainty: 1 });
+    expect(mean.unit).toBe('mm');
+    expect(run<Scalar>('summary_stat', { summary }, { stat: 'sd' }).out).toEqual({ value: 2, unit: 'mm' });
+    const n = run<Scalar>('summary_stat', { summary }, { stat: 'n' });
+    expect(n.out).toEqual({ value: 4, unit: '1' });
+    expect(n.unit).toBe('1');
+  });
+
+  it('refuses an unknown statistic, an inherited name and an undefined value', () => {
+    expect(runOperator('summary_stat', { summary }, { stat: 'toString' }).refusal?.code).toBe('BAD_PARAMS');
+    expect(runOperator('summary_stat', { summary }, {}).refusal?.code).toBe('BAD_PARAMS');
+    const single: Summary = { ...summary, n: 1, sd: NaN };
+    expect(runOperator('summary_stat', { summary: single }, { stat: 'sd' }).refusal?.code).toBe('INSUFFICIENT_DATA');
+    expect((runOperator('summary_stat', { summary: single }, { stat: 'mean' }).output as Scalar).uncertainty).toBeUndefined();
   });
 });
 

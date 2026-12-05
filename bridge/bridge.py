@@ -838,7 +838,7 @@ class Client:
 DEFAULT_ALLOWED_ORIGINS = frozenset({
     "http://localhost:5180", "http://127.0.0.1:5180",      # app dev server
     "http://localhost:5181", "http://127.0.0.1:5181",      # app preview
-    "https://together-science.vercel.app",                 # hosted app
+    "https://together-science-seven.vercel.app",           # hosted app (the live deployment)
 })
 
 

@@ -57,8 +57,10 @@ is L: measuring to the top of the bob instead of its centre shifts L by 15 mm, w
 
 ## Known limits of the sensor method
 
-- Each pass must contain at least two samples. At about 9.5 samples per second this holds for the recommended
-  geometry, but a bob swinging fast through a wide view can be missed. The software warns when a cycle is
+- Each pass must contain at least two samples. The standard firmware's 2 samples per second misses about half
+  the passes, so the lesson needs the zone-streaming firmware (15 per second documented). At that rate a pass
+  holds two or more samples for the recommended geometry, but a bob swinging fast through a wide view can
+  still be missed. The software warns when a cycle is
   about 1.5× too long, which is the signature of a missed pass.
 - The period depends on accurate timing of each sample. Until the station's timing has been verified on
   hardware, treat sensor periods as provisional and lean on the stopwatch reference.

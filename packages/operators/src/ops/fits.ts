@@ -146,13 +146,15 @@ export const model_eval = defineOp({
       return refuse('EXPRESSION_ERROR', `Model "${model.id}": ${(e as Error).message}`);
     }
     const warnings: string[] = [];
-    const scalars: Record<string, number> = {};
-    const arrays: Record<string, number[]> = {};
+    // Null-prototype maps so a symbol name can never reach or replace an inherited member.
+    const scalars = Object.create(null) as Record<string, number>;
+    const arrays = Object.create(null) as Record<string, number[]>;
+    const ownSpec = (sym: string) => (Object.prototype.hasOwnProperty.call(model.symbols, sym) ? model.symbols[sym] : undefined);
     let timeBase: Series | null = null;
     for (const sym of expressionSymbols(ast)) {
-      const spec = model.symbols[sym];
+      const spec = ownSpec(sym);
       if (p.sweep?.symbol === sym) continue;
-      const input = inputs[sym];
+      const input = Object.prototype.hasOwnProperty.call(inputs, sym) ? inputs[sym] : undefined;
       if (input) {
         const from = (input as Scalar | Series).unit;
         const to = spec?.unit ?? from;
@@ -175,7 +177,7 @@ export const model_eval = defineOp({
     if (model.assumptions.length) warnings.push(`Model assumes: ${model.assumptions.join('; ')}.`);
     const unit = model.output.unit;
     const evalAt = (extra: Record<string, number>) => {
-      const v = evaluateAst(ast, { ...scalars, ...extra });
+      const v = evaluateAst(ast, Object.assign(Object.create(null) as Record<string, number>, scalars, extra));
       return Number.isFinite(v) ? v : NaN;
     };
     try {
@@ -183,13 +185,13 @@ export const model_eval = defineOp({
         const { symbol, from, to, n } = p.sweep;
         if (Object.keys(arrays).length) return refuse('BAD_PARAMS', 'A sweep cannot be combined with series inputs.');
         const x = Array.from({ length: n }, (_, i) => from + ((to - from) * i) / (n - 1));
-        const xy: XY = { kind: 'xy', x, y: x.map((xv) => evalAt({ [symbol]: xv })), xUnit: model.symbols[symbol]?.unit ?? '1', yUnit: unit };
+        const xy: XY = { kind: 'xy', x, y: x.map((xv) => evalAt({ [symbol]: xv })), xUnit: ownSpec(symbol)?.unit ?? '1', yUnit: unit };
         return ok(xy, warnings);
       }
       if (timeBase) {
         const tb: Series = timeBase;
         const v = tb.t.map((_, i) => {
-          const extra: Record<string, number> = {};
+          const extra = Object.create(null) as Record<string, number>;
           for (const [k, arr] of Object.entries(arrays)) extra[k] = arr[i]!;
           return evalAt(extra);
         });

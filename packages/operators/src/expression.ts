@@ -8,6 +8,11 @@
  *   power   := atom ('^' unary)?          right-associative, so 2^3^2 = 2^9
  *   atom    := number | name | name '(' expr ')' | '(' expr ')'
  * Constants: pi, e. Functions: sqrt, sin, cos, tan, exp, log (natural), ln, log10, abs.
+ *
+ * Every name lookup is an own-property check against an explicit allowlist. Inherited object members
+ * (toString, constructor, valueOf, hasOwnProperty, ...) are never functions or constants; a symbol
+ * resolves only from an own property of the value map. __proto__ is refused as a symbol because
+ * assigning it changes an object's prototype instead of storing a value.
  */
 
 export type Ast =
@@ -17,7 +22,16 @@ export type Ast =
   | { type: 'bin'; op: '+' | '-' | '*' | '/' | '^'; left: Ast; right: Ast }
   | { type: 'call'; fn: string; arg: Ast };
 
-export const FUNCTIONS: Record<string, (x: number) => number> = {
+/** A frozen lookup table with no prototype, so only the listed names exist in it. */
+function table<T>(entries: Record<string, T>): Readonly<Record<string, T>> {
+  const out = Object.create(null) as Record<string, T>;
+  for (const [k, v] of Object.entries(entries)) out[k] = v;
+  return Object.freeze(out);
+}
+
+const hasOwn = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
+
+export const FUNCTIONS: Readonly<Record<string, (x: number) => number>> = table({
   sqrt: Math.sqrt,
   sin: Math.sin,
   cos: Math.cos,
@@ -27,9 +41,22 @@ export const FUNCTIONS: Record<string, (x: number) => number> = {
   ln: Math.log,
   log10: Math.log10,
   abs: Math.abs,
-};
+});
 
-export const CONSTANTS: Record<string, number> = { pi: Math.PI, e: Math.E };
+export const CONSTANTS: Readonly<Record<string, number>> = table({ pi: Math.PI, e: Math.E });
+
+/** Names that may never be used as symbols, because assigning them rewires an object's prototype. */
+export const RESERVED_NAMES: readonly string[] = Object.freeze(['__proto__']);
+
+/** True only for the built-in function names (own-property lookup, never inherited members). */
+export function isFunctionName(name: string): boolean {
+  return hasOwn(FUNCTIONS, name);
+}
+
+/** True only for the built-in constant names pi and e. */
+export function isConstantName(name: string): boolean {
+  return hasOwn(CONSTANTS, name);
+}
 
 export class ExpressionError extends Error {}
 
@@ -100,12 +127,13 @@ export function parseExpression(src: string): Ast {
     if (t.k === 'name') {
       p++;
       if (isOp('(')) {
-        if (!(t.v in FUNCTIONS)) throw new ExpressionError(`Unknown function "${t.v}".`);
+        if (!isFunctionName(t.v)) throw new ExpressionError(`Unknown function "${t.v}".`);
         p++;
         const arg = expr();
         expect(')');
         return { type: 'call', fn: t.v, arg };
       }
+      if (RESERVED_NAMES.includes(t.v)) throw new ExpressionError(`"${t.v}" is a reserved name and cannot be a symbol.`);
       return { type: 'sym', name: t.v };
     }
     if (t.v === '(') { p++; const e = expr(); expect(')'); return e; }
@@ -122,7 +150,7 @@ export function parseExpression(src: string): Ast {
 export function expressionSymbols(ast: Ast): string[] {
   const out = new Set<string>();
   const walk = (a: Ast): void => {
-    if (a.type === 'sym') { if (!(a.name in CONSTANTS)) out.add(a.name); }
+    if (a.type === 'sym') { if (!isConstantName(a.name)) out.add(a.name); }
     else if (a.type === 'neg' || a.type === 'call') walk(a.arg);
     else if (a.type === 'bin') { walk(a.left); walk(a.right); }
   };
@@ -134,12 +162,20 @@ export function evaluateAst(ast: Ast, symbols: Record<string, number>): number {
   switch (ast.type) {
     case 'num': return ast.value;
     case 'sym': {
-      if (Object.prototype.hasOwnProperty.call(symbols, ast.name)) return symbols[ast.name]!;
-      if (ast.name in CONSTANTS) return CONSTANTS[ast.name]!;
+      if (RESERVED_NAMES.includes(ast.name)) throw new ExpressionError(`"${ast.name}" is a reserved name and cannot be a symbol.`);
+      if (hasOwn(symbols, ast.name)) {
+        const v = symbols[ast.name];
+        if (typeof v !== 'number') throw new ExpressionError(`The value for symbol "${ast.name}" is not a number.`);
+        return v;
+      }
+      if (isConstantName(ast.name)) return CONSTANTS[ast.name]!;
       throw new ExpressionError(`No value for symbol "${ast.name}".`);
     }
     case 'neg': return -evaluateAst(ast.arg, symbols);
-    case 'call': return FUNCTIONS[ast.fn]!(evaluateAst(ast.arg, symbols));
+    case 'call': {
+      if (!isFunctionName(ast.fn)) throw new ExpressionError(`Unknown function "${ast.fn}".`);
+      return FUNCTIONS[ast.fn]!(evaluateAst(ast.arg, symbols));
+    }
     case 'bin': {
       const l = evaluateAst(ast.left, symbols);
       const r = evaluateAst(ast.right, symbols);
@@ -152,6 +188,7 @@ export function evaluateAst(ast: Ast, symbols: Record<string, number>): number {
       }
     }
   }
+  throw new ExpressionError('Unknown expression node.');
 }
 
 /** Parse and evaluate in one step. Throws ExpressionError on bad syntax or missing symbols. */

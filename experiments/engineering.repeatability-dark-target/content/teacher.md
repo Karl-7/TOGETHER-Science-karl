@@ -1,8 +1,8 @@
 # Teacher guide: Does a dark target change the readings?
 
 Run this after the white-card version, at the same station, with the same marks. Use the parent's teacher
-guide for set-up. Then compare, distance by distance: spread (MAD), error against the ruler, and number of
-"no target" readings.
+guide for set-up. Then compare, distance by distance: repeatability (standard deviation), bias (mean reading minus ruler distance),
+and number of "no target" readings.
 
 Discussion points:
 

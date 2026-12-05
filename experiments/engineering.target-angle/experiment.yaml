@@ -1,0 +1,218 @@
+# What does a distance sensor report when the target is tilted?
+schema: together.experiment/0.1
+id: engineering.target-angle
+version: 0.1.0
+title: What does the sensor see when the card is tilted?
+summary: >-
+  Keep a matt white card 300 mm in front of the sensor and turn it to 0°, 15°, 30°, 45° and 60°. Compare the
+  readings and their spread with the perpendicular distance D·cos(tilt), and find where the sensor's wide view
+  takes over.
+family: engineering
+learning:
+  question: How do the reading and its spread change when the same card, at the same distance, is tilted?
+  objective: >-
+    Predict a reading from geometry, measure it with repeated trials, and explain the departure from the
+    prediction: the sensor reports the nearest return anywhere in a wide view, not the distance straight ahead.
+    Report each result with its number of trials, readings and uncertainty.
+  mode: inquiry
+  ageBand: 14-19
+  durationMin: { value: 40, basis: estimated }
+  prerequisites:
+    - Can read a protractor and a ruler.
+    - Knows cosine in a right-angled triangle.
+    - Has done the repeatability lesson, or knows what a standard deviation shows.
+  curriculum:
+    - framework: Skolverket ämnesplan Fysik, gymnasieskolan (Gy25)
+      code: FYSK1B00X
+      version: SKOLFS 2024:155
+      sourceUrl: https://syllabuswebb.skolverket.se/subject/FYSK/2/pdf
+      note: >-
+        Fysikens arbetsmetoder (all levels): "Bearbetning av data, värdering av metod och resultat" and "Storleksuppskattningar, enhetsanalys och mätnoggrannhet". Proposed mapping, not reviewed.
+      reviewed: false
+  misconceptions:
+    - The sensor measures along a thin line straight ahead. (It looks at a square cone about 45° wide and reports the nearest thing in it.)
+    - A tilted card is still 300 mm away, so the reading should stay 300 mm. (Part of the card is nearer than that.)
+    - A reading with little spread is a reading of the point you meant to measure.
+apparatus:
+  objects:
+    - Atech board with the distance sensor module (VL53L5CX) and a USB data cable
+    - Stiff matt white card, A4 or larger, glued or taped to an upright book or block so it can turn
+    - Paper protractor taped to the table under the card
+    - Tape measure or metre rule with millimetre marks
+    - Stack of books or a box about 25 cm high to raise the board
+  requires:
+    - id: range
+      accepts: [tof.min_distance]
+      minRateHz: 1
+      why: >-
+        Still target, so timing does not matter. At 1 Hz or more a 30 s trial gives at least 25 readings; the
+        standard firmware sends one reading every 500 ms (measured 2.00 Hz).
+  setup:
+    - id: raise
+      text: >-
+        Put the board on the books or box so the sensor window is at least 25 cm above the table, level, and
+        pointing straight along the table, as in the repeatability lesson.
+      check: The window is at least 25 cm above the table.
+    - id: distance
+      text: >-
+        Tape the protractor to the table so its centre is 300 mm straight ahead of the sensor window (measured
+        along the table from directly below the window). The card turns about a vertical line through that
+        centre.
+      check: The ruler reads 300 mm from below the window to the protractor centre.
+    - id: clear
+      text: With no card in place, the live reading stays above 700 mm or shows "no target". Stand beside the line, never in front.
+      check: No reading below 700 mm for 10 s without the card.
+    - id: zero-tilt
+      text: >-
+        Stand the card with its face square to the sensor (0°) and its centre on the protractor centre. For each
+        tilt, turn the card about that centre without sliding it. Write down the card, the lighting and what is
+        behind the card.
+      check: At 0° the reading is close to 300 mm.
+variables:
+  - id: range
+    label: Sensor reading
+    quantity: length
+    unit: mm
+    role: observed
+    source: { kind: channel, capability: tof.min_distance }
+  - id: tilt
+    label: Card tilt from square-on
+    quantity: angle
+    unit: deg
+    role: independent
+    source: { kind: manual, instrument: protractor, resolution: 1 }
+  - id: axis_distance
+    label: Ruler distance from sensor window to the card's turning line
+    quantity: length
+    unit: mm
+    role: controlled
+    source: { kind: manual, instrument: tape measure, resolution: 1 }
+  - id: reading
+    label: Mean reading in a trial
+    quantity: length
+    unit: mm
+    role: dependent
+    source: { kind: derived, node: trial_reading }
+acquisition:
+  trials:
+    conditions:
+      - variable: tilt
+        values: [0, 15, 30, 45, 60]
+        entered: manual
+      - variable: axis_distance
+        values: [300]
+        entered: manual
+    repeats: 2
+  durationS: 30
+  minRateHz: 1
+  missingData: flag-and-exclude
+models:
+  - id: perpendicular
+    label: Perpendicular distance to the tilted card
+    expression: D*cos(a)
+    output: { symbol: d, quantity: length, unit: mm }
+    symbols:
+      D: { quantity: length, unit: mm, from: var:axis_distance }
+      a: { quantity: angle, unit: rad, from: var:tilt }
+    assumptions:
+      - The card is flat and large enough to cover the point nearest the sensor.
+      - The nearest point of the card lies inside the sensor's view (tilt smaller than about 22°, half of the 45° view).
+    validity: Tilts up to about 20°. Beyond that the nearest visible point moves to the edge of the view.
+analysis:
+  - id: quality
+    op: quality_classify
+    label: Flag "no target" (32767), gaps and stuck values; values are never changed
+    inputs: { signal: var:range }
+    params: { sentinels: [32767], range: [0, 4000] }
+  - id: reading_summary
+    op: robust_summary
+    label: Mean, standard deviation, median and count of the readings in each trial
+    inputs: { signal: node:quality }
+  - id: trial_reading
+    op: summary_stat
+    label: Mean reading of the trial, with its standard error
+    inputs: { summary: node:reading_summary }
+    params: { stat: mean }
+  - id: trial_sd
+    op: summary_stat
+    label: Repeatability of the trial (standard deviation)
+    inputs: { summary: node:reading_summary }
+    params: { stat: sd }
+  - id: prediction
+    op: model_eval
+    label: Perpendicular distance D·cos(tilt)
+    inputs: { D: var:axis_distance, a: var:tilt }
+    params: { model: perpendicular }
+  - id: departure
+    op: residual
+    label: Each reading minus the perpendicular distance
+    inputs: { measured: node:quality, predicted: node:prediction }
+  - id: departure_summary
+    op: robust_summary
+    label: Mean and spread of the departures in each trial
+    inputs: { signal: node:departure }
+  - id: trial_departure
+    op: summary_stat
+    label: Mean departure of the trial, with its standard error
+    inputs: { summary: node:departure_summary }
+    params: { stat: mean }
+  - id: reading_by_tilt
+    op: trial_aggregate
+    label: Mean reading at each tilt
+    inputs: { trials: node:trial_reading }
+    params: { by: [tilt] }
+  - id: repeatability_by_tilt
+    op: trial_aggregate
+    label: Repeatability at each tilt (mean of the trial standard deviations)
+    inputs: { trials: node:trial_sd }
+    params: { by: [tilt] }
+  - id: departure_by_tilt
+    op: trial_aggregate
+    label: Reading minus D·cos(tilt) at each tilt
+    inputs: { trials: node:trial_departure }
+    params: { by: [tilt] }
+visualization:
+  scene: sensor-bench
+  bindings:
+    - { target: target.distance, source: var:range, unit: mm, evidence: measured }
+    - { target: reference.distance, source: var:axis_distance, unit: mm, evidence: measured }
+    - { target: readings, source: var:range, unit: mm, evidence: measured }
+  plots:
+    - { id: raw, title: Readings during the trial, kind: timeseries, x: t, y: [var:range] }
+    - { id: reading_vs_tilt, title: Mean reading against tilt, kind: scatter, x: var:tilt, y: [node:reading_by_tilt] }
+    - { id: departure_vs_tilt, title: Reading minus D·cos(tilt) against tilt, kind: scatter, x: var:tilt, y: [node:departure_by_tilt] }
+    - { id: spread_vs_tilt, title: Repeatability against tilt, kind: scatter, x: var:tilt, y: [node:repeatability_by_tilt] }
+learner:
+  prediction:
+    prompt: The card stays 300 mm away and is turned to 60°. What will the sensor read?
+    kind: choice
+    choices: [About 300 mm, Less than 300 mm, More than 300 mm]
+  prompts:
+    - Draw the sensor, its 45° view and the tilted card from above. Which point of the card is nearest the sensor?
+    - Up to which tilt does the mean reading follow D·cos(tilt)? Where does it start to depart, and which way?
+    - Does the spread change with tilt? Do "no target" readings appear?
+    - Is the departure bigger than the uncertainty of the mean (and the bias you found in the repeatability lesson)?
+    - What does this mean for measuring a sloping or curved object?
+  hints:
+    - D·cos(tilt) is the distance from the sensor to the card measured at right angles to the card.
+    - Half of the 45° view is about 22°. What happens when the right-angle foot leaves the view?
+  conclusion: >-
+    The sensor reports the nearest return in a wide view. For small tilts that is the perpendicular distance
+    D·cos(tilt); for larger tilts the nearest visible point sits at the edge of the view, so the reading departs
+    from the simple model. A reading is only as meaningful as the geometry behind it.
+safety:
+  scope: >-
+    Passive sensing of a card on a table. The sensor's infrared emitter is a Class 1 laser product (eye-safe
+    under foreseeable use, IEC 60825-1:2014). Keep the raised board stable and the USB cable out of walkways.
+  supervision: teacher-present
+  stopConditions:
+    - The board or the books it stands on wobble or slide.
+provenance:
+  authors: [TOGETHER Science]
+  license: CC-BY-4.0
+  createdWith: hand-authored
+  parent: { id: engineering.repeatability-vs-distance, version: 0.2.0 }
+  changelog:
+    - { version: 0.1.0, note: "Same kit and setup as engineering.repeatability-vs-distance 0.2.0; varies the card's tilt at a fixed 300 mm and compares with the perpendicular-distance model.", scope: protocol }
+status:
+  validation: draft

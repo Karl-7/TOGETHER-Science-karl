@@ -33,7 +33,8 @@ See `docs/science/reference-protocols.md`.
 
 ## What it needs from the hardware
 
-- `tof.min_distance` at ≥ 5 Hz (current firmware about 9.5 Hz).
+- `tof.min_distance` at ≥ 5 Hz. The standard firmware sends 2 Hz (measured), so this lesson needs the
+  zone-streaming firmware profile and stays rehearsal-only until its rate is measured.
 - Per-sample timestamps good to a few ms over 10 s; batched host times would distort the derivative more than
   the fit. **Pending hardware test.**
 - A flat target that is the nearest object in the 45° view at every distance from 200 to 700 mm.

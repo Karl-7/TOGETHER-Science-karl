@@ -1,7 +1,7 @@
 # Hero package: the period of a simple pendulum, timed by a distance sensor that sees the bob pass.
 schema: together.experiment/0.1
 id: mechanics.pendulum-period
-version: 0.1.0
+version: 0.1.1
 title: How does length set a pendulum's period?
 summary: >-
   Time a swinging pendulum with a distance sensor that sees the bob go past, change the string length,
@@ -55,9 +55,11 @@ apparatus:
       accepts: [tof.min_distance]
       minRateHz: 8
       why: >-
-        The range drops while the bob is inside the sensor's field of view and returns to the backstop near
-        each turning point. With the recommended geometry each in-view and out-of-view stretch lasts about
-        0.28 s or more at L = 0.40 m, so about 8 Hz or more gives every stretch at least two samples.
+        The range drops while the bob is inside the sensor's view and returns to the backstop near each turning
+        point. At L = 0.40 m with the recommended geometry, a pass lasts about 0.28 s if the bob registers as
+        soon as any part of it enters the view, so 8 Hz gives at least two samples per pass; if it registers
+        only once its centre is in view, a pass lasts about 0.18 s and needs about 11 Hz for two samples. The
+        standard firmware's 2 Hz misses about half the passes. See docs/science/pendulum-observability.md.
   setup:
     - id: pivot
       text: Clamp the thread at a rigid pivot so the knot or clamp point cannot slide or wobble.
@@ -238,5 +240,6 @@ provenance:
   createdWith: hand-authored
   changelog:
     - { version: 0.1.0, note: First version., scope: protocol }
+    - { version: 0.1.1, note: "Rate requirement text states its detection assumption (any part of the bob vs its centre in view); the 8 Hz minimum is unchanged and must be confirmed on hardware.", scope: content }
 status:
   validation: draft

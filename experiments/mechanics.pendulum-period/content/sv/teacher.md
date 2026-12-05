@@ -47,8 +47,10 @@ L: att mäta till viktens överkant i stället för dess mitt flyttar L 15 mm, v
 
 ## Metodens begränsningar
 
-- Varje passage måste innehålla minst två mätvärden. Med cirka 9,5 mätvärden per sekund gäller det för den
-  rekommenderade uppställningen, men en vikt som rör sig snabbt genom ett brett synfält kan missas. Programmet
+- Varje passage måste innehålla minst två mätvärden. Standardfirmwarens 2 mätvärden per sekund missar ungefär
+  hälften av passagerna, så lektionen kräver den strömmande firmwaren (15 per sekund enligt dokumentationen).
+  Då får en passage två eller fler mätvärden i den rekommenderade uppställningen, men en vikt som rör sig
+  snabbt genom ett brett synfält kan fortfarande missas. Programmet
   varnar när en cykel är ungefär 1,5 gånger för lång, vilket är tecknet på en missad passage.
 - Perioden kräver noggrann tidsangivelse för varje mätvärde. Tills stationens tidtagning är verifierad på
   hårdvara bör sensorperioderna ses som preliminära, med stoppuret som stöd.

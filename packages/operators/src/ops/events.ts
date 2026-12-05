@@ -1,8 +1,8 @@
-/** Summaries and event detection: robust_summary, threshold_events, zero_crossings, peak_detect, period_estimate. */
+/** Summaries and event detection: robust_summary, summary_stat, threshold_events, zero_crossings, peak_detect, period_estimate. */
 import { z } from 'zod';
 import { defineOp } from './basic.js';
 import { excludedWarning, MAD_TO_SD, mad, mean, median, sd, usableSamples } from '../numeric.js';
-import { ok, refuse, type EventMark, type Events, type PeriodEstimate, type Series, type Summary } from '../types.js';
+import { ok, refuse, type EventMark, type Events, type PeriodEstimate, type Scalar, type Series, type Summary } from '../types.js';
 
 export const robust_summary = defineOp({
   id: 'robust_summary',
@@ -24,6 +24,32 @@ export const robust_summary = defineOp({
       mean: mean(v), sd: sd(v), min: Math.min(...v), max: Math.max(...v),
     };
     return ok(out, warnings);
+  },
+});
+
+const SummaryStat = z.enum(['mean', 'median', 'sd', 'mad', 'n', 'min', 'max']);
+
+export const summary_stat = defineOp({
+  id: 'summary_stat',
+  version: '1.0.0',
+  label: 'Summary statistic',
+  description:
+    'One named statistic of a robust summary as a single value, so it can be collected per trial (for example the ' +
+    'mean error of each trial for trial_aggregate). The mean carries its standard error sd/sqrt(n); the other ' +
+    'statistics carry no uncertainty. n is a count (unit 1).',
+  inputs: [{ name: 'summary', shapes: ['summary'], dimension: 'any', description: 'Output of robust_summary' }],
+  outputShape: 'scalar',
+  params: z.object({ stat: SummaryStat }),
+  outputUnit: (u, p) => (p.stat === 'n' ? '1' : u.summary ?? '1'),
+  run(inputs, p) {
+    const s = inputs.summary as Summary;
+    const value = s[p.stat];
+    if (!Number.isFinite(value)) {
+      return refuse('INSUFFICIENT_DATA', `The ${p.stat} is undefined for this summary (${s.n} usable sample${s.n === 1 ? '' : 's'}).`);
+    }
+    const out: Scalar = { value, unit: p.stat === 'n' ? '1' : s.unit };
+    if (p.stat === 'mean' && s.n >= 2 && Number.isFinite(s.sd)) out.uncertainty = s.sd / Math.sqrt(s.n);
+    return ok(out);
   },
 });
 

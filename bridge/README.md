@@ -8,7 +8,7 @@ newline-delimited JSON, turns every packet into protocol `Sample`s using the cap
 It listens on 127.0.0.1 only. Browser pages are accepted only from an exact allowlist of
 origins: `http://localhost:5180`, `http://127.0.0.1:5180` (app dev server),
 `http://localhost:5181`, `http://127.0.0.1:5181` (app preview),
-`https://together-science.vercel.app`, plus any `--allow-origin` values. Pages on other origins,
+`https://together-science-seven.vercel.app` (the live app), plus any `--allow-origin` values. Pages on other origins,
 other localhost ports included, get HTTP 403. Local programs that send no `Origin` header (the
 tests, scripts) are accepted.
 

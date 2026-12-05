@@ -240,10 +240,12 @@ class CommandTest(unittest.TestCase):
     def test_origin_exact_allowlist(self):
         self.assertTrue(b.origin_allowed(None, set()))
         for o in ("http://localhost:5180", "http://127.0.0.1:5180", "http://localhost:5181",
-                  "http://127.0.0.1:5181", "https://together-science.vercel.app"):
+                  "http://127.0.0.1:5181", "https://together-science-seven.vercel.app"):
             self.assertTrue(b.origin_allowed(o, set()), o)
         for o in ("http://localhost:3000", "http://127.0.0.1:8080", "http://localhost", "https://localhost:5180",
-                  "http://together-science.vercel.app", "https://together-science.vercel.app.evil.com",
+                  "http://together-science-seven.vercel.app", "https://together-science-seven.vercel.app.evil.com",
+                  # A similar name on the same host is a different site; only the live deployment is trusted.
+                  "https://together-science.vercel.app",
                   "https://example.com", "null"):
             self.assertFalse(b.origin_allowed(o, set()), o)
         self.assertTrue(b.origin_allowed("https://example.com", {"https://example.com"}))

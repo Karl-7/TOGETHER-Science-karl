@@ -1,0 +1,193 @@
+{
+  "kind": "together.capture-crosscheck/0.1",
+  "tool": "scripts/conformance-crosscheck.mjs",
+  "reports": [
+    {
+      "file": "fixtures/recorded/2026-12-04-distance-min-static.ndjson",
+      "lines": 189,
+      "malformed": 0,
+      "exactDuplicateLines": 0,
+      "historyBlock": {
+        "rows": 150,
+        "sharedTimestamp": 0.021,
+        "note": "leading rows stamped with one host time; excluded from timing"
+      },
+      "sequence": {
+        "first": 83,
+        "last": 271,
+        "gaps": 0,
+        "missing": 0,
+        "repeatsOrRegressions": 0
+      },
+      "variants": {
+        "distance_min_distance[source,unit]": {
+          "rows": 189,
+          "historyRows": 150,
+          "timedRows": 39,
+          "spanS": 18.959,
+          "rate": {
+            "periodMs": 499.785,
+            "periodSeMs": 1.154,
+            "rateHz": 2.0009,
+            "rateCi95Hz": [
+              1.9915,
+              2.0103
+            ],
+            "spanRateHz": 2.0043,
+            "method": "least-squares slope of arrival time against sample index; 95 % interval from its standard error with a Student t quantile (n-2 df); spanRateHz = (n-1)/span"
+          },
+          "intervalMs": {
+            "min": 251,
+            "p5": 264.7,
+            "p50": 519.5,
+            "p95": 546.5,
+            "max": 583,
+            "mean": 498.92,
+            "sd": 84.29
+          },
+          "timestampTies": 0,
+          "gaps": {
+            "rule": "interval > 1.5 x median interval",
+            "thresholdMs": 779.2,
+            "count": 0
+          },
+          "shortIntervals": {
+            "rule": "0 < interval < 0.6 x median interval",
+            "count": 4
+          },
+          "sentinel32767": {
+            "all": 0,
+            "timed": 0
+          },
+          "timedValuesMm": {
+            "n": 39,
+            "min": 3,
+            "median": 4,
+            "max": 4,
+            "mean": 3.59,
+            "sd": 0.498
+          },
+          "longestRunOfIdenticalValues": 13
+        }
+      }
+    },
+    {
+      "file": "fixtures/recorded/2026-12-04-distance-min-devboard-15s.ndjson",
+      "lines": 469,
+      "malformed": 0,
+      "exactDuplicateLines": 0,
+      "historyBlock": {
+        "rows": 0,
+        "sharedTimestamp": null,
+        "note": "leading rows stamped with one host time; excluded from timing"
+      },
+      "sequence": {
+        "first": 43589,
+        "last": 44057,
+        "gaps": 0,
+        "missing": 0,
+        "repeatsOrRegressions": 0
+      },
+      "variants": {
+        "distance_min_distance[fast,unit]": {
+          "rows": 439,
+          "historyRows": 0,
+          "timedRows": 439,
+          "spanS": 14.9172,
+          "rate": {
+            "periodMs": 33.959,
+            "periodSeMs": 0.014,
+            "rateHz": 29.4476,
+            "rateCi95Hz": [
+              29.4243,
+              29.4709
+            ],
+            "spanRateHz": 29.3621,
+            "method": "least-squares slope of arrival time against sample index; 95 % interval from its standard error with a Student t quantile (n-2 df); spanRateHz = (n-1)/span"
+          },
+          "intervalMs": {
+            "min": 0,
+            "p5": 0,
+            "p50": 32.8,
+            "p95": 80.3,
+            "max": 319.3,
+            "mean": 34.06,
+            "sd": 31.36
+          },
+          "timestampTies": 110,
+          "gaps": {
+            "rule": "interval > 1.5 x median interval",
+            "thresholdMs": 49.2,
+            "count": 118
+          },
+          "shortIntervals": {
+            "rule": "0 < interval < 0.6 x median interval",
+            "count": 35
+          },
+          "sentinel32767": {
+            "all": 0,
+            "timed": 0
+          },
+          "timedValuesMm": {
+            "n": 439,
+            "min": 1,
+            "median": 1,
+            "max": 2,
+            "mean": 1.005,
+            "sd": 0.067
+          },
+          "longestRunOfIdenticalValues": 385
+        },
+        "distance_min_distance[source,unit]": {
+          "rows": 30,
+          "historyRows": 0,
+          "timedRows": 30,
+          "spanS": 14.521,
+          "rate": {
+            "periodMs": 499.725,
+            "periodSeMs": 0.612,
+            "rateHz": 2.0011,
+            "rateCi95Hz": [
+              1.9961,
+              2.0061
+            ],
+            "spanRateHz": 1.9971,
+            "method": "least-squares slope of arrival time against sample index; 95 % interval from its standard error with a Student t quantile (n-2 df); spanRateHz = (n-1)/span"
+          },
+          "intervalMs": {
+            "min": 397.2,
+            "p5": 432.3,
+            "p50": 504.5,
+            "p95": 560.8,
+            "max": 573,
+            "mean": 500.72,
+            "sd": 41.09
+          },
+          "timestampTies": 0,
+          "gaps": {
+            "rule": "interval > 1.5 x median interval",
+            "thresholdMs": 756.8,
+            "count": 0
+          },
+          "shortIntervals": {
+            "rule": "0 < interval < 0.6 x median interval",
+            "count": 0
+          },
+          "sentinel32767": {
+            "all": 0,
+            "timed": 0
+          },
+          "timedValuesMm": {
+            "n": 30,
+            "min": 1,
+            "median": 1,
+            "max": 2,
+            "mean": 1.033,
+            "sd": 0.183
+          },
+          "longestRunOfIdenticalValues": 26
+        }
+      }
+    }
+  ]
+}

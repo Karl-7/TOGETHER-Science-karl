@@ -1,7 +1,7 @@
 /** The operator registry and the single entry point that validates inputs and params before running. */
 import { QuantityKind } from '@together/protocol';
 import { moving_median, quality_classify, resample_uniform, unit_convert, windowOp } from './ops/basic.js';
-import { peak_detect, period_estimate, robust_summary, threshold_events, zero_crossings } from './ops/events.js';
+import { peak_detect, period_estimate, robust_summary, summary_stat, threshold_events, zero_crossings } from './ops/events.js';
 import { linear_fit, model_eval, power_fit, residual, trial_aggregate } from './ops/fits.js';
 import { grid_min, grid_select_zone, grid_to_points } from './ops/grid.js';
 import { derivative, fft } from './ops/signal.js';
@@ -14,10 +14,13 @@ import {
 const ALL: OperatorDef[] = [
   unit_convert, windowOp, resample_uniform, moving_median, robust_summary, threshold_events, zero_crossings,
   peak_detect, period_estimate, linear_fit, power_fit, derivative, fft, model_eval, residual, trial_aggregate,
-  quality_classify, grid_select_zone, grid_min, grid_to_points,
+  quality_classify, grid_select_zone, grid_min, grid_to_points, summary_stat,
 ];
 
-export const OPERATORS: Record<string, OperatorDef> = Object.freeze(Object.fromEntries(ALL.map((op) => [op.id, op])));
+/** Operator table with no prototype: `OPERATORS['toString']` is undefined, never an inherited member. */
+export const OPERATORS: Readonly<Record<string, OperatorDef>> = Object.freeze(
+  Object.assign(Object.create(null) as Record<string, OperatorDef>, Object.fromEntries(ALL.map((op) => [op.id, op]))),
+);
 
 export const OPERATOR_IDS = ALL.map((op) => op.id);
 

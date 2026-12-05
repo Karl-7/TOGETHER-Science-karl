@@ -1,7 +1,7 @@
 # Sampling and aliasing with a real pendulum signal, resampled at lower and lower rates.
 schema: together.experiment/0.1
 id: computing.sampling-and-aliasing
-version: 0.1.0
+version: 0.1.1
 title: How slowly can you sample before the data lies?
 summary: >-
   Record a swinging pendulum with the distance sensor, then resample the same data at 4, 2 and 1 samples per
@@ -67,7 +67,7 @@ variables:
     role: controlled
     source: { kind: manual, instrument: ruler, resolution: 0.001 }
   - id: period_full
-    label: Period at the full rate (about 9.5 Hz)
+    label: Period at the recorded rate (8 Hz or more)
     quantity: time
     unit: s
     role: dependent
@@ -133,7 +133,7 @@ analysis:
     params: { select: falling, eventsPerCycle: 2, minCycles: 3 }
   - id: spectrum_full
     op: fft
-    label: Spectrum at 9.5 Hz
+    label: Spectrum at the full rate (even 9.5 Hz time base)
     inputs: { signal: node:uniform }
   - id: spectrum_2
     op: fft
@@ -191,5 +191,7 @@ provenance:
   authors: [TOGETHER Science]
   license: CC-BY-4.0
   createdWith: hand-authored
+  changelog:
+    - { version: 0.1.1, note: "Labels no longer state a fixed 9.5 Hz input rate; the standard firmware sends 2 Hz (measured).", scope: content }
 status:
   validation: draft

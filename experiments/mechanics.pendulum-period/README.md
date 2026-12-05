@@ -73,7 +73,10 @@ halfway between the bob reading and the backstop reading.
 
 ## What it needs from the hardware
 
-- `tof.min_distance` at **≥ 8 Hz**. The current firmware gives about 9.5 Hz: enough, with little margin.
+- `tof.min_distance` at **≥ 8 Hz**. The standard firmware sends 2 Hz (measured; an earlier ~9.5 Hz figure
+  counted a buffered history block), so this lesson needs the zone-streaming firmware profile (15 Hz at 8x8
+  documented, not yet measured) and stays rehearsal-only until then. Whether 8 Hz is enough depends on when a
+  partly visible bob registers: see `docs/science/pendulum-observability.md`.
 - **Per-sample timing.** The period comes from event times, so each sample needs a time that is good to a few
   milliseconds. The live host feed currently delivers samples in batches about 0.5 s apart (visible in
   `fixtures/recorded/2026-12-04-distance-min-static.ndjson`); host receive times alone would make the period

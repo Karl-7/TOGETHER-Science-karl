@@ -1,27 +1,31 @@
 # How repeatable is the sensor at different distances?
 
-**Repeatable** means you get nearly the same reading every time. **Accurate** means the reading is close to
-the true value. A sensor can be one without the other.
+**Repeatable** means you get nearly the same reading every time. **Bias** is how far the average reading is
+from the true value. A sensor can be very repeatable and still biased.
 
 ## Predict
 
-Will the readings spread out more at 100 mm or at 1000 mm?
+Will the readings spread out more at 100 mm or at 600 mm?
 
 ## Do
 
-1. Check that the tape measure's zero is exactly at the sensor window.
-2. Stand the card at the 100 mm mark, square to the sensor. Hands off. Record 10 seconds.
-3. Move the card away and put it back. Record again. Do three trials.
-4. Repeat at 200, 300, 500, 700 and 1000 mm.
+1. Check that the tape measure's zero is directly below the sensor window.
+2. With no card, check that the reading stays above 700 mm or shows "no target".
+3. Stand the card at the 100 mm mark, square to the sensor. Hands off. Record 30 seconds.
+4. Lift the card away and put it back. Record again. Do three trials.
+5. Repeat at 200, 300, 450 and 600 mm.
+6. For each trial, write down the card, what is behind it and the lighting.
 
 ## Look
 
-- At each distance: the median reading and the spread (MAD).
-- The error: median reading minus ruler distance.
-- The fitted line: intercept (offset) and slope (scale). A perfect sensor has 0 mm and 1.
+- Bias: mean reading minus ruler distance.
+- Repeatability: standard deviation of the readings in one trial.
+- How different the three trials at one distance are.
+- How many "no target" readings there were.
 
 ## Think
 
-- Is the error always the same sign? Does it grow with distance?
-- At 1000 mm, which is bigger: the spread or the offset?
-- Would averaging more readings fix the offset? Why not?
+- Is the bias always the same sign? Does it grow with distance?
+- At 600 mm, which is bigger: the spread or the bias?
+- Would averaging more readings remove the bias? Why not?
+- Write one result in full: bias, uncertainty, number of trials, number of readings.
