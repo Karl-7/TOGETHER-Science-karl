@@ -91,14 +91,38 @@ export async function connectSerial(): Promise<void> {
 export { webSerialAvailable };
 
 /**
- * Colour output. The bridge only knows the named indicate states today, so there is no way to send a free
- * RGB colour. Flip this when the bridge gains an `led` command (see PROPS.md).
+ * Colour output: the bridge's `led` command fills the neopixel module with one colour. It is rate-limited
+ * there (about 20 a second), and here we send at most one every 50 ms, always ending on the latest colour.
  */
-export const LED_COMMAND_SUPPORTED = false;
+export const LED_COMMAND_SUPPORTED = true;
+export const LED_MIN_INTERVAL_MS = 50;
 
+let ledLast = -Infinity;
+let ledPending: [number, number, number] | undefined;
+let ledTimer: ReturnType<typeof setTimeout> | undefined;
+const clamp255 = (x: number) => Math.max(0, Math.min(255, Math.round(Number.isFinite(x) ? x : 0)));
+
+function ledWrite(c: [number, number, number]): boolean {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+  ledLast = Date.now();
+  ws.send(JSON.stringify({ type: 'led', r: c[0], g: c[1], b: c[2] }));
+  return true;
+}
+
+/** Returns whether the colour was sent now or queued for the next slot (false: no open bridge). */
 export function sendLed(r: number, g: number, b: number): boolean {
   if (!LED_COMMAND_SUPPORTED || !ws || ws.readyState !== WebSocket.OPEN) return false;
-  const c = (x: number) => Math.max(0, Math.min(255, Math.round(x)));
-  ws.send(JSON.stringify({ type: 'led', r: c(r), g: c(g), b: c(b) }));
+  const c: [number, number, number] = [clamp255(r), clamp255(g), clamp255(b)];
+  const wait = ledLast + LED_MIN_INTERVAL_MS - Date.now();
+  if (wait <= 0 && ledTimer === undefined) return ledWrite(c);
+  ledPending = c;
+  if (ledTimer === undefined) {
+    ledTimer = setTimeout(() => {
+      ledTimer = undefined;
+      const p = ledPending;
+      ledPending = undefined;
+      if (p) ledWrite(p);
+    }, Math.max(0, wait));
+  }
   return true;
 }

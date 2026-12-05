@@ -474,5 +474,7 @@ export const BridgeCommand = z.discriminatedUnion('type', [
   z.object({ type: z.literal('stop'), runId: z.string() }),
   /** Only bounded, allowlisted feedback actions (e.g. LED state). Never arbitrary firmware. */
   z.object({ type: z.literal('indicate'), state: z.enum(['ready', 'recording', 'done', 'off']) }),
+  /** Light every pixel of the station's neopixel module with one colour. The bridge allows about 20 a second and keeps the newest. */
+  z.object({ type: z.literal('led'), r: z.number().int().min(0).max(255), g: z.number().int().min(0).max(255), b: z.number().int().min(0).max(255) }),
 ]);
 export type BridgeCommand = z.infer<typeof BridgeCommand>;

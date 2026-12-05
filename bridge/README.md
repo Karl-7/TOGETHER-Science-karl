@@ -46,7 +46,8 @@ using Web Serial before starting the bridge on the same port.
 | `--module MODULE[:INSTANCE[:PORTS]]` | Declare a placed module, e.g. `distance_sensor:tof:4`. Repeatable. The board's boot report also declares modules, and unknown keys are matched to registry templates. |
 | `--firmware-name`, `--firmware-version` | Go into the station profile and its configuration hash. |
 | `--station-id`, `--label`, `--board` | Station profile fields (`--board` is an id from `atech list-boards`). |
-| `--simulate`, `--sim-rate 15`, `--seed 1` | Synthetic rehearsal source. |
+| `--simulate`, `--sim-rate 15`, `--seed 1` | Synthetic rehearsal source. It streams every channel the course uses (hand-like distance, a slow tip on the IMU, microphone claps, a warming hand, CO2 breaths, soil moisture, a knob and a button), all labelled synthetic. |
+| `--sim-tof-only` | With `--simulate`, only the distance sensor. |
 | `--record out.ndjson` | Write every packet received, one `{"host_t", "seq", "packet"}` per line. |
 | `--duration 60 --evidence out.json` | Stop after 60 s and write rate, jitter and gap statistics. |
 | `--analyze a.ndjson b.ndjson --evidence out.json` | No server: statistics of existing recordings. |
@@ -92,6 +93,7 @@ first module is known) and `status`. Then:
 | `{"type":"start","runId":"r1","channels":["tof.zones"]}` | This client then gets only those channels (all when the list is empty), each sample tagged with `runId`, and status `recording`. |
 | `{"type":"stop","runId":"r1"}` | Ends that run for this client. |
 | `{"type":"indicate","state":"ready"}` | `ready`, `recording`, `done` or `off`. Sent to the board only when a `neopixel` module is on the station and the source is serial: `<instance>_fill` with a fixed colour, or `<instance>_clear`. The board's ack (or refusal) comes back as a `log`. Otherwise the command is ignored with a `log`. |
+| `{"type":"led","r":0,"g":128,"b":255}` | Integers 0-255. Lights the whole neopixel module with that colour: `<instance>_fill {r,g,b}` (black is `<instance>_clear`), the same action the indicate states use, so the stock firmware takes any colour. At most 20 a second across all clients; a command that arrives too soon is held and the newest colour goes out when the slot opens. With no light module, or in simulate/replay (read-only sources), it does nothing and answers with one `log` (at most one a second). An ack does not prove the LEDs lit. |
 
 Anything else is rejected with a `log` error. No command can upload firmware or send any other action.
 

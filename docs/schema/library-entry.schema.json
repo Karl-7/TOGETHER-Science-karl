@@ -64,6 +64,10 @@
     "packageHash": {
       "type": "string"
     },
+    "manifestHash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
     "href": {
       "type": "string"
     },

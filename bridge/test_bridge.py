@@ -279,6 +279,163 @@ class CommandTest(unittest.TestCase):
                                                    "http://lab.example:9000": "hello"})
 
 
+class LedTest(unittest.TestCase):
+    INST = {"distance": "distance_sensor", "led": "neopixel"}
+
+    def test_validate_led(self):
+        self.assertIsNone(b.validate_command({"type": "led", "r": 0, "g": 128, "b": 255}))
+        for bad in ({"type": "led", "r": 256, "g": 0, "b": 0}, {"type": "led", "r": -1, "g": 0, "b": 0},
+                    {"type": "led", "r": 1.5, "g": 0, "b": 0}, {"type": "led", "r": True, "g": 0, "b": 0},
+                    {"type": "led", "r": "9", "g": 0, "b": 0}, {"type": "led", "r": 1, "g": 2}):
+            self.assertIsNotNone(b.validate_command(bad), bad)
+
+    def test_led_action_fills_any_colour(self):
+        self.assertEqual(b.led_action(12, 200, 7, self.INST), ("led_fill", {"r": 12, "g": 200, "b": 7}))
+        self.assertEqual(b.led_action(0, 0, 0, self.INST), ("led_clear", ""))
+        self.assertIsNone(b.led_action(1, 2, 3, {"distance": "distance_sensor"}))
+
+    def test_gate_allows_twenty_a_second_and_keeps_the_last_colour(self):
+        now = [100.0]
+        g = b.LedGate(20.0, lambda: now[0])
+        self.assertEqual(g.offer((1, 1, 1)), ((1, 1, 1), 0.0))
+        send, wait = g.offer((2, 2, 2))
+        self.assertIsNone(send)
+        self.assertAlmostEqual(wait, 0.05)
+        self.assertIsNone(g.offer((3, 3, 3))[0])
+        now[0] += 0.02
+        self.assertEqual(g.release()[0], None)
+        now[0] += 0.04
+        self.assertEqual(g.release()[0], (3, 3, 3))
+        self.assertEqual(g.release()[0], None)
+        sent = 0
+        for i in range(200):  # 1 s at 200 commands a second
+            now[0] += 0.005
+            if g.offer((i % 256, 0, 0))[0] is not None:
+                sent += 1
+        self.assertLessEqual(sent, 21)
+
+    def _bridge(self, can_act):
+        class Fake(b.Source):
+            def __init__(self):
+                super().__init__(lambda a: None, lambda s, d: None)
+                self.can_act = can_act
+                self.sent = []
+
+            def send_action(self, key, value, timeout=2.0):
+                self.sent.append((key, value))
+                return {"ok": True}
+
+        args = b.build_parser().parse_args(["--module", "neopixel:led:1"])
+        bridge = b.Bridge(args, REGISTRY)
+        bridge.source = Fake()
+        return bridge
+
+    def test_bridge_throttles_and_ends_on_last_colour(self):
+        bridge = self._bridge(True)
+
+        async def scenario():
+            bridge.loop = asyncio.get_running_loop()
+            c = b.Client(None, asyncio.Queue())
+            for i in range(1, 11):
+                await bridge._led(c, (i * 10, 0, 0))
+            await asyncio.sleep(0.2)
+            return c
+
+        c = asyncio.run(scenario())
+        sent = bridge.source.sent
+        self.assertEqual(sent[0], ("led_fill", {"r": 10, "g": 0, "b": 0}))
+        self.assertEqual(sent[-1], ("led_fill", {"r": 100, "g": 0, "b": 0}))
+        self.assertEqual(len(sent), 2)
+        self.assertTrue(c.queue.empty())
+
+    def test_led_is_a_no_op_with_a_clear_reply_when_it_cannot_act(self):
+        bridge = self._bridge(False)
+
+        async def scenario():
+            c = b.Client(None, asyncio.Queue())
+            await bridge._led(c, (1, 2, 3))
+            await bridge._led(c, (4, 5, 6))  # second reply inside a second is suppressed
+            return c
+
+        c = asyncio.run(scenario())
+        self.assertEqual(bridge.source.sent, [])
+        self.assertEqual(c.queue.qsize(), 1)
+        self.assertIn("led ignored", json.loads(c.queue.get_nowait())["message"])
+
+    def test_no_light_module_replies_and_sends_nothing(self):
+        bridge = self._bridge(True)
+        bridge.resolver.instances.clear()
+
+        async def scenario():
+            c = b.Client(None, asyncio.Queue())
+            await bridge._led(c, (1, 2, 3))
+            return c
+
+        c = asyncio.run(scenario())
+        self.assertEqual(bridge.source.sent, [])
+        self.assertIn("no light module", json.loads(c.queue.get_nowait())["message"])
+
+
+class CourseSimulateTest(unittest.TestCase):
+    EXPECTED = {"tof.min_distance", "tof.zones", "imu.pitch", "imu.roll", "imu.tilt", "mic.level",
+                "climate.temperature", "co2.ppm", "soil.moisture", "knob.position", "button.pressed"}
+
+    def test_course_values_are_plausible_over_a_minute(self):
+        series = {}
+        for i in range(0, 6000):
+            for k, v in b.course_values(i / 100.0).items():
+                series.setdefault(k, []).append(v)
+        self.assertEqual(set(series) | {"tof.zones"}, self.EXPECTED)
+        lo_hi = {k: (min(v), max(v)) for k, v in series.items()}
+        self.assertTrue(lo_hi["tof.min_distance"][0] < 160 and lo_hi["tof.min_distance"][1] > 440)
+        self.assertTrue(lo_hi["imu.roll"][0] < 1 and 85 < lo_hi["imu.roll"][1] <= 90)
+        self.assertTrue(0 <= lo_hi["imu.tilt"][0] and lo_hi["imu.tilt"][1] <= 180)
+        self.assertTrue(22 <= lo_hi["climate.temperature"][0] and 30 < lo_hi["climate.temperature"][1] <= 34)
+        self.assertTrue(lo_hi["co2.ppm"][0] < 450 and lo_hi["co2.ppm"][1] > 1200)
+        self.assertTrue(0 <= lo_hi["soil.moisture"][0] and lo_hi["soil.moisture"][1] <= 100)
+        self.assertTrue(lo_hi["knob.position"][0] <= -7 and lo_hi["knob.position"][1] >= 7)
+        self.assertEqual(set(series["button.pressed"]), {0.0, 1.0})
+
+    def test_every_course_channel_arrives_labelled_synthetic(self):
+        from websockets.asyncio.client import connect
+
+        args = b.build_parser().parse_args(["--simulate", "--ws-port", "0", "--duration", "3"])
+        args.source = "simulate"
+        args.module = list(b.COURSE_MODULES)
+        bridge = b.Bridge(args, REGISTRY)
+
+        async def scenario():
+            task = asyncio.create_task(bridge.run())
+            while not hasattr(bridge, "ws_port"):
+                await asyncio.sleep(0.01)
+            msgs = []
+            async with connect(f"ws://127.0.0.1:{bridge.ws_port}") as ws:
+                try:
+                    async with asyncio.timeout(2.5):
+                        async for m in ws:
+                            msgs.append(json.loads(m))
+                except TimeoutError:
+                    pass
+            await task
+            return msgs
+
+        msgs = asyncio.run(scenario())
+        samples = [s for m in msgs if m["type"] == "samples" for s in m["samples"]]
+        self.assertEqual({s["channelId"] for s in samples}, self.EXPECTED)
+        self.assertTrue(all(s["source"] == "synthetic-fixture" and s["clockDomain"] == "fixture"
+                            and s["raw"]["synthetic"] is True for s in samples))
+        statuses = [m for m in msgs if m["type"] == "status"]
+        self.assertTrue(any("synthetic" in m.get("detail", "") for m in statuses))
+
+    def test_tof_only_flag_keeps_the_original_stream(self):
+        got = []
+        src = b.SimulateSource(50.0, 1, got.append, lambda s, d: None)
+        src.start()
+        time.sleep(0.2)
+        src.stop()
+        self.assertEqual({a.packet["payload"]["key"] for a in got}, {"tof_zones", "tof_min_distance"})
+
+
 class EndToEndTest(unittest.TestCase):
     def test_replay_to_websocket(self):
         from websockets.asyncio.client import connect

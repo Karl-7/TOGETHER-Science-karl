@@ -114,6 +114,10 @@ class KeyResolver:
             self._exact[template.replace(INSTANCE, instance)] = Resolved(module_id, instance, channel_id)
         return True
 
+    def add_alias(self, key: str, module_id: str, instance: str, channel_id: str) -> None:
+        """Map one extra firmware key to a channel (used by the simulator for keys the stock firmware lacks)."""
+        self._exact[key] = Resolved(module_id, instance, channel_id)
+
     def resolve(self, key: str, source: Optional[str] = None) -> Optional[Resolved]:
         hit = self._exact.get(key)
         if hit and (source is None or source == hit.module_id):
@@ -654,22 +658,82 @@ class ReplaySource(Source):
                 return
 
 
-class SimulateSource(Source):
-    """Synthetic rehearsal data in the stream-tof wire format, labelled synthetic-fixture.
+def _smooth(x: float) -> float:
+    """0..1 -> 0..1 with zero slope at both ends."""
+    x = max(0.0, min(1.0, x))
+    return x * x * (3.0 - 2.0 * x)
 
-    A flat target swings between ~150 and ~450 mm in front of the centre zones of an 8x8
-    grid, with a wall at ~1200 mm behind it and a ring of no-target edge zones. Every packet
-    carries "synthetic": true, and every Sample is source "synthetic-fixture" with the
-    "fixture" clock, so it can never be mistaken for a measurement.
+
+def course_values(t: float) -> dict[str, float]:
+    """Plausible kit readings at time t seconds, one entry per channel the course uses.
+
+    Pure function of t (noise is added by the source), so a teacher sees the same slow story
+    every cycle: a hand drifting toward the distance sensor, the module tipping like a cup,
+    a clap or hum on the microphone, a hand warming the temperature sensor, breaths on the
+    CO2 sensor, a pot being watered, a knob turned back and forth, a button tapped.
+    """
+    hand = 0.5 - 0.5 * math.cos(2 * math.pi * t / 4.0)
+    tof = 450.0 - 300.0 * hand
+    roll = 45.0 - 45.0 * math.cos(2 * math.pi * t / 12.0)              # 0..90 deg, a slow tip
+    pitch = 8.0 * math.sin(2 * math.pi * t / 7.0)
+    tilt = math.degrees(math.acos(max(-1.0, min(1.0, math.cos(math.radians(pitch)) * math.cos(math.radians(roll))))))
+    clap = max(0.0, math.sin(2 * math.pi * t / 5.0)) ** 4
+    warm = _smooth(((t % 40.0) / 40.0) * 2.0) if (t % 40.0) < 20.0 else _smooth(2.0 - ((t % 40.0) / 40.0) * 2.0)
+    breath = max(0.0, math.sin(2 * math.pi * t / 7.0)) ** 3
+    return {
+        "tof.min_distance": tof,
+        "imu.pitch": pitch,
+        "imu.roll": roll,
+        "imu.tilt": tilt,
+        "mic.level": 180.0 + 900.0 * clap,
+        "climate.temperature": 23.0 + 10.0 * warm,
+        "co2.ppm": 430.0 + 1100.0 * breath,
+        "soil.moisture": max(0.0, min(100.0, 45.0 + 25.0 * math.sin(2 * math.pi * t / 30.0))),
+        "knob.position": float(round(8.0 * math.sin(2 * math.pi * t / 20.0))),
+        "button.pressed": 1.0 if (t % 8.0) < 0.4 and t >= 3.0 else 0.0,
+    }
+
+
+# (module id, instance, firmware key, channel id, noise sigma, packets per second; 0 = on change)
+COURSE_CHANNELS = [
+    ("icm40608", "imu", "imu_pitch", "imu.pitch", 0.15, 10.0),
+    ("icm40608", "imu", "imu_roll", "imu.roll", 0.15, 10.0),
+    ("icm40608", "imu", "imu_tilt", "imu.tilt", 0.15, 10.0),
+    ("microphone", "mic", "mic_level", "mic.level", 12.0, 15.0),
+    ("aht20", "climate", "climate_temperature", "climate.temperature", 0.03, 2.0),
+    ("scd40_air_quality", "co2", "co2_co2", "co2.ppm", 6.0, 1.0),
+    ("soil_sensor", "soil", "soil_moisture", "soil.moisture", 0.1, 2.0),
+    ("rotary_encoder", "rotary_encoder", "rotary_encoder", "knob.position", 0.0, 0.0),
+    ("button", "button", "button", "button.pressed", 0.0, 0.0),
+]
+# The stock firmware sends no pitch or roll event, so the registry has no key for them. The
+# simulator declares these two keys itself; real boards never produce them.
+SIM_EXTRA_KEYS = {"imu_pitch": "imu.pitch", "imu_roll": "imu.roll"}
+COURSE_MODULES = ["distance_sensor:tof:4"] + sorted({f"{m}:{i}" for m, i, *_ in COURSE_CHANNELS}) + ["neopixel:led"]
+
+
+class SimulateSource(Source):
+    """Synthetic rehearsal data, labelled synthetic-fixture, for a teacher demo of the bridge path.
+
+    The distance sensor is the stream-tof wire format: a flat target swings between ~150 and
+    ~450 mm in front of the centre zones of an 8x8 grid, with a wall at ~1200 mm behind it and
+    a ring of no-target edge zones. With `course=True` it also emits every other channel the
+    course experiences read (see course_values). Every packet carries "synthetic": true, and
+    every Sample is source "synthetic-fixture" with the "fixture" clock, so it can never be
+    mistaken for a measurement.
     """
 
     kind = "synthetic-fixture"
     INSTANCE = "tof"
 
-    def __init__(self, rate_hz: float, seed: int, on_arrival: OnArrival, on_state: OnState):
+    def __init__(self, rate_hz: float, seed: int, on_arrival: OnArrival, on_state: OnState,
+                 course: bool = False):
         super().__init__(on_arrival, on_state)
         self.rate_hz = rate_hz
         self.rng = random.Random(seed)
+        self.course = course
+        self._due: dict[str, float] = {}
+        self._last_event: dict[str, float] = {}
 
     def frame(self, n: int) -> tuple[list[int], list[int]]:
         t = n / self.rate_hz
@@ -686,6 +750,36 @@ class SimulateSource(Source):
                 status.append(5)
         return dist, status
 
+    def course_packets(self, t: float) -> list[dict]:
+        """Packets due at simulated time t for the non-distance channels."""
+        vals = course_values(t)
+        t_ms = int(round(t * 1000))
+        out = []
+        for module, _inst, key, ch, sigma, hz in COURSE_CHANNELS:
+            v = vals[ch]
+            if hz == 0.0:  # event channels report only when the value changes
+                if self._last_event.get(ch) == v:
+                    continue
+                self._last_event[ch] = v
+                value: float = int(v)
+            else:
+                if t + 1e-9 < self._due.get(ch, 0.0):
+                    continue
+                self._due[ch] = t + 1.0 / hz
+                value = round(v + self.rng.gauss(0.0, sigma), 2)
+                if ch == "mic.level":
+                    value = max(0, int(value))
+                elif ch in ("imu.pitch", "imu.roll", "imu.tilt"):
+                    lo, hi = {"imu.pitch": (-90, 90), "imu.roll": (-180, 180), "imu.tilt": (0, 180)}[ch]
+                    value = max(lo, min(hi, value))
+                elif ch == "co2.ppm":
+                    value = max(400, int(value))
+                elif ch == "soil.moisture":
+                    value = max(0.0, min(100.0, value))
+            out.append({"type": "event", "payload": {"event_type": "sensor", "key": key, "value": value,
+                                                     "t_ms": t_ms, "source": module, "synthetic": True}})
+        return out
+
     def run(self) -> None:
         self.on_state("connected-unverified", "Rehearsal: synthetic data, not a measurement")
         period = 1.0 / self.rate_hz
@@ -701,7 +795,10 @@ class SimulateSource(Source):
                                                   "value": dist, "status": status, "rows": 8, "cols": 8, **common}}
             nearest = {"type": "event", "payload": {"event_type": "sensor", "key": f"{self.INSTANCE}_min_distance",
                                                     "value": min(valid) if valid else OUT_OF_RANGE_MM, **common}}
-            for packet in (zones, nearest):
+            packets = [zones, nearest]
+            if self.course:
+                packets += self.course_packets(n * period)
+            for packet in packets:
                 self.stats["packets"] += 1
                 self.on_arrival(Arrival(packet, host_clock(), time.time() * 1000.0, n))
             if self.stop_event.wait(max(0.0, start + n * period - host_clock())):
@@ -730,6 +827,53 @@ def indicate_action(state: str, instances: dict[str, str]) -> Optional[tuple[str
         return None
     colour = INDICATE_COLOURS[state]
     return (f"{inst}_clear", "") if colour is None else (f"{inst}_fill", colour)
+
+
+LED_MAX_PER_S = 20.0
+
+
+def led_action(r: int, g: int, b: int, instances: dict[str, str]) -> Optional[tuple[str, Any]]:
+    """One board action that lights every pixel of the first light module with this colour.
+
+    The stock firmware's `<instance>_fill {r,g,b}` takes any 0-255 colour, so this is the real
+    thing, not an approximation. Black becomes `<instance>_clear`. None without a light module."""
+    inst = next((i for i, m in sorted(instances.items()) if m in INDICATOR_MODULES), None)
+    if inst is None:
+        return None
+    if (r, g, b) == (0, 0, 0):
+        return (f"{inst}_clear", "")
+    return (f"{inst}_fill", {"r": r, "g": g, "b": b})
+
+
+class LedGate:
+    """Caps colour commands at `per_s` per second across all clients. A command that arrives too
+    soon is not lost: the newest one waits and is released when the interval has passed, so the
+    LED always ends on the last colour asked for."""
+
+    def __init__(self, per_s: float = LED_MAX_PER_S, clock: Callable[[], float] = host_clock):
+        self.interval = 1.0 / per_s
+        self.clock = clock
+        self.last: Optional[float] = None
+        self.pending: Optional[tuple[int, int, int]] = None
+
+    def offer(self, rgb: tuple[int, int, int]) -> tuple[Optional[tuple[int, int, int]], float]:
+        """(colour to send now or None, seconds until the pending colour may go)."""
+        now = self.clock()
+        if self.last is None or now - self.last >= self.interval:
+            self.last, self.pending = now, None
+            return rgb, 0.0
+        self.pending = rgb
+        return None, self.last + self.interval - now
+
+    def release(self) -> tuple[Optional[tuple[int, int, int]], float]:
+        """Called when a wait is over: the pending colour if it may go, else how long still to wait."""
+        if self.pending is None:
+            return None, 0.0
+        now = self.clock()
+        if self.last is not None and now - self.last < self.interval:
+            return None, self.last + self.interval - now
+        rgb, self.pending, self.last = self.pending, None, now
+        return rgb, 0.0
 
 
 # ------------------------------------------------------------------------------------------
@@ -833,6 +977,7 @@ class Client:
     run_id: Optional[str] = None
     channels: Optional[set[str]] = None
     dropped: int = 0
+    led_note_t: float = -1e9
 
 
 DEFAULT_ALLOWED_ORIGINS = frozenset({
@@ -869,6 +1014,12 @@ def validate_command(msg: Any) -> Optional[str]:
         return None if isinstance(msg.get("runId"), str) else "stop needs runId"
     if t == "indicate":
         return None if msg.get("state") in INDICATE_COLOURS else "indicate state must be ready, recording, done or off"
+    if t == "led":
+        for k in ("r", "g", "b"):
+            v = msg.get(k)
+            if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 255:
+                return "led needs integer r, g and b from 0 to 255"
+        return None
     return f"unknown command type {t!r}"
 
 
@@ -902,6 +1053,10 @@ class Bridge:
         self.record_n = 0
         self.loop: Optional[asyncio.AbstractEventLoop] = None
         self.allowed_origins = {o.rstrip("/") for o in (args.allow_origin or [])}
+        self.led_gate = LedGate()
+        self.led_lock = asyncio.Lock()
+        self.led_timer: Optional[asyncio.TimerHandle] = None
+        self.led_client: Optional[Client] = None
 
     # ---- thread -> loop ----------------------------------------------------------------
     def on_arrival(self, a: Arrival) -> None:
@@ -1075,6 +1230,8 @@ class Bridge:
             self._send(c, self._status(c))
         elif t == "indicate":
             await self._indicate(c, msg["state"])
+        elif t == "led":
+            await self._led(c, (msg["r"], msg["g"], msg["b"]))
 
     async def _indicate(self, c: Client, state: str) -> None:
         action = indicate_action(state, self.resolver.instances)
@@ -1096,6 +1253,51 @@ class Bridge:
         self._send(c, {"type": "log", "level": "info" if ok else "warn",
                        "message": f"indicate {state}: board {'acknowledged' if ok else 'refused: ' + str(ack.get('error'))}"})
 
+    def _led_note(self, c: Client, level: str, message: str) -> None:
+        """A reply about a colour command; at most one a second per client so 20 commands a second
+        cannot flood the socket."""
+        now = host_clock()
+        if now - c.led_note_t >= 1.0:
+            c.led_note_t = now
+            self._send(c, {"type": "log", "level": level, "message": message})
+
+    async def _led(self, c: Client, rgb: tuple[int, int, int]) -> None:
+        if led_action(*rgb, self.resolver.instances) is None:
+            self._led_note(c, "info", "led ignored: no light module on this station")
+            return
+        if self.source is None or not self.source.can_act:
+            self._led_note(c, "info", "led ignored: this source cannot send to the board (rehearsal and replay are read-only)")
+            return
+        send, wait = self.led_gate.offer(rgb)
+        if send is None:
+            self.led_client = c
+            if self.led_timer is None and self.loop is not None:
+                self.led_timer = self.loop.call_later(wait, lambda: asyncio.ensure_future(self._led_release()))
+            return
+        await self._led_send(c, send)
+
+    async def _led_release(self) -> None:
+        self.led_timer = None
+        send, wait = self.led_gate.release()
+        if send is not None and self.led_client is not None:
+            await self._led_send(self.led_client, send)
+        elif self.loop is not None and self.led_gate.pending is not None:
+            self.led_timer = self.loop.call_later(wait, lambda: asyncio.ensure_future(self._led_release()))
+
+    async def _led_send(self, c: Client, rgb: tuple[int, int, int]) -> None:
+        action = led_action(*rgb, self.resolver.instances)
+        if action is None or self.source is None:
+            return
+        key, value = action
+        async with self.led_lock:
+            try:
+                ack = await asyncio.to_thread(self.source.send_action, key, value)
+            except Exception as exc:
+                self._led_note(c, "warn", f"led: {exc}")
+                return
+        if not ack.get("ok"):
+            self._led_note(c, "warn", f"led: board refused: {ack.get('error')}")
+
     # ---- run -----------------------------------------------------------------------------
     def make_source(self) -> Source:
         a = self.args
@@ -1108,7 +1310,8 @@ class Bridge:
                 raise SystemExit("--source replay needs --file")
             return ReplaySource(Path(a.file), a.loop, self.on_arrival, self.on_state)
         if a.source == "simulate":
-            return SimulateSource(a.sim_rate, a.seed, self.on_arrival, self.on_state)
+            return SimulateSource(a.sim_rate, a.seed, self.on_arrival, self.on_state,
+                                  course=not a.sim_tof_only)
         raise SystemExit(f"unknown source {a.source}")
 
     async def run(self) -> int:
@@ -1117,6 +1320,10 @@ class Bridge:
         self.loop = asyncio.get_running_loop()
         self.source = self.make_source()
         self.normalizer = Normalizer(self.registry, self.resolver, self.args.station_id, self.source.kind)
+        if isinstance(self.source, SimulateSource) and self.source.course:
+            self.resolver.declare("imu", "icm40608")
+            for key, ch in SIM_EXTRA_KEYS.items():
+                self.resolver.add_alias(key, "icm40608", "imu", ch)
         if self.args.record:
             Path(self.args.record).parent.mkdir(parents=True, exist_ok=True)
             self.record_file = open(self.args.record, "w", encoding="utf-8", newline="\n")
@@ -1213,6 +1420,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--simulate", action="store_true",
                    help="same as --source simulate: labelled synthetic-fixture samples, no hardware")
     p.add_argument("--sim-rate", type=float, default=15.0, help="frames per second in --simulate")
+    p.add_argument("--sim-tof-only", action="store_true",
+                   help="in --simulate, emit only the distance sensor (default: every channel the course uses)")
     p.add_argument("--seed", type=int, default=1, help="noise seed for --simulate")
     p.add_argument("--file", help="NDJSON recording for --source replay")
     p.add_argument("--loop", action="store_true", help="replay the file forever")
@@ -1251,7 +1460,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         if args.firmware_name == "unidentified":
             args.firmware_name, args.firmware_version = "rehearsal-simulator", BRIDGE_VERSION
         if not args.module:
-            args.module = [f"distance_sensor:{SimulateSource.INSTANCE}:4"]
+            args.module = [f"distance_sensor:{SimulateSource.INSTANCE}:4"] if args.sim_tof_only else list(COURSE_MODULES)
     registry = Registry.load(Path(args.registry))
     if args.analyze:
         if not args.evidence:
