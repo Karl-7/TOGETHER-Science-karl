@@ -33,13 +33,14 @@ register();
 // The same handlers the Vercel functions serve, loaded from source so edits apply on restart without a bundle step.
 const { authorHttpHandler, healthHttpHandler } = await import(pathToFileURL(`${root}packages/authoring/src/http.ts`).href);
 const { createLabHttpHandler } = await import(pathToFileURL(`${root}packages/labgen/src/http.ts`).href);
-const { communityHttpHandler, communityStarHttpHandler } = await import(pathToFileURL(`${root}packages/community/src/http.ts`).href);
+const { communityHttpHandler, communityStarHttpHandler, communityReportHttpHandler } = await import(pathToFileURL(`${root}packages/community/src/http.ts`).href);
 const routes = {
   '/api/author': (req, res) => authorHttpHandler(req, res, process.env),
   '/api/create-lab': (req, res) => createLabHttpHandler(req, res, process.env),
   '/api/health': (req, res) => healthHttpHandler(req, res, process.env),
   '/api/labs': (req, res) => communityHttpHandler(req, res, process.env),
   '/api/labs/star': (req, res) => communityStarHttpHandler(req, res, process.env),
+  '/api/labs/report': (req, res) => communityReportHttpHandler(req, res, process.env),
 };
 
 /** Adapt Node's req/res to the subset of VercelRequest/VercelResponse the handlers use. */
@@ -77,7 +78,7 @@ const server = createServer(async (req, res) => {
   const handler = routes[path];
   if (!handler) return vres.status(404).json({ error: 'not-found' });
   try {
-    req.body = req.method === 'POST' ? await readBody(req) : undefined;
+    req.body = req.method === 'POST' || req.method === 'PUT' ? await readBody(req) : undefined;
   } catch (err) {
     const tooLarge = err && err.code === 'TOO_LARGE';
     return vres.status(tooLarge ? 413 : 400).json({ error: 'invalid-request', message: tooLarge ? 'Body too large.' : 'The body must be JSON.' });

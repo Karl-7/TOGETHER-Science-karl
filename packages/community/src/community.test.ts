@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { EXAMPLE_LABS } from '@together/labspec';
 import { MemoryStore, RedisStore, storeFromEnv, type FetchFn } from './store';
-import { handleGet, handlePublish, handleStar } from './handler';
+import { handleDelete, handleGet, handlePublish, handleReport, handleSharedStars, handleStar, handleUpdate } from './handler';
 import { communityHttpHandler } from './http';
 
 const spec = EXAMPLE_LABS[0]!;
@@ -142,13 +142,23 @@ describe('redis store', () => {
         case 'HGET':
           return hashes.get(key)?.get(a[0]!) ?? null;
         case 'HINCRBY': {
-          const h = hashes.get(key)!;
+          const h = hashes.get(key) ?? new Map<string, string>();
+          hashes.set(key, h);
           const v = Number(h.get(a[0]!) ?? 0) + Number(a[1]);
           h.set(a[0]!, String(v));
           return v;
         }
         case 'EXISTS':
           return hashes.has(key) ? 1 : 0;
+        case 'DEL': {
+          let n = 0;
+          for (const k of [key, ...a]) n += Number(hashes.delete(k)) + Number(sets.delete(k)) + Number(zsets.delete(k)) + Number(strings.delete(k));
+          return n;
+        }
+        case 'ZREM':
+          return z(key).delete(a[0]!) ? 1 : 0;
+        case 'SISMEMBER':
+          return sets.get(key)?.has(a[0]!) ? 1 : 0;
         case 'ZADD':
           z(key).set(a[1]!, Number(a[0]));
           return 1;
@@ -218,6 +228,46 @@ describe('redis store', () => {
     expect(byNew.labs.map((l) => l.id)).toEqual([b.id, a.id]);
     expect((await handleGet({ id: b.id }, env, store)).body).toMatchObject({ id: b.id, spec: { title: 'Second' } });
     expect((await handleStar({ id: 'missing-lab', on: true }, 'device-1111', 'ip', env, store)).status).toBe(404);
+  });
+
+  it('edits and deletes with the owner token, keeps remix lineage, and hides reported labs', async () => {
+    const { fetchFn } = fakeRedis();
+    const store = new RedisStore('https://r.test', 'secret', fetchFn);
+    const pub = (await handlePublish({ spec, author: 'Ada' }, 'ip', env, store, () => 1000)).body as { id: string; token: string };
+    expect(pub.token).toMatch(/^[A-Za-z0-9_-]{32}$/);
+    const remix = (await handlePublish({ spec: { ...spec, title: 'Remix' }, remixOf: pub.id }, 'ip', env, store, () => 2000)).body as { id: string; token: string };
+    expect((await handleGet({ id: remix.id }, env, store)).body).toMatchObject({ remixOf: pub.id });
+
+    await handleStar({ id: pub.id, on: true }, 'device-1111', 'ip', env, store);
+    expect((await handleUpdate(pub.id, { spec: { ...spec, title: 'Renamed' } }, remix.token, 'ip', env, store)).status).toBe(403);
+    const up = await handleUpdate(pub.id, { spec: { ...spec, title: 'Renamed' } }, pub.token, 'ip', env, store, () => 5000);
+    expect(up).toMatchObject({ status: 200, body: { id: pub.id, updatedAt: 5000 } });
+    expect((await handleGet({ id: pub.id }, env, store)).body).toMatchObject({ id: pub.id, author: 'Ada', stars: 1, updatedAt: 5000, spec: { id: pub.id, title: 'Renamed' } });
+
+    for (const d of ['device-1111', 'device-2222', 'device-3333']) await handleReport({ id: remix.id }, d, 'ip', env, store);
+    const list = (await handleGet({ sort: 'new' }, env, store)).body as { labs: { id: string }[] };
+    expect(list.labs.map((l) => l.id)).toEqual([pub.id]);
+    expect((await handleGet({ id: remix.id }, env, store)).status).toBe(404);
+    expect((await handleStar({ id: remix.id, on: true }, 'device-1111', 'ip', env, store)).status).toBe(404);
+
+    expect((await handleDelete(pub.id, pub.token, 'ip', env, store)).status).toBe(200);
+    expect((await handleGet({ id: pub.id }, env, store)).status).toBe(404);
+    expect(((await handleGet({ sort: 'stars' }, env, store)).body as { labs: unknown[] }).labs).toHaveLength(0);
+  });
+
+  it('keeps shared star counts for featured labs and the starter pack', async () => {
+    const { fetchFn } = fakeRedis();
+    const store = new RedisStore('https://r.test', 'secret', fetchFn);
+    const key = `featured:${spec.id}`;
+    await handleStar({ id: key, on: true }, 'device-1111', 'ip', env, store);
+    await handleStar({ id: key, on: true }, 'device-1111', 'ip', env, store);
+    const two = await handleStar({ id: key, on: true }, 'device-2222', 'ip', env, store);
+    expect(two.body).toMatchObject({ id: key, stars: 2 });
+    const off = await handleStar({ id: key, on: false }, 'device-2222', 'ip', env, store);
+    expect(off.body).toMatchObject({ stars: 1 });
+    const counts = (await handleSharedStars('device-1111', env, store)).body as { stars: Record<string, number>; starred: string[] };
+    expect(counts.stars[key]).toBe(1);
+    expect(counts.starred).toEqual([key]);
   });
 
   it('answers 503 when Redis fails, and never leaks the token', async () => {

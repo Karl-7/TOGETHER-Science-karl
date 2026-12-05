@@ -5,6 +5,9 @@ var TOPICS = ["forces", "matter", "waves", "life", "earth", "space", "electricit
 var INPUT_KINDS = ["distance", "tilt", "sound", "light", "temperature", "co2", "touch"];
 var BACKGROUNDS = ["lab", "dark", "sky", "water", "space", "paper"];
 var FIELD_KINDS = ["lines", "arrows", "heat"];
+var MATERIALS = ["metal", "glass", "wood", "rubber", "plastic", "water", "matte", "leaf", "glow"];
+var BACKDROPS = ["bench", "floor", "grid", "none"];
+var PARTICLE_STYLES = ["ball", "bubble", "glow"];
 var SCENE_OBJECT_TYPES = ["body", "line", "field", "wave", "particles", "liquid", "gauge", "trail"];
 var LIMITS = {
   idChars: 48,
@@ -498,12 +501,37 @@ function pair(v, path, c, names, n) {
   if (arr.length !== n) c.err(path, `must be a list of ${n} expressions`);
   return Array.from({ length: n }, (_, k) => c.expr(arr[k], `${path}[${k}]`, names, "0"));
 }
-function parseObject(v, i, c, names) {
+var OBJECT_ID = /^[A-Za-z0-9_-]{1,32}$/;
+function withExtras(out, v, ids) {
+  const id = typeof v.id === "string" ? v.id.trim() : "";
+  if (OBJECT_ID.test(id) && !FORBIDDEN_IDS.has(id) && !ids.has(id)) {
+    ids.add(id);
+    out.id = id;
+  }
+  if (out.type === "body" || out.type === "line") {
+    const m = toEnum(v.material, MATERIALS);
+    if (m) out.material = m;
+  }
+  if (out.type === "particles") {
+    const st = toEnum(v.style, PARTICLE_STYLES);
+    if (st) out.style = st;
+  }
+  if (out.type === "gauge") {
+    const d = toNum(v.digits);
+    if (d !== void 0) out.digits = Math.round(Math.min(6, Math.max(0, d)));
+  }
+  return out;
+}
+function parseObject(v, i, c, names, ids) {
   const path = `scene.objects[${i}]`;
   if (!isObj(v)) {
     c.err(path, "must be an object");
     return null;
   }
+  const o = parseObjectCore(v, path, c, names);
+  return o ? withExtras(o, v, ids) : null;
+}
+function parseObjectCore(v, path, c, names) {
   const type = toEnum(v.type, SCENE_OBJECT_TYPES);
   const e = (key, fallback) => c.expr(v[key], `${path}.${key}`, names, fallback);
   switch (type) {
@@ -628,10 +656,17 @@ function check(x, lenient) {
   const sceneIn = isObj(x.scene) ? x.scene : {};
   if (!isObj(x.scene)) c.err("scene", "missing");
   const objects = [];
+  const objectIds = /* @__PURE__ */ new Set();
   list(sceneIn.objects, LIMITS.objects).forEach((v, i) => {
-    const o = item(() => parseObject(v, i, c, names));
+    const o = item(
+      () => parseObject(v, i, c, names, objectIds),
+      (k) => {
+        if (k.id) objectIds.delete(k.id);
+      }
+    );
     if (o) objects.push(o);
   });
+  const backdrop = toEnum(sceneIn.backdrop, BACKDROPS);
   if (objects.length === 0) c.err("scene.objects", "add at least one object");
   const readouts = [];
   list(x.readouts, LIMITS.readouts).forEach((v, i) => {
@@ -651,12 +686,259 @@ function check(x, lenient) {
       input,
       controls,
       variables,
-      scene: { background: toEnum(sceneIn.background, BACKGROUNDS) ?? "lab", objects },
+      scene: { background: toEnum(sceneIn.background, BACKGROUNDS) ?? "lab", ...backdrop ? { backdrop } : {}, objects },
       readouts,
       why,
       facts
     }
   };
+}
+
+// packages/labspec/src/examples.ts
+var pendulum = {
+  version: 1,
+  id: "pendulum-length-and-period",
+  title: "Pendulum length and period",
+  summary: "Move your hand to change the length of a pendulum and see how its swing time follows the square root of that length.",
+  topic: "forces",
+  input: { kind: "distance", label: "Hand distance", min: 5, max: 60, unit: "cm" },
+  controls: [
+    { id: "amplitude", label: "Release angle", min: 5, max: 40, step: 1, value: 20, unit: "deg" },
+    { id: "g", label: "Gravity", min: 1.6, max: 24.8, step: 0.1, value: 9.8, unit: "m/s\xB2" }
+  ],
+  variables: [
+    { id: "L", label: "Length", expr: "lerp(0.2, 1.5, clamp((input - 5) / 55, 0, 1))", unit: "m" },
+    { id: "period", label: "Period", expr: "2 * pi * sqrt(L / g)", unit: "s" },
+    { id: "theta", expr: "amplitude * pi / 180 * cos(2 * pi * t / period)" },
+    { id: "rodPx", expr: "L * 34" },
+    { id: "bobX", expr: "50 + rodPx * sin(theta)" },
+    { id: "bobY", expr: "6 + rodPx * cos(theta)" }
+  ],
+  scene: {
+    background: "lab",
+    objects: [
+      { type: "body", shape: "rect", x: "50", y: "5", w: "24", h: "1.6", color: "slate" },
+      { type: "line", x1: "50", y1: "6", x2: "50", y2: "6 + rodPx", color: "#3a4250", width: "0.15" },
+      { type: "trail", x: "bobX", y: "bobY", color: "amber" },
+      { type: "line", x1: "50", y1: "6", x2: "bobX", y2: "bobY", color: "silver", width: "0.35" },
+      { type: "body", shape: "circle", x: "bobX", y: "bobY", w: "5", h: "5", color: "copper", label: "Bob" },
+      { type: "gauge", value: "period", min: 0, max: 6, label: "Period (s)", x: "86", y: "14" }
+    ]
+  },
+  readouts: [
+    { label: "Length", expr: "L", unit: "m", digits: 2 },
+    { label: "Period", expr: "period", unit: "s", digits: 2 },
+    { label: "Frequency", expr: "1 / period", unit: "Hz", digits: 2 }
+  ],
+  why: "For small swings, a pendulum's period is T = 2\u03C0\u221A(L/g). It depends on the length and on gravity, not on the mass of the bob. Because of the square root, making the pendulum four times longer only doubles the time for one swing. Try lowering gravity to the Moon's value of 1.6 m/s\xB2 and the same pendulum swings about two and a half times slower.",
+  facts: [
+    { text: "A pendulum about 0.994 m long has a period of almost exactly 2 seconds, which is why it is called a seconds pendulum." },
+    { text: "Standard gravity is defined as 9.80665 m/s\xB2; the Moon's surface gravity is about 1.62 m/s\xB2." },
+    { text: "The small-angle formula stays within about 1% of the true period for release angles up to roughly 23 degrees." }
+  ]
+};
+var standingWave = {
+  version: 1,
+  id: "standing-wave-on-a-string",
+  title: "Standing waves on a string",
+  summary: "Make sound to set a stretched string vibrating, then change the harmonic and tension to see how nodes and pitch change.",
+  topic: "waves",
+  input: { kind: "sound", label: "Sound level", min: 30, max: 90, unit: "dB" },
+  controls: [
+    { id: "n", label: "Harmonic", min: 1, max: 6, step: 1, value: 2 },
+    { id: "tension", label: "String tension", min: 20, max: 120, step: 1, value: 70, unit: "N" }
+  ],
+  variables: [
+    { id: "lengthM", label: "String length", expr: "0.65", unit: "m" },
+    { id: "mu", label: "Linear density", expr: "0.0004", unit: "kg/m" },
+    { id: "waveSpeed", label: "Wave speed", expr: "sqrt(tension / mu)", unit: "m/s" },
+    { id: "freq", label: "Frequency", expr: "n * waveSpeed / (2 * lengthM)", unit: "Hz" },
+    { id: "drive", expr: "clamp((input - 30) / 60, 0, 1)" },
+    { id: "envelope", expr: "1 + drive * 10" },
+    { id: "shown", expr: "envelope * sin(2 * pi * 1.2 * sqrt(n) * t)" }
+  ],
+  scene: {
+    background: "dark",
+    objects: [
+      { type: "wave", amplitude: "envelope", wavelength: "200 / n", speed: "0", y: "31", color: "#2b3a4a" },
+      { type: "wave", amplitude: "-envelope", wavelength: "200 / n", speed: "0", y: "31", color: "#2b3a4a" },
+      { type: "wave", amplitude: "shown", wavelength: "200 / n", speed: "0", y: "31", color: "cyan" },
+      { type: "body", shape: "rect", x: "1", y: "31", w: "2", h: "14", color: "silver", label: "Bridge" },
+      { type: "body", shape: "rect", x: "99", y: "31", w: "2", h: "14", color: "silver", label: "Nut" },
+      { type: "gauge", value: "freq", min: 0, max: 2500, label: "Pitch (Hz)", x: "86", y: "10" }
+    ]
+  },
+  readouts: [
+    { label: "Frequency", expr: "freq", unit: "Hz", digits: 0 },
+    { label: "Wavelength", expr: "2 * lengthM / n", unit: "m", digits: 3 },
+    { label: "Wave speed", expr: "waveSpeed", unit: "m/s", digits: 0 },
+    { label: "Nodes", expr: "n + 1", digits: 0 }
+  ],
+  why: "A string fixed at both ends can only vibrate in patterns that fit a whole number of half-wavelengths between its ends. These standing waves have still points, called nodes, and the n-th harmonic has n + 1 of them. Its frequency is f = (n / 2L)\xB7\u221A(T/\u03BC): tighter strings and higher harmonics sound higher. The motion is slowed down here so you can see it; the real string vibrates hundreds of times per second.",
+  facts: [
+    { text: "The speed of a wave on a stretched string is \u221A(T/\u03BC), where T is the tension and \u03BC the mass per unit length." },
+    { text: "The open high E string of a guitar in standard tuning vibrates at about 329.6 Hz." },
+    { text: "Doubling the tension raises the pitch by a factor of \u221A2, a little under six semitones." }
+  ]
+};
+var photosynthesis = {
+  version: 1,
+  id: "light-and-photosynthesis",
+  title: "Light and photosynthesis",
+  summary: "Change the light reaching a pondweed and watch the oxygen bubbles it releases speed up and level off.",
+  topic: "life",
+  input: { kind: "light", label: "Light level", min: 0, max: 2e3, unit: "lux" },
+  controls: [
+    { id: "temp", label: "Water temperature", min: 5, max: 40, step: 1, value: 22, unit: "\xB0C" },
+    { id: "co2", label: "Dissolved CO\u2082", min: 0.2, max: 2, step: 0.1, value: 1, unit: "x" }
+  ],
+  variables: [
+    { id: "lightK", label: "Half-saturation light", expr: "350", unit: "lux" },
+    { id: "lightFactor", expr: "input / (input + lightK)" },
+    { id: "tempFactor", expr: "exp(-((temp - 25) / 9) ^ 2)" },
+    { id: "co2Factor", expr: "co2 / (co2 + 0.4)" },
+    { id: "rate", label: "Relative rate", expr: "lightFactor * tempFactor * co2Factor * 1.4" },
+    { id: "bubbles", label: "Bubbles per minute", expr: "round(45 * rate)" },
+    { id: "glow", expr: "clamp(input / 2000, 0, 1)" }
+  ],
+  scene: {
+    background: "water",
+    objects: [
+      { type: "field", kind: "lines", source: ["50", "2"], strength: "glow", color: "amber" },
+      { type: "body", shape: "rect", x: "50", y: "3", w: "18", h: "3", color: "#2d3340", label: "Lamp" },
+      { type: "body", shape: "rect", x: "50", y: "5", w: "14", h: "0.8", color: "yellow" },
+      { type: "liquid", level: "0.72", color: "water", x: "26", w: "48" },
+      { type: "line", x1: "50", y1: "62", x2: "50", y2: "30", color: "leaf", width: "0.8" },
+      { type: "body", shape: "circle", x: "45.5", y: "50", w: "7", h: "3", color: "leaf" },
+      { type: "body", shape: "circle", x: "54.5", y: "44", w: "7", h: "3", color: "leaf" },
+      { type: "body", shape: "circle", x: "45.5", y: "38", w: "7", h: "3", color: "leaf" },
+      { type: "body", shape: "circle", x: "54", y: "32", w: "6", h: "2.6", color: "green" },
+      { type: "particles", count: 60, speed: "1 + rate * 9", spread: "0.25", color: "white", region: ["46", "18", "8", "12"] },
+      { type: "gauge", value: "bubbles", min: 0, max: 60, label: "O\u2082 bubbles / min", x: "86", y: "14" }
+    ]
+  },
+  readouts: [
+    { label: "Light", expr: "input", unit: "lux", digits: 0 },
+    { label: "Oxygen bubbles", expr: "bubbles", unit: "/min", digits: 0 },
+    { label: "Light-limited share", expr: "lightFactor * 100", unit: "%", digits: 0 }
+  ],
+  why: "In the light reactions of photosynthesis, chloroplasts use light energy to split water, releasing oxygen that rises as bubbles from the cut stem of a pondweed. More light means faster bubbling, but only up to a point: once the light reactions keep up, carbon dioxide supply or temperature becomes the limiting factor and the rate levels off. Raise the CO\u2082 or bring the water nearer 25 \xB0C and the plateau rises.",
+  facts: [
+    { text: "The oxygen released by photosynthesis comes from water molecules, not from carbon dioxide." },
+    { text: "Counting bubbles from Elodea pondweed under a lamp is a classic way to measure the rate of photosynthesis." },
+    { text: "Bright sunlight can exceed 100,000 lux, while a well-lit office is around 500 lux." }
+  ]
+};
+var EXAMPLE_LABS = [pendulum, standingWave, photosynthesis];
+
+// packages/community/src/catalog.generated.json
+var catalog_generated_default = {
+  featured: [
+    "light-and-photosynthesis",
+    "pendulum-length-and-period",
+    "projectile-motion-with-air-drag",
+    "standing-wave-on-a-string"
+  ],
+  starter: [
+    "bat-echo",
+    "breath-cloud",
+    "careful-pour",
+    "colour-mixer",
+    "earthquake",
+    "magnets",
+    "marble-run",
+    "melt-and-boil",
+    "see-sound",
+    "thirsty-plant"
+  ]
+};
+
+// packages/community/src/catalog.ts
+var sets = {
+  featured: /* @__PURE__ */ new Set([...catalog_generated_default.featured, ...EXAMPLE_LABS.map((l) => l.id)]),
+  starter: new Set(catalog_generated_default.starter)
+};
+var SHARED_RE = /^(featured|starter):([a-z0-9][a-z0-9-]{0,79})$/;
+function parseSharedKey(key) {
+  const m = SHARED_RE.exec(key);
+  return m ? { ns: m[1], id: m[2] } : null;
+}
+function isSharedKey(key) {
+  const p = parseSharedKey(key);
+  return !!p && sets[p.ns].has(p.id);
+}
+var isFeaturedId = (id) => sets.featured.has(id);
+function sharedKeys() {
+  return [...[...sets.featured].map((id) => `featured:${id}`), ...[...sets.starter].map((id) => `starter:${id}`)];
+}
+
+// packages/community/src/moderation.ts
+var TITLE_MAX = 80;
+var SUMMARY_MAX = 220;
+var AUTHOR_MAX = 40;
+var CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+function stripControl(s) {
+  return s.replace(CONTROL, "");
+}
+function stripDeep(v) {
+  if (typeof v === "string") return stripControl(v);
+  if (Array.isArray(v)) return v.map(stripDeep);
+  if (v && typeof v === "object") {
+    const out = {};
+    for (const [k, x] of Object.entries(v)) out[k] = stripDeep(x);
+    return out;
+  }
+  return v;
+}
+function cleanAuthor(v) {
+  if (typeof v !== "string") return "";
+  return stripControl(v).replace(/[\r\n\t<>]/g, "").replace(/\s+/g, " ").trim().slice(0, AUTHOR_MAX);
+}
+function cleanSpec(spec) {
+  const s = stripDeep(spec);
+  const title = cleanText(s.title, TITLE_MAX);
+  const summary = cleanText(s.summary, SUMMARY_MAX);
+  const checked = validateLabSpec({ ...s, title, summary });
+  return checked.ok ? checked.spec : null;
+}
+function publicText(spec, author) {
+  const parts = [spec.title, spec.summary, spec.why, author, spec.input.label, spec.input.unit];
+  for (const c of spec.controls) parts.push(c.label, c.unit ?? "");
+  for (const v of spec.variables) parts.push(v.label ?? "", v.unit ?? "");
+  for (const r of spec.readouts) parts.push(r.label, r.unit ?? "");
+  for (const f of spec.facts) parts.push(f.text);
+  for (const o of spec.scene.objects) {
+    const label = o.label;
+    const text = o.text;
+    if (typeof label === "string") parts.push(label);
+    if (typeof text === "string") parts.push(text);
+  }
+  return parts.filter(Boolean).join("\n");
+}
+var fold = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+var escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function parseDenylist(raw) {
+  return (raw ?? "").split(",").map((t) => fold(t).replace(/\s+/g, " ").trim()).filter(Boolean);
+}
+function deniedTerm(text, terms) {
+  if (terms.length === 0) return null;
+  const t = fold(text).replace(/\s+/g, " ");
+  for (const term of terms) {
+    if (new RegExp(`(^|[^\\p{L}\\p{N}])${escape(term)}($|[^\\p{L}\\p{N}])`, "u").test(t)) return term;
+  }
+  return null;
+}
+function textAllowed(text, terms, filter) {
+  if (deniedTerm(text, terms)) return false;
+  if (filter) {
+    try {
+      const r = filter(text);
+      if (r === true || typeof r === "string" && r !== "") return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 // packages/community/src/store.ts
@@ -668,9 +950,12 @@ var MemoryStore = class {
   kind = "memory";
   labs = /* @__PURE__ */ new Map();
   devices = /* @__PURE__ */ new Map();
+  reporters = /* @__PURE__ */ new Map();
+  shared = /* @__PURE__ */ new Map();
+  sharedDevices = /* @__PURE__ */ new Map();
   hits = /* @__PURE__ */ new Map();
   async ids(sort, offset, count) {
-    const all = [...this.labs.values()];
+    const all = [...this.labs.values()].filter((l) => !l.hidden);
     all.sort((a, b) => sort === "stars" ? b.stars - a.stars || b.createdAt - a.createdAt : b.createdAt - a.createdAt);
     return all.slice(offset, offset + count).map((l) => l.id);
   }
@@ -682,21 +967,46 @@ var MemoryStore = class {
     return l ? { ...l } : null;
   }
   async count() {
-    return this.labs.size;
+    let n = 0;
+    for (const l of this.labs.values()) if (!l.hidden) n++;
+    return n;
   }
   async put(lab) {
     this.labs.set(lab.id, { ...lab });
   }
+  async update(id, edit) {
+    const lab = this.labs.get(id);
+    if (!lab) return false;
+    Object.assign(lab, edit);
+    return true;
+  }
+  async remove(id) {
+    this.labs.delete(id);
+    this.devices.delete(id);
+    this.reporters.delete(id);
+  }
   async star(id, device, on) {
     const lab = this.labs.get(id);
-    if (!lab) return null;
-    const set = this.devices.get(id) ?? /* @__PURE__ */ new Set();
-    this.devices.set(id, set);
-    if (on && !set.has(device)) {
-      set.add(device);
-      lab.stars++;
-    } else if (!on && set.delete(device)) lab.stars = Math.max(0, lab.stars - 1);
+    if (!lab || lab.hidden) return null;
+    lab.stars = toggle(this.devices, id, device, on, lab.stars);
     return lab.stars;
+  }
+  async report(id, device, hideAt) {
+    const lab = this.labs.get(id);
+    if (!lab) return null;
+    lab.reports = toggle(this.reporters, id, device, true, lab.reports ?? 0);
+    if (lab.reports >= hideAt) lab.hidden = true;
+    return { reports: lab.reports, hidden: !!lab.hidden };
+  }
+  async starShared(key, device, on) {
+    const n = toggle(this.sharedDevices, key, device, on, this.shared.get(key) ?? 0);
+    this.shared.set(key, n);
+    return n;
+  }
+  async sharedStars(keys, device) {
+    const stars = {};
+    for (const k of keys) stars[k] = this.shared.get(k) ?? 0;
+    return { stars, starred: device ? keys.filter((k) => this.sharedDevices.get(k)?.has(device)) : [] };
   }
   async hit(key, windowS) {
     const t = this.now();
@@ -712,6 +1022,16 @@ var MemoryStore = class {
     return cur.n;
   }
 };
+function toggle(sets2, key, device, on, count) {
+  const set = sets2.get(key) ?? /* @__PURE__ */ new Set();
+  sets2.set(key, set);
+  if (on && !set.has(device)) {
+    set.add(device);
+    return count + 1;
+  }
+  if (!on && set.delete(device)) return Math.max(0, count - 1);
+  return count;
+}
 var RedisError = class extends Error {
   constructor(message) {
     super(message);
@@ -720,6 +1040,9 @@ var RedisError = class extends Error {
 };
 var labKey = (id) => `lab:${id}`;
 var devicesKey = (id) => `lab:${id}:devices`;
+var reportersKey = (id) => `lab:${id}:reporters`;
+var sharedDevicesKey = (key) => `shared:${key}:devices`;
+var FIELDS = ["spec", "author", "createdAt", "stars", "owner", "remixOf", "updatedAt", "reports", "hidden"];
 var RedisStore = class {
   constructor(url, token, fetchFn = globalThis.fetch) {
     this.url = url;
@@ -752,7 +1075,7 @@ var RedisStore = class {
     return Array.isArray(r) ? r.map(String) : [];
   }
   async getMany(ids) {
-    const rows = await this.pipeline(ids.map((id) => ["HMGET", labKey(id), "spec", "author", "createdAt", "stars"]));
+    const rows = await this.pipeline(ids.map((id) => ["HMGET", labKey(id), ...FIELDS]));
     const out = [];
     rows.forEach((row, i) => {
       const lab = parseRow(ids[i], row);
@@ -768,15 +1091,32 @@ var RedisStore = class {
     return Number(n) || 0;
   }
   async put(lab) {
+    const extra = [];
+    if (lab.ownerHash) extra.push("owner", lab.ownerHash);
+    if (lab.remixOf) extra.push("remixOf", lab.remixOf);
+    if (lab.updatedAt) extra.push("updatedAt", lab.updatedAt);
     await this.pipeline([
-      ["HSET", labKey(lab.id), "spec", JSON.stringify(lab.spec), "author", lab.author, "createdAt", lab.createdAt, "stars", lab.stars],
+      ["HSET", labKey(lab.id), "spec", JSON.stringify(lab.spec), "author", lab.author, "createdAt", lab.createdAt, "stars", lab.stars, ...extra],
       ["ZADD", "labs:new", lab.createdAt, lab.id],
       ["ZADD", "labs:stars", lab.stars, lab.id]
     ]);
   }
-  async star(id, device, on) {
+  async update(id, edit) {
     const [exists] = await this.pipeline([["EXISTS", labKey(id)]]);
-    if (Number(exists) !== 1) return null;
+    if (Number(exists) !== 1) return false;
+    await this.pipeline([["HSET", labKey(id), "spec", JSON.stringify(edit.spec), "author", edit.author, "updatedAt", edit.updatedAt]]);
+    return true;
+  }
+  async remove(id) {
+    await this.pipeline([
+      ["DEL", labKey(id), devicesKey(id), reportersKey(id)],
+      ["ZREM", "labs:new", id],
+      ["ZREM", "labs:stars", id]
+    ]);
+  }
+  async star(id, device, on) {
+    const [row] = await this.pipeline([["HMGET", labKey(id), "spec", "hidden"]]);
+    if (!Array.isArray(row) || typeof row[0] !== "string" || row[1] === "1") return null;
     const [changed] = await this.pipeline([[on ? "SADD" : "SREM", devicesKey(id), device]]);
     if (Number(changed) === 1) {
       const delta = on ? 1 : -1;
@@ -788,6 +1128,40 @@ var RedisStore = class {
     }
     const [stars] = await this.pipeline([["HGET", labKey(id), "stars"]]);
     return Math.max(0, Number(stars) || 0);
+  }
+  async report(id, device, hideAt) {
+    const [exists] = await this.pipeline([["EXISTS", labKey(id)]]);
+    if (Number(exists) !== 1) return null;
+    const [changed] = await this.pipeline([["SADD", reportersKey(id), device]]);
+    const [n, hiddenNow] = await this.pipeline(
+      Number(changed) === 1 ? [["HINCRBY", labKey(id), "reports", 1], ["HGET", labKey(id), "hidden"]] : [["HGET", labKey(id), "reports"], ["HGET", labKey(id), "hidden"]]
+    );
+    const reports = Math.max(0, Number(n) || 0);
+    let hidden = hiddenNow === "1";
+    if (!hidden && reports >= hideAt) {
+      await this.pipeline([
+        ["HSET", labKey(id), "hidden", "1"],
+        ["ZREM", "labs:new", id],
+        ["ZREM", "labs:stars", id]
+      ]);
+      hidden = true;
+    }
+    return { reports, hidden };
+  }
+  async starShared(key, device, on) {
+    const [changed] = await this.pipeline([[on ? "SADD" : "SREM", sharedDevicesKey(key), device]]);
+    const [n] = await this.pipeline([Number(changed) === 1 ? ["HINCRBY", "shared:stars", key, on ? 1 : -1] : ["HGET", "shared:stars", key]]);
+    return Math.max(0, Number(n) || 0);
+  }
+  async sharedStars(keys, device) {
+    if (keys.length === 0) return { stars: {}, starred: [] };
+    const [counts, ...mine] = await this.pipeline([
+      ["HMGET", "shared:stars", ...keys],
+      ...device ? keys.map((k) => ["SISMEMBER", sharedDevicesKey(k), device]) : []
+    ]);
+    const stars = {};
+    keys.forEach((k, i) => stars[k] = Math.max(0, Number(Array.isArray(counts) ? counts[i] : 0) || 0));
+    return { stars, starred: device ? keys.filter((_, i) => Number(mine[i]) === 1) : [] };
   }
   async hit(key, windowS) {
     const [, n] = await this.pipeline([
@@ -801,7 +1175,14 @@ function parseRow(id, row) {
   if (!Array.isArray(row) || typeof row[0] !== "string") return null;
   try {
     const spec = JSON.parse(row[0]);
-    return { id, spec, author: typeof row[1] === "string" ? row[1] : "", createdAt: Number(row[2]) || 0, stars: Math.max(0, Number(row[3]) || 0) };
+    const str = (v) => typeof v === "string" && v !== "" ? v : void 0;
+    const lab = { id, spec, author: str(row[1]) ?? "", createdAt: Number(row[2]) || 0, stars: Math.max(0, Number(row[3]) || 0) };
+    if (str(row[4])) lab.ownerHash = str(row[4]);
+    if (str(row[5])) lab.remixOf = str(row[5]);
+    if (Number(row[6]) > 0) lab.updatedAt = Number(row[6]);
+    if (Number(row[7]) > 0) lab.reports = Number(row[7]);
+    if (row[8] === "1") lab.hidden = true;
+    return lab;
   } catch {
     return null;
   }
@@ -828,7 +1209,11 @@ function communityConfig(env) {
     off: flag(env.COMMUNITY_OFF),
     publishPerHour: Math.max(1, Math.round(num(env.COMMUNITY_PUBLISH_PER_HOUR, 10))),
     starsPerMinute: Math.max(1, Math.round(num(env.COMMUNITY_STARS_PER_MIN, 60))),
-    maxLabs: Math.max(0, Math.round(num(env.COMMUNITY_MAX_LABS, 5e3)))
+    maxLabs: Math.max(0, Math.round(num(env.COMMUNITY_MAX_LABS, 5e3))),
+    editsPerHour: Math.max(1, Math.round(num(env.COMMUNITY_EDITS_PER_HOUR, 30))),
+    reportsPerHour: Math.max(1, Math.round(num(env.COMMUNITY_REPORTS_PER_HOUR, 20))),
+    hideAt: Math.max(1, Math.round(num(env.COMMUNITY_HIDE_AT, 3))),
+    denylist: parseDenylist(env.COMMUNITY_DENYLIST)
   };
 }
 var shared;
@@ -840,7 +1225,17 @@ function defaultStore(env) {
 var err = (status, error, message, extra = {}) => ({ status, body: { error, message, ...extra } });
 var OFF = () => err(503, "unavailable", "The community is switched off for now.");
 var STORE_DOWN = () => err(503, "unavailable", "The community cannot be reached right now.");
-var toPublic = (l) => ({ id: l.id, spec: l.spec, author: l.author, stars: l.stars, createdAt: l.createdAt });
+var NOT_OWNER = () => err(403, "forbidden", "Only the device that published this lab can change it.");
+var REJECTED = () => err(422, "rejected-content", "The lab has words the community does not accept.");
+var toPublic = (l) => ({
+  id: l.id,
+  spec: l.spec,
+  author: l.author,
+  stars: l.stars,
+  createdAt: l.createdAt,
+  ...l.remixOf ? { remixOf: l.remixOf } : {},
+  ...l.updatedAt ? { updatedAt: l.updatedAt } : {}
+});
 var ID_RE = /^[a-z0-9][a-z0-9-]{0,79}$/;
 async function handleGet(query, env, store = defaultStore(env)) {
   if (query.health !== void 0) {
@@ -853,7 +1248,7 @@ async function handleGet(query, env, store = defaultStore(env)) {
       const id = query.id.trim().toLowerCase();
       if (!ID_RE.test(id)) return err(400, "invalid-request", "That lab id is not valid.");
       const lab = await store.get(id);
-      return lab ? { status: 200, body: toPublic(lab) } : err(404, "not-found", "Lab not found.");
+      return lab && !lab.hidden ? { status: 200, body: toPublic(lab) } : err(404, "not-found", "Lab not found.");
     }
     const sort = query.sort === "new" ? "new" : "stars";
     const q = (query.q ?? "").trim().toLowerCase().slice(0, 100);
@@ -872,7 +1267,7 @@ async function handleGet(query, env, store = defaultStore(env)) {
       for (const id of ids) {
         used++;
         const lab = rows.find((r) => r.id === id);
-        if (!lab) continue;
+        if (!lab || lab.hidden) continue;
         if (topic && lab.spec.topic !== topic) continue;
         if (q && !`${lab.spec.title} ${lab.spec.summary} ${lab.spec.topic} ${lab.author}`.toLowerCase().includes(q)) continue;
         labs.push(toPublic(lab));
@@ -892,30 +1287,112 @@ function randomSuffix() {
   globalThis.crypto.getRandomValues(bytes);
   return [...bytes].map((b) => (b % 36).toString(36)).join("") + Date.now().toString(36).slice(-2);
 }
-function cleanAuthor(v) {
-  if (typeof v !== "string") return "";
-  return v.replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
+var b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function newOwnerToken() {
+  const bytes = new Uint8Array(24);
+  globalThis.crypto.getRandomValues(bytes);
+  return b64url(bytes);
 }
-async function handlePublish(body, ip, env, store = defaultStore(env), now = Date.now) {
+async function hashToken(token) {
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+var TOKEN_RE = /^[A-Za-z0-9_-]{20,128}$/;
+async function ownsLab(lab, token) {
+  if (!lab.ownerHash) return false;
+  const h = await hashToken(token);
+  if (h.length !== lab.ownerHash.length) return false;
+  let diff = 0;
+  for (let i = 0; i < h.length; i++) diff |= h.charCodeAt(i) ^ lab.ownerHash.charCodeAt(i);
+  return diff === 0;
+}
+async function overHourly(store, key, limit, now, message) {
+  const hour = Math.floor(now() / 36e5);
+  if (await store.hit(`${key}:${hour}`, 3600) <= limit) return null;
+  const retryAfterS = Math.max(1, Math.ceil(((hour + 1) * 36e5 - now()) / 1e3));
+  return { ...err(429, "rate-limited", message, { retryAfterS }), retryAfterS };
+}
+function checkLab(spec, author, denylist, filter) {
+  const checked = validateLabSpec(spec);
+  if (!checked.ok) return { ok: false, result: err(422, "invalid-spec", "The lab did not pass the checks.", { errors: checked.errors.slice(0, 20) }) };
+  const clean = cleanSpec(checked.spec);
+  if (!clean) return { ok: false, result: err(422, "invalid-spec", "The lab did not pass the checks.", { errors: ["title or summary: missing"] }) };
+  const name = cleanAuthor(author);
+  if (!textAllowed(publicText(clean, name), denylist, filter)) return { ok: false, result: REJECTED() };
+  return { ok: true, spec: clean, author: name };
+}
+async function remixSource(v, store) {
+  if (typeof v !== "string") return void 0;
+  const id = v.trim().toLowerCase().replace(/^featured:/, "");
+  if (!ID_RE.test(id)) return void 0;
+  if (isFeaturedId(id)) return id;
+  const lab = await store.get(id);
+  return lab && !lab.hidden ? id : void 0;
+}
+async function handlePublish(body, ip, env, store = defaultStore(env), now = Date.now, filter) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return err(400, "invalid-request", "The body must be a JSON object.");
   const cfg = communityConfig(env);
   if (cfg.off) return OFF();
   const b = body;
-  const checked = validateLabSpec(b.spec);
-  if (!checked.ok) return err(422, "invalid-spec", "The lab did not pass the checks.", { errors: checked.errors.slice(0, 20) });
+  const checked = checkLab(b.spec, b.author, cfg.denylist, filter);
+  if (!checked.ok) return checked.result;
   try {
-    const hour = Math.floor(now() / 36e5);
-    const hits = await store.hit(`pub:${ip}:${hour}`, 3600);
-    if (hits > cfg.publishPerHour) {
-      const retryAfterS = Math.max(1, Math.ceil(((hour + 1) * 36e5 - now()) / 1e3));
-      return { ...err(429, "rate-limited", "Too many labs published from here. Try again later.", { retryAfterS }), retryAfterS };
-    }
+    const limited = await overHourly(store, `pub:${ip}`, cfg.publishPerHour, now, "Too many labs published from here. Try again later.");
+    if (limited) return limited;
     if (await store.count() >= cfg.maxLabs) return err(507, "full", "The community is full for now.");
     const base = (slugify(checked.spec.title) || slugify(checked.spec.id) || "lab").slice(0, 50).replace(/-+$/, "");
     const id = `${base}-${randomSuffix()}`;
-    const lab = { id, spec: { ...checked.spec, id }, author: cleanAuthor(b.author), stars: 0, createdAt: now() };
+    const token = newOwnerToken();
+    const lab = { id, spec: { ...checked.spec, id }, author: checked.author, stars: 0, createdAt: now(), ownerHash: await hashToken(token) };
+    const remixOf = await remixSource(b.remixOf, store);
+    if (remixOf) lab.remixOf = remixOf;
     await store.put(lab);
-    return { status: 201, body: { id } };
+    return { status: 201, body: { id, token, ...remixOf ? { remixOf } : {} } };
+  } catch {
+    return STORE_DOWN();
+  }
+}
+function labIdOf(v) {
+  const id = (v ?? "").trim().toLowerCase();
+  return ID_RE.test(id) ? id : null;
+}
+async function handleUpdate(idParam, body, token, ip, env, store = defaultStore(env), now = Date.now, filter) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return err(400, "invalid-request", "The body must be a JSON object.");
+  const cfg = communityConfig(env);
+  if (cfg.off) return OFF();
+  const id = labIdOf(idParam);
+  if (!id) return err(400, "invalid-request", "That lab id is not valid.");
+  if (!token || !TOKEN_RE.test(token)) return err(401, "unauthorized", "Only the device that published this lab can change it.");
+  const b = body;
+  try {
+    const limited = await overHourly(store, `edit:${ip}`, cfg.editsPerHour, now, "Too many changes from here. Try again later.");
+    if (limited) return limited;
+    const lab = await store.get(id);
+    if (!lab) return err(404, "not-found", "Lab not found.");
+    if (!await ownsLab(lab, token)) return NOT_OWNER();
+    const checked = checkLab(b.spec, b.author === void 0 ? lab.author : b.author, cfg.denylist, filter);
+    if (!checked.ok) return checked.result;
+    const updatedAt = now();
+    if (!await store.update(id, { spec: { ...checked.spec, id }, author: checked.author, updatedAt })) return err(404, "not-found", "Lab not found.");
+    return { status: 200, body: { id, updatedAt } };
+  } catch {
+    return STORE_DOWN();
+  }
+}
+async function handleDelete(idParam, token, ip, env, store = defaultStore(env), now = Date.now) {
+  const cfg = communityConfig(env);
+  if (cfg.off) return OFF();
+  const id = labIdOf(idParam);
+  if (!id) return err(400, "invalid-request", "That lab id is not valid.");
+  if (!token || !TOKEN_RE.test(token)) return err(401, "unauthorized", "Only the device that published this lab can change it.");
+  try {
+    const limited = await overHourly(store, `edit:${ip}`, cfg.editsPerHour, now, "Too many changes from here. Try again later.");
+    if (limited) return limited;
+    const lab = await store.get(id);
+    if (!lab) return err(404, "not-found", "Lab not found.");
+    if (!await ownsLab(lab, token)) return NOT_OWNER();
+    await store.remove(id);
+    return { status: 200, body: { id, deleted: true } };
   } catch {
     return STORE_DOWN();
   }
@@ -927,7 +1404,8 @@ async function handleStar(body, device, ip, env, store = defaultStore(env), now 
   if (cfg.off) return OFF();
   const b = body;
   const id = typeof b.id === "string" ? b.id.trim().toLowerCase() : "";
-  if (!ID_RE.test(id) || typeof b.on !== "boolean") return err(400, "invalid-request", "Send {id, on}.");
+  const shared2 = parseSharedKey(id);
+  if (!ID_RE.test(id) && !shared2 || typeof b.on !== "boolean") return err(400, "invalid-request", "Send {id, on}.");
   if (!device || !DEVICE_RE.test(device)) return err(400, "invalid-request", "Missing device token.");
   try {
     const minute = Math.floor(now() / 6e4);
@@ -935,9 +1413,38 @@ async function handleStar(body, device, ip, env, store = defaultStore(env), now 
       const retryAfterS = Math.max(1, Math.ceil(((minute + 1) * 6e4 - now()) / 1e3));
       return { ...err(429, "rate-limited", "Too many stars. Try again in a moment.", { retryAfterS }), retryAfterS };
     }
+    if (shared2) {
+      if (!isSharedKey(id)) return err(404, "not-found", "Lab not found.");
+      return { status: 200, body: { id, stars: await store.starShared(id, device, b.on), on: b.on } };
+    }
     const stars = await store.star(id, device, b.on);
     if (stars === null) return err(404, "not-found", "Lab not found.");
     return { status: 200, body: { id, stars, on: b.on } };
+  } catch {
+    return STORE_DOWN();
+  }
+}
+async function handleSharedStars(device, env, store = defaultStore(env)) {
+  if (communityConfig(env).off) return OFF();
+  try {
+    return { status: 200, body: await store.sharedStars(sharedKeys(), device && DEVICE_RE.test(device) ? device : void 0) };
+  } catch {
+    return STORE_DOWN();
+  }
+}
+async function handleReport(body, device, ip, env, store = defaultStore(env), now = Date.now) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return err(400, "invalid-request", "The body must be a JSON object.");
+  const cfg = communityConfig(env);
+  if (cfg.off) return OFF();
+  const id = labIdOf(typeof body.id === "string" ? body.id : void 0);
+  if (!id) return err(400, "invalid-request", "Send {id}.");
+  if (!device || !DEVICE_RE.test(device)) return err(400, "invalid-request", "Missing device token.");
+  try {
+    const limited = await overHourly(store, `report:${ip}`, cfg.reportsPerHour, now, "Too many reports from here. Try again later.");
+    if (limited) return limited;
+    const r = await store.report(id, device, cfg.hideAt);
+    if (!r) return err(404, "not-found", "Lab not found.");
+    return { status: 200, body: { id, reported: true } };
   } catch {
     return STORE_DOWN();
   }
@@ -983,15 +1490,17 @@ function send(res, r) {
   if (r.retryAfterS) res.setHeader("Retry-After", String(r.retryAfterS));
   res.status(r.status).json(r.body);
 }
+function sameSite(req, res, env) {
+  if (originAllowed(req.headers, allowedOrigins(env))) return true;
+  res.status(403).json({ error: "forbidden-origin", message: "Requests must come from this site." });
+  return false;
+}
 function postBody(req, res, env) {
   if (!/^application\/json\s*(;|$)/i.test(first(req.headers["content-type"]) ?? "")) {
     res.status(415).json({ error: "unsupported-media-type", message: "Send the request as application/json." });
     return void 0;
   }
-  if (!originAllowed(req.headers, allowedOrigins(env))) {
-    res.status(403).json({ error: "forbidden-origin", message: "Requests must come from this site." });
-    return void 0;
-  }
+  if (!sameSite(req, res, env)) return void 0;
   let size = 0;
   let body;
   try {
@@ -1012,39 +1521,65 @@ function postBody(req, res, env) {
   }
   return { body };
 }
+var notAllowed = (res, allow) => {
+  res.setHeader("Allow", allow);
+  res.status(405).json({ error: "method-not-allowed", message: `Use ${allow.replace(/, ([A-Z]+)$/, " or $1")}.` });
+};
 async function communityHttpHandler(req, res, env = process.env, seams = {}) {
   res.setHeader("Cache-Control", "no-store");
-  const store = seams.store ?? defaultStore(env);
   const path = (req.url ?? "").split("?")[0].replace(/\/+$/, "");
+  if (path.endsWith("/star")) return communityStarHttpHandler(req, res, env, seams);
+  if (path.endsWith("/report")) return communityReportHttpHandler(req, res, env, seams);
+  const store = seams.store ?? defaultStore(env);
+  const ip = clientIp(req.headers, req.socket?.remoteAddress);
+  const token = first(req.headers["x-owner-token"]);
   if (req.method === "GET") {
     send(res, await handleGet(readQuery(req), env, store));
     return;
   }
-  if (req.method !== "POST") {
-    res.setHeader("Allow", "GET, POST");
-    res.status(405).json({ error: "method-not-allowed", message: "Use GET or POST." });
+  if (req.method === "POST") {
+    const parsed = postBody(req, res, env);
+    if (!parsed) return;
+    send(res, await handlePublish(parsed.body, ip, env, store, seams.now, seams.filter));
     return;
   }
-  if (path.endsWith("/star")) return communityStarHttpHandler(req, res, env, seams);
-  const parsed = postBody(req, res, env);
-  if (!parsed) return;
-  send(res, await handlePublish(parsed.body, clientIp(req.headers, req.socket?.remoteAddress), env, store, seams.now));
+  if (req.method === "PUT") {
+    const parsed = postBody(req, res, env);
+    if (!parsed) return;
+    send(res, await handleUpdate(readQuery(req).id, parsed.body, token, ip, env, store, seams.now, seams.filter));
+    return;
+  }
+  if (req.method === "DELETE") {
+    if (!sameSite(req, res, env)) return;
+    send(res, await handleDelete(readQuery(req).id, token, ip, env, store, seams.now));
+    return;
+  }
+  notAllowed(res, "GET, POST, PUT, DELETE");
 }
 async function communityStarHttpHandler(req, res, env = process.env, seams = {}) {
   res.setHeader("Cache-Control", "no-store");
-  if (req.method !== "POST") {
-    res.setHeader("Allow", "POST");
-    res.status(405).json({ error: "method-not-allowed", message: "Use POST." });
+  const store = seams.store ?? defaultStore(env);
+  if (req.method === "GET") {
+    send(res, await handleSharedStars(first(req.headers["x-device"]), env, store));
     return;
   }
+  if (req.method !== "POST") return notAllowed(res, "GET, POST");
+  const parsed = postBody(req, res, env);
+  if (!parsed) return;
+  send(res, await handleStar(parsed.body, first(req.headers["x-device"]), clientIp(req.headers, req.socket?.remoteAddress), env, store, seams.now));
+}
+async function communityReportHttpHandler(req, res, env = process.env, seams = {}) {
+  res.setHeader("Cache-Control", "no-store");
+  if (req.method !== "POST") return notAllowed(res, "POST");
   const parsed = postBody(req, res, env);
   if (!parsed) return;
   const store = seams.store ?? defaultStore(env);
-  send(res, await handleStar(parsed.body, first(req.headers["x-device"]), clientIp(req.headers, req.socket?.remoteAddress), env, store, seams.now));
+  send(res, await handleReport(parsed.body, first(req.headers["x-device"]), clientIp(req.headers, req.socket?.remoteAddress), env, store, seams.now));
 }
 export {
   clientIp,
   communityHttpHandler,
+  communityReportHttpHandler,
   communityStarHttpHandler,
   originAllowed
 };

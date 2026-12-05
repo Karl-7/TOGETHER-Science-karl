@@ -1,7 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EXAMPLE_LABS, type LabSpec } from './spec';
 import { communityItems, findLab, useCreatorStore } from './store';
-import { deviceId, fetchLab, fetchLabs, publishLab, starLab } from './community';
+import {
+  canEditLab,
+  deleteLab,
+  deviceId,
+  fetchLab,
+  fetchLabs,
+  fetchSharedStars,
+  isSharedStarKey,
+  ownedLabIds,
+  publishLab,
+  reportLab,
+  sharedStarKey,
+  starLab,
+  updateLab,
+  CommunityError,
+} from './community';
 
 const example = EXAMPLE_LABS[0]!;
 const lab = (id: string, title = 'A lab'): LabSpec => ({ ...example, id, title });
@@ -43,6 +58,84 @@ describe('community client', () => {
     const headers = fetchMock.mock.calls[1]![1].headers as Record<string, string>;
     expect(headers['x-device']).toBe(deviceId());
     expect(deviceId()).toBe(deviceId());
+  });
+});
+
+describe('authoring, remixes, shared stars and reports', () => {
+  it('keeps the owner token from publishing and uses it to edit and delete', async () => {
+    fetchMock.mockResolvedValueOnce(json({ id: 'owned-abc123', token: 'tok_0123456789abcdefghijkl' }, 201));
+    await publishLab(lab('x'), 'Ada');
+    expect(canEditLab('owned-abc123')).toBe(true);
+    expect(ownedLabIds()).toContain('owned-abc123');
+
+    fetchMock.mockResolvedValueOnce(json({ id: 'owned-abc123', updatedAt: 77 }));
+    await updateLab('owned-abc123', lab('x', 'Renamed'));
+    const [url, init] = fetchMock.mock.calls[1]! as [string, RequestInit];
+    expect(url).toBe('/api/labs?id=owned-abc123');
+    expect(init.method).toBe('PUT');
+    expect((init.headers as Record<string, string>)['x-owner-token']).toBe('tok_0123456789abcdefghijkl');
+    expect(JSON.parse(init.body as string)).toEqual({ spec: lab('x', 'Renamed') });
+
+    fetchMock.mockResolvedValueOnce(json({ id: 'owned-abc123', deleted: true }));
+    await deleteLab('owned-abc123');
+    const [delUrl, delInit] = fetchMock.mock.calls[2]! as [string, RequestInit];
+    expect(delUrl).toBe('/api/labs?id=owned-abc123');
+    expect(delInit.method).toBe('DELETE');
+    expect(canEditLab('owned-abc123')).toBe(false);
+  });
+
+  it('refuses to edit labs from other devices without calling the server, and treats a gone lab as deleted', async () => {
+    await expect(updateLab('someone-elses', lab('x'))).rejects.toBeInstanceOf(CommunityError);
+    await expect(deleteLab('someone-elses')).rejects.toMatchObject({ status: 403 });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fetchMock.mockResolvedValueOnce(json({ id: 'gone-abc123', token: 'tok_0123456789abcdefghijkl' }, 201));
+    await publishLab(lab('x'));
+    fetchMock.mockResolvedValueOnce(json({ error: 'not-found', message: 'Lab not found.' }, 404));
+    await deleteLab('gone-abc123');
+    expect(canEditLab('gone-abc123')).toBe(false);
+
+    fetchMock.mockResolvedValueOnce(json({ id: 'kept-abc123', token: 'tok_0123456789abcdefghijkl' }, 201));
+    await publishLab(lab('x'));
+    fetchMock.mockResolvedValueOnce(json({ error: 'unavailable', message: 'down' }, 503));
+    await expect(deleteLab('kept-abc123')).rejects.toMatchObject({ status: 503 });
+    expect(canEditLab('kept-abc123')).toBe(true);
+  });
+
+  it('sends remixOf on publish and reads it back from lists', async () => {
+    fetchMock.mockResolvedValueOnce(json({ id: 'remix-abc123', token: 'tok_0123456789abcdefghijkl', remixOf: 'orig-abc123' }, 201));
+    await publishLab(lab('x'), undefined, 'orig-abc123');
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body as string)).toEqual({ spec: lab('x'), remixOf: 'orig-abc123' });
+
+    fetchMock.mockResolvedValueOnce(json({ labs: [{ id: 'remix-abc123', spec: lab('x'), author: '', stars: 0, createdAt: 5, remixOf: 'orig-abc123', updatedAt: 9 }], next: null }));
+    const { labs } = await fetchLabs();
+    expect(labs[0]).toMatchObject({ remixOf: 'orig-abc123', updatedAt: 9 });
+  });
+
+  it('stars featured labs and starter-pack experiences under a shared key and reads every count', async () => {
+    expect(sharedStarKey('featured', 'pendulum-length-and-period')).toBe('featured:pendulum-length-and-period');
+    expect(sharedStarKey('starter', 'starter:magnets')).toBe('starter:magnets');
+    expect(isSharedStarKey('starter:magnets')).toBe(true);
+    expect(isSharedStarKey('magnets-abc123')).toBe(false);
+
+    fetchMock.mockResolvedValueOnce(json({ id: 'starter:magnets', stars: 12, on: true }));
+    expect(await starLab(sharedStarKey('starter', 'magnets'), true)).toBe(12);
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body as string)).toEqual({ id: 'starter:magnets', on: true });
+
+    fetchMock.mockResolvedValueOnce(json({ stars: { 'starter:magnets': 12, 'featured:x': 'bad' }, starred: ['starter:magnets', 3] }));
+    const shared = await fetchSharedStars();
+    expect(fetchMock.mock.calls[1]![0]).toBe('/api/labs/star');
+    expect((fetchMock.mock.calls[1]![1].headers as Record<string, string>)['x-device']).toBe(deviceId());
+    expect(shared).toEqual({ stars: { 'starter:magnets': 12, 'featured:x': 0 }, starred: ['starter:magnets'] });
+  });
+
+  it('reports a lab with this device token', async () => {
+    fetchMock.mockResolvedValueOnce(json({ id: 'bad-abc123', reported: true }));
+    await reportLab('bad-abc123');
+    const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+    expect(url).toBe('/api/labs/report');
+    expect(JSON.parse(init.body as string)).toEqual({ id: 'bad-abc123' });
+    expect((init.headers as Record<string, string>)['x-device']).toBe(deviceId());
   });
 });
 

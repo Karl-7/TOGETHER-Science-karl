@@ -31,7 +31,8 @@ Rule: new features go only into the current folders. Current code must not impor
 
 1. `npm run lab:new -- <id> "<title>"`, then edit `labs/<id>.json`.
 2. `npm run lab:validate` must pass.
-3. Commit the file. No registration step is needed.
+3. Run `node packages/community/scripts/sync-catalog.mjs` so stars on the lab are shared across devices (the community tests check this; it covers new starter-pack experiences too).
+4. Commit the file and `packages/community/src/catalog.generated.json`.
 
 Field reference and expression rules: [docs/CREATING_LABS.md](docs/CREATING_LABS.md). Sensors: [docs/SENSORS.md](docs/SENSORS.md).
 

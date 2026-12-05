@@ -6,6 +6,7 @@
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import { syncRegistry } from '../packages/authoring/scripts/sync-registry.mjs';
+import { syncCatalog } from '../packages/community/scripts/sync-catalog.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -44,7 +45,9 @@ await build({
 });
 console.log('api/_lib/labgen.mjs written');
 
-// The community gallery (api/labs.ts, api/labs/star.ts) ships as its own small bundle.
+// The community gallery (api/labs.ts, api/labs/star.ts, api/labs/report.ts) ships as its own small bundle. It keeps
+// shared star counts for the featured labs and starter-pack experiences listed in its catalog; refresh that first.
+if (syncCatalog()) console.log('packages/community/src/catalog.generated.json updated');
 await build({
   entryPoints: [`${root}packages/community/src/http.ts`],
   outfile: `${root}api/_lib/community.mjs`,
