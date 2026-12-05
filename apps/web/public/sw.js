@@ -5,8 +5,11 @@
  * - App shell: precached on install. The asset list is read from the built index.html and every hashed
  *   file it references, transitively (lazy pages, fixtures, styles), so no build plugin is needed.
  * - /assets/*: cache-first (file names are content-hashed, so a cached copy is never stale).
- * - /library/*: stale-while-revalidate, kept across app updates so installed packages survive them.
- * - /api/*: never cached; always the network.
+ * - /library/index.json: network-first, cached copy only when offline, so a new deploy's index is never
+ *   paired with an old one's package files.
+ * - /library/<id>-<version>.(json|tgpkg): cache-first (one name, one version), refetched when the page asks
+ *   for a fresh copy (cache: 'reload' / 'no-cache'); kept across app updates so installed packages survive.
+ * - /api/* and anything sent with credentials: never cached; always the network.
  *
  * The build version arrives as ?v=<entry hash> from register.ts. A new version installs in the background
  * and waits until the page asks it to take over (the "Update available" prompt), never a forced reload.
@@ -127,20 +130,36 @@ async function cacheFirst(request, cacheName) {
   return res;
 }
 
-async function staleWhileRevalidate(event) {
+const libraryKey = (request) => new URL(request.url).pathname;
+
+/** The page asked for a fresh copy (e.g. a manifest whose hash did not match the index). */
+const wantsFresh = (request) => request.cache === 'reload' || request.cache === 'no-cache' || request.cache === 'no-store';
+
+async function libraryNetworkFirst(request) {
   const cache = await caches.open(LIBRARY_CACHE);
-  const hit = await cache.match(event.request, { ignoreSearch: true, ignoreVary: true });
-  const refresh = fetch(event.request)
-    .then(async (res) => {
-      if (cacheableLibraryResponse(res)) await cache.put(event.request.url.split('?')[0], res.clone());
-      return res;
-    });
-  if (hit) {
-    event.waitUntil(refresh.catch(() => {}));
-    return hit;
+  try {
+    const res = await fetch(request);
+    if (cacheableLibraryResponse(res)) await cache.put(libraryKey(request), res.clone());
+    return res;
+  } catch (e) {
+    const hit = await cache.match(libraryKey(request), { ignoreVary: true });
+    if (hit) return hit;
+    throw e;
   }
-  return refresh;
 }
+
+async function libraryCacheFirst(request) {
+  if (wantsFresh(request)) return libraryNetworkFirst(request);
+  const cache = await caches.open(LIBRARY_CACHE);
+  const hit = await cache.match(libraryKey(request), { ignoreVary: true });
+  if (hit) return hit;
+  const res = await fetch(request);
+  if (cacheableLibraryResponse(res)) await cache.put(libraryKey(request), res.clone());
+  return res;
+}
+
+/** Built package files: /library/<id>-<x.y.z>.json or .tgpkg. Everything else under /library/ is mutable. */
+const VERSIONED_LIBRARY_FILE = /^\/library\/[a-z0-9.-]+-\d+\.\d+\.\d+\.(?:json|tgpkg)$/;
 
 async function appShell(request) {
   const cache = await caches.open(SHELL_CACHE);
@@ -158,6 +177,7 @@ self.addEventListener('fetch', (event) => {
 
   if (path === '/api' || path.startsWith('/api/')) return; // never cached
   if (path === '/sw.js') return;
+  if (request.headers && typeof request.headers.has === 'function' && (request.headers.has('authorization') || request.headers.has('x-api-key'))) return;
 
   // Page navigations get the app shell; a direct visit to a file (e.g. a .json) is not a page.
   if (request.mode === 'navigate' && !/\.[a-z0-9]+$/i.test(path)) {
@@ -169,7 +189,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (path.startsWith('/library/')) {
-    event.respondWith(staleWhileRevalidate(event));
+    event.respondWith(VERSIONED_LIBRARY_FILE.test(path) ? libraryCacheFirst(request) : libraryNetworkFirst(request));
     return;
   }
   if (STATIC_EXTRAS.includes(path)) event.respondWith(cacheFirst(request, SHELL_CACHE));
