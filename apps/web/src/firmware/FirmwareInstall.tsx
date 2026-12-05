@@ -4,7 +4,7 @@ import { Cpu } from 'lucide-react';
 import { Button, Sheet } from '../design';
 import { useT } from '../i18n';
 import { releaseSerial } from '../props/kitLink';
-import { FIRMWARE, flashSupported, installFirmware, type FlashProgress } from './flash';
+import { FIRMWARES, flashSupported, installFirmware, saveBoard, savedFirmware, type FlashProgress } from './flash';
 import { firmwareMessages } from './messages';
 import './firmware.css';
 
@@ -13,12 +13,13 @@ export function FirmwareInstall({ className, iconOnly }: { className?: string; i
   const [open, setOpen] = useState(false);
   const [progress, setProgress] = useState<FlashProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [firmware, setFirmware] = useState(() => savedFirmware());
   const busy = !!progress && progress.stage !== 'done';
   const start = async () => {
     setError(null);
     setProgress(null);
     try {
-      await installFirmware(setProgress, releaseSerial);
+      await installFirmware(setProgress, releaseSerial, firmware);
     } catch (e) {
       setProgress(null);
       setError(e instanceof Error ? e.message : String(e));
@@ -49,8 +50,26 @@ export function FirmwareInstall({ className, iconOnly }: { className?: string; i
       >
         <div className="fw">
           <p>{t('fw.about')}</p>
+          <fieldset className="fw-boards" disabled={busy}>
+            <legend>{t('fw.board')}</legend>
+            {FIRMWARES.map((f) => (
+              <label key={f.board}>
+                <input
+                  type="radio"
+                  name="fw-board"
+                  checked={f === firmware}
+                  onChange={() => {
+                    setFirmware(f);
+                    saveBoard(f.board);
+                    setProgress(null);
+                  }}
+                />
+                {t('fw.ports', { n: f.board.replace(/\D/g, '') })}
+              </label>
+            ))}
+          </fieldset>
           <p>{flashSupported() ? t('fw.steps') : t('fw.unsupported')}</p>
-          <p className="fw-meta">{t('fw.version', { chip: FIRMWARE.chip.toUpperCase(), kb: String(Math.round(FIRMWARE.bytes / 1024)), sdk: FIRMWARE.sdk })}</p>
+          <p className="fw-meta">{t('fw.version', { chip: firmware.manifest.chip.toUpperCase(), kb: String(Math.round(firmware.manifest.bytes / 1024)), sdk: firmware.manifest.sdk })}</p>
           {progress && (
             <div className="fw-progress" data-stage={progress.stage}>
               <progress max={1} value={progress.stage === 'write' ? progress.written : progress.stage === 'connect' ? undefined : 1} />

@@ -1,13 +1,50 @@
 // Install the Lab Base firmware on a board from the browser (Web Serial + Espressif's esptool-js), so a teacher
 // never needs esptool or PlatformIO. The image is one merged file written at address 0
-// (scripts/firmware-image.mjs builds it from firmware/labbase/project.yaml and writes the manifest beside it).
+// (scripts/firmware-image.mjs builds it from firmware/<project>/project.yaml and writes the manifest beside it).
+// One image per Atech board, since each board wires its ports to other pins.
 import type { Transport as EspTransport } from 'esptool-js';
-import imageUrl from './labbase.bin?url';
-import manifest from './labbase.json';
+import url14 from './labbase.bin?url';
+import manifest14 from './labbase.json';
+import url10 from './labbase-10port.bin?url';
+import manifest10 from './labbase-10port.json';
 
-export const FIRMWARE = manifest;
+export interface Firmware {
+  /** The Atech board it is built for (project.yaml `board`). */
+  board: string;
+  url: string;
+  manifest: typeof manifest14;
+}
+
+/** The images the app ships, one per board. */
+export const FIRMWARES: Firmware[] = [
+  { board: '14port', url: url14, manifest: manifest14 },
+  { board: '10port', url: url10, manifest: manifest10 },
+];
 
 type Port = ConstructorParameters<typeof EspTransport>[0];
+
+const BOARD_KEY = 'together.board';
+
+/** The image for the board picked last time on this computer (the first image when none was, or it is gone). */
+export function savedFirmware(stored: string | null = readBoard()): Firmware {
+  return FIRMWARES.find((f) => f.board === stored) ?? FIRMWARES[0]!;
+}
+
+function readBoard(): string | null {
+  try {
+    return localStorage.getItem(BOARD_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveBoard(board: string) {
+  try {
+    localStorage.setItem(BOARD_KEY, board);
+  } catch {
+    /* private mode: the pick lasts this visit */
+  }
+}
 
 export type FlashStage = 'connect' | 'write' | 'restart' | 'done';
 export interface FlashProgress {
@@ -27,7 +64,11 @@ const quiet = { clean() {}, writeLine() {}, write() {} };
  * Ask for the board's port (must run inside a click), write the image and restart the board. `release` lets go of
  * the port first if the app is using it. Throws an Error with a sentence a teacher can act on.
  */
-export async function installFirmware(onProgress: (p: FlashProgress) => void, release: () => Promise<void>): Promise<void> {
+export async function installFirmware(
+  onProgress: (p: FlashProgress) => void,
+  release: () => Promise<void>,
+  { url: imageUrl, manifest }: Firmware = FIRMWARES[0]!,
+): Promise<void> {
   if (!flashSupported()) throw new Error('Installing needs Chrome or Edge on a computer.');
   const serial = (navigator as Navigator & { serial: { requestPort(): Promise<Port> } }).serial;
   let port: Port;

@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import manifest from './labbase.json';
 
 const calls: string[] = [];
 let chipName = 'ESP32-S3';
@@ -31,7 +30,7 @@ vi.mock('esptool-js', () => ({
   },
 }));
 
-const { installFirmware, sameChip } = await import('./flash');
+const { FIRMWARES, installFirmware, sameChip, savedFirmware } = await import('./flash');
 
 describe('firmware installer', () => {
   beforeEach(() => {
@@ -39,7 +38,10 @@ describe('firmware installer', () => {
     writes = [];
     chipName = 'ESP32-S3';
     vi.stubGlobal('navigator', { serial: { requestPort: async () => ({}) } });
-    vi.stubGlobal('fetch', async () => ({ ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(manifest.bytes) }));
+    vi.stubGlobal('fetch', async (url: string) => {
+      const f = FIRMWARES.find((x) => x.url === url)!;
+      return { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(f.manifest.bytes) };
+    });
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -52,7 +54,7 @@ describe('firmware installer', () => {
     expect(calls).toEqual(['release', 'main', 'write:keep', 'after:hard_reset', 'disconnect']);
     expect(writes).toHaveLength(1);
     expect(writes[0]!.address).toBe(0);
-    expect(writes[0]!.data.length).toBe(manifest.bytes);
+    expect(writes[0]!.data.length).toBe(FIRMWARES[0]!.manifest.bytes);
     expect([...new Set(stages)]).toEqual(['connect', 'write', 'restart', 'done']);
   });
 
@@ -74,11 +76,42 @@ describe('firmware installer', () => {
     expect(sameChip('ESP32-C3', 'esp32s3')).toBe(false);
   });
 
-  it('ships an image that matches its manifest (rebuild both with scripts/firmware-image.mjs)', () => {
-    const bin = readFileSync(fileURLToPath(new URL('./labbase.bin', import.meta.url)));
-    expect(bin.length).toBe(manifest.bytes);
-    expect(createHash('md5').update(bin).digest('hex')).toBe(manifest.md5);
-    const source = readFileSync(fileURLToPath(new URL('../../../../firmware/labbase/project.yaml', import.meta.url)));
-    expect(createHash('sha256').update(source).digest('hex').slice(0, 16)).toBe(manifest.source);
+  it('writes the image of the board picked', async () => {
+    for (const f of FIRMWARES) {
+      await installFirmware(() => {}, async () => {}, f);
+      expect(writes[0]!.data.length).toBe(f.manifest.bytes);
+    }
+    expect(new Set(FIRMWARES.map((f) => f.manifest.bytes)).size).toBe(FIRMWARES.length);
+  });
+
+  it('remembers the board picked, and falls back to the first image for an unknown one', () => {
+    for (const f of FIRMWARES) expect(savedFirmware(f.board)).toBe(f);
+    expect(savedFirmware(null)).toBe(FIRMWARES[0]);
+    expect(savedFirmware('no-such-board')).toBe(FIRMWARES[0]);
+  });
+
+  const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)));
+
+  it.each(FIRMWARES.map((f) => [f.board, f] as const))(
+    'ships a %s image that matches its manifest and its board (rebuild both with scripts/firmware-image.mjs)',
+    (board, f) => {
+      const bin = read(`./${f.manifest.project}.bin`);
+      expect(bin.length).toBe(f.manifest.bytes);
+      expect(createHash('md5').update(bin).digest('hex')).toBe(f.manifest.md5);
+      const source = read(`../../../../firmware/${f.manifest.project}/project.yaml`);
+      expect(createHash('sha256').update(source).digest('hex').slice(0, 16)).toBe(f.manifest.source);
+      expect(source.toString()).toMatch(new RegExp(`^board: ${board}$`, 'm'));
+    },
+  );
+
+  it('builds every board variant from the same Lab Base code (regenerate with scripts/labbase-variant.mjs)', () => {
+    const code = (s: string) => s.slice(s.indexOf('\ncode:\n  globals: |\n'));
+    const base = code(read('../../../../firmware/labbase/project.yaml').toString());
+    for (const f of FIRMWARES.filter((x) => x.manifest.project !== 'labbase')) {
+      const variant = code(read(`../../../../firmware/${f.manifest.project}/project.yaml`).toString());
+      const stubs = read(`../../../../firmware/${f.manifest.project}/stand-ins.cpp`).toString().trimEnd();
+      expect(variant.endsWith(base.slice(base.indexOf('|\n') + 2))).toBe(true);
+      expect(variant).toContain(stubs.split('\n').map((l) => (l ? `    ${l}` : '')).join('\n'));
+    }
   });
 });

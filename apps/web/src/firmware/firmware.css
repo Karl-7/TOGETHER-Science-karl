@@ -5,3 +5,6 @@
 .fw-progress progress { width: 100%; height: 10px; accent-color: var(--accent, #1d5fe0); }
 .fw-progress[data-stage='done'] p { color: var(--ink); font-weight: 600; }
 .fw-error { padding: 10px 12px; border-radius: 8px; background: var(--warn-soft, #fdecc8); color: var(--ink); }
+.fw-boards { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; border: 0; }
+.fw-boards legend { width: 100%; padding: 0; margin-bottom: 4px; font-weight: 600; color: var(--ink); }
+.fw-boards label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }

@@ -1,0 +1,17 @@
+# Lab Base for the Atech 10-port board. GENERATED: edit head.yaml / stand-ins.cpp here or firmware/labbase,
+# then run  node scripts/labbase-variant.mjs firmware/labbase-10port  and rebuild the image
+# (node scripts/firmware-image.mjs firmware/labbase-10port).
+#
+# The same program as firmware/labbase (the 14-port board), on the parts this board carries:
+#   speaker [1,2]  motor 3  button 4  motion 5  light grid 6   (7-9 free, 10 is the USB-C port)
+# There is no knob, screen, distance sensor or second button: stand-ins that do nothing take their
+# place (stand-ins.cpp), so the telemetry line keeps its shape. Its distance is 0, which the page
+# reads as "no reading"; the knob stays at 0 and never presses.
+name: labbase-10port
+board: 10port
+modules:
+  - {id: speaker,         instance: spk,  ports: [1, 2]}
+  - {id: dc_motor,        instance: mot,  port: 3}
+  - {id: button,          instance: b1,   port: 4}
+  - {id: icm40608,        instance: imu,  port: 5}
+  - {id: neopixel,        instance: led,  port: 6}
