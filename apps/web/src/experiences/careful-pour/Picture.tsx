@@ -1,23 +1,25 @@
-/** The "why" picture: three liquids stacked by weight, with the heavy one marked at the bottom. */
+/** The "why" picture: honey, water and oil stacked by density in a beaker, with their densities. */
 export function Picture() {
   return (
-    <svg viewBox="0 0 220 180" role="img" aria-label="Syrup sinks, water floats on it, oil floats on top" width="100%" style={{ maxHeight: 240 }}>
+    <svg viewBox="0 0 240 180" role="img" aria-label="Honey at the bottom, water above it, oil floating on top" width="100%" style={{ maxHeight: 240 }}>
       <defs>
         <clipPath id="cpw-clip">
-          <path d="M60 20 V140 Q60 160 80 160 H140 Q160 160 160 140 V20 Z" />
+          <path d="M50 22 V150 Q50 160 60 160 H140 Q150 160 150 150 V22 Z" />
         </clipPath>
       </defs>
       <g clipPath="url(#cpw-clip)">
-        <rect x="60" y="20" width="100" height="140" fill="#f0f8ff" />
-        <rect x="60" y="48" width="100" height="36" fill="#56c446" />
-        <rect x="60" y="84" width="100" height="36" fill="#2684ee" />
-        <rect x="60" y="120" width="100" height="40" fill="#ec9612" />
-        <rect x="66" y="26" width="10" height="120" rx="5" fill="#fff" opacity=".55" />
+        <rect x="50" y="22" width="100" height="140" fill="#eef4f5" />
+        <rect x="50" y="56" width="100" height="32" fill="#debe40" opacity=".8" />
+        <rect x="50" y="88" width="100" height="36" fill="#5496d6" opacity=".6" />
+        <rect x="50" y="124" width="100" height="38" fill="#be7012" opacity=".95" />
+        <rect x="58" y="30" width="8" height="122" fill="#fff" opacity=".45" />
       </g>
-      <path d="M60 20 V140 Q60 160 80 160 H140 Q160 160 160 140 V20" fill="none" stroke="#4f95b9" strokeWidth="5" strokeLinecap="round" />
-      <g fill="none" stroke="#2a2118" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M185 52 V76 M176 68 L185 77 L194 68" />
-        <path d="M185 124 V100 M176 108 L185 99 L194 108" />
+      <path d="M50 22 V150 Q50 160 60 160 H140 Q150 160 150 150 V22" fill="none" stroke="#5f7a84" strokeWidth="3" strokeLinecap="round" />
+      <g fill="#26303a" fontSize="12" fontFamily="inherit" fontWeight="600">
+        <text x="160" y="76">Oil 0.92</text>
+        <text x="160" y="110">Water 1.00</text>
+        <text x="160" y="147">Honey 1.42</text>
+        <text x="160" y="30" fontWeight="500" opacity=".7">g/mL</text>
       </g>
     </svg>
   );

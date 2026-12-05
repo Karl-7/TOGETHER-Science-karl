@@ -6,7 +6,7 @@ export const meta: ExperienceMeta = {
   course: 'mixing-matter',
   order: 1,
   title: 'Careful pour',
-  goal: 'Pour a perfect rainbow',
+  prompt: 'Try: pour slowly, then pour fast',
   needs: ['icm40608'],
-  why: { sentence: 'Heavy liquids sink, light ones float, if you pour gently.', Picture },
+  why: { sentence: 'Denser liquids sink. A gentle pour keeps the layers apart; a fast one mixes them.', Picture },
 };

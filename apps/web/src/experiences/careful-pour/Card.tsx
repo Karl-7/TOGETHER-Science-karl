@@ -1,60 +1,63 @@
-// Looping mini scene for cards: the jug tips, three liquids pour in and settle into a rainbow, then it drains and repeats.
+// Looping mini version of the bench for course cards: honey, water and oil are poured gently and settle into layers.
 import { useRef } from 'react';
-import { useCanvas2D } from '../../sims/kit';
+import { useCanvas2D, type CanvasFrame } from '../../sims/kit/useCanvas2D';
 import { createState, liquidAt, step, type PourState } from './model';
-import {
-  drawBackdrop,
-  drawGlass,
-  drawJug,
-  drawLiquid,
-  drawShadow,
-  drawStream,
-  landingX,
-  makeGeo,
-  makeWaves,
-  stepWaves,
-  surfaceY,
-  kickWaves,
-} from './scene';
+import { drawColumn, drawJug, drawLayer, drawStream, levelY, makeGeo, makeLayers, makeWaves, paintBack, paintFront, type Geo } from './scene';
+
+// Liquid, pour rate and seconds for each part of the loop.
+const SCRIPT: [number, number, number][] = [
+  [0, 0.55, 3.2],
+  [1, 0.3, 2.6],
+  [2, 0.3, 2.6],
+  [2, 0, 2.2],
+];
 
 export default function Card({ playing }: { playing: boolean }) {
-  const st = useRef<{ s: PourState; angle: number; hold: number; t: number }>({ s: createState(), angle: 0, hold: 0, t: 1.2 });
-  const waves = useRef(makeWaves());
+  const st = useRef<{ s: PourState; t: number; angle: number; g: Geo | null }>({ s: createState(), t: 0, angle: 0.42, g: null });
+  const layers = useRef(makeLayers()).current;
+  const shade = useRef<{ c: HTMLCanvasElement | null; key: string }>({ c: null, key: '' }).current;
+  const waves = useRef(makeWaves()).current;
   const { ref } = useCanvas2D(
-    (f) => {
-      const { ctx, width: w, height: h, dt, reduced } = f;
-      const g = makeGeo(w, h);
+    ({ ctx, width: w, height: h, dt, time, dpr, reduced }: CanvasFrame) => {
       const c = st.current;
+      if (!c.g || c.g.w !== w || c.g.h !== h) c.g = makeGeo(w, h, h * 0.08, h * 0.04);
+      const g = c.g;
+      let idx = 2;
+      let rate = 0;
       if (reduced) {
-        if (c.s.volume === 0) for (let i = 0; i < 1400; i++) step(c.s, 0.4, 1 / 60);
+        if (c.s.volume === 0) for (const [i, r, sec] of SCRIPT) for (let k = 0; k < sec * 60; k++) step(c.s, i, r * 0.9, 1 / 60);
       } else if (dt > 0) {
-        c.t += dt;
-        if (c.s.phase === 'done') {
-          c.hold += dt;
-          if (c.hold > 2.4) st.current = { s: createState(), angle: 0, hold: 0, t: 0 };
+        // Time runs a little fast so the loop stays short.
+        const d = Math.min(dt, 0.04) * 2.4;
+        c.t += d;
+        let acc = 0;
+        let done = true;
+        for (const [i, r, sec] of SCRIPT) {
+          if (c.t < acc + sec) {
+            idx = i;
+            rate = r;
+            done = false;
+            break;
+          }
+          acc += sec;
         }
+        if (done) {
+          c.s = createState();
+          c.t = 0;
+        }
+        step(c.s, idx, rate, d);
       }
-      const s = st.current.s;
-      let flow = 0;
-      const rate = s.phase === 'done' ? 0 : 0.42;
-      if (!reduced && dt > 0 && st.current.t > 0.5) flow = step(s, rate, dt * 3.4).flow;
-      st.current.angle += ((rate > 0 && st.current.t > 0.3 ? rate * 1.4 : 0) - st.current.angle) * (1 - Math.exp(-dt * 8));
-      kickWaves(waves.current, 0.4, -flow * 250 * Math.sign(Math.sin(st.current.t * 20)));
-      stepWaves(waves.current, dt);
-      drawBackdrop(ctx, g, st.current.t);
-      drawShadow(ctx, g);
-      drawLiquid(ctx, g, s, waves.current);
-      const liq = liquidAt(Math.min(s.stage, 2)).color;
-      if (flow > 0) drawStream(ctx, g, liq, g.bw * 0.05, surfaceY(g, s), landingX(g, 0.42), st.current.t, 0);
-      drawGlass(ctx, g);
-      drawJug(ctx, g, {
-        angle: st.current.angle,
-        color: liq,
-        fill: s.stage >= 3 ? 0 : 1 - s.poured / 0.26,
-        tip: Math.min(1, st.current.angle / 1.1),
-      });
+      const L = liquidAt(idx);
+      const target = rate > 0.02 ? 0.6 + rate * 0.95 : 0.42;
+      c.angle += (target - c.angle) * (reduced ? 1 : Math.min(1, dt * 8));
+      drawLayer(ctx, layers.back, g, dpr, paintBack);
+      drawColumn(ctx, g, c.s, waves, shade, dpr);
+      const flow = rate > 0 ? 6 + rate * 30 : 0;
+      drawStream(ctx, g, L, flow * L.flow, 0, c.s.volume > 0.5 ? levelY(g, c.s.volume) : g.botY, time, reduced);
+      drawLayer(ctx, layers.front, g, dpr, paintFront);
+      drawJug(ctx, g, c.angle, L, flow > 0);
     },
     { running: playing, maxDpr: 1.5 },
   );
-  return <canvas ref={ref} aria-hidden="true" style={{ display: 'block', width: '100%', height: '100%' }} />;
+  return <canvas ref={ref} style={{ width: '100%', height: '100%', display: 'block' }} aria-hidden="true" />;
 }
