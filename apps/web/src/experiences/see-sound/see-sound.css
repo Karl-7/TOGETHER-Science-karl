@@ -1,0 +1,52 @@
+.ss-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+  overflow: hidden;
+  background: #06143a;
+  touch-action: none;
+  user-select: none;
+  cursor: ns-resize;
+}
+.ss-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.ss-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 7%);
+  transform: translate(-50%, 10px);
+  padding: 12px 22px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  backdrop-filter: blur(6px);
+  color: #eaf3ff;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s, transform 0.5s;
+}
+.ss-hint.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  animation: ss-bob 2.4s ease-in-out infinite;
+}
+@keyframes ss-bob {
+  50% {
+    transform: translate(-50%, -6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ss-hint.on {
+    animation: none;
+  }
+}
