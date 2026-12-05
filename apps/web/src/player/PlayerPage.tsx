@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Fragment, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Hand, Info, Pause, Play, Plug, RotateCcw, X } from 'lucide-react';
 import { useT } from '../i18n';
@@ -149,6 +149,7 @@ function Player({ entryId }: { entryId: string }) {
               <ActionPictogram needs={entry.needs} />
               <h1 id="intro-title" className="intro__title">{entry.title}</h1>
               {entry.prompt && <p className="intro__goal">{entry.prompt}</p>}
+              <AlsoTry ids={entry.seeAlso} />
               <div className="intro__sources" role="group" aria-label={t('play.driveBy')}>
                 {sourceCount >= 2 && kit.connected && (
                   <SourceChoice active={choice === 'kit'} onClick={() => pick('kit')} label={t('play.useKit')} />
@@ -174,6 +175,7 @@ function Player({ entryId }: { entryId: string }) {
             <div className="why">
               {WhyPicture && <div className="why__pic"><WhyPicture /></div>}
               <p className="why__text">{entry.why.sentence}</p>
+              <AlsoTry ids={entry.seeAlso} />
               <button ref={whyClose} type="button" className="bigbtn bigbtn--soft" onClick={() => setWhy(false)}>
                 <X size={24} aria-hidden="true" />
                 {t('play.close')}
@@ -183,6 +185,24 @@ function Player({ entryId }: { entryId: string }) {
         )}
       </div>
     </main>
+  );
+}
+
+/** Links to other experiences that show the same science. */
+function AlsoTry({ ids }: { ids?: string[] }) {
+  const t = useT(shellMessages);
+  const items = (ids ?? []).flatMap((id) => findPlayable(id) ?? []);
+  if (!items.length) return null;
+  return (
+    <p className="player__also">
+      {t('play.alsoTry')}:{' '}
+      {items.map((e, i) => (
+        <Fragment key={e.id}>
+          {i > 0 && ', '}
+          <Link to={`/play/${e.id}`}>{e.title}</Link>
+        </Fragment>
+      ))}
+    </p>
   );
 }
 
