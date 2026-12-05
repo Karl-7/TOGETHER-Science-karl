@@ -1,27 +1,47 @@
 // Journey 6: keyboard reach and phone width.
-import { expect, HERO_PATH, heroLink, test } from './support/fixtures';
+import { expect, HERO_PATH, test, type Page } from './support/fixtures';
 
 const PAGES = ['/', HERO_PATH, '/studio', '/library', '/classroom', '/kits', '/evidence'];
 
+/** Home's hero Start link (the hero's own /play/ target, not the stage picture, which is skipped by Tab). */
+const heroStart = (page: Page) => page.getByRole('main').locator('a.bigbtn--hero[href^="/play/"]');
+/** The first course tile on Home. */
+const firstTile = (page: Page) => page.getByRole('main').locator('a.tile[href="/course/forces-fields"]');
+
+/** Press Tab until `target` has focus; false if it takes more than `max` presses. */
+async function tabTo(page: Page, target: ReturnType<Page['locator']>, max: number): Promise<boolean> {
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press('Tab');
+    if (await target.evaluate((el) => el === document.activeElement)) return true;
+  }
+  return false;
+}
+
+/** Focus must be visible, not hidden by outline: none. */
+const hasFocusRing = (target: ReturnType<Page['locator']>) =>
+  target.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none';
+  });
+
 test.describe('Accessibility basics', () => {
-  test('keyboard focus reaches the primary action on Home', async ({ page }) => {
+  test('keyboard focus reaches the hero Start link and a course tile on Home, and Enter opens them', async ({ page }) => {
     await page.goto('/');
-    const primary = heroLink(page);
-    await expect(primary).toBeVisible();
-    let reached = false;
-    for (let i = 0; i < 25 && !reached; i++) {
-      await page.keyboard.press('Tab');
-      reached = await primary.evaluate((el) => el === document.activeElement);
-    }
-    expect(reached, 'Tab reaches the primary action within 25 presses').toBe(true);
-    // Focus must be visible, not hidden by outline: none.
-    const ring = await primary.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none';
-    });
-    expect(ring, 'focused primary action shows a focus indicator').toBe(true);
+    const start = heroStart(page);
+    await expect(start).toBeVisible();
+    expect(await tabTo(page, start, 25), 'Tab reaches the hero Start link within 25 presses').toBe(true);
+    expect(await hasFocusRing(start), 'focused hero Start link shows a focus indicator').toBe(true);
     await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/\/lab\/mechanics\.pendulum-period$/);
+    await expect(page).toHaveURL(/\/play\/magnets$/);
+
+    // Back on Home, a course tile is reachable by Tab too and Enter opens its course page.
+    await page.goto('/');
+    const tile = firstTile(page);
+    await expect(tile).toBeVisible();
+    expect(await tabTo(page, tile, 60), 'Tab reaches a course tile within 60 presses').toBe(true);
+    expect(await hasFocusRing(tile), 'focused course tile shows a focus indicator').toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/course\/forces-fields$/);
   });
 
   test.describe('no horizontal scroll at 390 px', () => {
