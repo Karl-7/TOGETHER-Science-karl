@@ -11,6 +11,7 @@ export interface SerialPortLike {
   readable: ReadableStream<Uint8Array> | null;
   writable?: WritableStream<Uint8Array> | null;
   getInfo?(): { usbVendorId?: number; usbProductId?: number };
+  setSignals?(signals: { dataTerminalReady?: boolean; requestToSend?: boolean }): Promise<void>;
 }
 
 export interface SerialLike {
@@ -130,6 +131,9 @@ export class WebSerialAdapter extends BaseAdapter {
         throw e;
       }
     }
+    // The ESP32-S3's own USB port reads the control lines: data terminal ready on, request to send off, or the board
+    // may sit in reset or keep its telemetry to itself (as the Hands-on Lab page opens it).
+    try { await port.setSignals?.({ dataTerminalReady: true, requestToSend: false }); } catch { /* not every port has the lines */ }
     const st = this.machine.state;
     if (st === 'disconnected' || st === 'permission-required') {
       this.t0 = this.now();

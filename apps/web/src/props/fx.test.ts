@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../state/station', () => ({ BRIDGE_URL: 'ws://test' }));
-const serialAdapter = { connect: vi.fn(async () => {}), close: vi.fn(async () => {}), onSamples: vi.fn(), sendFx: vi.fn(() => true) };
+const serialAdapter = {
+  status: { state: 'ready' },
+  connect: vi.fn(async () => {}),
+  requestPermission: vi.fn(async () => {}),
+  close: vi.fn(async () => {}),
+  onSamples: vi.fn(),
+  sendFx: vi.fn(() => true),
+};
 vi.mock('../lab/adapters', () => ({ createAdapter: vi.fn(async () => ({ adapter: serialAdapter })), webSerialAvailable: () => true }));
 
 class FakeSocket {
@@ -21,6 +28,8 @@ class FakeSocket {
 describe('sendFx', () => {
   beforeEach(() => {
     serialAdapter.sendFx.mockClear();
+    serialAdapter.requestPermission.mockClear();
+    serialAdapter.status = { state: 'ready' };
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -49,5 +58,15 @@ describe('sendFx', () => {
     expect(serialAdapter.sendFx).toHaveBeenCalledWith('z1');
     expect(link.sendFx('z7')).toBe(false);
     expect(serialAdapter.sendFx).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the port picker when this site has no port allowed yet, and not otherwise', async () => {
+    vi.stubGlobal('WebSocket', undefined);
+    const link = await import('./kitLink');
+    await link.connectSerial();
+    expect(serialAdapter.requestPermission).not.toHaveBeenCalled();
+    serialAdapter.status = { state: 'permission-required' };
+    await link.connectSerial();
+    expect(serialAdapter.requestPermission).toHaveBeenCalledTimes(1);
   });
 });
