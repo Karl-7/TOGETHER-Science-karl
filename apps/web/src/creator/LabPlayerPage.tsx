@@ -1,12 +1,11 @@
 // Play one lab full screen. Labs come from this device, the examples, or a share link that carries the lab.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, Hand, Info, Link2 } from 'lucide-react';
-import { SourcePill } from '../props';
 import { usePhoneTap } from '../props/phoneNeeds';
 import { phoneLikely } from '../player/phoneLikely';
 import { Sheet } from '../design';
-import { LabCanvas, propKindFor } from './engine/LabCanvas';
+import { LabCanvas } from './engine/LabCanvas';
 import { AskBar } from './AskBar';
 import { CreatorPitch } from './CreatorPitch';
 import { WhyPanel } from './WhyPanel';
@@ -81,7 +80,6 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
   const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
   const ownId = useRef<string | null>(isMine ? initial.spec.id : null);
   const spec = conv.shown ?? initial.spec;
-  const kind = useMemo(() => propKindFor(spec.input.kind), [spec.input.kind]);
 
   // Every finished change is kept: on my own lab it updates the lab, on any other lab it becomes my remix.
   const lastSaved = useRef(conv.spec);
@@ -133,11 +131,9 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
         </Link>
         <div className="lp-title">
           <h1>{spec.title || 'Untitled lab'}</h1>
-          {spec.summary && <p>{spec.summary}</p>}
         </div>
         <div className="lp-tools">
           <PhoneTap />
-          <SourcePill kind={kind} className="lp-pill" />
           {(spec.why || spec.facts.length > 0) && (
             <button type="button" className="lp-round" aria-label="Why" title="Why" onClick={() => setWhy(true)}>
               <Info size={22} aria-hidden="true" />
@@ -163,7 +159,7 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
           onCancel={conv.cancel}
           onUndo={role === 'creator' ? conv.undo : undefined}
           canUndo={conv.canUndo}
-          placeholder="Ask for a change, like: make the field stronger"
+          placeholder="Ask for a change"
         />
       </div>
 

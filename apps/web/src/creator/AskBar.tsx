@@ -77,7 +77,7 @@ export function AskBar({ onAsk, busy, status, placeholder, onCancel, onUndo, can
             }
           }}
         />
-        {onUndo && (
+        {onUndo && canUndo && (
           <button type="button" className="ask__icon" aria-label="Undo last change" title="Undo" disabled={!canUndo} onClick={onUndo}>
             <Undo2 size={20} aria-hidden="true" />
           </button>

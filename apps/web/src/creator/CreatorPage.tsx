@@ -1,25 +1,24 @@
 // Build a lab by describing it, then shape it by asking for changes. Creators only; others see the plan.
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ExternalLink, Globe, Info, Link2, Save } from 'lucide-react';
+import { ExternalLink, Info, Link2, Undo2 } from 'lucide-react';
+import { Sheet } from '../design';
 import { LabCanvas, LabPreview } from './engine/LabCanvas';
 import { AskBar } from './AskBar';
 import { CreatorPitch } from './CreatorPitch';
 import { FailureNote } from './FailureNote';
 import { WhyPanel } from './WhyPanel';
 import { validateLabSpec, type LabControl, type LabReadout, type LabSpec } from './spec';
-import { useCreatorStore } from './store';
+import { useCreatorStore, type LabSource } from './store';
 import { FEATURED_LABS } from './featured';
 import { useConversation } from './useConversation';
 import { shareUrl } from './share';
 import './creator.css';
 
 export const EXAMPLE_PROMPTS = [
-  'A ball on a spring that bounces as I move my hand closer',
   'The magnetic field between two magnets',
-  'How a louder sound makes a bigger wave',
-  'Ice melting into water as the temperature rises',
-  'Planets orbiting faster when they are closer to the sun',
+  'A louder sound makes a bigger wave',
+  'Planets orbit faster closer to the sun',
 ];
 
 export default function CreatorPage() {
@@ -28,11 +27,6 @@ export default function CreatorPage() {
     return (
       <main className="cr cr--pitch">
         <CreatorPitch />
-        {FEATURED_LABS[0] && (
-          <div className="cr-pitch-stage" aria-hidden="true">
-            <LabPreview spec={FEATURED_LABS[0]} />
-          </div>
-        )}
       </main>
     );
   }
@@ -42,58 +36,35 @@ export default function CreatorPage() {
 export function Studio() {
   const conv = useConversation();
   const [why, setWhy] = useState(false);
-  const started = conv.spec || conv.busy || conv.draft;
-
-  if (!started) {
-    return (
-      <main className="cr cr--start">
-        <div className="cr-start">
-          <h1 className="cr-start__title">What do you want to explore?</h1>
-          <p className="cr-start__lead">Describe a lab and it builds in front of you. Then ask for any change.</p>
-          <AskBar size="hero" onAsk={(t) => void conv.ask(t)} busy={conv.busy} status={conv.status} placeholder="Describe the lab you want to build" autoFocus />
-          <ul className="cr-chips" aria-label="Example prompts">
-            {EXAMPLE_PROMPTS.map((p) => (
-              <li key={p}>
-                <button type="button" className="cr-chip" onClick={() => void conv.ask(p)}>
-                  {p}
-                </button>
-              </li>
-            ))}
-          </ul>
-          {conv.failure && (
-            <FailureNote failure={conv.failure} onDismiss={conv.dismiss}>
-              <ExamplePicker onPick={(s) => conv.setSpec(s, [], { undoable: false })} />
-            </FailureNote>
-          )}
-          {!conv.failure && (
-            <section className="cr-examples" aria-labelledby="ex-title">
-              <h2 id="ex-title">Or start from an example</h2>
-              <ExamplePicker onPick={(s) => conv.setSpec(s, [], { undoable: false })} />
-            </section>
-          )}
-        </div>
-      </main>
-    );
-  }
-
+  const [details, setDetails] = useState(false);
   const shown = conv.shown;
+  const pick = (s: LabSpec) => conv.setSpec(s, [], { undoable: false });
+  const edit = (s: LabSpec) => conv.setSpec(s, undefined, { undoable: false });
+
   return (
     <main className="cr cr--studio">
+      {conv.spec && (
+        <StudioBar
+          spec={conv.spec}
+          sources={conv.sources}
+          busy={conv.busy}
+          canUndo={conv.canUndo}
+          onUndo={conv.undo}
+          onWhy={conv.spec.why || conv.spec.facts.length > 0 ? () => setWhy(true) : undefined}
+          onDetails={() => setDetails(true)}
+          onIdChange={(id) => edit({ ...conv.spec!, id })}
+        />
+      )}
       <div className="cr-stage" data-building={conv.busy || undefined}>
         {shown ? (
-          <LabCanvas
-            spec={shown}
-            overlay={
-              conv.spec && !conv.busy && (conv.spec.why || conv.spec.facts.length > 0) ? (
-                <button type="button" className="lp-round" aria-label="Why" title="Why" onClick={() => setWhy(true)}>
-                  <Info size={22} aria-hidden="true" />
-                </button>
-              ) : undefined
-            }
-          />
-        ) : (
+          <LabCanvas spec={shown} />
+        ) : conv.busy ? (
           <div className="cr-skeleton" aria-hidden="true">
             <span className="cr-skeleton__glow" />
+          </div>
+        ) : (
+          <div className="cr-empty">
+            <h1 className="cr-empty__title">What do you want to explore?</h1>
           </div>
         )}
         {conv.busy && (
@@ -104,37 +75,98 @@ export function Studio() {
         )}
       </div>
 
-      <aside className="cr-side" aria-label="Lab details">
-        {conv.spec ? <Details spec={conv.spec} sources={conv.sources} onChange={(s) => conv.setSpec(s, undefined, { undoable: false })} /> : <DetailsSkeleton />}
-      </aside>
-
       <div className="cr-dock">
-        {conv.turns.length > 0 && (
-          <ol className="cr-turns" aria-label="Requests">
-            {conv.turns.slice(-4).map((t) => (
-              <li key={t.id} data-state={t.state}>
-                {t.text}
-              </li>
-            ))}
-          </ol>
-        )}
         {conv.failure && (
           <FailureNote failure={conv.failure} onDismiss={conv.dismiss}>
-            {conv.failure.kind === 'unavailable' && !conv.spec && <ExamplePicker onPick={(s) => conv.setSpec(s, [], { undoable: false })} />}
+            {conv.failure.kind === 'unavailable' && !conv.spec && <ExamplePicker onPick={pick} />}
           </FailureNote>
         )}
         <AskBar
+          size={conv.spec ? 'dock' : 'hero'}
           onAsk={(t) => void conv.ask(t)}
           busy={conv.busy}
           status={conv.status}
           onCancel={conv.cancel}
-          onUndo={conv.undo}
-          canUndo={conv.canUndo}
-          placeholder={conv.spec ? 'Change something, like: make it move slower' : 'Describe the lab you want to build'}
+          placeholder={conv.spec ? 'Ask for a change' : 'Describe the lab you want to build'}
+          autoFocus={!conv.spec}
         />
+        {!conv.spec && !conv.busy && (
+          <ul className="cr-chips" aria-label="Examples">
+            {EXAMPLE_PROMPTS.map((p) => (
+              <li key={p}>
+                <button type="button" className="cr-chip" onClick={() => void conv.ask(p)}>
+                  {p}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-      {conv.spec && <WhyPanel open={why} onClose={() => setWhy(false)} spec={conv.spec} sources={conv.sources} />}
+      {conv.spec && (
+        <>
+          <WhyPanel open={why} onClose={() => setWhy(false)} spec={conv.spec} sources={conv.sources} />
+          <Sheet open={details} onClose={() => setDetails(false)} title="Details">
+            <Details spec={conv.spec} sources={conv.sources} onChange={edit} />
+          </Sheet>
+        </>
+      )}
     </main>
+  );
+}
+
+function StudioBar({
+  spec, sources, busy, canUndo, onUndo, onWhy, onDetails, onIdChange,
+}: {
+  spec: LabSpec;
+  sources: LabSource[];
+  busy: boolean;
+  canUndo: boolean;
+  onUndo: () => void;
+  onWhy?: () => void;
+  onDetails: () => void;
+  onIdChange: (id: string) => void;
+}) {
+  const mine = useCreatorStore((s) => s.mine);
+  const published = useCreatorStore((s) => s.published);
+  const saved = mine.find((l) => l.spec.id === spec.id);
+  const isSaved = useMemo(() => !!saved && JSON.stringify(saved.spec) === JSON.stringify(spec), [saved, spec]);
+  const isPublished = published.some((p) => p.spec.id === spec.id);
+  const check = useMemo(() => validateLabSpec(spec), [spec]);
+
+  const save = (): string | null => {
+    if (!check.ok) return null;
+    const id = useCreatorStore.getState().saveLab(check.spec, sources);
+    if (id !== spec.id) onIdChange(id);
+    return id;
+  };
+  const publish = () => {
+    const id = save();
+    if (id) useCreatorStore.getState().publish(id);
+  };
+
+  return (
+    <div className="cr-top">
+      <h1 className="cr-top__title">{spec.title || 'Untitled lab'}</h1>
+      <div className="cr-top__tools">
+        {onWhy && (
+          <button type="button" className="lp-round" aria-label="Why" title="Why" onClick={onWhy}>
+            <Info size={20} aria-hidden="true" />
+          </button>
+        )}
+        <button type="button" className="lp-round" aria-label="Undo" title="Undo" disabled={!canUndo} onClick={onUndo}>
+          <Undo2 size={20} aria-hidden="true" />
+        </button>
+        <button type="button" className="cr-btn cr-btn--quiet" onClick={onDetails} aria-invalid={!check.ok || undefined}>
+          Details
+        </button>
+        <button type="button" className="cr-btn cr-btn--secondary" disabled={busy || !check.ok || isSaved} onClick={() => save()}>
+          {isSaved ? 'Saved' : 'Save'}
+        </button>
+        <button type="button" className="cr-btn cr-btn--primary" disabled={busy || !check.ok || (isPublished && isSaved)} onClick={publish}>
+          {isPublished ? (isSaved ? 'Published' : 'Update') : 'Publish'}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -155,34 +187,11 @@ function ExamplePicker({ onPick }: { onPick: (s: LabSpec) => void }) {
   );
 }
 
-function DetailsSkeleton() {
-  return (
-    <div className="cr-details cr-details--skeleton" aria-hidden="true">
-      <span />
-      <span />
-      <span />
-    </div>
-  );
-}
-
 function Details({ spec, sources, onChange }: { spec: LabSpec; sources: { title: string; url: string }[]; onChange: (s: LabSpec) => void }) {
-  const store = useCreatorStore();
-  const saved = store.mine.find((l) => l.spec.id === spec.id);
-  const isSaved = useMemo(() => !!saved && JSON.stringify(saved.spec) === JSON.stringify(spec), [saved, spec]);
-  const isPublished = store.published.some((p) => p.spec.id === spec.id);
+  const saved = useCreatorStore((s) => s.mine.find((l) => l.spec.id === spec.id));
   const check = useMemo(() => validateLabSpec(spec), [spec]);
   const [note, setNote] = useState('');
 
-  const save = (): string | null => {
-    if (!check.ok) return null;
-    const id = store.saveLab(check.spec, sources);
-    if (id !== spec.id) onChange({ ...check.spec, id });
-    return id;
-  };
-  const publish = () => {
-    const id = save();
-    if (id && useCreatorStore.getState().publish(id)) setNote('Published to the community gallery.');
-  };
   const copyLink = async () => {
     if (!check.ok) return;
     try {
@@ -266,17 +275,9 @@ function Details({ spec, sources, onChange }: { spec: LabSpec; sources: { title:
       )}
 
       <div className="cr-actions">
-        <button type="button" className="cr-btn cr-btn--secondary" disabled={!check.ok || isSaved} onClick={() => { if (save()) setNote('Saved to My labs.'); }}>
-          <Save size={18} aria-hidden="true" />
-          {isSaved ? 'Saved' : 'Save'}
-        </button>
-        <button type="button" className="cr-btn cr-btn--primary" disabled={!check.ok || (isPublished && isSaved)} onClick={publish}>
-          <Globe size={18} aria-hidden="true" />
-          {isPublished ? (isSaved ? 'Published' : 'Update') : 'Publish'}
-        </button>
-        <button type="button" className="cr-btn cr-btn--quiet" disabled={!check.ok} onClick={() => void copyLink()}>
+        <button type="button" className="cr-btn cr-btn--secondary" disabled={!check.ok} onClick={() => void copyLink()}>
           <Link2 size={18} aria-hidden="true" />
-          Share
+          Copy share link
         </button>
         {saved && (
           <Link className="cr-btn cr-btn--quiet" to={`/lab/${encodeURIComponent(spec.id)}`}>

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCanvas2D, usePointerDrag, type CanvasFrame } from '../../sims/kit/useCanvas2D';
 import { usePalette } from '../../sims/kit/palette';
-import { useProp } from '../../props';
+import { SourcePill, useProp } from '../../props';
 import type { PropKind } from '../../props';
 import type { InputKind, LabSpec } from '../spec';
 import { buildModel, formatValue, initialControls, type LabModel, type PartialSpec } from './model';
@@ -190,6 +190,7 @@ export function LabCanvas({ spec, running = true, bare, overlay, className }: La
       </div>
       {!bare && (
         <div className="lc-bar">
+          <SourcePill kind={propKindFor(s.input.kind)} className="lc-source" />
           <label className="lc-input">
             <span className="lc-input__head">
               <span className="lc-input__label">{s.input.label}</span>
