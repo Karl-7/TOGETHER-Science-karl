@@ -23,7 +23,7 @@ describe('creator screens (smoke)', () => {
 
   it('shows the prompt box to creators', () => {
     const html = render(<Studio />);
-    expect(html).toContain('Describe the lab you want to build');
+    expect(html).toContain('Describe a lab to build');
     expect(html).toContain('What do you want to explore?');
   });
 
