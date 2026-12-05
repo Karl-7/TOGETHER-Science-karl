@@ -5,14 +5,11 @@ A lab is one JSON file (a **LabSpec**) that a generic engine runs. A lab never c
 ## 1. In the app (everyone)
 
 1. Open **Create** (`/create`).
-2. Type or speak what you want to explore, for example "how the length of a pendulum changes its swing".
-3. Nothing is built yet. The creator first shows a **plan**:
-   - a **flowchart** of the lesson: what the class does, what a module senses, what the page or the board shows, and any decisions (loops back to an earlier step are drawn up the side);
-   - the **board and ports**: which Atech module goes in which port of the chosen board (14-port unless the plan or you pick another), with USB-C and Restart marked;
-   - the **parts** list: every module, what it is for, and how many.
-4. Give feedback by voice or text ("use the small screen", "add a second button") and a revised plan appears. Repeat as often as needed. The board picker moves the plan to another board without asking the assistant again; if the parts do not fit, the plan says why and offers the smallest board that does.
-5. Press **Build it**. The lab is built from the approved plan (its input is what the planned sensor measures).
-6. Refine the lab by voice or text ("make the ball bigger", "add a gravity slider"). Save it, and publish it to the community when you are happy with it (see [Publishing to the community](#publishing-to-the-community)).
+2. Type or speak what you want to explore, for example "how the length of a pendulum changes its swing". Speech is in English (the browser's own speech recognition, en-US). Tap the microphone, speak (pauses are fine), and tap it again to stop: what was heard appears in the box as you speak and stays there for you to correct, then you send it with Enter or the send button. Nothing is sent on its own.
+3. Nothing is built yet. You talk it through with the lab assistant: each thing you say gets a short reply in English, read aloud with an English voice (the speaker button mutes it; it stops as soon as you start talking). It asks what it needs to know (what the students measure, what the board should show) until the setup is clear.
+4. Under the conversation the creator shows how to **install the modules on the board**: which Atech module goes in which port of the chosen board (14-port unless the assistant or you pick another), with USB-C and Restart marked, and the **parts** list (every module, what it is for, how many). The board picker moves the modules to another board without asking the assistant again; if the parts do not fit, the creator says why and offers the smallest board that does.
+5. Press **Open the lab**. The lab is built from the agreed plan (its input is what the planned sensor measures), saved on this device and opened in the lab player.
+6. Change the lab on its page by voice or text, as before ("make the ball bigger", "add a gravity slider"). Save it, and publish it to the community when you are happy with it (see [Publishing to the community](#publishing-to-the-community)).
 
 Planning and building both need the lab assistant on the server. Without it the creator says so and offers the ready-made labs; it never invents a plan.
 
@@ -42,9 +39,9 @@ curl -N -X POST http://localhost:8787/api/create-lab \
   -d '{"prompt":"a lab about how a lens focuses light"}'
 ```
 
-Body: `{ "prompt": string, "refine"?: LabSpec, "plan"?: Plan }`. Pass `refine` with an existing spec to change it instead of starting over. Pass `plan` (an approved plan, below) with a new lab: its steps, modules and ports go into the build prompt, and the lab's `input.kind` must be what one of the planned sensors measures (a lab that does not match goes through the repair round). `GET /api/create-lab` returns `{available, reason?, model, search}`.
+Body: `{ "prompt": string, "refine"?: LabSpec, "plan"?: Plan }`. Pass `refine` with an existing spec to change it instead of starting over. Pass `plan` (the agreed plan, below) with a new lab: its goal, modules and ports go into the build prompt, and the lab's `input.kind` must be what one of the planned sensors measures (a lab that does not match goes through the repair round). `GET /api/create-lab` returns `{available, reason?, model, search}`.
 
-### Plans: `"mode": "plan"`
+### Planning conversation: `"mode": "plan"`
 
 ```bash
 curl -N -X POST http://localhost:5190/api/create-lab \
@@ -52,21 +49,17 @@ curl -N -X POST http://localhost:5190/api/create-lab \
   -d '{"prompt":"students move a hand to the sensor and the speaker plays higher notes","mode":"plan"}'
 ```
 
-Body: `{ "prompt": string, "mode": "plan", "plan"?: Plan }`. Without `plan` the prompt is the teacher's request; with `plan` the prompt is feedback and the answer is the revised plan. One model call with the same model, effort and speed settings as the lab generator, counted against the same per-IP rate limit and daily call budget; a plan that fails the checks gets one repair call. The stream ends with `{"type":"done","plan":Plan,"ports":PortsResult}`.
+Body: `{ "prompt": string, "mode": "plan", "history"?: [{"role": "teacher" | "assistant", "text": string}], "plan"?: Plan }`. `prompt` is what the teacher just said, `history` the conversation before it and `plan` the plan so far. One model call per turn with the same model, effort, speed and per-request dollar cap as the lab generator, counted against the same per-IP rate limit and daily call budget; an answer that fails the checks gets one repair call. The stream ends with `{"type":"done","reply":string,"plan":Plan,"ports":PortsResult}`: `reply` is what the assistant says (one to three English sentences, read aloud by the browser's speech synthesis with an en-US voice, else another English one).
 
 ```ts
 Plan = {
   title: string; goal: string;
   board?: '14port' | '10port' | '8port' | '4port';          // absent: 14port
-  flow: {
-    nodes: { id: string; text: string /* <= 80 chars */; kind: 'start' | 'do' | 'sense' | 'show' | 'decide' | 'end' }[]; // <= 14
-    edges: { from: string; to: string; label?: string }[];
-  };
   parts: { module: string /* an Atech module id */; purpose: string }[]; // one entry per physical module
 }
 ```
 
-The server checks every plan (`packages/labgen/src/plan/plan.ts`, zod): edges point at existing nodes, node ids are unique, there is exactly one start, a decide node has at least two outgoing edges, module ids are known. Ports are never chosen by the model: `assignPorts(board, parts)` (`plan/ports.ts`) places 2-port modules on adjacent pairs with a backtracking search, then 1-port modules in the free ports, and returns `{ok:true, placements, free}` or `{ok:false, why:{kind:'ports'|'pairs', needed, available}, fits?}` where `fits` is the smallest board that holds the parts. Module and board data (`plan/atech.ts`) are copied from the Atech SDK (`atech list-modules`, `atech/catalog/data/boards/*.yaml`); the web app imports the same files as `@together/labgen/plan`.
+The server checks every answer (`packages/labgen/src/plan/plan.ts`, zod): a non-empty reply, known module ids, no more parts than the largest board has ports. Ports are never chosen by the model: `assignPorts(board, parts)` (`plan/ports.ts`) places 2-port modules on adjacent pairs with a backtracking search, then 1-port modules in the free ports, and returns `{ok:true, placements, free}` or `{ok:false, why:{kind:'ports'|'pairs', needed, available}, fits?}` where `fits` is the smallest board that holds the parts. Module and board data (`plan/atech.ts`) are copied from the Atech SDK (`atech list-modules`, `atech/catalog/data/boards/*.yaml`); the web app imports the same files as `@together/labgen/plan`.
 
 The response is an NDJSON stream, one JSON event per line:
 
