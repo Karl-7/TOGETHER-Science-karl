@@ -1,0 +1,59 @@
+.fx-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  border-radius: inherit;
+}
+.fx-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.fx-flip {
+  position: absolute;
+  right: 16px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 20px 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #1d2433;
+  font: 700 16px/1 var(--font-sans, system-ui, sans-serif);
+  box-shadow: 0 6px 20px rgba(40, 30, 10, 0.18), 0 0 0 1px rgba(40, 30, 10, 0.08);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.fx-flip:hover {
+  box-shadow: 0 8px 24px rgba(40, 30, 10, 0.24), 0 0 0 1px rgba(40, 30, 10, 0.1);
+}
+.fx-flip:active {
+  transform: scale(0.97);
+}
+.fx-flip:focus-visible {
+  outline: 3px solid #3b5bdb;
+  outline-offset: 3px;
+}
+.fx-flip svg {
+  width: 26px;
+  height: 26px;
+  transition: transform 0.45s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.fx-flip[aria-pressed='true'] svg {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-flip svg {
+    transition: none;
+  }
+}

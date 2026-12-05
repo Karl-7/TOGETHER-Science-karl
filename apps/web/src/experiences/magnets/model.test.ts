@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import {
+  attracts,
+  axialForce,
+  dipoleField,
+  fieldAt,
+  fieldLines,
+  gapFromDistance,
+  pairLayout,
+  polesOf,
+  polesOfPair,
+  stepSnap,
+  traceLine,
+} from './model';
+
+describe('dipoleField', () => {
+  it('points along the moment on the axis and against it on the equator', () => {
+    const onAxis = dipoleField(2, 0, 1, 0);
+    expect(onAxis.x).toBeGreaterThan(0);
+    expect(Math.abs(onAxis.y)).toBeLessThan(1e-9);
+    const equator = dipoleField(0, 2, 1, 0);
+    expect(equator.x).toBeLessThan(0);
+  });
+
+  it('falls off as 1 over distance cubed', () => {
+    const a = Math.hypot(dipoleField(1, 0, 1, 0).x, dipoleField(1, 0, 1, 0).y);
+    const b = Math.hypot(dipoleField(2, 0, 1, 0).x, dipoleField(2, 0, 1, 0).y);
+    expect(a / b).toBeCloseTo(8, 3);
+  });
+});
+
+describe('bar magnet field', () => {
+  const m = { cx: 0, cy: 0, angle: 0 };
+  const poles = polesOf(m);
+
+  it('leaves the north pole and enters the south pole', () => {
+    expect(poles[0].q).toBe(1);
+    expect(fieldAt(poles, 1, 0).x).toBeGreaterThan(0);
+    expect(fieldAt(poles, -1, 0).x).toBeGreaterThan(0);
+    expect(fieldAt(poles, 0, 1).x).toBeLessThan(0);
+  });
+
+  it('matches a point dipole far away', () => {
+    const d = 12;
+    const bar = fieldAt(poles, d, 0);
+    const sep = poles[0].x - poles[1].x;
+    const dip = dipoleField(d, 0, sep, 0);
+    expect(bar.x / dip.x).toBeCloseTo(1, 1);
+  });
+
+  it('weakens with distance', () => {
+    const near = Math.hypot(fieldAt(poles, 1, 0).x, fieldAt(poles, 1, 0).y);
+    const far = Math.hypot(fieldAt(poles, 3, 0).x, fieldAt(poles, 3, 0).y);
+    expect(far).toBeLessThan(near / 5);
+  });
+});
+
+describe('pair', () => {
+  it('attracts when unlike poles face and repels when flipped', () => {
+    const [a, b] = pairLayout(0.5, 0);
+    expect(attracts(0)).toBe(true);
+    expect(axialForce(a, b)).toBeLessThan(0);
+    const [a2, b2] = pairLayout(0.5, 1);
+    expect(attracts(1)).toBe(false);
+    expect(axialForce(a2, b2)).toBeGreaterThan(0);
+  });
+
+  it('pulls harder when closer', () => {
+    const near = Math.abs(axialForce(...pairLayout(0.3, 0)));
+    const far = Math.abs(axialForce(...pairLayout(1.5, 0)));
+    expect(near).toBeGreaterThan(far * 4);
+  });
+
+  it('maps sensor distance to gap', () => {
+    expect(gapFromDistance(30)).toBe(0);
+    expect(gapFromDistance(400)).toBeGreaterThan(gapFromDistance(200));
+    expect(gapFromDistance(5)).toBe(0);
+  });
+});
+
+describe('field lines', () => {
+  const o = { bx: 5, by: 3 };
+
+  it('join across the gap when attracting', () => {
+    const [a, b] = pairLayout(0.8, 0);
+    const lines = fieldLines(a, b, 16, o);
+    const crossing = lines.filter((l) => {
+      const p = l.pts;
+      return p[0]! < 0 && p[p.length - 2]! > 0 && l.closed;
+    });
+    expect(crossing.length).toBeGreaterThan(2);
+  });
+
+  it('push apart when repelling: no line crosses the middle', () => {
+    const [a, b] = pairLayout(0.8, 1);
+    const lines = fieldLines(a, b, 16, o);
+    for (const l of lines) {
+      const p = l.pts;
+      const startsLeft = p[0]! < 0;
+      for (let i = 0; i < p.length; i += 2) {
+        if (startsLeft) expect(p[i]!).toBeLessThan(0.05);
+        else expect(p[i]!).toBeGreaterThan(-0.05);
+      }
+    }
+  });
+
+  it('a lone magnet line returns to its own south pole', () => {
+    const poles = polesOf({ cx: 0, cy: 0, angle: 0 });
+    const l = traceLine(poles, poles[0].x + 0.09 * Math.cos(2), poles[0].y + 0.09 * Math.sin(2),{ bx: 9, by: 9 });
+    expect(l.closed).toBe(true);
+  });
+
+  it('snap has hysteresis', () => {
+    let s = { snapped: false };
+    s = stepSnap(s, 0.5, true);
+    expect(s.snapped).toBe(false);
+    s = stepSnap(s, 0.1, true);
+    expect(s.snapped).toBe(true);
+    s = stepSnap(s, 0.6, true);
+    expect(s.snapped).toBe(true);
+    s = stepSnap(s, 1.5, true);
+    expect(s.snapped).toBe(false);
+    s = stepSnap({ snapped: true }, 0, false);
+    expect(s.snapped).toBe(false);
+    expect(polesOfPair(...pairLayout(1, 0)).length).toBe(4);
+  });
+});
