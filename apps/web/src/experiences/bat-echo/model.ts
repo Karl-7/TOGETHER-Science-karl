@@ -114,3 +114,49 @@ export const TRACE_MS = Math.ceil(echoDelayMs(WALL_X) / 5) * 5;
 
 /** Screen seconds of a call's life mapped to the trace's real-time axis (ms). */
 export const traceMsAt = (age: number) => (age / SLOWDOWN) * 1000;
+
+// ---- the board answers: what the child hears and sees in the hand ---------------------------------------------
+
+export type Rgb = [number, number, number];
+
+/** The bat's own call, a short high chirp (Hz). */
+export const CALL_BEEP = { f: 3200, ms: 40 } as const;
+
+/** Pitch of the echo beep per kind of reflector: the small bright moth rings high, the big wall low. */
+export const ECHO_PITCH: Record<ReflectorKind, number> = { moth: 2400, rock: 1500, wall: 900 };
+
+/** The beep for an echo of this kind and strength: weaker echoes are shorter. */
+export function echoBeep(kind: ReflectorKind, strength: number): { f: number; ms: number } {
+  return { f: ECHO_PITCH[kind], ms: Math.round(30 + 90 * clamp(strength, 0, 1)) };
+}
+
+const scale = (c: Rgb, k: number): Rgb => [Math.round(c[0] * k), Math.round(c[1] * k), Math.round(c[2] * k)];
+const AMBER: Rgb = [255, 170, 40];
+const COOL: Rgb = [90, 150, 255];
+
+/**
+ * Light grid: a ruler of the moth's distance (more cells lit the farther it is, a dim amber glow), a cool flash in
+ * the middle when the bat calls, and the whole grid flashing amber when the moth's echo comes home.
+ */
+export function batLights(distFraction: number, callFlash: number, echoFlash: number): Rgb[] {
+  const lit = Math.max(1, Math.ceil(clamp(distFraction, 0, 1) * 9));
+  return Array.from({ length: 9 }, (_, i) => {
+    // fill from the bottom row up so the ruler grows like a bar
+    const rank = 8 - i;
+    let c: Rgb = rank < lit ? scale(AMBER, 0.12) : [0, 0, 0];
+    if (echoFlash > 0) c = c.map((v, k) => Math.max(v, Math.round(AMBER[k]! * clamp(echoFlash, 0, 1)))) as Rgb;
+    if (i === 4 && callFlash > 0) c = c.map((v, k) => Math.max(v, Math.round(COOL[k]! * clamp(callFlash, 0, 1)))) as Rgb;
+    return c;
+  });
+}
+
+/** Small screen: the moth's distance and the real (not slowed) time its echo takes. */
+export function batScreen(distanceM: number, delayMs: number, distFraction: number) {
+  return {
+    title: 'Bat echo',
+    big: `${distanceM.toFixed(2)} m`,
+    note: `echo ${delayMs.toFixed(1)} ms`,
+    color: AMBER,
+    level: clamp(distFraction, 0, 1),
+  };
+}

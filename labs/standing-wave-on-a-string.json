@@ -162,5 +162,16 @@
     {
       "text": "Doubling the tension raises the pitch by a factor of √2, a little under six semitones."
     }
-  ]
+  ],
+  "board": {
+    "lights": {
+      "level": "drive",
+      "color": "violet"
+    },
+    "tone": "drive > 0 ? freq : 0",
+    "screen": {
+      "title": "Standing wave",
+      "readout": 0
+    }
+  }
 }

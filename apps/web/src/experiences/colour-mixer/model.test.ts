@@ -6,6 +6,10 @@ import {
   dialAngle,
   dominantWavelength,
   levelFromPointer,
+  CHANNEL_BEEP_HZ,
+  mixLights,
+  mixScreen,
+  pickerLights,
   mix,
   nextChannel,
   stageGeom,
@@ -124,5 +128,35 @@ describe('stage', () => {
       }
       for (const [, ly] of g.lamps) expect(ly).toBeGreaterThan(top);
     }
+  });
+});
+
+describe('board feedback', () => {
+  it('all nine lights show the mixed colour, bytes of the levels', () => {
+    const l = mixLights([1, 0.5, 0]);
+    expect(l).toHaveLength(9);
+    expect(l.every((c) => c[0] === 255 && c[1] === 128 && c[2] === 0)).toBe(true);
+    expect(mixLights([0, 0, 0])[0]).toEqual([0, 0, 0]);
+  });
+
+  it('the ring shows the picked lamp, brighter as it is turned up; the button shows the next lamp', () => {
+    const lo = pickerLights([0, 0, 0], 1);
+    const hi = pickerLights([0, 1, 0], 1);
+    expect(hi.ring).toEqual([0, 255, 0]);
+    expect(hi.ring[1]).toBeGreaterThan(lo.ring[1]);
+    expect(lo.ring[0]).toBe(0);
+    expect(hi.next[2]).toBeGreaterThan(0);
+    expect(hi.next[1]).toBe(0);
+    expect(pickerLights([0, 0, 0], 2).next[0]).toBeGreaterThan(0);
+  });
+
+  it('the screen names the lamp, shows the hex code and colour name, and fits', () => {
+    const s = mixScreen([1, 1, 0], 0);
+    expect(s.title).toBe('Red 100%');
+    expect(s.big).toBe('#FFFF00');
+    expect(s.note).toBe('yellow');
+    expect(s.level).toBe(1);
+    expect(s.big.length).toBeLessThanOrEqual(10);
+    expect(CHANNEL_BEEP_HZ[0]).toBeLessThan(CHANNEL_BEEP_HZ[2]);
   });
 });

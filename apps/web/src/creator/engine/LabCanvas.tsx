@@ -7,6 +7,8 @@ import type { PropKind } from '../../props';
 import type { InputKind, LabSpec } from '../spec';
 import { buildModel, formatValue, initialControls, type LabModel, type PartialSpec } from './model';
 import { isDarkStage, LabRenderer, type Look } from './render';
+import { labBoardFeedback } from './board';
+import { useBoard } from '../../experiences/_handson/board/useBoard';
 import { useT } from '../../i18n';
 import { creatorMessages } from '../messages';
 import '../creator.css';
@@ -54,6 +56,8 @@ interface SceneProps {
   lite?: boolean;
   /** Called about ten times a second with the current scope (for readouts). */
   onTick?: (scope: Record<string, number>, dt: number) => void;
+  /** Called every drawn frame with the current scope (board feedback). */
+  onFrame?: (scope: Record<string, number>) => void;
   /** A change of key restarts motion state (a different lab). */
   resetKey?: string;
   /**
@@ -64,7 +68,7 @@ interface SceneProps {
 }
 
 /** The canvas alone. Used by the live stage and by gallery previews. */
-export function LabScene({ model, getInput, controls, running = true, lite, onTick, resetKey, animateNewObjects }: SceneProps) {
+export function LabScene({ model, getInput, controls, running = true, lite, onTick, onFrame, resetKey, animateNewObjects }: SceneProps) {
   const pal = usePalette();
   const look = useRef<Look>({ dark: false, font: 'system-ui, sans-serif' });
   const renderer = useRef(new LabRenderer());
@@ -73,6 +77,8 @@ export function LabScene({ model, getInput, controls, running = true, lite, onTi
   const tickAcc = useRef(0);
   const tickRef = useRef(onTick);
   tickRef.current = onTick;
+  const frameRef = useRef(onFrame);
+  frameRef.current = onFrame;
   const modelRef = useRef(model);
   modelRef.current = model;
   useEffect(() => renderer.current.reset(), [resetKey]);
@@ -87,6 +93,7 @@ export function LabScene({ model, getInput, controls, running = true, lite, onTi
       lk.lite = lite;
       lk.animateNew = animateNewObjects;
       renderer.current.draw(f.ctx, f.width, f.height, f.dt, f.time, m, scope, lk, f.dpr);
+      frameRef.current?.(scope);
       tickAcc.current += f.dt;
       if (tickRef.current && (tickAcc.current >= 0.1 || f.dt === 0)) {
         tickRef.current(scope, tickAcc.current);
@@ -125,10 +132,12 @@ export interface LabCanvasProps {
   className?: string;
   /** New objects animate in as the spec grows or changes (for the Creator). See LabScene. */
   animateNewObjects?: boolean;
+  /** Show the lab on the kit's board too (lights, speaker, small screen), from its `board` section or the default. */
+  board?: boolean;
 }
 
 /** The live lab: canvas, readout chips, the input bar and on-screen controls. */
-export function LabCanvas({ spec, running = true, bare, overlay, className, animateNewObjects }: LabCanvasProps) {
+export function LabCanvas({ spec, running = true, bare, overlay, className, animateNewObjects, board }: LabCanvasProps) {
   const t = useT(creatorMessages);
   const model = useMemo(() => buildModel(spec), [spec]);
   const s = model.spec;
@@ -178,6 +187,7 @@ export function LabCanvas({ spec, running = true, bare, overlay, className, anim
   });
 
   const getInput = () => inputValue(s, propRef.current.read().normalized);
+  const boardFrame = useRef<((scope: Record<string, number>) => void) | undefined>(undefined);
   const touch = prop.source === 'touch';
 
   return (
@@ -189,6 +199,7 @@ export function LabCanvas({ spec, running = true, bare, overlay, className, anim
           controls={controls}
           running={running}
           onTick={onTick}
+          onFrame={board ? (scope) => boardFrame.current?.(scope) : undefined}
           resetKey={s.id}
           animateNewObjects={animateNewObjects}
         />
@@ -206,6 +217,7 @@ export function LabCanvas({ spec, running = true, bare, overlay, className, anim
           </ul>
         )}
         {overlay && <div className="lc-overlay">{overlay}</div>}
+        {board && <BoardDriver model={model} running={running} frame={boardFrame} />}
         {touch && !touched && !bare && (
           <p className="lc-hint" aria-hidden="true">
             {t('lab.drag')}
@@ -260,4 +272,25 @@ export function LabCanvas({ spec, running = true, bare, overlay, className, anim
       )}
     </div>
   );
+}
+
+/**
+ * Sends the lab to the board each frame while it runs, and turns the board off when it stops or closes. A component
+ * of its own so only a page that asks for the board opens the kit link for it.
+ */
+function BoardDriver({ model, running, frame }: { model: LabModel; running: boolean; frame: React.MutableRefObject<((scope: Record<string, number>) => void) | undefined> }) {
+  const { show, off } = useBoard();
+  useEffect(() => {
+    if (!running) {
+      off();
+      return;
+    }
+    const feedback = labBoardFeedback(model);
+    frame.current = (scope) => show(feedback(scope));
+    return () => {
+      frame.current = undefined;
+      off();
+    };
+  }, [model, running, frame, show, off]);
+  return null;
 }

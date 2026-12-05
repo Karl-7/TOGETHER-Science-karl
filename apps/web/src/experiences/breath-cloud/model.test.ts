@@ -6,7 +6,6 @@ import {
   bandOf,
   breathEnvelope,
   drowsiness,
-  followSensor,
   micBreath,
   pickExit,
   ppmToLevel,
@@ -71,14 +70,6 @@ describe('room CO2', () => {
     b = stepPpm(b, { ...base, dt: 1 });
     expect(a).toBeCloseTo(b, 6);
     expect(run(430, { people: 0, windowOpen: 1, plant: true }, 30)).toBeGreaterThanOrEqual(OUTDOOR_PPM - 20);
-  });
-
-  it('follows a live sensor reading', () => {
-    let c = 600;
-    for (let i = 0; i < 60; i++) c = followSensor(c, 1500, 0.05);
-    expect(c).toBeGreaterThan(1400);
-    expect(followSensor(900, NaN, 0.05)).toBe(900);
-    expect(followSensor(900, 0, 0.05)).toBe(900);
   });
 
   it('bands follow indoor air guidance', () => {

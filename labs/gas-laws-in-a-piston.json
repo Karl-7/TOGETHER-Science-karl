@@ -208,5 +208,15 @@
     {
       "text": "The absolute pressure in a sealed tyre rises by about 1% for every 3 °C it warms up, which is why tyre pressures should be checked cold."
     }
-  ]
+  ],
+  "board": {
+    "lights": {
+      "level": "T / (120 + 273.15)",
+      "color": "orange"
+    },
+    "screen": {
+      "title": "Gas in a piston",
+      "readout": 0
+    }
+  }
 }

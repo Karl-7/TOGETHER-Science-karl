@@ -267,3 +267,56 @@ describe('optional presentation fields', () => {
     expect(partial?.scene.objects[0]).toMatchObject({ id: 'p', material: 'glass' });
   });
 });
+
+describe('board section', () => {
+  const base = () => JSON.parse(JSON.stringify(EXAMPLE_LABS[0])) as Record<string, unknown>;
+  const check = (board: unknown) => validateLabSpec({ ...base(), board });
+
+  it('is optional: a lab without one has no board key', () => {
+    const r = validateLabSpec(base());
+    expect(r.ok && r.spec.board).toBe(undefined);
+  });
+
+  it('keeps a valid section', () => {
+    const r = check({ lights: { level: 'input / 100', color: 'red' }, tone: '200 + 4 * input', beepWhen: 'input > 50', screen: { title: 'Swing', readout: 1 } });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.spec.board).toEqual({ lights: { level: 'input / 100', color: 'red' }, tone: '200 + 4 * input', beepWhen: 'input > 50', screen: { title: 'Swing', readout: 1 } });
+  });
+
+  it('keeps a vessel, fixing its colour and shortening its label', () => {
+    const r = check({ vessel: { level: 'input / 100', color: 'nope', label: 'y'.repeat(40) }, extra: 1 });
+    expect(r.ok && r.spec.board).toEqual({ vessel: { level: 'input / 100', color: 'water', label: 'y'.repeat(26) } });
+    expect(check({ vessel: { color: 'red' } }).ok && (check({ vessel: { color: 'red' } }) as { spec: { board?: unknown } }).spec.board).toBe(undefined);
+    const bad = check({ vessel: { level: 'input +' } });
+    expect(!bad.ok && bad.errors.some((e) => e.startsWith('board.vessel.level'))).toBe(true);
+  });
+
+  it('reports an expression that does not parse, with its path', () => {
+    const r = check({ tone: 'input +', beepWhen: 'nosuchname > 1' });
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.errors.some((e) => e.startsWith('board.tone'))).toBe(true);
+      expect(r.errors.some((e) => e.startsWith('board.beepWhen'))).toBe(true);
+    }
+  });
+
+  it('drops wrong shapes and unknown keys quietly, and fixes colours, titles and the readout index', () => {
+    const lab = base();
+    const readouts = (lab.readouts as unknown[]).length;
+    const r = check({ lights: { color: 'red' }, screen: { title: 'x'.repeat(50), readout: 99 }, motor: 1, buzz: 'input' });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.spec.board).toEqual({ screen: { title: 'x'.repeat(20), readout: readouts - 1 } });
+    const c = check({ lights: { level: '0.5', color: 'not-a-colour' }, screen: { readout: -3 } });
+    expect(c.ok && c.spec.board).toEqual({ lights: { level: '0.5', color: 'gray' }, screen: { readout: 0 } });
+    for (const junk of [null, 3, 'lights', [], {}, { lights: 'red', screen: 'big' }]) {
+      const j = check(junk);
+      expect(j.ok && j.spec.board).toBe(undefined);
+    }
+  });
+
+  it('a lenient parse drops a broken board section instead of failing', () => {
+    const s = sanitizePartialLabSpec({ ...base(), board: { tone: 'input +' } });
+    expect(s?.board).toBe(undefined);
+  });
+});

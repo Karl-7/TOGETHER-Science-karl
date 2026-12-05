@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   CAVE,
+  CALL_BEEP,
+  ECHO_PITCH,
+  batLights,
+  batScreen,
+  echoBeep,
   MOTH_FAR,
   MOTH_NEAR,
   PING_EVERY,
@@ -73,5 +78,33 @@ describe('echoes', () => {
     expect(pathTo(wall)).toBe(WALL_X);
     const rock = CAVE[0]!;
     expect(pathTo(rock)).toBeLessThan(Math.hypot(rock.x, rock.y));
+  });
+});
+
+describe('board feedback', () => {
+  it('echo beeps: the moth rings higher than rock and wall, stronger echoes last longer', () => {
+    expect(ECHO_PITCH.moth).toBeGreaterThan(ECHO_PITCH.rock);
+    expect(ECHO_PITCH.rock).toBeGreaterThan(ECHO_PITCH.wall);
+    expect(echoBeep('moth', 1).ms).toBeGreaterThan(echoBeep('moth', 0.1).ms);
+    expect(CALL_BEEP.f).toBeGreaterThan(ECHO_PITCH.moth);
+  });
+
+  it('the light ruler grows with distance and flashes on the echo and the call', () => {
+    const lit = (l: number[][]) => l.filter((c) => c.some((v) => v > 0)).length;
+    expect(lit(batLights(0, 0, 0))).toBe(1);
+    expect(lit(batLights(1, 0, 0))).toBe(9);
+    expect(lit(batLights(0.5, 0, 0))).toBeLessThan(lit(batLights(0.9, 0, 0)));
+    const flash = batLights(0, 0, 1);
+    expect(flash.every((c) => c[0] === 255)).toBe(true);
+    expect(batLights(0, 1, 0)[4]![2]).toBeGreaterThan(batLights(0, 0, 0)[4]![2]!);
+  });
+
+  it('the screen shows distance and the real echo delay', () => {
+    const s = batScreen(1, echoDelayMs(1), 0.3);
+    expect(s.big).toBe('1.00 m');
+    expect(s.note).toBe('echo 5.8 ms');
+    expect(s.title.length).toBeLessThanOrEqual(20);
+    expect(s.big.length).toBeLessThanOrEqual(10);
+    expect(s.note.length).toBeLessThanOrEqual(20);
   });
 });

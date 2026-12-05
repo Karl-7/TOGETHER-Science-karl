@@ -193,7 +193,7 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
   return (
     <main className="lv">
       <div className="lv-stage" data-building={conv.busy || undefined}>
-        <LabCanvas spec={spec} className="lv-lab" />
+        <LabCanvas spec={spec} className="lv-lab" board />
         <header className="lv-bar">
           <div className="lv-group lv-group--start">
             <Link to="/community" className="lv-btn" aria-label={t('player.back')}>

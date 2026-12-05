@@ -414,5 +414,17 @@
     {
       "text": "Mercury's orbit, with eccentricity 0.21, is the most stretched of the eight planets."
     }
-  ]
+  ],
+  "board": {
+    "lights": {
+      "level": "speed / (29.78 * sqrt(M * (1 + e) / (a * (1 - e))))",
+      "color": "amber"
+    },
+    "tone": "speed * 20",
+    "beepWhen": "cos(E5) > 0.99",
+    "screen": {
+      "title": "Kepler orbit",
+      "readout": 1
+    }
+  }
 }

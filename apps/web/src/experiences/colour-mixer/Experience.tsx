@@ -3,15 +3,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ExperienceProps } from '../registry';
 import { useCanvas2D, type CanvasFrame } from '../../sims/kit/useCanvas2D';
-import { useInput, useLedColour } from '../_sound/inputs';
+import { useInput } from '../_sound/inputs';
+import { useBoard } from '../_handson/board/useBoard';
 import {
   CHANNELS,
+  CHANNEL_BEEP_HZ,
   applyKnob,
   colourName,
   dialAngle,
   dominantWavelength,
   levelFromPointer,
+  mixLights,
+  mixScreen,
   nextChannel,
+  pickerLights,
   selectChannel,
   stageGeom,
   toBytes,
@@ -378,7 +383,8 @@ let sceneCache: Scene | null = null;
 export default function Experience({ running }: ExperienceProps) {
   const knob = useInput('knob');
   const button = useInput('button');
-  const setLed = useLedColour();
+  const board = useBoard();
+  const pendingBeep = useRef<{ f: number; ms: number } | null>(null);
 
   const [levels, setLevels] = useState<Rgb>([0.85, 0.65, 0.4]);
   const [sel, setSel] = useState(0);
@@ -418,23 +424,19 @@ export default function Experience({ running }: ExperienceProps) {
     lastBtn.current = down;
   }, [button.normalized]);
 
-  // mirror the mixed colour on the kit LED (throttled), switch it off when leaving
-  const lastSent = useRef(0);
-  const ledTimer = useRef<ReturnType<typeof setTimeout>>();
+  // the board shows the mix on all nine lights, the picked lamp on the knob ring, and beeps the lamp's pitch when picked
+  const boardRef = useRef(board);
+  boardRef.current = board;
+  const selRef = useRef(sel);
+  const mounted = useRef(false);
   useEffect(() => {
-    if (!running) return;
-    const send = () => {
-      lastSent.current = performance.now();
-      const [r, g, b] = toBytes(levels);
-      setLed(r, g, b);
-    };
-    const wait = 90 - (performance.now() - lastSent.current);
-    clearTimeout(ledTimer.current);
-    if (wait <= 0) send();
-    else ledTimer.current = setTimeout(send, wait);
-    return () => clearTimeout(ledTimer.current);
-  }, [levels, running, setLed]);
-  useEffect(() => () => setLed(0, 0, 0), [setLed]);
+    if (mounted.current && sel !== selRef.current) pendingBeep.current = { f: CHANNEL_BEEP_HZ[sel]!, ms: 90 };
+    mounted.current = true;
+    selRef.current = sel;
+  }, [sel]);
+  useEffect(() => {
+    if (!running) board.off();
+  }, [running, board]);
 
   const setLevel = (i: number, v: number) =>
     setLevels((l) => {
@@ -446,6 +448,17 @@ export default function Experience({ running }: ExperienceProps) {
   const draw = (f: CanvasFrame) => {
     const { ctx, width: w, height: h, time, dt } = f;
     const lv = levelsRef.current;
+    if (running) {
+      const p = pickerLights(lv, selRef.current);
+      boardRef.current.show({
+        lights: mixLights(lv),
+        ring: p.ring,
+        buttons: [p.next, null],
+        beep: pendingBeep.current ?? undefined,
+        screen: mixScreen(lv, selRef.current),
+      });
+      pendingBeep.current = null;
+    }
     // lamps ease to their level like real dimmers
     const sh = shown.current;
     const k = dt > 0 && !f.reduced ? 1 - Math.exp(-dt * 14) : 1;
