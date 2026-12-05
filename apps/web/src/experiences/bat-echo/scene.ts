@@ -1,39 +1,80 @@
-// Drawing for the bat cave. All screen pixels. The sonar axis runs along the long side of the stage.
+// Drawing for the sonar stage. World units are metres (see model.ts); `Layout` maps them to the screen. In portrait
+// the cave turns so the bat calls downward. The echo trace at the bottom is drawn in screen pixels.
+import { CAVE, CAVE_HALF, TRACE_MS, WALL_X, type Echo, type Reflector } from './model';
+
 type Ctx = CanvasRenderingContext2D;
 
-export interface Geo {
+export interface Layout {
   portrait: boolean;
-  /** The bat's mouth. */
-  ox: number;
-  oy: number;
-  /** Unit vector along the sonar axis. */
-  dx: number;
-  dy: number;
-  /** Axis length in px. */
-  len: number;
-  /** Bat body radius in px. */
-  u: number;
   w: number;
   h: number;
+  /** Screen position of the world origin (the bat's mouth). */
+  ox: number;
+  oy: number;
+  /** Pixels per metre. */
+  s: number;
+  /** World rotation on screen (0 landscape, pi/2 portrait). */
+  rot: number;
+  /** Echo trace box in screen pixels. */
+  trace: { x: number; y: number; w: number; h: number };
 }
 
-export function makeGeo(w: number, h: number): Geo {
+/** World extent shown: from behind the bat to just past the back wall. */
+const X0 = -0.75;
+const X1 = WALL_X + 0.35;
+const Y_HALF = CAVE_HALF + 0.12;
+
+export function makeLayout(w: number, h: number, withTrace = true): Layout {
   const portrait = h > w * 1.05;
-  const u = portrait ? Math.min(60, w * 0.12) : Math.min(72, h * 0.08);
+  const pad = withTrace ? 14 : 0;
   if (portrait) {
-    const oy = h * 0.16;
-    return { portrait, ox: w / 2, oy, dx: 0, dy: 1, len: h * 0.8 - u * 0.3, u, w, h };
+    const top = withTrace ? 104 : 8;
+    const th = withTrace ? Math.max(118, Math.min(170, h * 0.2)) : 0;
+    const along = h - top - th - pad * 2;
+    const s = Math.min(along / (X1 - X0), w / (2 * Y_HALF));
+    return {
+      portrait,
+      w,
+      h,
+      ox: w / 2,
+      oy: top - X0 * s,
+      s,
+      rot: Math.PI / 2,
+      trace: { x: pad, y: h - th - pad, w: w - pad * 2, h: th },
+    };
   }
-  const ox = Math.max(w * 0.12, u * 3.7);
-  return { portrait, ox, oy: h * 0.5, dx: 1, dy: 0, len: w * 0.96 - ox, u, w, h };
+  const th = withTrace ? Math.max(112, Math.min(176, h * 0.22)) : 0;
+  const across = h - th - pad * 2;
+  const s = Math.min(w / (X1 - X0), across / (2 * Y_HALF));
+  const left = (w - (X1 - X0) * s) / 2;
+  return {
+    portrait,
+    w,
+    h,
+    ox: left - X0 * s,
+    oy: across / 2,
+    s,
+    rot: 0,
+    trace: { x: pad + 8, y: h - th - pad, w: w - pad * 2 - 16, h: th },
+  };
 }
 
-export const at = (g: Geo, pos: number, side = 0): [number, number] => {
-  // `side` pushes sideways off the axis (screen up in landscape, screen right in portrait).
-  const px = g.portrait ? 1 : 0;
-  const py = g.portrait ? 0 : -1;
-  return [g.ox + g.dx * g.len * pos + px * side, g.oy + g.dy * g.len * pos + py * side];
-};
+/** World to screen. */
+export function toScreen(L: Layout, x: number, y: number): [number, number] {
+  return L.portrait ? [L.ox - y * L.s, L.oy + x * L.s] : [L.ox + x * L.s, L.oy + y * L.s];
+}
+
+/** Screen to world x (distance along the beam). */
+export function worldXAt(L: Layout, sx: number, sy: number): number {
+  return L.portrait ? (sy - L.oy) / L.s : (sx - L.ox) / L.s;
+}
+
+/** Apply the world transform (call inside save/restore). */
+export function enterWorld(ctx: Ctx, L: Layout) {
+  ctx.translate(L.ox, L.oy);
+  ctx.rotate(L.rot);
+  ctx.scale(L.s, L.s);
+}
 
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -43,418 +84,409 @@ function rng(seed: number) {
   };
 }
 
-// ---- cave -----------------------------------------------------------------------------------------------------
+// ---- cave (cached) ----------------------------------------------------------------------------------------------
 
-function spikes(ctx: Ctx, edge: 'top' | 'bottom' | 'left' | 'right', w: number, h: number, maxDepth: number, seed: number, fill: string, from = 0, to = 1) {
+/** Rugged rock edge between x0 and x1 at depth `y` (sign picks ceiling or floor). */
+function rockEdge(ctx: Ctx, x0: number, x1: number, y: number, sign: number, seed: number) {
   const r = rng(seed);
-  const run = edge === 'top' || edge === 'bottom' ? w : h;
-  const p = (t: number, d: number): [number, number] =>
-    edge === 'top' ? [t, d] : edge === 'bottom' ? [t, h - d] : edge === 'left' ? [d, t] : [w - d, t];
   ctx.beginPath();
-  let t = run * from;
-  ctx.moveTo(...p(t, -20));
-  while (t < run * to) {
-    const step = 36 + r() * 90;
-    const depth = maxDepth * (0.12 + Math.pow(r(), 1.6) * 0.88);
-    const mid = p(t + step / 2, depth);
-    const a = p(t + step * 0.2, depth * 0.35);
-    const b = p(t + step * 0.8, depth * 0.35);
-    const end = p(t + step, 0);
-    ctx.lineTo(...p(t, 0));
-    ctx.quadraticCurveTo(a[0], a[1], mid[0], mid[1]);
-    ctx.quadraticCurveTo(b[0], b[1], end[0], end[1]);
-    t += step;
+  ctx.moveTo(x0, sign * (Y_HALF + 2));
+  ctx.lineTo(x0, y);
+  let x = x0;
+  while (x < x1) {
+    const step = 0.12 + r() * 0.3;
+    const d = (r() - 0.35) * 0.12;
+    ctx.quadraticCurveTo(x + step / 2, y - sign * d * 1.6, x + step, y - sign * d * 0.4);
+    x += step;
   }
-  ctx.lineTo(...p(t, -20));
+  ctx.lineTo(x1, sign * (Y_HALF + 2));
   ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
 }
 
-function crystal(ctx: Ctx, x: number, y: number, s: number, hue: number) {
-  const g = ctx.createRadialGradient(x, y - s, 0, x, y - s, s * 4);
-  g.addColorStop(0, `hsla(${hue},90%,65%,0.35)`);
-  g.addColorStop(1, `hsla(${hue},90%,65%,0)`);
-  ctx.fillStyle = g;
-  ctx.fillRect(x - s * 4, y - s * 5, s * 8, s * 8);
-  for (const [dx, hh, ww] of [[-0.5, 1.6, 0.42], [0, 2.4, 0.5], [0.55, 1.3, 0.38]] as const) {
-    ctx.beginPath();
-    ctx.moveTo(x + dx * s - ww * s, y);
-    ctx.lineTo(x + dx * s - ww * s * 0.55, y - hh * s * 0.8);
-    ctx.lineTo(x + dx * s, y - hh * s);
-    ctx.lineTo(x + dx * s + ww * s * 0.55, y - hh * s * 0.8);
-    ctx.lineTo(x + dx * s + ww * s, y);
-    ctx.closePath();
-    const f = ctx.createLinearGradient(0, y - hh * s, 0, y);
-    f.addColorStop(0, `hsla(${hue},85%,78%,0.95)`);
-    f.addColorStop(1, `hsla(${hue},70%,40%,0.9)`);
-    ctx.fillStyle = f;
-    ctx.fill();
-  }
+function rockFill(ctx: Ctx, y0: number, y1: number, light: string, dark: string) {
+  const g = ctx.createLinearGradient(0, y0, 0, y1);
+  g.addColorStop(0, light);
+  g.addColorStop(1, dark);
+  return g;
 }
 
-/** The whole static cave painted once into an offscreen canvas. */
-export function paintCave(w: number, h: number, g: Geo, dpr: number): HTMLCanvasElement {
+/** Paint the whole cave once: air, ceiling, floor, back wall, grain and vignette. */
+export function paintCave(L: Layout, dpr: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(w * dpr));
-  c.height = Math.max(1, Math.round(h * dpr));
-  const ctx = c.getContext('2d')!;
+  c.width = Math.max(1, Math.round(L.w * dpr));
+  c.height = Math.max(1, Math.round(L.h * dpr));
+  const ctx = c.getContext('2d');
+  if (!ctx) return c;
   ctx.scale(dpr, dpr);
-  const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, '#171034');
-  bg.addColorStop(0.5, '#1f1747');
-  bg.addColorStop(1, '#0c0820');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
-  const cx = g.ox + g.dx * g.len * 0.5;
-  const cy = g.oy + g.dy * g.len * 0.5;
-  const pool = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.6);
-  pool.addColorStop(0, 'rgba(96,72,190,0.38)');
-  pool.addColorStop(1, 'rgba(96,72,190,0)');
-  ctx.fillStyle = pool;
+  const { w, h } = L;
+  const air = ctx.createRadialGradient(w * 0.35, h * 0.4, 0, w * 0.4, h * 0.45, Math.hypot(w, h) * 0.7);
+  air.addColorStop(0, '#223042');
+  air.addColorStop(0.55, '#16202e');
+  air.addColorStop(1, '#0a0e15');
+  ctx.fillStyle = air;
   ctx.fillRect(0, 0, w, h);
 
-  const deep = Math.min(w, h);
-  if (g.portrait) {
-    spikes(ctx, 'left', w, h, deep * 0.28, 11, '#251b52', 0.12, 1);
-    spikes(ctx, 'right', w, h, deep * 0.28, 12, '#251b52', 0.12, 1);
-    spikes(ctx, 'bottom', w, h, deep * 0.3, 13, '#241a50');
-    spikes(ctx, 'left', w, h, deep * 0.17, 21, '#120d2c', 0.12, 1);
-    spikes(ctx, 'right', w, h, deep * 0.17, 22, '#120d2c', 0.12, 1);
-    spikes(ctx, 'bottom', w, h, deep * 0.2, 23, '#0e0a24');
-  } else {
-    spikes(ctx, 'top', w, h, deep * 0.3, 1, '#251b52', 0.2, 1);
-    spikes(ctx, 'bottom', w, h, deep * 0.26, 2, '#241a50', 0.2, 1);
-    spikes(ctx, 'top', w, h, deep * 0.19, 3, '#120d2c', 0.2, 1);
-    spikes(ctx, 'bottom', w, h, deep * 0.17, 4, '#0e0a24', 0.2, 1);
-    spikes(ctx, 'left', w, h, deep * 0.1, 5, '#120d2c');
-  }
-  // Glowing crystals near the floor.
-  const r = rng(77);
-  const n = g.portrait ? 4 : 7;
+  ctx.save();
+  enterWorld(ctx, L);
+  const ceil = -CAVE_HALF;
+  const floor = CAVE_HALF;
+  rockEdge(ctx, X0 - 2, X1 + 2, ceil, -1, 11);
+  ctx.fillStyle = rockFill(ctx, ceil - 0.6, ceil, '#06080c', '#1d2532');
+  ctx.fill();
+  rockEdge(ctx, X0 - 2, X1 + 2, floor, 1, 23);
+  ctx.fillStyle = rockFill(ctx, floor, floor + 0.6, '#222b38', '#07090d');
+  ctx.fill();
+  // Back wall: a rough vertical face.
+  const r = rng(5);
+  ctx.beginPath();
+  ctx.moveTo(X1 + 3, -Y_HALF - 2);
+  ctx.lineTo(WALL_X, -Y_HALF - 2);
+  for (let y = -Y_HALF - 0.2; y < Y_HALF + 0.2; y += 0.14 + r() * 0.16) ctx.lineTo(WALL_X + (r() - 0.3) * 0.08, y);
+  ctx.lineTo(WALL_X, Y_HALF + 2);
+  ctx.lineTo(X1 + 3, Y_HALF + 2);
+  ctx.closePath();
+  const wg = ctx.createLinearGradient(WALL_X, 0, WALL_X + 0.5, 0);
+  wg.addColorStop(0, '#273141');
+  wg.addColorStop(1, '#0b0e14');
+  ctx.fillStyle = wg;
+  ctx.fill();
+  ctx.restore();
+
+  // Mineral grain.
+  const rr = rng(99);
+  const n = Math.round((w * h) / 900);
   for (let i = 0; i < n; i++) {
-    const hue = [176, 292, 200, 330][i % 4]!;
-    const s = deep * (0.016 + r() * 0.016);
-    if (g.portrait) crystal(ctx, w * (0.12 + r() * 0.76), h - deep * (0.02 + r() * 0.06), s, hue);
-    else crystal(ctx, w * (0.2 + (i / n) * 0.75 + r() * 0.04), h - deep * (0.02 + r() * 0.05), s, hue);
+    ctx.fillStyle = `rgba(200,215,235,${(0.02 + rr() * 0.04).toFixed(3)})`;
+    ctx.fillRect(rr() * w, rr() * h, 1, 1);
   }
+  const vig = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.hypot(w, h) * 0.62);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,0,0.45)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, w, h);
   return c;
 }
 
-export interface Dust {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  r: number;
-  p: number;
-}
+// ---- reflectors -----------------------------------------------------------------------------------------------
 
-export function makeDust(n: number, w: number, h: number): Dust[] {
-  const r = rng(5);
-  return Array.from({ length: n }, () => ({
-    x: r() * w,
-    y: r() * h,
-    vx: (r() - 0.5) * 6,
-    vy: -2 - r() * 6,
-    r: 0.8 + r() * 1.8,
-    p: r() * 6.28,
-  }));
-}
-
-export function drawDust(ctx: Ctx, dust: Dust[], dt: number, time: number, w: number, h: number) {
-  for (const d of dust) {
-    d.x += d.vx * dt;
-    d.y += d.vy * dt;
-    if (d.y < -4) d.y = h + 4;
-    if (d.x < -4) d.x = w + 4;
-    if (d.x > w + 4) d.x = -4;
-    const a = 0.12 + 0.18 * (0.5 + 0.5 * Math.sin(time * 1.2 + d.p));
-    ctx.fillStyle = `rgba(190,170,255,${a.toFixed(3)})`;
-    ctx.beginPath();
-    ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-// ---- sonar ----------------------------------------------------------------------------------------------------
-
-/** An arc train: a few thin concentric arcs, brightest at the front. */
-export function drawWave(ctx: Ctx, cx: number, cy: number, radius: number, facing: number, spread: number, rgb: string, alpha: number, width: number) {
-  if (radius < 2 || alpha < 0.01) return;
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = `rgba(${rgb},${(alpha * 0.16).toFixed(3)})`;
-  ctx.lineWidth = width * 5;
+/** A tapered limestone spike: from the floor (dir 1) or the ceiling (dir -1), tip at (x, tipY). */
+function spike(ctx: Ctx, x: number, tipY: number, dir: number, width: number, lit: number) {
+  const base = dir * (CAVE_HALF + 0.15);
   ctx.beginPath();
-  ctx.arc(cx, cy, Math.max(1, radius - width * 2.5), facing - spread, facing + spread);
-  ctx.stroke();
+  ctx.moveTo(x - width, base);
+  ctx.bezierCurveTo(x - width * 0.45, base - dir * 0.2, x - width * 0.18, tipY + dir * 0.18, x - 0.015, tipY);
+  ctx.quadraticCurveTo(x, tipY - dir * 0.02, x + 0.015, tipY);
+  ctx.bezierCurveTo(x + width * 0.2, tipY + dir * 0.22, x + width * 0.5, base - dir * 0.18, x + width, base);
+  ctx.closePath();
+  const g = ctx.createLinearGradient(x - width, 0, x + width, 0);
+  g.addColorStop(0, `rgba(${Math.round(70 + 60 * lit)},${Math.round(80 + 70 * lit)},${Math.round(96 + 80 * lit)},1)`);
+  g.addColorStop(0.55, `rgba(${Math.round(38 + 40 * lit)},${Math.round(45 + 46 * lit)},${Math.round(58 + 54 * lit)},1)`);
+  g.addColorStop(1, '#141920');
+  ctx.fillStyle = g;
+  ctx.fill();
+}
+
+/** Stalagmite and stalactite, brightening as sound washes over them (lit 0..1 per reflector id). */
+export function drawRocks(ctx: Ctx, lit: Record<string, number>) {
+  const mite = CAVE[0]!;
+  const tite = CAVE[1]!;
+  spike(ctx, mite.x, mite.y - 0.12, 1, 0.34, lit[mite.id] ?? 0);
+  spike(ctx, tite.x, tite.y + 0.12, -1, 0.3, lit[tite.id] ?? 0);
+}
+
+/** Pale wash on a surface the sound just reached. */
+export function drawHit(ctx: Ctx, r: Reflector, lit: number, warm = false) {
+  if (lit < 0.02) return;
+  const R = r.kind === 'wall' ? 0.9 : r.size * 1.6;
+  const x = r.kind === 'wall' ? WALL_X : r.x;
+  const g = ctx.createRadialGradient(x, r.y, 0, x, r.y, R);
+  const col = warm ? '255,214,160' : '170,215,255';
+  g.addColorStop(0, `rgba(${col},${(0.22 * lit).toFixed(3)})`);
+  g.addColorStop(1, `rgba(${col},0)`);
+  ctx.fillStyle = g;
+  ctx.fillRect(x - R, r.y - R, R * 2, R * 2);
+}
+
+// ---- sound ------------------------------------------------------------------------------------------------------
+
+/**
+ * One call: three close, thin wavefronts (a short chirp) spreading in a cone. Radius in metres; px is one screen
+ * pixel in metres.
+ */
+export function drawCall(ctx: Ctx, cx: number, cy: number, r: number, facing: number, spread: number, alpha: number, px: number, rgb: string) {
+  if (r <= 0 || alpha <= 0.01) return;
+  ctx.lineCap = 'round';
   for (let k = 0; k < 3; k++) {
-    const rr = radius - k * width * 3.2;
-    if (rr < 2) break;
-    const a = alpha * (1 - k * 0.32);
-    ctx.strokeStyle = `rgba(${rgb},${a.toFixed(3)})`;
-    ctx.lineWidth = Math.max(0.8, width * (1 - k * 0.28));
+    const rr = r - k * 7 * px;
+    if (rr <= 0) continue;
+    ctx.strokeStyle = `rgba(${rgb},${(alpha * (1 - k * 0.3)).toFixed(3)})`;
+    ctx.lineWidth = (k === 0 ? 1.6 : 1.1) * px;
     ctx.beginPath();
     ctx.arc(cx, cy, rr, facing - spread, facing + spread);
     ctx.stroke();
   }
 }
 
-// ---- characters -----------------------------------------------------------------------------------------------
+// ---- the bat ----------------------------------------------------------------------------------------------------
 
-export interface BatPose {
-  time: number;
-  /** 0..1 mouth open. */
-  mouth: number;
-  /** 0..1 ears pricked by an echo. */
-  ear: number;
-  /** Pupils look this way (unit vector). */
-  lookX: number;
-  lookY: number;
-}
-
-export function drawBat(ctx: Ctx, x: number, y: number, u: number, p: BatPose) {
-  const bob = Math.sin(p.time * 2.2) * u * 0.06;
+/**
+ * A bat seen from above, flying toward +x, mouth at the origin. `flap` 0..1 is the wingbeat phase (wings fold toward
+ * the body and back). Size in metres is the half wingspan.
+ */
+export function drawBat(ctx: Ctx, size: number, flap: number, px: number, calling: number) {
+  const k = 0.62 + 0.38 * Math.cos(flap * Math.PI * 2);
   ctx.save();
-  ctx.translate(x, y + bob);
+  ctx.translate(-0.13 * size, 0);
+  ctx.scale(size, size);
+  const p = px / size;
 
-  // Soft glow under the bat.
-  const halo = ctx.createRadialGradient(0, 0, u * 0.5, 0, 0, u * 3.6);
-  halo.addColorStop(0, `rgba(150,120,255,${(0.2 + p.mouth * 0.25).toFixed(3)})`);
-  halo.addColorStop(1, 'rgba(150,120,255,0)');
-  ctx.fillStyle = halo;
-  ctx.fillRect(-u * 4, -u * 4, u * 8, u * 8);
-
-  const flap = Math.sin(p.time * 7.5);
-  for (const s of [-1, 1] as const) {
-    const sx = s * u * 0.72;
-    const sy = u * 0.05;
-    const rot = -0.1 + flap * 0.32;
-    const rp = (px: number, py: number): [number, number] => {
-      const cs = Math.cos(rot);
-      const sn = Math.sin(rot);
-      return [sx + s * (px * cs - py * sn), sy + (px * sn + py * cs)];
-    };
-    // Tips, relative to the shoulder, for the right wing (mirrored by s).
-    const t1 = rp(2.6 * u, -1.05 * u);
-    const t2 = rp(2.35 * u, 0.55 * u);
-    const t3 = rp(1.5 * u, 1.55 * u);
-    const body: [number, number] = [s * u * 0.5, u * 0.95];
-    const sh: [number, number] = [sx, sy];
+  for (const sg of [-1, 1]) {
+    const Y = (y: number) => sg * y * k;
+    const sh = [0.1, sg * 0.07] as const;
+    const wrist = [0.22 - 0.06 * (1 - k), Y(0.52)] as const;
+    const t1 = [-0.08, Y(1)] as const;
+    const t2 = [-0.3, Y(0.84)] as const;
+    const t3 = [-0.4, Y(0.52)] as const;
+    const hip = [-0.24, sg * 0.1] as const;
     ctx.beginPath();
-    ctx.moveTo(...sh);
-    ctx.lineTo(...t1);
-    ctx.quadraticCurveTo((t1[0] + t2[0]) / 2 - s * u * 0.55, (t1[1] + t2[1]) / 2 - u * 0.08, ...t2);
-    ctx.quadraticCurveTo((t2[0] + t3[0]) / 2 - s * u * 0.5, (t2[1] + t3[1]) / 2 - u * 0.1, ...t3);
-    ctx.quadraticCurveTo((t3[0] + body[0]) / 2 - s * u * 0.2, (t3[1] + body[1]) / 2 + u * 0.1, ...body);
+    ctx.moveTo(sh[0], sh[1]);
+    ctx.quadraticCurveTo(0.24, Y(0.25), wrist[0], wrist[1]);
+    ctx.quadraticCurveTo(0.1, Y(0.85), t1[0], t1[1]);
+    ctx.quadraticCurveTo(-0.12, Y(0.82), t2[0], t2[1]);
+    ctx.quadraticCurveTo(-0.26, Y(0.62), t3[0], t3[1]);
+    ctx.quadraticCurveTo(-0.26, Y(0.3), hip[0], hip[1]);
     ctx.closePath();
-    const wg = ctx.createLinearGradient(sx, 0, sx + s * u * 2.8, 0);
-    wg.addColorStop(0, '#5b43a6');
-    wg.addColorStop(1, '#3a2a7a');
-    ctx.fillStyle = wg;
+    const mg = ctx.createRadialGradient(0, 0, 0.05, 0, 0, 1);
+    mg.addColorStop(0, 'rgba(78,66,66,0.97)');
+    mg.addColorStop(1, 'rgba(46,40,44,0.93)');
+    ctx.fillStyle = mg;
     ctx.fill();
-    ctx.lineWidth = u * 0.07;
-    ctx.strokeStyle = 'rgba(190,170,255,0.55)';
-    ctx.lineJoin = 'round';
-    ctx.stroke();
-    ctx.lineWidth = u * 0.06;
-    ctx.strokeStyle = 'rgba(210,195,255,0.35)';
+    // Finger bones.
+    ctx.strokeStyle = 'rgba(120,108,110,0.55)';
+    ctx.lineWidth = 1.1 * p;
+    ctx.beginPath();
+    ctx.moveTo(sh[0], sh[1]);
+    ctx.lineTo(wrist[0], wrist[1]);
     for (const t of [t1, t2, t3]) {
-      ctx.beginPath();
-      ctx.moveTo(...sh);
-      ctx.lineTo(...t);
-      ctx.stroke();
+      ctx.moveTo(wrist[0], wrist[1]);
+      ctx.lineTo(t[0], t[1]);
     }
-  }
-
-  // Ears.
-  const prick = 1 + p.ear * 0.4;
-  for (const s of [-1, 1] as const) {
-    ctx.save();
-    ctx.translate(s * u * 0.52, -u * 0.8);
-    ctx.rotate(s * (0.18 + p.ear * 0.18));
-    ctx.scale(prick, prick);
+    ctx.stroke();
+    // Cool rim light along the leading edge.
+    ctx.strokeStyle = 'rgba(170,195,230,0.32)';
+    ctx.lineWidth = 1.2 * p;
     ctx.beginPath();
-    ctx.moveTo(-u * 0.34, 0);
-    ctx.quadraticCurveTo(-u * 0.4, -u * 1.0, s * u * 0.12, -u * 1.55);
-    ctx.quadraticCurveTo(u * 0.42, -u * 0.8, u * 0.34, 0);
-    ctx.closePath();
-    ctx.fillStyle = '#5a40a4';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(-u * 0.18, -u * 0.05);
-    ctx.quadraticCurveTo(-u * 0.2, -u * 0.7, s * u * 0.08, -u * 1.15);
-    ctx.quadraticCurveTo(u * 0.24, -u * 0.6, u * 0.18, -u * 0.05);
-    ctx.closePath();
-    ctx.fillStyle = `rgba(255,${(150 + p.ear * 70) | 0},${(190 + p.ear * 20) | 0},${0.85 + p.ear * 0.15})`;
-    ctx.fill();
-    ctx.restore();
-  }
-
-  // Body.
-  const bg = ctx.createRadialGradient(-u * 0.3, -u * 0.4, u * 0.1, 0, 0, u * 1.2);
-  bg.addColorStop(0, '#a287e6');
-  bg.addColorStop(0.6, '#6d4fba');
-  bg.addColorStop(1, '#43308a');
-  ctx.beginPath();
-  ctx.ellipse(0, 0, u * 1.05, u * 0.98, 0, 0, Math.PI * 2);
-  ctx.fillStyle = bg;
-  ctx.fill();
-  ctx.lineWidth = u * 0.05;
-  ctx.strokeStyle = 'rgba(210,195,255,0.45)';
-  ctx.stroke();
-  // Belly fur.
-  ctx.beginPath();
-  ctx.ellipse(0, u * 0.45, u * 0.62, u * 0.46, 0, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(214,196,255,0.4)';
-  ctx.fill();
-
-  // Eyes.
-  for (const s of [-1, 1] as const) {
-    const ex = s * u * 0.4;
-    const ey = -u * 0.14;
-    ctx.beginPath();
-    ctx.ellipse(ex, ey, u * 0.31, u * 0.36, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#fff';
-    ctx.fill();
-    const px = ex + p.lookX * u * 0.1;
-    const py = ey + p.lookY * u * 0.1;
-    ctx.beginPath();
-    ctx.arc(px, py, u * 0.19, 0, Math.PI * 2);
-    ctx.fillStyle = '#1c1240';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(px - u * 0.06, py - u * 0.07, u * 0.065, 0, Math.PI * 2);
-    ctx.fillStyle = '#fff';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(s * u * 0.62, u * 0.22, u * 0.14, u * 0.09, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,140,190,0.45)';
-    ctx.fill();
-  }
-  // Nose and mouth.
-  ctx.beginPath();
-  ctx.ellipse(0, u * 0.2, u * 0.11, u * 0.08, 0, 0, Math.PI * 2);
-  ctx.fillStyle = '#ff8fb5';
-  ctx.fill();
-  const mo = p.mouth;
-  ctx.beginPath();
-  ctx.ellipse(0, u * 0.5, u * (0.14 + mo * 0.1), u * (0.04 + mo * 0.17), 0, 0, Math.PI * 2);
-  ctx.fillStyle = '#1c1240';
-  ctx.fill();
-  ctx.fillStyle = '#fff';
-  for (const s of [-1, 1] as const) {
-    ctx.beginPath();
-    ctx.moveTo(s * u * 0.1, u * (0.44 + mo * 0.02));
-    ctx.lineTo(s * u * 0.2, u * (0.44 + mo * 0.02));
-    ctx.lineTo(s * u * 0.15, u * (0.6 + mo * 0.03));
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-export interface MothPose {
-  time: number;
-  /** 0..1 visibility. */
-  alpha: number;
-  /** 0..1 golden glow. */
-  glow: number;
-}
-
-export function drawMoth(ctx: Ctx, x: number, y: number, s: number, p: MothPose) {
-  if (p.alpha < 0.01 && p.glow < 0.01) return;
-  ctx.save();
-  ctx.translate(x, y);
-  if (p.glow > 0.01) {
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 4.2);
-    g.addColorStop(0, `rgba(255,214,110,${(0.75 * p.glow).toFixed(3)})`);
-    g.addColorStop(0.4, `rgba(255,190,80,${(0.25 * p.glow).toFixed(3)})`);
-    g.addColorStop(1, 'rgba(255,190,80,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(-s * 4.4, -s * 4.4, s * 8.8, s * 8.8);
-  }
-  ctx.globalAlpha = Math.min(1, p.alpha);
-  const flap = 0.78 + 0.22 * Math.sin(p.time * (6 + p.glow * 5));
-  for (const sd of [-1, 1] as const) {
-    ctx.save();
-    ctx.scale(sd * flap, 1);
-    for (const [ang, w, h, col] of [[-0.55, 1.5, 1.05, '#f0d9a8'], [0.5, 1.15, 0.85, '#e3c58c']] as const) {
-      ctx.save();
-      ctx.rotate(ang * 0.6);
-      ctx.beginPath();
-      ctx.ellipse(s * 0.95, ang * s * 0.45, s * w, s * h * 0.62, ang * 0.5, 0, Math.PI * 2);
-      ctx.fillStyle = col;
-      ctx.fill();
-      ctx.lineWidth = s * 0.07;
-      ctx.strokeStyle = 'rgba(120,80,30,0.55)';
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(s * (0.95 + w * 0.3), ang * s * 0.45, s * 0.2, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(120,80,30,0.45)';
-      ctx.fill();
-      ctx.restore();
-    }
-    ctx.restore();
-  }
-  ctx.beginPath();
-  ctx.ellipse(0, 0, s * 0.3, s * 0.95, 0, 0, Math.PI * 2);
-  ctx.fillStyle = '#b48a52';
-  ctx.fill();
-  ctx.strokeStyle = '#8a6636';
-  ctx.lineWidth = s * 0.08;
-  for (const sd of [-1, 1] as const) {
-    ctx.beginPath();
-    ctx.moveTo(sd * s * 0.1, -s * 0.8);
-    ctx.quadraticCurveTo(sd * s * 0.5, -s * 1.5, sd * s * 0.85, -s * 1.55);
+    ctx.moveTo(sh[0], sh[1]);
+    ctx.quadraticCurveTo(0.24, Y(0.25), wrist[0], wrist[1]);
+    ctx.quadraticCurveTo(0.1, Y(0.85), t1[0], t1[1]);
     ctx.stroke();
   }
+  // Tail membrane.
+  ctx.beginPath();
+  ctx.moveTo(-0.2, -0.09);
+  ctx.quadraticCurveTo(-0.38, -0.06, -0.46, 0);
+  ctx.quadraticCurveTo(-0.38, 0.06, -0.2, 0.09);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(52,45,48,0.95)';
+  ctx.fill();
+  // Body and head: soft fur.
+  const fur = ctx.createRadialGradient(0.02, -0.03, 0.01, 0, 0, 0.3);
+  fur.addColorStop(0, '#6d5a50');
+  fur.addColorStop(1, '#2e2522');
+  ctx.fillStyle = fur;
+  ctx.beginPath();
+  ctx.ellipse(-0.04, 0, 0.22, 0.095, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(0.2, 0, 0.085, 0.075, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Ears.
+  ctx.fillStyle = '#3b302d';
+  for (const sg of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(0.2, sg * 0.03);
+    ctx.quadraticCurveTo(0.27, sg * 0.15, 0.33, sg * 0.13);
+    ctx.quadraticCurveTo(0.27, sg * 0.07, 0.25, sg * 0.02);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Muzzle, glowing faintly while calling.
+  ctx.fillStyle = '#4a3c37';
+  ctx.beginPath();
+  ctx.ellipse(0.29, 0, 0.04, 0.035, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (calling > 0.01) {
+    const g = ctx.createRadialGradient(0.33, 0, 0, 0.33, 0, 0.18);
+    g.addColorStop(0, `rgba(170,215,255,${(0.35 * calling).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(170,215,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0.15, -0.18, 0.36, 0.36);
+  }
   ctx.restore();
 }
 
-/** A rounded boulder that is only seen when sound touches it. */
-export function drawRock(ctx: Ctx, x: number, y: number, r: number, lit: number) {
+// ---- the moth ---------------------------------------------------------------------------------------------------
+
+/** A small moth seen from above, head toward -x (facing the bat). Size in metres is the half wingspan. */
+export function drawMoth(ctx: Ctx, x: number, y: number, size: number, flutter: number, lit: number, px: number) {
+  const k = 0.55 + 0.45 * Math.abs(Math.cos(flutter * Math.PI * 2));
   ctx.save();
   ctx.translate(x, y);
-  const rn = rng(31);
-  const pts: [number, number][] = [];
-  const n = 9;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const rr = r * (0.86 + rn() * 0.28);
-    pts.push([Math.cos(a) * rr, Math.sin(a) * rr * 0.88]);
-  }
-  const path = () => {
+  ctx.scale(size, size);
+  const p = px / size;
+  const b = 0.55 + 0.45 * lit;
+  const wing = (r: number, g: number, bl: number, a = 1) =>
+    `rgba(${Math.round(r * b)},${Math.round(g * b)},${Math.round(bl * b)},${a})`;
+  for (const sg of [-1, 1]) {
+    // Forewing.
     ctx.beginPath();
-    const mid = (i: number): [number, number] => {
-      const a = pts[i % n]!;
-      const b = pts[(i + 1) % n]!;
-      return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    };
-    const m0 = mid(n - 1);
-    ctx.moveTo(m0[0], m0[1]);
-    for (let i = 0; i < n; i++) {
-      const m = mid(i);
-      ctx.quadraticCurveTo(pts[i]![0], pts[i]![1], m[0], m[1]);
-    }
+    ctx.moveTo(-0.05, sg * 0.05);
+    ctx.quadraticCurveTo(-0.35, sg * 0.75 * k, 0.1, sg * 1.0 * k);
+    ctx.quadraticCurveTo(0.42, sg * 0.82 * k, 0.28, sg * 0.42 * k);
+    ctx.quadraticCurveTo(0.2, sg * 0.15, 0.05, sg * 0.05);
     ctx.closePath();
-  };
-  if (lit > 0.02) {
-    const g = ctx.createRadialGradient(0, 0, r * 0.6, 0, 0, r * 2.4);
-    g.addColorStop(0, `rgba(120,230,255,${(0.28 * lit).toFixed(3)})`);
-    g.addColorStop(1, 'rgba(120,230,255,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(-r * 2.5, -r * 2.5, r * 5, r * 5);
+    const fg = ctx.createLinearGradient(0, 0, 0.1, sg * k);
+    fg.addColorStop(0, wing(150, 128, 100));
+    fg.addColorStop(1, wing(196, 176, 144));
+    ctx.fillStyle = fg;
+    ctx.fill();
+    ctx.strokeStyle = wing(90, 74, 58, 0.6);
+    ctx.lineWidth = 0.8 * p;
+    ctx.stroke();
+    // Hindwing.
+    ctx.beginPath();
+    ctx.moveTo(0.1, sg * 0.05);
+    ctx.quadraticCurveTo(0.5, sg * 0.25 * k, 0.48, sg * 0.55 * k);
+    ctx.quadraticCurveTo(0.3, sg * 0.62 * k, 0.15, sg * 0.3 * k);
+    ctx.closePath();
+    ctx.fillStyle = wing(176, 156, 126);
+    ctx.fill();
   }
-  path();
-  const f = ctx.createRadialGradient(-r * 0.3, -r * 0.4, r * 0.1, 0, 0, r * 1.1);
-  const a = 0.1 + 0.9 * lit;
-  f.addColorStop(0, `rgba(${(120 + 100 * lit) | 0},${(120 + 130 * lit) | 0},${(170 + 80 * lit) | 0},${a.toFixed(3)})`);
-  f.addColorStop(1, `rgba(${(30 + 20 * lit) | 0},${(28 + 40 * lit) | 0},${(70 + 60 * lit) | 0},${a.toFixed(3)})`);
-  ctx.fillStyle = f;
+  ctx.fillStyle = wing(92, 76, 60);
+  ctx.beginPath();
+  ctx.ellipse(0.12, 0, 0.3, 0.07, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = `rgba(160,235,255,${(0.12 + 0.75 * lit).toFixed(3)})`;
+  ctx.strokeStyle = wing(120, 100, 80, 0.8);
+  ctx.lineWidth = 0.9 * p;
+  ctx.beginPath();
+  ctx.moveTo(-0.16, -0.02);
+  ctx.quadraticCurveTo(-0.32, -0.12, -0.4, -0.26);
+  ctx.moveTo(-0.16, 0.02);
+  ctx.quadraticCurveTo(-0.32, 0.12, -0.4, 0.26);
   ctx.stroke();
+  ctx.restore();
+}
+
+// ---- echo trace -------------------------------------------------------------------------------------------------
+
+export interface TraceMark {
+  echo: Echo;
+  label: string;
+  highlight: boolean;
+}
+
+/**
+ * Oscilloscope-style echo trace: received amplitude against time since the call, 0..TRACE_MS. The trace is drawn up
+ * to `sweepMs` (the sweep follows the slowed sound); echoes already received show as pulses, labelled.
+ */
+export function drawTrace(ctx: Ctx, box: Layout['trace'], marks: TraceMark[], sweepMs: number, noise: Float32Array, fade: number) {
+  const { x, y, w, h } = box;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 12);
+  ctx.fillStyle = 'rgba(8,11,17,0.78)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  const padL = 14;
+  const padR = 14;
+  const padT = 26;
+  const padB = 24;
+  const gx = x + padL;
+  const gw = w - padL - padR;
+  const gy = y + padT;
+  const gh = h - padT - padB;
+  const base = gy + gh;
+  const mx = (ms: number) => gx + (ms / TRACE_MS) * gw;
+
+  // Grid and time axis.
+  ctx.font = '500 11px system-ui, "Segoe UI", sans-serif';
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'center';
+  ctx.strokeStyle = 'rgba(160,190,220,0.1)';
+  ctx.beginPath();
+  for (let ms = 0; ms <= TRACE_MS; ms += 5) {
+    const X = Math.round(mx(ms)) + 0.5;
+    ctx.moveTo(X, gy);
+    ctx.lineTo(X, base);
+  }
+  ctx.moveTo(gx, Math.round(base) + 0.5);
+  ctx.lineTo(gx + gw, Math.round(base) + 0.5);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(200,214,232,0.55)';
+  const step = gw < 300 ? 10 : 5;
+  for (let ms = 0; ms <= TRACE_MS; ms += step) ctx.fillText(`${ms}`, mx(ms), base + 6);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(200,214,232,0.7)';
+  ctx.font = '600 11px system-ui, "Segoe UI", sans-serif';
+  ctx.fillText('ECHOES  ·  ms after the call', gx, y + 9);
+
+  // Signal.
+  const n = noise.length;
+  const shown = Math.min(TRACE_MS, sweepMs);
+  const pulse = (ms: number) => {
+    let v = 0;
+    for (const m of marks) {
+      const dt = (ms - m.echo.delayMs) / 0.35;
+      if (dt > -4 && dt < 6) v += m.echo.strength * Math.exp(-dt * dt) * Math.cos(dt * 4.2);
+    }
+    return v;
+  };
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const ms = (i / (n - 1)) * TRACE_MS;
+    if (ms > shown) break;
+    const v = pulse(ms) + noise[i]! * 0.03;
+    const Y = base - gh * 0.5 - v * gh * 0.46;
+    if (i === 0) ctx.moveTo(mx(ms), Y);
+    else ctx.lineTo(mx(ms), Y);
+  }
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = `rgba(120,220,200,${(0.18 * fade).toFixed(3)})`;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.strokeStyle = `rgba(150,240,220,${(0.95 * fade).toFixed(3)})`;
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  // Sweep cursor.
+  if (sweepMs < TRACE_MS) {
+    const X = mx(sweepMs);
+    const cg = ctx.createLinearGradient(X - 24, 0, X, 0);
+    cg.addColorStop(0, 'rgba(150,240,220,0)');
+    cg.addColorStop(1, 'rgba(150,240,220,0.18)');
+    ctx.fillStyle = cg;
+    ctx.fillRect(X - 24, gy, 24, gh);
+  }
+
+  // Labels over received echoes.
+  ctx.font = '600 11px system-ui, "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  let lastX = -1e9;
+  for (const m of marks) {
+    if (m.echo.delayMs > shown) continue;
+    const X = mx(m.echo.delayMs);
+    if (!m.highlight && Math.abs(X - lastX) < 44) continue;
+    const top = base - gh * 0.5 - m.echo.strength * gh * 0.46 - 4;
+    ctx.fillStyle = m.highlight ? `rgba(255,206,140,${fade.toFixed(3)})` : `rgba(200,214,232,${(0.7 * fade).toFixed(3)})`;
+    ctx.fillText(m.label, Math.min(gx + gw - 20, Math.max(gx + 20, X)), Math.max(gy + 2, top));
+    if (m.highlight) {
+      ctx.fillRect(Math.round(X) - 0.5, base - 4, 1, 8);
+    }
+    lastX = X;
+  }
   ctx.restore();
 }

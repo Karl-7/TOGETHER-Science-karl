@@ -1,31 +1,31 @@
-// Looping mini version for cards: a bat pings, a rock slides in and out, its echo returns sooner as it nears.
+// Looping mini version for cards: the bat calls, the moth drifts nearer and farther, its echo returns sooner as it nears.
 import { useCanvas2D, type CanvasFrame } from '../../sims/kit/useCanvas2D';
-import { PING_EVERY, frontRadius } from './model';
-import { at, drawBat, drawRock, drawWave, makeGeo, paintCave, type Geo } from './scene';
+import { PING_EVERY, VIEW_SPEED, frontRadius, mothAt, pathTo } from './model';
+import { drawBat, drawCall, drawMoth, drawRocks, enterWorld, makeLayout, paintCave } from './scene';
 
 let cached: { key: string; cave: HTMLCanvasElement } | null = null;
 
 export default function Card({ playing }: { playing: boolean }) {
   const { ref } = useCanvas2D(
     ({ ctx, width: w, height: h, time, dpr, reduced }: CanvasFrame) => {
-      const g: Geo = makeGeo(w, h);
+      const L = makeLayout(w, h, false);
       const key = `${w}x${h}@${dpr}`;
-      if (!cached || cached.key !== key) cached = { key, cave: paintCave(w, h, g, dpr) };
+      if (!cached || cached.key !== key) cached = { key, cave: paintCave(L, dpr) };
       ctx.drawImage(cached.cave, 0, 0, w, h);
       const t = reduced ? 1.2 : time;
-      const pos = 0.5 + 0.3 * Math.sin(t * 0.55);
+      const px = 1 / L.s;
+      const moth = mothAt(2.5 + 1.4 * Math.sin(t * 0.45), t, reduced);
       const age = t % PING_EVERY;
-      const R = frontRadius(age) * g.len;
-      drawWave(ctx, g.ox + g.u, g.oy, R, 0, 0.95, '140,225,255', 0.75 * Math.max(0, 1 - frontRadius(age) / 1.5), 2.6);
-      if (frontRadius(age) > pos) {
-        const re = frontRadius(age - pos / 0.6) * g.len;
-        const [x, y] = at(g, pos);
-        if (re > 0 && re < (pos * g.len)) drawWave(ctx, x, y, re, Math.PI, 1, '140,225,255', 0.8, 2.4);
-      }
-      const [rx, ry] = at(g, pos);
-      const lit = Math.max(0, 1 - ((age - pos / 0.6) % PING_EVERY) * 1.2);
-      drawRock(ctx, rx, ry, g.u * 0.9, frontRadius(age) > pos ? Math.min(1, lit) : 0.1);
-      drawBat(ctx, g.ox, g.oy, g.u, { time: t, mouth: Math.max(0, 1 - age * 3), ear: 0, lookX: 1, lookY: 0 });
+      ctx.save();
+      enterWorld(ctx, L);
+      drawRocks(ctx, {});
+      drawMoth(ctx, moth.x, moth.y, 0.24, t * 7, 0.6, px);
+      const R = frontRadius(age);
+      drawCall(ctx, 0.12, 0, R, 0, 0.95, 0.8 * Math.max(0, 1 - R / 6.2), px, '190,225,255');
+      const tOut = pathTo(moth) / VIEW_SPEED;
+      if (age > tOut && age < 2 * tOut) drawCall(ctx, moth.x, moth.y, frontRadius(age - tOut), Math.PI, 0.75, 0.8, px, '255,214,160');
+      drawBat(ctx, 0.62, t * 1.7, px, Math.max(0, 1 - age * 4));
+      ctx.restore();
     },
     { running: playing, maxDpr: 1.5 },
   );
