@@ -145,9 +145,12 @@ When a kit is connected, the lab player shows every lab on the board too, each f
 | Field | Type | Notes | Left out |
 |---|---|---|---|
 | `lights` | `{level, color?}` | `level` (expression) 0..1 lights that share of the nine lights as a bar graph, bottom row first; the light at the edge of the fill glows in proportion. `color` is a color like the scene's. The screen's side bar shows the same level and color. | `level` = the input's place in its range, `(input - min) / (max - min)`; `color` = the first scene object's color |
+| `vessel` | `{level, color?, label?}` | Only for a lab about a liquid. The small screen shows a beaker the board draws itself, filled to `level` (expression, 0..1) with `color` (default `water`); the board tips it by its own motion sensor, so the surface stays level as the child tilts the board. It does not pour. Its two text lines show `label` (max 26 characters) and the live reading; the screen's text stays as the fallback. | the screen shows text |
 | `tone` | expression | A steady tone in Hz. 0 or less, or outside human hearing (20 Hz to 20 kHz), is silent. Use it for a quantity that is a pitch or a rate (a string's frequency, a Doppler shift, an orbit's speed), not as background noise. | no tone |
 | `beepWhen` | expression | One short beep each time it turns true (non-zero): a bounce, a landing, a crossing, a threshold. Not on the first frame, not while it stays true. | no beeps |
 | `screen` | `{title?, readout?}` | `title` max 20 characters; `readout` is the index of the readout shown big (with its unit when value and unit fit 10 characters; the readout's label goes on the last line). | `title` = the lab title (cut to 20); `readout` = 0 |
+
+`labs/buoyancy-and-floating.json` uses `vessel` for its tank: `{ "level": "depth * 2.0 / 56.615", "color": "water", "label": "Tank water level" }`, the same level as its scene's liquid.
 
 Unknown keys and wrong shapes are dropped; an expression that does not parse is an error like any other. Expressions read the same names as readouts. Example, from `labs/pendulum-length-and-period.json`: the lights fill with the kinetic energy share, a beep marks each full swing, the screen shows the period.
 
