@@ -58,6 +58,9 @@
       ],
       "@together/labgen": [
         "packages/labgen/src/index.ts"
+      ],
+      "@together/community": [
+        "packages/community/src/index.ts"
       ]
     }
   }

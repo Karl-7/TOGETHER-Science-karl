@@ -33,10 +33,13 @@ register();
 // The same handlers the Vercel functions serve, loaded from source so edits apply on restart without a bundle step.
 const { authorHttpHandler, healthHttpHandler } = await import(pathToFileURL(`${root}packages/authoring/src/http.ts`).href);
 const { createLabHttpHandler } = await import(pathToFileURL(`${root}packages/labgen/src/http.ts`).href);
+const { communityHttpHandler, communityStarHttpHandler } = await import(pathToFileURL(`${root}packages/community/src/http.ts`).href);
 const routes = {
   '/api/author': (req, res) => authorHttpHandler(req, res, process.env),
   '/api/create-lab': (req, res) => createLabHttpHandler(req, res, process.env),
   '/api/health': (req, res) => healthHttpHandler(req, res, process.env),
+  '/api/labs': (req, res) => communityHttpHandler(req, res, process.env),
+  '/api/labs/star': (req, res) => communityStarHttpHandler(req, res, process.env),
 };
 
 /** Adapt Node's req/res to the subset of VercelRequest/VercelResponse the handlers use. */
@@ -91,5 +94,6 @@ const server = createServer(async (req, res) => {
 server.listen(PORT, '127.0.0.1', () => {
   const key = process.env.ANTHROPIC_API_KEY ? 'set' : 'not set';
   const search = process.env.TAVILY_API_KEY ? 'set' : 'not set';
-  console.log(`API dev server on http://127.0.0.1:${PORT} (.env.local: ${loaded.length ? `${loaded.length} vars` : 'not found'}; authoring key ${key}; search key ${search})`);
+  const community = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL ? 'redis' : 'memory';
+  console.log(`API dev server on http://127.0.0.1:${PORT} (.env.local: ${loaded.length ? `${loaded.length} vars` : 'not found'}; authoring key ${key}; search key ${search}; community store ${community})`);
 });
