@@ -3,10 +3,13 @@
  * it uses. The Vercel function in api/ and the local dev server serve it.
  *
  * GET  -> {available, reason?, model, search}
- * POST {prompt, refine?} -> NDJSON stream (default) or, with ?stream=0, one JSON response.
+ * POST {prompt, refine?, plan?} builds a lab (following `plan`, an approved plan, when given);
+ * POST {prompt, mode:'plan', plan?} writes a plan (revising `plan` with the feedback in `prompt`, when given).
+ * Either answers with an NDJSON stream (default) or, with ?stream=0, one JSON response.
  * Checks that need no network (method, content type, origin, body, kill switch, key, rate, daily budget) answer
  * with a plain JSON error and an HTTP status. Once the stream has started, the status is 200 and every line is
- * one event: {type:'status', text} | {type:'partial', spec} | {type:'done', spec, sources} | {type:'error', error, message}.
+ * one event: {type:'status', text} | {type:'partial', spec} | {type:'done', spec, sources} (a lab) or {type:'done', plan, ports}
+ * (a plan) | {type:'error', error, message}.
  */
 import { labgenStatus, prepareCreateLab, type LabContext, type LabEvent, type LabgenEnv, type LabResult } from './handler';
 
@@ -144,7 +147,7 @@ export async function createLabHttpHandler(req: HttpRequest, res: HttpResponse, 
     if (!closed) res.write!(JSON.stringify(line) + '\n');
   };
   const result: LabResult = await job.run((ev: LabEvent) => send(ev));
-  if (result.status === 200 && 'spec' in result.body) send({ type: 'done', spec: result.body.spec, sources: result.body.sources });
-  else send({ type: 'error', ...result.body });
+  if ('error' in result.body) send({ type: 'error', ...result.body });
+  else send({ type: 'done', ...result.body });
   if (!closed) res.end!();
 }
