@@ -39676,6 +39676,66 @@ function applyPatch(doc, ops) {
   return { ok: true, doc: cur };
 }
 
+// packages/labgen/src/cost.ts
+var PRICES = {
+  "claude-fable-5-2": { input: 8, output: 40 },
+  "claude-fable-5-1": { input: 10, output: 50 },
+  "claude-fable-5": { input: 10, output: 50 },
+  "claude-opus-5-5": { input: 4, output: 20 },
+  "claude-opus-5": { input: 5, output: 25 },
+  "claude-opus-4-8": { input: 5, output: 25 },
+  "claude-opus-4-7": { input: 5, output: 25 },
+  "claude-opus-4-6": { input: 5, output: 25 },
+  "claude-sonnet-5-5": { input: 2, output: 10 },
+  "claude-sonnet-5": { input: 2, output: 10 },
+  "claude-sonnet-4-6": { input: 3, output: 15 },
+  "claude-haiku-5-5": { input: 0.1, output: 0.5 },
+  "claude-haiku-4-5": { input: 1, output: 5 }
+};
+var DEAREST = Object.values(PRICES).reduce((a, b) => b.output > a.output ? b : a);
+var FAST_FACTOR = 2;
+var CACHE_WRITE = 1.25;
+var CACHE_READ = 0.1;
+var CHARS_PER_TOKEN_LOW = 2;
+function priceOf(model, fast) {
+  const p = PRICES[model] ?? DEAREST;
+  const f2 = fast ? FAST_FACTOR : 1;
+  return { input: p.input * f2 / 1e6, output: p.output * f2 / 1e6 };
+}
+var BudgetError = class extends Error {
+  constructor() {
+    super("over budget");
+    this.name = "BudgetError";
+  }
+};
+var CostBudget = class {
+  constructor(maxUsd) {
+    this.maxUsd = maxUsd;
+  }
+  maxUsd;
+  spent = 0;
+  spentUsd() {
+    return this.spent;
+  }
+  /**
+   * The max_tokens a call may ask for: at most `wanted`, and no more than the money left after its input, counted
+   * as if every input token were a cache write. Throws BudgetError when less than a tenth of `wanted` is left.
+   */
+  maxTokens(model, fast, inputChars, wanted) {
+    const p = priceOf(model, fast);
+    const inputCost = Math.ceil(inputChars / CHARS_PER_TOKEN_LOW) * p.input * CACHE_WRITE;
+    const left = this.maxUsd - this.spent - inputCost;
+    const allowed = Math.min(wanted, Math.floor(left / p.output));
+    if (allowed < wanted / 10) throw new BudgetError();
+    return allowed;
+  }
+  /** Charge a finished call (thinking tokens are billed as output and are in output_tokens). */
+  charge(model, fast, u) {
+    const p = priceOf(model, fast);
+    this.spent += (u.input_tokens ?? 0) * p.input + (u.cache_creation_input_tokens ?? 0) * p.input * CACHE_WRITE + (u.cache_read_input_tokens ?? 0) * p.input * CACHE_READ + (u.output_tokens ?? 0) * p.output;
+  }
+};
+
 // packages/labgen/src/handler.ts
 var MAX_PROMPT_CHARS = 1500;
 var MAX_REFINE_JSON_CHARS = 6e4;
@@ -39704,6 +39764,7 @@ function labgenConfig(env) {
     perMinute: Math.max(1, Math.round(num2(env.LABGEN_RATE_PER_MIN, 10))),
     perDay: Math.max(1, Math.round(num2(env.LABGEN_RATE_PER_DAY, 100))),
     maxTokens: Math.round(clamp(num2(env.LABGEN_MAX_TOKENS, 8e3), 1e3, 16e3)),
+    maxUsd: Math.max(0, num2(env.LABGEN_MAX_USD, 5)),
     timeoutMs: Math.round(clamp(num2(env.LABGEN_TIMEOUT_S, 150), 10, 170) * 1e3)
   };
 }
@@ -39797,6 +39858,9 @@ function finish(raw, refine) {
   return o;
 }
 function upstreamFailure(err, secrets, aborted) {
+  if (err instanceof BudgetError) {
+    return fail(422, { error: "over-budget", message: "This lab would cost more than the limit for one request. Try a shorter request." });
+  }
   if (aborted || err instanceof Anthropic.APIUserAbortError) {
     return fail(504, { error: "timeout", message: "The lab took too long to write. Try a simpler request." });
   }
@@ -39861,15 +39925,20 @@ function openSession(cfg, env, state, ctx, emit) {
     ...cfg.fast ? { speed: "fast" } : {}
   });
   const debug = flag(env.LABGEN_DEBUG);
+  const budget = new CostBudget(cfg.maxUsd);
   const callModel = async (p0, onSnapshot) => {
-    const once2 = (p) => {
+    const once2 = (asked) => {
+      const fast = asked.speed === "fast";
+      const inputChars = JSON.stringify([asked.system ?? "", asked.messages, asked.output_config ?? ""]).length;
+      const p = { ...asked, max_tokens: budget.maxTokens(asked.model, fast, inputChars, asked.max_tokens) };
       const stream2 = client.beta.messages.stream(p, { signal: deadline.signal, ...p.speed ? { maxRetries: 0 } : {} });
       stream2.on("text", (_delta, snapshot) => onSnapshot(snapshot));
-      if (!debug) return stream2.finalMessage();
       const t0 = Date.now();
       return stream2.finalMessage().then((m) => {
+        budget.charge(asked.model, fast, m.usage);
+        if (!debug) return m;
         const u = m.usage;
-        console.log(`labgen: ${String(u.speed ?? "standard")} out=${String(u.output_tokens)} in=${String(u.input_tokens)} cached=${String(u.cache_read_input_tokens ?? 0)} ${Date.now() - t0} ms`);
+        console.log(`labgen: ${String(u.speed ?? "standard")} out=${String(u.output_tokens)} in=${String(u.input_tokens)} cached=${String(u.cache_read_input_tokens ?? 0)} ${Date.now() - t0} ms, $${budget.spentUsd().toFixed(3)} spent`);
         return m;
       });
     };

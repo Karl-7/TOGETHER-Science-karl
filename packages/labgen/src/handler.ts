@@ -11,6 +11,7 @@ import { LABSPEC_OUTPUT_SCHEMA } from './schema';
 import { DailyCounter, RateLimiter } from './limits';
 import { SEARCH_TIMEOUT_MS, searchSources, type FetchFn } from './search';
 import { applyPatch, readOps, readPatchReply } from './patch';
+import { BudgetError, CostBudget } from './cost';
 import { checkPlan, plannedInputKinds, planBoard, PLAN_OUTPUT_SCHEMA, type Plan } from './plan/plan';
 import { assignPorts, type PortsResult } from './plan/ports';
 import { PLAN_SYSTEM_PROMPT, buildPlanMessage, buildPlanRepairMessage, buildRevisePlanMessage } from './plan/prompt';
@@ -36,6 +37,8 @@ export interface LabgenEnv {
   LABGEN_RATE_PER_MIN?: string;
   LABGEN_RATE_PER_DAY?: string;
   LABGEN_MAX_TOKENS?: string;
+  /** Most one lab request may cost, in US dollars (default 5). */
+  LABGEN_MAX_USD?: string;
   LABGEN_TIMEOUT_S?: string;
   LABGEN_ALLOWED_ORIGINS?: string;
   [key: string]: string | undefined;
@@ -61,6 +64,8 @@ export interface LabgenConfig {
   perMinute: number;
   perDay: number;
   maxTokens: number;
+  /** Dollar cap on one request, all its model calls together. */
+  maxUsd: number;
   timeoutMs: number;
 }
 
@@ -81,6 +86,7 @@ export function labgenConfig(env: LabgenEnv): LabgenConfig {
     perMinute: Math.max(1, Math.round(num(env.LABGEN_RATE_PER_MIN, 10))),
     perDay: Math.max(1, Math.round(num(env.LABGEN_RATE_PER_DAY, 100))),
     maxTokens: Math.round(clamp(num(env.LABGEN_MAX_TOKENS, 8000), 1000, 16_000)),
+    maxUsd: Math.max(0, num(env.LABGEN_MAX_USD, 5)),
     timeoutMs: Math.round(clamp(num(env.LABGEN_TIMEOUT_S, 150), 10, 170) * 1000),
   };
 }
@@ -149,7 +155,7 @@ export interface LabSource {
 
 export type LabEvent = { type: 'status'; text: string } | { type: 'partial'; spec: LabSpec };
 
-export type LabErrorCode = 'invalid-request' | 'unavailable' | 'rate-limited' | 'declined' | 'incomplete' | 'invalid-spec' | 'invalid-plan' | 'timeout' | 'upstream-error';
+export type LabErrorCode = 'invalid-request' | 'unavailable' | 'rate-limited' | 'declined' | 'incomplete' | 'invalid-spec' | 'invalid-plan' | 'timeout' | 'upstream-error' | 'over-budget';
 
 export interface LabErrorBody {
   error: LabErrorCode;
@@ -271,6 +277,9 @@ function finish(raw: unknown, refine: LabSpec | undefined): unknown {
 }
 
 function upstreamFailure(err: unknown, secrets: string[], aborted: boolean): LabResult {
+  if (err instanceof BudgetError) {
+    return fail(422, { error: 'over-budget', message: 'This lab would cost more than the limit for one request. Try a shorter request.' });
+  }
   if (aborted || err instanceof Anthropic.APIUserAbortError) {
     return fail(504, { error: 'timeout', message: 'The lab took too long to write. Try a simpler request.' });
   }
@@ -356,16 +365,21 @@ function openSession(cfg: LabgenConfig, env: LabgenEnv, state: LabgenState, ctx:
     ...(cfg.fast ? { speed: 'fast' as const } : {}),
   });
   const debug = flag(env.LABGEN_DEBUG);
+  const budget = new CostBudget(cfg.maxUsd);
   /** One streamed call. In fast mode a capacity error fails fast and the call runs again at standard speed. */
   const callModel = async (p0: Params, onSnapshot: (snapshot: string) => void): Promise<BetaMessage> => {
-    const once = (p: Params) => {
+    const once = (asked: Params) => {
+      const fast = asked.speed === 'fast';
+      const inputChars = JSON.stringify([asked.system ?? '', asked.messages, asked.output_config ?? '']).length;
+      const p = { ...asked, max_tokens: budget.maxTokens(asked.model, fast, inputChars, asked.max_tokens) };
       const stream = client.beta.messages.stream(p, { signal: deadline.signal, ...(p.speed ? { maxRetries: 0 } : {}) });
       stream.on('text', (_delta, snapshot) => onSnapshot(snapshot));
-      if (!debug) return stream.finalMessage();
       const t0 = Date.now();
       return stream.finalMessage().then((m) => {
+        budget.charge(asked.model, fast, m.usage);
+        if (!debug) return m;
         const u = m.usage as unknown as Record<string, unknown>;
-        console.log(`labgen: ${String(u.speed ?? 'standard')} out=${String(u.output_tokens)} in=${String(u.input_tokens)} cached=${String(u.cache_read_input_tokens ?? 0)} ${Date.now() - t0} ms`);
+        console.log(`labgen: ${String(u.speed ?? 'standard')} out=${String(u.output_tokens)} in=${String(u.input_tokens)} cached=${String(u.cache_read_input_tokens ?? 0)} ${Date.now() - t0} ms, $${budget.spentUsd().toFixed(3)} spent`);
         return m;
       });
     };

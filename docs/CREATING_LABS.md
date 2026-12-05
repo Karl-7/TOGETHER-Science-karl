@@ -79,7 +79,7 @@ The response is an NDJSON stream, one JSON event per line:
 
 Add `?stream=0` for a single JSON response instead of a stream. Checks that need no network (method, content type, body, rate, budget) answer with plain JSON and an HTTP status before the stream starts. Locally the endpoint is served by `scripts/api-dev.mjs`; the implementation is in `packages/labgen/src`.
 
-Environment variables (server side only, never commit them): `ANTHROPIC_API_KEY` (required), `TAVILY_API_KEY` (optional, adds web sources), `LABGEN_MODEL`, `LABGEN_EFFORT`, `LABGEN_MAX_TOKENS` (default 8000), `LABGEN_TIMEOUT_S` (default 150), `LABGEN_RATE_PER_MIN` (10), `LABGEN_RATE_PER_DAY` (100), `LABGEN_DAILY_CALLS` (200 total per day), `LABGEN_ALLOWED_ORIGINS`, `LABGEN_OFF` (kill switch).
+Environment variables (server side only, never commit them): `ANTHROPIC_API_KEY` (required), `TAVILY_API_KEY` (optional, adds web sources), `LABGEN_MODEL`, `LABGEN_EFFORT`, `LABGEN_MAX_TOKENS` (default 8000), `LABGEN_MAX_USD` (default 5: the most one request may cost, all its model calls together; output is cut short to stay under it), `LABGEN_TIMEOUT_S` (default 150), `LABGEN_RATE_PER_MIN` (10), `LABGEN_RATE_PER_DAY` (100), `LABGEN_DAILY_CALLS` (200 total per day), `LABGEN_ALLOWED_ORIGINS`, `LABGEN_OFF` (kill switch).
 
 ## Publishing to the community
 

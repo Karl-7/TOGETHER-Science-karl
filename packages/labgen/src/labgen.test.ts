@@ -101,7 +101,7 @@ describe('parsePartialJson', () => {
 describe('config and caps', () => {
   it('defaults', () => {
     const c = labgenConfig(ENV);
-    expect(c).toMatchObject({ available: true, model: 'claude-opus-5-5', effort: 'low', fast: true, search: false, searchMs: 1500, dailyCalls: 200, maxTokens: 8000 });
+    expect(c).toMatchObject({ available: true, model: 'claude-opus-5-5', effort: 'low', fast: true, search: false, searchMs: 1500, dailyCalls: 200, maxTokens: 8000, maxUsd: 5 });
     expect(labgenConfig({ ...ENV, LABGEN_MAX_TOKENS: '999999' }).maxTokens).toBe(16000);
     expect(labgenConfig({ ...ENV, LABGEN_FAST: '0' }).fast).toBe(false);
     expect(labgenConfig({ ...ENV, LABGEN_FAST: 'off' }).fast).toBe(false);
@@ -231,6 +231,19 @@ describe('create and refine', () => {
     const result = await handleCreateLab({ prompt: 'pendulum' }, ENV, ctx(client));
     expect(result.status).toBe(200);
     expect((calls[1]!.output_config as { format?: unknown }).format).toBeUndefined();
+  });
+
+  it('keeps each request under the dollar cap', async () => {
+    const tight = { ...ENV, LABGEN_MAX_USD: '0.2' };
+    const { client, calls } = fakeClient([{ text: labJson }]);
+    await handleCreateLab({ prompt: 'pendulum length versus period' }, tight, { ...ctx(client), state: createLabgenState(tight) });
+    expect(calls[0]!.max_tokens as number).toBeLessThan(8000);
+    const broke = { ...ENV, LABGEN_MAX_USD: '0.001' };
+    const none = fakeClient([{ text: labJson }]);
+    const r = await handleCreateLab({ prompt: 'pendulum length versus period' }, broke, { ...ctx(none.client), state: createLabgenState(broke) });
+    expect(r.status).toBe(422);
+    expect(r.body).toMatchObject({ error: 'over-budget' });
+    expect(none.calls).toHaveLength(0);
   });
 
   it('uses fast mode and a custom model when configured', async () => {
