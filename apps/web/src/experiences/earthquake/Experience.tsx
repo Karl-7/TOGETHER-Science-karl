@@ -205,7 +205,7 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
       drawChips(ctx, sim.chips, L, base, pv);
       drawDust(ctx, sim.dust, L, base, pv);
     },
-    { running },
+    { running, maxDpr: typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 600 ? 1.5 : 2 },
   );
 
   // Rub the stage: how fast you rub is how hard it shakes, and how often you turn around is its rhythm.

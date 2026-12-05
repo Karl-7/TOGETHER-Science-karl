@@ -245,7 +245,7 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
         setHint(hnt);
       }
     },
-    { running },
+    { running, maxDpr: typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 600 ? 1.5 : 2 },
   );
 
   const restart = useCallback(() => {

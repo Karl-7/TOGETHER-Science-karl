@@ -18,7 +18,21 @@ export const BLUE = '#3f86ff';
 export const BLUE_DEEP = '#1a45c4';
 
 /** Warm museum paper with a soft pool of light in the middle. */
+let bdCache: HTMLCanvasElement | null = null;
 export function drawBackdrop(ctx: Ctx, w: number, h: number) {
+  const bw = ctx.canvas.width;
+  const bh = ctx.canvas.height;
+  if (!bdCache || bdCache.width !== bw || bdCache.height !== bh) {
+    bdCache = document.createElement('canvas');
+    bdCache.width = bw;
+    bdCache.height = bh;
+    const c = bdCache.getContext('2d');
+    if (c) paintBackdrop(c, bw, bh);
+  }
+  ctx.drawImage(bdCache, 0, 0, w, h);
+}
+
+function paintBackdrop(ctx: Ctx, w: number, h: number) {
   const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) * 0.62);
   g.addColorStop(0, '#fffefa');
   g.addColorStop(0.55, '#fbf5e8');
@@ -171,12 +185,13 @@ export function drawMagnet(ctx: Ctx, m: Magnet, pxPerUnit: number, screenRot: nu
 
   // Body with a soft shadow that stays below on screen.
   ctx.save();
-  ctx.shadowColor = 'rgba(70,45,10,0.30)';
-  ctx.shadowBlur = 26 * dpr;
-  ctx.shadowOffsetY = 14 * dpr;
-  path();
-  ctx.fillStyle = '#888';
-  ctx.fill();
+  void dpr;
+  for (const [grow, a] of [[0.07, 0.07], [0.04, 0.09], [0.015, 0.12]] as const) {
+    ctx.beginPath();
+    ctx.roundRect(-L / 2 - grow + 14 * px * Math.sin(m.angle), -T / 2 - grow + 14 * px * Math.cos(m.angle), L + 2 * grow, T + 2 * grow, rad + grow);
+    ctx.fillStyle = `rgba(70,45,10,${a})`;
+    ctx.fill();
+  }
   ctx.restore();
 
   ctx.save();

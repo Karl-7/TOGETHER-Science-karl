@@ -219,7 +219,7 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
         drawDragCue(ctx, sx, sy, portrait ? 0 : 1, portrait ? 1 : 0, time, 1);
       }
     },
-    { running },
+    { running, maxDpr: typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 600 ? 1.5 : 2 },
   );
 
   usePointerDrag(ref, {
