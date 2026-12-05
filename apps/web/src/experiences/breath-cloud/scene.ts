@@ -539,7 +539,7 @@ function drawRibbons(ctx: Ctx, L: RoomLayout, open: number, time: number) {
 
 export function drawMeter(ctx: Ctx, L: RoomLayout, S: SceneState) {
   const m = L.meter;
-  ctx.font = `700 13px ${S.font}`;
+  ctx.font = `700 16px ${S.font}`;
   ctx.fillStyle = '#2f6f55';
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'right';
