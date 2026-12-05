@@ -35,7 +35,30 @@ export function beginBoard(ctx: Ctx, f: Frame, pop: number) {
   ctx.globalAlpha = Math.min(1, pop * 1.4);
 }
 
+function offscreen(w: number, h: number) {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w));
+  c.height = Math.max(1, Math.round(h));
+  return c;
+}
+
+let tableCache: { key: string; canvas: HTMLCanvasElement } | null = null;
+
+/** The table is static: painted once per size, then copied. */
 export function drawTable(ctx: Ctx, w: number, h: number) {
+  const px = ctx.getTransform().a || 1;
+  const key = `${w}x${h}@${px.toFixed(2)}`;
+  if (!tableCache || tableCache.key !== key) {
+    const c = offscreen(w * px, h * px);
+    const cc = c.getContext('2d')!;
+    cc.scale(px, px);
+    paintTable(cc, w, h);
+    tableCache = { key, canvas: c };
+  }
+  ctx.drawImage(tableCache.canvas, 0, 0, w, h);
+}
+
+function paintTable(ctx: Ctx, w: number, h: number) {
   const g = ctx.createLinearGradient(0, 0, w, h);
   g.addColorStop(0, '#fbeedb');
   g.addColorStop(1, '#f4dcc0');
@@ -67,19 +90,37 @@ function rr(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
   ctx.closePath();
 }
 
+let boardCache: { key: number; canvas: HTMLCanvasElement } | null = null;
+const BM = 0.42;
+
 /** The wooden tray: shadow, frame, grain. `light` is the direction light comes from, in board units. */
 export function drawBoard(ctx: Ctx, tilt: Tilt, light: [number, number], s: number) {
-  const m = 0.42;
-  // Drop shadow slides as the board tips.
-  ctx.save();
-  ctx.shadowColor = 'rgba(90,50,20,0.34)';
-  ctx.shadowBlur = 0.9 * s;
-  ctx.shadowOffsetX = (-light[0] * 0.5 + tilt.x * 1.4) * s;
-  ctx.shadowOffsetY = (-light[1] * 0.5 + tilt.y * 1.4) * s;
-  ctx.fillStyle = '#9b5f2e';
-  rr(ctx, -m, -m, BOARD_W + 2 * m, BOARD_H + 2 * m, 0.5);
+  const m = BM;
+  // Cache resolution follows the frame scale (not the pop animation) so it is rebuilt only on resize.
+  const k = Math.max(1, s * Math.min(2, window.devicePixelRatio || 1));
+  // Drop shadow slides as the board tips: soft edge faked with two stacked fills (no blur filter per frame).
+  const ox = -light[0] * 0.5 + tilt.x * 1.4;
+  const oy = -light[1] * 0.5 + tilt.y * 1.4;
+  ctx.fillStyle = 'rgba(90,50,20,0.12)';
+  rr(ctx, -m + ox - 0.22, -m + oy - 0.22, BOARD_W + 2 * m + 0.44, BOARD_H + 2 * m + 0.44, 0.7);
   ctx.fill();
-  ctx.restore();
+  ctx.fillStyle = 'rgba(90,50,20,0.2)';
+  rr(ctx, -m + ox, -m + oy, BOARD_W + 2 * m, BOARD_H + 2 * m, 0.5);
+  ctx.fill();
+  const key = Math.round(k * 20);
+  if (!boardCache || boardCache.key !== key) {
+    const c = offscreen((BOARD_W + 2 * m) * k, (BOARD_H + 2 * m) * k);
+    const cc = c.getContext('2d')!;
+    cc.scale(k, k);
+    cc.translate(m, m);
+    paintBoard(cc);
+    boardCache = { key, canvas: c };
+  }
+  ctx.drawImage(boardCache.canvas, -m, -m, BOARD_W + 2 * m, BOARD_H + 2 * m);
+}
+
+function paintBoard(ctx: Ctx) {
+  const m = BM;
   // frame
   const fg = ctx.createLinearGradient(-m, -m, BOARD_W + m, BOARD_H + m);
   fg.addColorStop(0, '#c98a4b');
@@ -106,7 +147,6 @@ export function drawBoard(ctx: Ctx, tilt: Tilt, light: [number, number], s: numb
     for (let x = 0; x <= BOARD_W; x += 0.5) ctx.lineTo(x, y0 + Math.sin(x * 0.9 + i * 1.7) * 0.07 + Math.sin(i * 12.9898) * 0.05);
     ctx.stroke();
   }
-  // edge shading inside the rim
   const inner = ctx.createLinearGradient(0, 0, 0.5, 0);
   inner.addColorStop(0, 'rgba(90,50,20,0.28)');
   inner.addColorStop(1, 'rgba(90,50,20,0)');
@@ -185,18 +225,14 @@ function star(ctx: Ctx, x: number, y: number, ro: number, ri: number) {
 }
 
 /** Walls with height: layers stacked along the parallax shift so they look like blocks standing on the board. */
-export function drawWalls(ctx: Ctx, walls: Wall[], tilt: Tilt, light: [number, number], s: number) {
+export function drawWalls(ctx: Ctx, walls: Wall[], tilt: Tilt, light: [number, number], _s: number) {
   const H = 0.5;
   const dx = -tilt.x * 1.4 * H;
   const dy = -tilt.y * 1.4 * H;
   for (const w of walls) {
     // shadow
     ctx.fillStyle = 'rgba(90,50,20,0.25)';
-    ctx.save();
-    ctx.shadowColor = 'rgba(90,50,20,0.3)';
-    ctx.shadowBlur = 0.3 * s;
-    ctx.fillRect(w.x - light[0] * 0.28, w.y - light[1] * 0.28, w.w, w.h);
-    ctx.restore();
+    ctx.fillRect(w.x - light[0] * 0.28 - 0.08, w.y - light[1] * 0.28 - 0.08, w.w + 0.16, w.h + 0.16);
     const layers = 6;
     for (let i = 0; i <= layers; i++) {
       const k = i / layers;

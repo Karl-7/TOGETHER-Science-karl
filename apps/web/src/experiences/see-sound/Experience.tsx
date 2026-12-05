@@ -33,6 +33,8 @@ interface Ring {
   a: number;
 }
 
+// Phones: a slightly lower pixel density keeps the water smooth on cheap GPUs.
+const PHONE = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 600;
 const STARS = makeStars(5);
 // Cached background gradient (static), rebuilt only when the stage size or DPR changes.
 let skyCache: { key: string; canvas: HTMLCanvasElement } | null = null;
@@ -79,6 +81,8 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
     claps: [] as number[],
     done: false,
     cueDone: false,
+    slow: 0,
+    lite: 0,
   });
   const goalRef = useRef(onGoal);
   goalRef.current = onGoal;
@@ -127,6 +131,15 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
       setCueShown(false);
     }
 
+    // adaptive quality: a frame time above 24 ms for 1 s drops a level (glow, then the back layer, and coarser waves)
+    if (dt > 0.024 && dt < 0.5) s.slow += dt;
+    else s.slow = Math.max(0, s.slow - dt);
+    if (s.slow > 1 && s.lite < 2) {
+      s.lite++;
+      s.slow = 0;
+    }
+    const lite = s.lite;
+
     const sx = w * 0.1;
     const base = h * BASE_Y;
     const rise = h * MAX_RISE;
@@ -151,12 +164,23 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
       skyCache = { key: skyKey, canvas: c };
     }
     ctx.drawImage(skyCache.canvas, 0, 0, w, h);
-    for (const d of SKY) {
-      const tw = 0.35 + 0.35 * Math.sin(time * 1.6 + d.p);
-      ctx.fillStyle = `rgba(200,225,255,${tw})`;
+    if (lite) {
+      // one batched path with a single twinkle for all of them
+      ctx.fillStyle = `rgba(200,225,255,${0.35 + 0.3 * Math.sin(time * 1.6)})`;
       ctx.beginPath();
-      ctx.arc(d.x * w, d.y * h, d.r, 0, 7);
+      for (let i = 0; i < SKY.length; i += 2) {
+        const d = SKY[i]!;
+        ctx.rect(d.x * w, d.y * h, d.r * 1.6, d.r * 1.6);
+      }
       ctx.fill();
+    } else {
+      for (const d of SKY) {
+        const tw = 0.35 + 0.35 * Math.sin(time * 1.6 + d.p);
+        ctx.fillStyle = `rgba(200,225,255,${tw})`;
+        ctx.beginPath();
+        ctx.arc(d.x * w, d.y * h, d.r, 0, 7);
+        ctx.fill();
+      }
     }
 
     // stars: charge up while the wave reaches them
@@ -199,13 +223,14 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
     ctx.globalCompositeOperation = 'source-over';
 
     // water layers, back to front
-    const step = Math.max(3, Math.round(w / 220));
+    const step = Math.max(3, Math.round(w / (lite ? 90 : 220)));
     const layers = [
       { dy: h * 0.07, k: 0.5, shift: 0.1, a: 0.22 },
       { dy: h * 0.035, k: 0.75, shift: 0.05, a: 0.4 },
       { dy: 0, k: 1, shift: 0, a: 1 },
     ];
     for (const ly of layers) {
+      if ((lite > 0 && ly.k < 0.6) || (lite > 1 && ly.k < 0.9)) continue;
       const ambient = 0.012 + 0.006 * Math.sin(time * 0.8 + ly.k * 4);
       const yAt = (x: number) => {
         const hv = surf(x, ly.shift);
@@ -233,9 +258,11 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
       ctx.lineCap = 'round';
       ctx.globalCompositeOperation = 'lighter';
       if (ly.k === 1) {
-        ctx.lineWidth = 16;
-        ctx.strokeStyle = col(60, 0.07 + amp * 0.1);
-        ctx.stroke();
+        if (!lite) {
+          ctx.lineWidth = 16;
+          ctx.strokeStyle = col(60, 0.07 + amp * 0.1);
+          ctx.stroke();
+        }
         ctx.lineWidth = 7;
         ctx.strokeStyle = col(65, 0.18 + amp * 0.18);
         ctx.stroke();
@@ -359,7 +386,7 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
     }
   };
 
-  const { ref } = useCanvas2D(draw, { running });
+  const { ref } = useCanvas2D(draw, { running, maxDpr: PHONE ? 1.5 : 2 });
 
   // touch: drag up for louder, right for higher; a quick tap is a clap
   useEffect(() => {
