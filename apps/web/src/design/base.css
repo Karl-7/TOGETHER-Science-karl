@@ -23,7 +23,9 @@ body {
   font-family: var(--font-sans);
   font-size: var(--text-md);
   line-height: var(--leading-body);
-  font-feature-settings: 'cv11', 'ss01';
+  letter-spacing: var(--tracking-body);
+  font-feature-settings: 'cv11', 'calt';
+  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -34,10 +36,16 @@ h2,
 h3,
 h4 {
   margin: 0;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-weight: var(--font-weight-display);
   letter-spacing: var(--tracking-tight);
   line-height: var(--leading-snug);
   text-wrap: balance;
+}
+
+h1 {
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
 }
 
 p {
@@ -47,8 +55,13 @@ p {
 
 a {
   color: inherit;
-  text-underline-offset: 0.18em;
+  text-underline-offset: 0.2em;
   text-decoration-thickness: 1px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
 }
 
 :root[data-theme='contrast'] a {
@@ -88,12 +101,11 @@ svg {
 
 :focus-visible {
   outline: var(--focus-width) solid var(--focus);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
+  outline-offset: var(--focus-offset);
 }
 
 ::selection {
-  background: var(--signal-soft);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 .sr-only,
@@ -117,9 +129,10 @@ svg {
   padding: var(--space-2) var(--space-4);
   background: var(--action-bg);
   color: var(--action-ink);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-btn);
   text-decoration: none;
   font-size: var(--text-sm);
+  font-weight: 500;
 }
 
 .skip-link:focus,

@@ -1,35 +1,67 @@
 /*
  * TOGETHER Science design tokens.
  * Light is the default for everyone (sunny classrooms, projectors, cheap screens). Dark and high contrast are
- * opt-in via <html data-theme="dark|contrast">. --signal is reserved for measured data; subject accents
- * (--subj-*) tell lessons apart and always appear beside the subject's name.
+ * opt-in via <html data-theme="dark|contrast">. One accent (--accent, the same blue as --signal) marks links,
+ * focus and the active state; --signal is also the colour of measured data. Course colours live in the art.
  */
 @import './base.css';
 @import './components.css';
 
+/*
+ * Display face: the same Inter file, with the weight axis capped at 650 so headings stay crisp and calm even
+ * where a stylesheet still asks for a heavier weight.
+ */
+@font-face {
+  font-family: 'TS Display';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 650;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'TS Display';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 650;
+  src: url('@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 :root {
   color-scheme: light;
 
-  /* Type: Inter when installed, otherwise the platform's UI face. No web font download. */
-  --font-sans: 'Inter', 'InterVariable', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI',
-    Roboto, 'Helvetica Neue', Arial, sans-serif;
-  /* Headings: a rounder, friendlier face where the platform has one. */
-  --font-display: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', 'Trebuchet MS', 'Segoe UI Variable Display', 'Segoe UI', var(--font-sans);
+  /* Type: Inter (self-hosted, variable), then the platform's neo-grotesk. */
+  --font-sans: 'Inter Variable', 'Inter', 'Segoe UI Variable Text', 'Segoe UI Variable', -apple-system, BlinkMacSystemFont,
+    system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'TS Display', 'Inter Variable', 'Inter', 'Segoe UI Variable Display', 'Segoe UI Variable', -apple-system,
+    BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
 
-  /* Type scale (rem). Display sizes are fluid. */
+  /*
+   * Type scale (rem, 16px base). Display sizes are fluid. Headings: --font-display, weight 600, tight tracking.
+   *   xs 12 · sm 14 · md 16 (body) · lg 18 · xl 22 · 2xl 28-40 · 3xl 36-56 · display 40-72 · hero 44-84
+   */
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
-  --text-md: 1.0625rem;
-  --text-lg: 1.25rem;
-  --text-xl: 1.5rem;
-  --text-2xl: clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem);
-  --text-display: clamp(2.25rem, 1.3rem + 3.4vw, 4rem);
-  --leading-tight: 1.08;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: clamp(1.75rem, 1.35rem + 1.25vw, 2.5rem);
+  --text-3xl: clamp(2.25rem, 1.6rem + 2vw, 3.5rem);
+  --text-display: clamp(2.5rem, 1.5rem + 3.2vw, 4.5rem);
+  --text-eyebrow: 0.75rem;
+  --leading-display: 1.02;
+  --leading-tight: 1.1;
   --leading-snug: 1.3;
-  --leading-body: 1.55;
-  --tracking-display: -0.025em;
-  --tracking-tight: -0.012em;
+  --leading-body: 1.5;
+  --tracking-display: -0.035em;
+  --tracking-tight: -0.02em;
+  --tracking-body: -0.006em;
+  --tracking-eyebrow: 0.08em;
+  --font-weight-display: 600;
 
   /* Spacing on a 4 px grid. */
   --space-1: 0.25rem;
@@ -41,41 +73,53 @@
   --space-7: 3rem;
   --space-8: 4rem;
   --space-9: 6rem;
+  --space-10: 8rem;
 
+  /* Radii: small and precise. Nothing in the interface rounds more than 14px (pills are for tags only). */
+  --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 10px;
-  --radius-lg: 18px;
+  --radius-lg: 12px;
   --radius-pill: 999px;
+  --radius-btn: 10px;
+  --radius-media: 12px;
 
-  --bar-height: 52px;
-  --content-max: 1120px;
-  --gutter: clamp(1rem, 0.6rem + 2vw, 2rem);
+  --bar-height: 56px;
+  --content-max: 1200px;
+  --gutter: clamp(1rem, 0.4rem + 1.9vw, 1.5rem);
 
-  /* Neutral surfaces and ink. */
-  /* Warm paper and near-black ink: bright and high contrast on projectors and cheap screens. */
-  --bg: #f7f6f3;
-  --bg-subtle: #efede8;
+  /* Neutral surfaces and ink: warm off-white paper, near-black ink. */
+  --bg: #f8f7f4;
+  --bg-subtle: #f0efeb;
   --surface: #ffffff;
   --surface-raised: #ffffff;
-  --ink: #1a1c21;
-  --ink-2: #41454d;
-  --ink-3: #5c6069;
-  --line: #e6e3dc;
-  --line-strong: #857e72; /* control boundaries: 3:1 on every light surface */
-  --bar-bg: rgb(247 246 243 / 0.86);
-  --overlay: rgb(0 0 0 / 0.32);
-  --shadow-1: 0 1px 2px rgb(28 25 20 / 0.05), 0 1px 1px rgb(28 25 20 / 0.03);
-  --shadow-2: 0 10px 30px rgb(28 25 20 / 0.09), 0 2px 6px rgb(28 25 20 / 0.04);
+  --ink: #17181b;
+  --ink-2: #45474d;
+  --ink-3: #66686f;
+  /* Hairlines: about 9% ink. --line is the solid equivalent for places that need an opaque colour. */
+  --hairline: rgb(23 24 27 / 0.09);
+  --hairline-strong: rgb(23 24 27 / 0.16);
+  --line: #e5e3de;
+  --line-strong: #8a857c; /* control boundaries: 3:1 on every light surface */
+  --hover: rgb(23 24 27 / 0.045);
+  --press: rgb(23 24 27 / 0.08);
+  --bar-bg: rgb(248 247 244 / 0.78);
+  --overlay: rgb(17 18 20 / 0.28);
+  --shadow-1: 0 1px 2px rgb(23 24 27 / 0.05);
+  --shadow-2: 0 1px 2px rgb(23 24 27 / 0.04), 0 12px 32px -8px rgb(23 24 27 / 0.14);
 
   /* Primary action is ink, not accent: colour stays meaningful for data. */
-  --action-bg: #15171c;
+  --action-bg: #17181b;
   --action-ink: #ffffff;
-  --action-bg-hover: #353841;
+  --action-bg-hover: #33353a;
 
-  /* The measured signal. Also used for the focus ring so keyboard focus is unmistakable. */
-  --signal: #0a5ad4;
-  --signal-soft: rgb(10 90 212 / 0.1);
-  --focus: #0a5ad4;
+  /* The one accent: links, focus, active state. Also the colour of the measured signal. */
+  --accent: #1d5fe0;
+  --accent-ink: #1a52c4;
+  --accent-soft: rgb(29 95 224 / 0.09);
+  --signal: var(--accent);
+  --signal-soft: var(--accent-soft);
+  --focus: #1d5fe0;
 
   /* Status (always paired with icon + text). */
   --ok: #1f7a3d;
@@ -96,8 +140,8 @@
   --focus-width: 2px;
 
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --dur-fast: 120ms;
-  --dur: 220ms;
+  --dur-fast: 150ms;
+  --dur: 200ms;
 
   /* ---------- Extended foundation ---------- */
 
@@ -113,7 +157,7 @@
   --density: 1;
   --control-sm: 32px;
   --control-md: 40px;
-  --control-lg: 48px;
+  --control-lg: 44px;
   --touch: 44px;
   --row-h: 48px;
 
@@ -122,7 +166,7 @@
   --ok-soft: rgb(31 122 61 / 0.1);
   --warn-soft: rgb(154 91 0 / 0.1);
   --danger-soft: rgb(192 38 45 / 0.08);
-  --radius-xl: 24px;
+  --radius-xl: 14px;
 
   /*
    * Subject accents: gentle colour that tells lessons apart at a glance (always paired with the subject name).
@@ -158,10 +202,10 @@
   --course-earth: #c2255c;
   --course-earth-ink: #9c1c49;
   --course-earth-soft: #ffe6ef;
-  --radius-card: 28px;
-  --shadow-soft: 0 1px 2px rgb(28 25 20 / 0.04), 0 8px 24px rgb(28 25 20 / 0.06);
-  --shadow-lift: 0 2px 6px rgb(28 25 20 / 0.06), 0 16px 40px rgb(28 25 20 / 0.1);
-  --text-hero: clamp(2.75rem, 1.6rem + 3.4vw, 4.75rem);
+  --radius-card: 12px;
+  --shadow-soft: 0 1px 2px rgb(23 24 27 / 0.04), 0 6px 16px -6px rgb(23 24 27 / 0.08);
+  --shadow-lift: 0 1px 2px rgb(23 24 27 / 0.04), 0 16px 40px -12px rgb(23 24 27 / 0.16);
+  --text-hero: clamp(2.75rem, 1.4rem + 4.3vw, 5.25rem);
 
   /* Motion. Durations collapse to 0 when the user asks for reduced motion. */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -225,9 +269,10 @@
 @media (max-width: 700px) {
   :root {
     --bar-height: 52px;
-    --bottom-nav-h: 60px;
+    --bottom-nav-h: 58px;
     --control-md: 44px;
     --control-sm: 36px;
+    --control-lg: 48px;
     --gutter: 1rem;
   }
 }
@@ -237,6 +282,7 @@
   :root {
     --control-md: 44px;
     --control-sm: 36px;
+    --control-lg: 48px;
   }
 }
 
@@ -259,23 +305,28 @@
   color-scheme: dark;
   --bg: #17181b;
   --bg-subtle: #1d1e22;
-  --surface: #222328;
-  --surface-raised: #2a2b31;
-  --ink: #f5f5f7;
-  --ink-2: #c7c7cc;
-  --ink-3: #98989f;
-  --line: #34353b;
-  --line-strong: #6e6e76; /* 3:1 on dark surfaces */
-  --bar-bg: rgb(23 24 27 / 0.82);
-  --overlay: rgb(0 0 0 / 0.6);
+  --surface: #1f2024;
+  --surface-raised: #24252a;
+  --ink: #ededef;
+  --ink-2: #b8b9bf;
+  --ink-3: #8d8e95;
+  --hairline: rgb(255 255 255 / 0.085);
+  --hairline-strong: rgb(255 255 255 / 0.16);
+  --line: #2c2d32;
+  --line-strong: #6e6f77; /* 3:1 on dark surfaces */
+  --hover: rgb(255 255 255 / 0.05);
+  --press: rgb(255 255 255 / 0.09);
+  --bar-bg: rgb(23 24 27 / 0.76);
+  --overlay: rgb(0 0 0 / 0.5);
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.3);
-  --shadow-2: 0 12px 34px rgb(0 0 0 / 0.4);
-  --action-bg: #f5f5f7;
+  --shadow-2: 0 0 0 1px rgb(255 255 255 / 0.06), 0 16px 40px -8px rgb(0 0 0 / 0.6);
+  --action-bg: #ededef;
   --action-ink: #17181b;
-  --action-bg-hover: #d9d9de;
-  --signal: #5aa2ff;
-  --signal-soft: rgb(90 162 255 / 0.16);
-  --focus: #5aa2ff;
+  --action-bg-hover: #d2d3d8;
+  --accent: #6ea4ff;
+  --accent-ink: #8db7ff;
+  --accent-soft: rgb(110 164 255 / 0.14);
+  --focus: #6ea4ff;
   --ok: #4cc276;
   --warn: #f0b350;
   --danger: #ff6b6b;
@@ -301,8 +352,8 @@
   --course-sound: #a58bff; --course-sound-ink: #c8b9ff; --course-sound-soft: rgb(165 139 255 / 0.16);
   --course-air: #4cd08a; --course-air-ink: #8fe6b6; --course-air-soft: rgb(76 208 138 / 0.16);
   --course-earth: #f06595; --course-earth-ink: #ff9bbb; --course-earth-soft: rgb(240 101 149 / 0.16);
-  --shadow-soft: 0 8px 24px rgb(0 0 0 / 0.3);
-  --shadow-lift: 0 16px 40px rgb(0 0 0 / 0.4);
+  --shadow-soft: 0 6px 16px -6px rgb(0 0 0 / 0.4);
+  --shadow-lift: 0 16px 40px -12px rgb(0 0 0 / 0.55);
   --scene-is-dark: 1;
   --scene-bg: #141416;
   --scene-bench: #0b0b0c;
@@ -336,9 +387,14 @@
   --action-bg: #000000;
   --action-ink: #ffffff;
   --action-bg-hover: #000000;
-  --signal: #0033cc;
-  --signal-soft: rgb(0 51 204 / 0.12);
+  --accent: #0033cc;
+  --accent-ink: #0033cc;
+  --accent-soft: rgb(0 51 204 / 0.12);
   --focus: #0033cc;
+  --hairline: #000000;
+  --hairline-strong: #000000;
+  --hover: rgb(0 0 0 / 0.06);
+  --press: rgb(0 0 0 / 0.12);
   --ok: #005a1f;
   --warn: #6b3f00;
   --danger: #a00000;
