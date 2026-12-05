@@ -11,6 +11,7 @@ import { LabPreview } from './engine/LabCanvas';
 import { TOPICS, type InputKind, type LabTopic } from './spec';
 import { FEATURED_LABS } from './featured';
 import { canEditLab } from './community';
+import { sensorFromNeeds } from './sensor';
 import { communityItems, sortItems, useCreatorStore, type CommunityItem, type CommunitySort } from './store';
 import { useT } from '../i18n';
 import { shellMessages } from '../shell/messages';
@@ -28,17 +29,6 @@ export const SENSOR_LABEL: Record<InputKind, string> = {
 const COURSE_TOPIC: Record<CourseId, LabTopic> = {
   'forces-fields': 'forces', 'mixing-matter': 'matter', 'sound-waves': 'waves', 'air-life': 'life', 'earth-space': 'earth',
 };
-
-function sensorFromNeeds(needs: string[]): InputKind | undefined {
-  const n = needs.join(' ').toLowerCase();
-  if (n.includes('distance')) return 'distance';
-  if (n.includes('imu') || n.includes('tilt') || n.includes('accel')) return 'tilt';
-  if (n.includes('mic') || n.includes('sound')) return 'sound';
-  if (n.includes('temp')) return 'temperature';
-  if (n.includes('co2')) return 'co2';
-  if (n.includes('light')) return 'light';
-  return undefined;
-}
 
 const STARTERS = EXPERIENCES.map((e) => ({
   id: `starter:${e.id}`,
