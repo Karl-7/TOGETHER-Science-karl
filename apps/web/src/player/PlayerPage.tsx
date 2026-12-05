@@ -53,6 +53,7 @@ function Player({ entryId }: { entryId: string }) {
   const [choice, setChoice] = useState<PropSource>('touch');
   const goalOnce = useRef(false);
   const startRef = useRef<HTMLButtonElement>(null);
+  const firstWinAction = useRef<HTMLButtonElement>(null);
   const kit = useKitStatus();
   const Experience = entry.Experience;
   const WhyPicture = entry.why?.Picture;
@@ -60,6 +61,11 @@ function Player({ entryId }: { entryId: string }) {
   useEffect(() => {
     if (phase === 'intro' && window.matchMedia('(pointer: fine)').matches) startRef.current?.focus();
   }, [phase]);
+
+  // The celebration dialog takes focus on its first action, so keyboard and screen reader users hear it at once.
+  useEffect(() => {
+    if (phase === 'won') firstWinAction.current?.focus();
+  }, [phase, why]);
 
   const reachedGoal = useCallback(() => {
     if (goalOnce.current) return;
@@ -131,7 +137,7 @@ function Player({ entryId }: { entryId: string }) {
         </div>
       </header>
 
-      <div className="player__stage" aria-label={entry.title}>
+      <div className="player__stage" role="region" aria-label={entry.title}>
         <div className="player__canvas" key={round}>
           <Safe fallback={<div className="player__broken">{entry.title}</div>}>
             <Suspense fallback={<div className="player__loading" aria-busy="true" />}>
@@ -195,11 +201,11 @@ function Player({ entryId }: { entryId: string }) {
               )}
               <div className="win__actions">
                 {entry.why && !why && (
-                  <button type="button" className="bigbtn bigbtn--soft" onClick={() => setWhy(true)}>
+                  <button ref={firstWinAction} type="button" className="bigbtn bigbtn--soft" onClick={() => setWhy(true)}>
                     {t('play.why')}
                   </button>
                 )}
-                <button type="button" className="bigbtn bigbtn--soft" onClick={restart}>
+                <button ref={entry.why && !why ? undefined : firstWinAction} type="button" className="bigbtn bigbtn--soft" onClick={restart}>
                   <RotateCcw size={24} aria-hidden="true" />
                   {t('play.again')}
                 </button>
