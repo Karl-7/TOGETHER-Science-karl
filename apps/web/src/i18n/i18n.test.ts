@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { defineDictionary, formatNumber, formatQuantity, translate, type Dictionary } from './core';
 import { common } from './common';
 import { shellMessages } from '../shell/messages';
+import { designMessages } from '../design/messages';
+import { statusMessages } from '../design/StatusLine';
 
 const dict = defineDictionary(
   { 'a.hello': 'Hello {name}', 'a.period': 'Period {T}' },
@@ -56,6 +58,8 @@ describe('dictionaries', () => {
   it.each([
     ['shell', shellMessages],
     ['common', common],
+    ['design', designMessages],
+    ['status', statusMessages],
   ] as const)('%s has the same keys and no empty text in every locale', (_name, d) => {
     expect(Object.keys(d.sv).sort()).toEqual(Object.keys(d.en).sort());
     for (const v of [...Object.values(d.en), ...Object.values(d.sv)]) expect(v.trim()).not.toBe('');
@@ -63,7 +67,7 @@ describe('dictionaries', () => {
 
   it('keeps placeholders identical across locales', () => {
     const vars = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
-    for (const d of [shellMessages, common] as Dictionary[]) {
+    for (const d of [shellMessages, common, designMessages, statusMessages] as Dictionary[]) {
       for (const k of Object.keys(d.en)) expect(vars((d.sv as Record<string, string>)[k]!)).toEqual(vars(d.en[k]!));
     }
   });

@@ -11,6 +11,8 @@ import {
 import { X } from 'lucide-react';
 import { cx } from './cx';
 import { IconButton } from './Button';
+import { useT } from '../i18n';
+import { designMessages } from './messages';
 
 export interface DialogProps {
   open: boolean;
@@ -33,6 +35,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descId = useId();
+  const td = useT(designMessages);
 
   useEffect(() => {
     const el = ref.current;
@@ -62,7 +65,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
             <h2 id={titleId} className="ts-dialog__title">{title}</h2>
             {description && <p id={descId} className="ts-dialog__desc">{description}</p>}
           </div>
-          <IconButton label="Close" icon={<X size={18} />} size="sm" onClick={onClose} />
+          <IconButton label={td('close')} icon={<X size={18} />} size="sm" onClick={onClose} />
         </header>
         {children && <div className="ts-dialog__body">{children}</div>}
         {footer && <footer className="ts-dialog__foot">{footer}</footer>}

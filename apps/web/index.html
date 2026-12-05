@@ -3,8 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="Real experiments with real instruments in every classroom: predict, measure, compare with a model, and share the experiment as a package." />
+    <meta name="description" content="Real experiments with a real sensor: predict what will happen, measure it, and compare the result with theory. Teachers create and share new experiments." />
     <meta name="theme-color" content="#ffffff" />
+    <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>TOGETHER Science</title>
     <script>
@@ -15,6 +16,8 @@
           var t = localStorage.getItem('together.theme');
           if (t === 'dark' || t === 'contrast') d.setAttribute('data-theme', t);
           if (t === 'dark') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#000000');
+          // The app's own theme wins over the OS preference (light is the default for projectors).
+          document.querySelector('meta[name="color-scheme"]').setAttribute('content', t === 'dark' ? 'dark' : 'light');
         } catch (e) {}
         if (/[?&]present=(1|true)\b/.test(location.search)) d.setAttribute('data-present', '');
       })();

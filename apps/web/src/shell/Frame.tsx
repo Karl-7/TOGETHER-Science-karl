@@ -5,7 +5,7 @@ import { Kbd } from '../design';
 import { usePresentation, useStation } from '../state';
 import { useT } from '../i18n';
 import { shellMessages } from './messages';
-import { TopBar } from './TopBar';
+import { BottomNav, TopBar } from './TopBar';
 // Tokens first so shell styles layer on top of the design system.
 import '../design/tokens.css';
 import './shell.css';
@@ -15,7 +15,10 @@ function isTyping(el: EventTarget | null): boolean {
   return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
 }
 
-/** App frame: slim top bar + the current space. Presentation mode hides the chrome. */
+/**
+ * App frame: slim top bar + the current space; on phones (<=700px) a bottom nav replaces the top-bar links.
+ * Presentation mode hides the chrome.
+ */
 export function Frame() {
   const present = usePresentation((s) => s.present);
   const toggle = usePresentation((s) => s.toggle);
@@ -53,6 +56,7 @@ export function Frame() {
       <div id="main-content" className="shell-content" tabIndex={-1}>
         <Outlet />
       </div>
+      {!present && <BottomNav />}
       {present && (
         <button type="button" className="shell-exit-present" onClick={() => setPresent(false)}>
           <Minimize2 size={14} aria-hidden="true" />

@@ -57,7 +57,7 @@
   --ink-2: #48484d;
   --ink-3: #6e6e73;
   --line: #d9d9de;
-  --line-strong: #b4b4bb;
+  --line-strong: #8a8a91; /* control boundaries: 3:1 on every light surface */
   --bar-bg: rgb(255 255 255 / 0.82);
   --overlay: rgb(0 0 0 / 0.32);
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.06), 0 1px 1px rgb(0 0 0 / 0.04);
@@ -94,6 +94,122 @@
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --dur-fast: 120ms;
   --dur: 220ms;
+
+  /* ---------- Extended foundation ---------- */
+
+  /* Readable type floor: body 16px, nothing below 12px (--text-xs). Measurements use .tnum. */
+  --text-base: var(--text-md);
+  --text-min: var(--text-xs);
+  --measure: 66ch;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-strong: 600;
+
+  /* Density and control sizes. Touch layouts raise every control to the 44px target. */
+  --density: 1;
+  --control-sm: 32px;
+  --control-md: 40px;
+  --control-lg: 48px;
+  --touch: 44px;
+  --row-h: 48px;
+
+  /* Extra surfaces and soft semantic fills (always paired with words). */
+  --surface-sunken: var(--bg-subtle);
+  --ok-soft: rgb(31 122 61 / 0.1);
+  --warn-soft: rgb(154 91 0 / 0.1);
+  --danger-soft: rgb(192 38 45 / 0.08);
+  --radius-xl: 22px;
+
+  /* Motion. Durations collapse to 0 when the user asks for reduced motion. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-slow: 360ms;
+  --dur-sheet: 280ms;
+
+  /* Focus ring: one definition for outline and box-shadow based rings. */
+  --focus-offset: 2px;
+  --focus-ring: 0 0 0 var(--focus-width) var(--focus);
+  --focus-ring-inset: inset 0 0 0 var(--focus-width) var(--focus);
+
+  /* Layers (z-index). Use these, never raw numbers. */
+  --z-base: 0;
+  --z-raised: 10;
+  --z-sticky: 40;
+  --z-bar: 50;
+  --z-popover: 60;
+  --z-overlay: 70;
+  --z-sheet: 80;
+  --z-toast: 90;
+  --z-skip: 100;
+
+  /* Safe areas and viewport. --app-h is the dynamic viewport height (falls back to 100vh). */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --app-h: 100vh;
+  /* Bottom navigation height on phones (0 above 700px). Pages pad their last row by --dock-space. */
+  --bottom-nav-h: 0px;
+  --dock-space: calc(var(--bottom-nav-h) + var(--safe-bottom));
+
+  /*
+   * Scene tokens. The 3D renderers read --scene-*; they are derived here from the shell theme, so the
+   * scene and the app always resolve the same theme (an OS dark preference never overrides the app).
+   */
+  --scene-is-dark: 0;
+  --scene-bg: #f5f5f7;
+  --scene-bench: #e9e9ed;
+  --scene-grid: #dcdce1;
+  --scene-grid-major: #c3c3ca;
+  --scene-ink: var(--ink);
+  --scene-muted: var(--ink-3);
+  --scene-accent: var(--signal);
+  --scene-board: #ececf0;
+  --scene-module: #d6d6dc;
+  --scene-metal: #b0b0b8;
+  --scene-wood: #c9b190;
+  --scene-glass: #1b1d21;
+  --scene-panel: rgb(255 255 255 / 0.86);
+  --scene-panel-line: rgb(0 0 0 / 0.1);
+  --scene-focus: var(--focus);
+}
+
+@supports (height: 100dvh) {
+  :root { --app-h: 100dvh; }
+}
+
+/* Phones: the mobile composition (see DESIGN notes). Touch-sized controls and the bottom nav. */
+@media (max-width: 700px) {
+  :root {
+    --bar-height: 52px;
+    --bottom-nav-h: 60px;
+    --control-md: 44px;
+    --control-sm: 36px;
+    --gutter: 1rem;
+  }
+}
+
+/* Coarse pointers at any width get touch-sized controls. */
+@media (pointer: coarse) {
+  :root {
+    --control-md: 44px;
+    --control-sm: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur: 0ms;
+    --dur-slow: 0ms;
+    --dur-sheet: 0ms;
+  }
+}
+:root[data-reduced-motion] {
+  --dur-fast: 0ms;
+  --dur: 0ms;
+  --dur-slow: 0ms;
+  --dur-sheet: 0ms;
 }
 
 :root[data-theme='dark'] {
@@ -106,7 +222,7 @@
   --ink-2: #c7c7cc;
   --ink-3: #98989f;
   --line: #2e2e33;
-  --line-strong: #48484e;
+  --line-strong: #6e6e76; /* 3:1 on dark surfaces */
   --bar-bg: rgb(0 0 0 / 0.72);
   --overlay: rgb(0 0 0 / 0.6);
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.5);
@@ -120,6 +236,22 @@
   --ok: #4cc276;
   --warn: #f0b350;
   --danger: #ff6b6b;
+  --ok-soft: rgb(76 194 118 / 0.14);
+  --warn-soft: rgb(240 179 80 / 0.14);
+  --danger-soft: rgb(255 107 107 / 0.14);
+
+  --scene-is-dark: 1;
+  --scene-bg: #141416;
+  --scene-bench: #0b0b0c;
+  --scene-grid: #26262b;
+  --scene-grid-major: #3a3a41;
+  --scene-board: #45454c;
+  --scene-module: #36363c;
+  --scene-metal: #8a8a93;
+  --scene-wood: #6e5c47;
+  --scene-glass: #0a0a0b;
+  --scene-panel: rgb(22 22 24 / 0.86);
+  --scene-panel-line: rgb(255 255 255 / 0.1);
 }
 
 /* High contrast: pure black on white, heavier strokes, underlined links, thicker focus. */
@@ -153,10 +285,47 @@
   --evidence-derived-width: 2px;
   --evidence-predicted-width: 3px;
   --evidence-illustrative-width: 3px;
+  --ok-soft: transparent;
+  --warn-soft: transparent;
+  --danger-soft: transparent;
+
+  --scene-is-dark: 0;
+  --scene-bg: #ffffff;
+  --scene-bench: #f2f2f2;
+  --scene-grid: #9a9a9a;
+  --scene-grid-major: #4d4d4d;
+  --scene-board: #ffffff;
+  --scene-module: #e6e6e6;
+  --scene-metal: #7a7a7a;
+  --scene-panel: #ffffff;
+  --scene-panel-line: #000000;
 }
 
 /* Presentation mode: slightly larger type for projectors. */
 :root[data-present] {
   font-size: 112.5%;
   --content-max: 1280px;
+}
+
+/*
+ * One theme for app and scene. Scene stylesheets may declare their own --scene-* defaults on .tg-scene
+ * (including an OS dark-mode block); this rule makes every scene inherit the shell's values instead.
+ */
+html:root .tg-scene.tg-scene {
+  --scene-is-dark: inherit;
+  --scene-bg: inherit;
+  --scene-bench: inherit;
+  --scene-grid: inherit;
+  --scene-grid-major: inherit;
+  --scene-ink: inherit;
+  --scene-muted: inherit;
+  --scene-accent: inherit;
+  --scene-board: inherit;
+  --scene-module: inherit;
+  --scene-metal: inherit;
+  --scene-wood: inherit;
+  --scene-glass: inherit;
+  --scene-panel: inherit;
+  --scene-panel-line: inherit;
+  --scene-focus: inherit;
 }
