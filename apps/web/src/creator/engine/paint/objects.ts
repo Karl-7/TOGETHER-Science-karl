@@ -2,6 +2,7 @@
 // gauge faces, field-line layers) and buffers live on the object's state instead of being allocated per frame.
 import { colorHex, SCENE_H, SCENE_W, type Material, type SceneObject } from '@together/labspec';
 import type { CompiledObject } from '../model';
+import { LabelBoard, type LabelBody, type LabelSpot } from '../labels';
 import { FLOOR_BACK } from './backdrop';
 import { clamp, dialText, fillTabular, luminance, mix, niceStep, rgba, seeded } from './color';
 import {
@@ -26,8 +27,25 @@ export interface Look {
   font: string;
   /** Lighter drawing for phones and thumbnails. */
   lite?: boolean;
-  /** Objects that appear after the first frame animate in (scale, blur to sharp, a light sweep). */
+  /** Objects that appear after the first frame animate in (scale up, fade in, a soft glint). */
   animateNew?: boolean;
+  /** The viewer asked for reduced motion: objects only fade in, quickly. */
+  reduced?: boolean;
+}
+
+/** A body label waiting for the end of the frame, when everything it must avoid has been drawn. */
+export interface LabelReq {
+  st: ObjState;
+  s: string;
+  font: string;
+  size: number;
+  tw: number;
+  cx: number;
+  cy: number;
+  W: number;
+  H: number;
+  wide: boolean;
+  alpha: number;
 }
 
 export interface Env {
@@ -52,6 +70,13 @@ export interface Env {
   /** Wave rest lines already drawn this frame (pixel y), so shared axes are drawn once. */
   restYs: Float32Array;
   restN: number;
+  /** What this frame drew, for label placement. */
+  labels: LabelBoard;
+  /** Body labels queued this frame (a reused pool) and how many are in use. */
+  labelQ: LabelReq[];
+  labelN: number;
+  /** Opacity of the object being drawn (its appear animation), carried to its deferred label. */
+  alpha: number;
 }
 
 export interface Spring {
@@ -86,6 +111,14 @@ export interface ObjState {
   labelText?: string;
   labelFont?: string;
   labelW?: number;
+  /** Label spot used last frame (see labels.ts), so labels only move when their spot is blocked. */
+  labelSlot?: number;
+  /** Last time the object was drawn (a spec still streaming may drop an object for a moment). */
+  seen?: number;
+  // gauge readout font
+  gfK?: number;
+  gfF?: string;
+  gf?: string;
   // trail ring buffer
   trail?: Float32Array;
   tHead?: number;
@@ -198,6 +231,7 @@ export function drawBody(e: Env, co: CompiledObject, st: ObjState) {
   if (!resizing && st.sprite) ctx.drawImage(st.sprite.canvas, cx - st.sprite.cx, cy - st.sprite.cy, st.sprite.w, st.sprite.h);
   else paintBodyFull(ctx, shape, c, mat, cx, cy, W, H, e.dark, u, e.dpr);
 
+  e.labels.addBox(cx - W / 2, cy - H / 2, cx + W / 2, cy + H / 2, false);
   if (o.label) bodyLabel(e, st, o.label, cx, cy, W, H, c, mat);
 }
 
@@ -212,39 +246,108 @@ function bodyLabel(e: Env, st: ObjState, s: string, cx: number, cy: number, W: n
     st.labelW = ctx.measureText(s).width;
   }
   const tw = st.labelW ?? 0;
-  const left = e.ox + 4;
-  const right = e.ox + SCENE_W * u - 4;
   if (tw < W * 0.84 && H > size * 1.55) {
     // Inside: printed on the surface.
     const onLight = isClear(mat) ? !e.dark : luminance(c) > 0.62;
-    if (!onLight) text(e, s, cx, cy + 1, size, 'rgba(0,0,0,0.35)');
-    text(e, s, cx, cy, size, onLight ? 'rgba(12,16,22,0.86)' : 'rgba(255,255,255,0.96)');
+    const x = snap(e, cx);
+    const y = snap(e, cy);
+    if (!onLight) textFont(ctx, s, x, y + 1, font, 'rgba(0,0,0,0.35)');
+    textFont(ctx, s, x, y, font, onLight ? 'rgba(12,16,22,0.86)' : 'rgba(255,255,255,0.96)');
     return;
   }
+  // Outside: placed at the end of the frame, clear of lines, gauges and other labels (see drawLabels).
+  let r = e.labelQ[e.labelN];
+  if (!r) {
+    r = { st, s, font, size, tw, cx, cy, W, H, wide: false, alpha: 1 };
+    e.labelQ.push(r);
+  }
+  e.labelN++;
+  r.st = st;
+  r.s = s;
+  r.font = font;
+  r.size = size;
+  r.tw = tw;
+  r.cx = cx;
+  r.cy = cy;
+  r.W = W;
+  r.H = H;
+  // Wide, thin bodies (a lamp, a shelf) carry their label at the side.
+  r.wide = W > H * 2.4;
+  r.alpha = e.alpha;
+}
+
+/** Snap a coordinate to the device pixel grid, so text and dials stay sharp at any pixel ratio. */
+const snap = (e: Env, v: number) => Math.round(v * e.dpr) / e.dpr;
+
+/** Text with a ready-made font string (no string building per frame). */
+function textFont(ctx: Ctx, s: string, x: number, y: number, font: string, color: string, halo?: string, haloW = 2) {
+  ctx.font = font;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (halo) {
+    ctx.strokeStyle = halo;
+    ctx.lineWidth = haloW;
+    ctx.lineJoin = 'round';
+    ctx.strokeText(s, x, y);
+  }
+  ctx.fillStyle = color;
+  ctx.fillText(s, x, y);
+}
+
+const SPOT: LabelSpot = { slot: 0, x: 0, y: 0, step: 0, side: 0, cost: 0 };
+const LBODY: LabelBody = { cx: 0, cy: 0, w: 0, h: 0 };
+
+/**
+ * Place and draw the labels queued this frame, after every object, so each one can avoid what is already on the
+ * stage: lines and arrows, gauges, bodies, the stage edge and the labels placed before it.
+ */
+export function drawLabels(e: Env) {
+  const { ctx, labels, u } = e;
   const ink = e.dark ? 'rgba(236,239,244,0.9)' : 'rgba(22,26,34,0.82)';
   const halo = e.dark ? 'rgba(18,19,22,0.75)' : 'rgba(250,251,252,0.85)';
-  const gap = Math.max(6, u * 0.9);
-  if (W > H * 2.4) {
-    // Wide, thin bodies (a lamp, a shelf) carry their label at the side.
-    let lx = cx + W / 2 + gap;
-    let align: CanvasTextAlign = 'left';
-    if (lx + tw > right) {
-      lx = cx - W / 2 - gap;
-      align = 'right';
+  const lead = e.dark ? 'rgba(236,239,244,0.45)' : 'rgba(22,26,34,0.4)';
+  const gap = Math.max(5, u * 0.8);
+  const prev = ctx.globalAlpha;
+  for (let i = 0; i < e.labelN; i++) {
+    const r = e.labelQ[i]!;
+    LBODY.cx = r.cx;
+    LBODY.cy = r.cy;
+    LBODY.w = r.W;
+    LBODY.h = r.H;
+    const th = r.size * 1.25;
+    const tw = r.tw + 4;
+    const sp = labels.place(LBODY, tw, th, gap, r.wide, r.st.labelSlot ?? -1, SPOT);
+    r.st.labelSlot = sp.slot;
+    labels.addBox(sp.x - tw / 2, sp.y - th / 2, sp.x + tw / 2, sp.y + th / 2, true);
+    ctx.globalAlpha = prev * r.alpha;
+    if (sp.step > 1) {
+      // Far from its body: a short leader line shows which body it names.
+      let x0: number, y0: number, x1: number, y1: number;
+      if (sp.side <= 1) {
+        const dir = sp.side === 0 ? 1 : -1;
+        x0 = clamp(sp.x, r.cx - r.W * 0.35, r.cx + r.W * 0.35);
+        y0 = r.cy + dir * (r.H / 2 + 2);
+        x1 = sp.x;
+        y1 = sp.y - dir * (th / 2);
+      } else {
+        const dir = sp.side === 2 ? 1 : -1;
+        x0 = r.cx + dir * (r.W / 2 + 2);
+        y0 = clamp(sp.y, r.cy - r.H * 0.35, r.cy + r.H * 0.35);
+        x1 = sp.x - dir * (tw / 2);
+        y1 = sp.y;
+      }
+      ctx.strokeStyle = lead;
+      ctx.lineWidth = 1;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
     }
-    if (align === 'right' && lx - tw < left) {
-      lx = clamp(cx, left + tw / 2, right - tw / 2);
-      align = 'center';
-      text(e, s, lx, cy + H / 2 + size * 0.9, size, ink, 600, align, halo);
-      return;
-    }
-    text(e, s, lx, cy, size, ink, 600, align, halo);
-    return;
+    textFont(ctx, r.s, snap(e, sp.x), snap(e, sp.y), r.font, ink, halo, Math.max(2, r.size * 0.22));
   }
-  const lx = clamp(cx, left + tw / 2, right - tw / 2);
-  let ly = cy + H / 2 + size * 0.95;
-  if (ly > e.oy + SCENE_H * u - size * 0.6) ly = cy - H / 2 - size * 0.8;
-  text(e, s, lx, ly, size, ink, 600, 'center', halo);
+  ctx.globalAlpha = prev;
+  e.labelN = 0;
 }
 
 // ---------- line ----------
@@ -266,6 +369,7 @@ export function drawLine(e: Env, co: CompiledObject) {
   const c = colorOf(o);
   const len = Math.hypot(x2 - x1, y2 - y1);
   if (len < 0.5) return;
+  e.labels.addSegment(x1, y1, x2, y2, lw / 2 + 2);
   const ux = (x2 - x1) / len;
   const uy = (y2 - y1) / len;
   // Normal toward the key light (upper left).
@@ -288,6 +392,7 @@ export function drawLine(e: Env, co: CompiledObject) {
     y2 -= uy * head * 0.7;
     const bx = tipX - ux * head;
     const by = tipY - uy * head;
+    e.labels.addSegment(bx, by, tipX, tipY, hw + 2);
     const arrowPath = () => {
       ctx.beginPath();
       ctx.moveTo(tipX, tipY);
@@ -1524,15 +1629,19 @@ export function drawGauge(e: Env, co: CompiledObject, st: ObjState, appear: numb
   // A real needle: slightly underdamped so it settles with a small overshoot.
   spring(st.sp[0]!, frac * appear, dt, 14, 0.5);
   const f = st.sp[0]!.x;
-  const cx = X(e, co.f.x!(scope));
-  const cy = Y(e, co.f.y!(scope));
   const R = 8 * u;
+  const S = R * 2.7;
+  // The face is drawn 1:1 on the device pixel grid (no resampling), so its numerals stay sharp at any pixel ratio.
+  const fx = snap(e, X(e, co.f.x!(scope)) - S / 2);
+  const fy = snap(e, Y(e, co.f.y!(scope)) - S / 2);
+  const cx = fx + S / 2;
+  const cy = fy + S / 2;
   const a0 = Math.PI * 0.75;
   const sweep = Math.PI * 1.5;
   const ang = (k: number) => a0 + sweep * k;
   const art = gaugeArt(R, min, max, e.dark, e.dpr, e.look.font);
-  const S = R * 2.7;
-  if (art) ctx.drawImage(art.face, cx - S / 2, cy - S / 2, S, S);
+  const AS = art ? art.face.width / e.dpr : S;
+  if (art) ctx.drawImage(art.face, fx, fy, AS, AS);
 
   const accent = e.dark ? '#5aa9ff' : '#0a5ad4';
   ctx.lineCap = 'round';
@@ -1562,19 +1671,37 @@ export function drawGauge(e: Env, co: CompiledObject, st: ObjState, appear: numb
   const stepV = niceStep(max - min, 4);
   const digits = o.digits ?? co.digits ?? Math.max(0, Math.min(3, 1 - Math.floor(Math.log10(stepV))));
   const ink = e.dark ? 'rgba(236,240,246,0.95)' : 'rgba(16,20,28,0.9)';
-  ctx.font = `650 ${Math.max(8, R * 0.19)}px ${e.look.font}`;
+  const readout = dialText(value, digits);
+  // Long values shrink to fit the readout window (tabular digits are about 0.6 em wide), never over the numerals.
+  const fs = Math.round(Math.max(7, Math.min(R * 0.19, (R * 0.74) / (Math.max(1, readout.length) * 0.6))) * 2) / 2;
+  if (st.gfK !== fs || st.gfF !== e.look.font) {
+    st.gfK = fs;
+    st.gfF = e.look.font;
+    st.gf = `650 ${fs}px ${e.look.font}`;
+  }
+  ctx.font = st.gf!;
   ctx.textBaseline = 'middle';
   ctx.fillStyle = ink;
-  fillTabular(ctx, dialText(value, digits), cx, cy + R * 0.505, 'center');
+  fillTabular(ctx, readout, cx, snap(e, cy + R * 0.505), 'center');
 
+  let bottom = cy + R * 1.15;
   if (o.label) {
-    const ls = clamp(R * 0.15, 9, 16);
-    ctx.font = `600 ${ls}px ${e.look.font}`;
-    const tw = ctx.measureText(o.label).width;
+    const ls = Math.round(clamp(R * 0.15, 9, 16));
+    const font = `600 ${ls}px ${e.look.font}`;
+    if (st.labelText !== o.label || st.labelFont !== font) {
+      ctx.font = font;
+      st.labelText = o.label;
+      st.labelFont = font;
+      st.labelW = ctx.measureText(o.label).width;
+    }
+    const tw = st.labelW ?? 0;
     const lx = clamp(cx, e.ox + tw / 2 + 4, e.ox + SCENE_W * u - tw / 2 - 4);
     const ly = Math.min(cy + R * 1.1 + ls * 1.05, e.oy + SCENE_H * u - ls * 0.7);
-    text(e, o.label, lx, ly, ls, e.dark ? 'rgba(225,230,240,0.85)' : 'rgba(28,34,46,0.8)', 600);
+    textFont(ctx, o.label, snap(e, lx), snap(e, ly), st.labelFont, e.dark ? 'rgba(225,230,240,0.85)' : 'rgba(28,34,46,0.8)');
+    bottom = Math.max(bottom, ly + ls * 0.7);
   }
+  // Face, readout and label: body labels keep off all of it.
+  e.labels.addBox(cx - R * 1.15, cy - R * 1.15, cx + R * 1.15, bottom, true);
 
   // Needle: shadow, blade with a lit and a shaded half, counterweight and a machined hub.
   const na = ang(f);
@@ -1609,7 +1736,7 @@ export function drawGauge(e: Env, co: CompiledObject, st: ObjState, appear: numb
   ctx.beginPath();
   ctx.arc(cx, cy, R * 0.095, 0, TAU);
   ctx.fill();
-  if (art) ctx.drawImage(art.glass, cx - S / 2, cy - S / 2, S, S);
+  if (art) ctx.drawImage(art.glass, fx, fy, AS, AS);
 }
 
 // ---------- trail ----------
@@ -1638,6 +1765,11 @@ export function drawTrail(e: Env, co: CompiledObject, st: ObjState) {
   const PX = (i: number) => X(e, T[((start + i) % TRAIL_MAX) * 2]!);
   const PY = (i: number) => Y(e, T[((start + i) % TRAIL_MAX) * 2 + 1]!);
   const c = colorOf(o);
+  // A coarse copy of the path for label placement.
+  for (let i = 0; i < n - 1; i += 8) {
+    const j = Math.min(n - 1, i + 8);
+    e.labels.addSegment(PX(i), PY(i), PX(j), PY(j), Math.max(2, u * 0.25));
+  }
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'round';
   // Smooth (midpoint quadratic) curve in chunks, each a little wider and brighter toward the head.
