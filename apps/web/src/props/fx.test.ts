@@ -30,6 +30,7 @@ describe('sendFx', () => {
   it('sends a valid frame over the open bridge and refuses an invalid one', async () => {
     vi.stubGlobal('WebSocket', FakeSocket);
     const link = await import('./kitLink');
+    (await import('../state/bridgeAccess')).requestBridge();
     link.acquireKit();
     expect(link.sendFx('m100;t440,200')).toBe(true);
     expect(JSON.parse(FakeSocket.last.sent[0]!)).toEqual({ type: 'fx', value: 'm100;t440,200' });
