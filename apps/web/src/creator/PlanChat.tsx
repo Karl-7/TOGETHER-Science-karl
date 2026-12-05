@@ -9,6 +9,7 @@ import { Safe } from '../course/Safe';
 import { useT, type TFunction } from '../i18n';
 import { handAction, moduleColour, type Pose } from './boardPose';
 import { creatorMessages } from './messages';
+import { type Showcase, showcaseFor } from './showcase';
 import { StageDrawing } from './StageDrawing';
 import type { ChatTurn } from './planFlow';
 import { SPEECH_LANG } from './useSpeech';
@@ -74,6 +75,11 @@ export function PlanChat({ turns, plan, thinking, building, muted, canSpeak, onM
     end.current?.scrollIntoView?.({ block: 'nearest' });
   }, [turns.length, thinking]);
   const waiting = thinking || building;
+  // The one lab with a rendered film shows it in place of the drawing (showcase.ts).
+  const film = useMemo(
+    () => showcaseFor([...turns.filter((x) => x.role === 'teacher').map((x) => x.text), plan?.title, plan?.goal]),
+    [turns, plan],
+  );
   return (
     <article className="pc" aria-label={t('plan.eyebrow')}>
       <header className="pc-head">
@@ -124,7 +130,7 @@ export function PlanChat({ turns, plan, thinking, building, muted, canSpeak, onM
         )}
         <li ref={end} className="pc-end" aria-hidden="true" />
       </ol>
-      {plan?.stage && <StageView plan={plan} stage={plan.stage} />}
+      {film ? <ShowcaseView film={film} /> : plan?.stage && <StageView plan={plan} stage={plan.stage} />}
       {plan && <BoardInstall plan={plan} onBoard={onBoard} busy={waiting} />}
     </article>
   );
@@ -178,6 +184,32 @@ export function StageView({ plan, stage }: { plan: Plan; stage: Stage }) {
         paused={paused}
       />
       <p className="pv-stage-text">{text}</p>
+    </section>
+  );
+}
+
+/** The rendered film of the experiment, for a lab that has one. It plays by itself, silent and looping, unless motion is reduced. */
+export function ShowcaseView({ film }: { film: Showcase }) {
+  const t = useT(creatorMessages);
+  const [still] = useState(prefersReducedMotion);
+  return (
+    <section className="pv-card pv-stage pv-showcase">
+      <div className="pv-card__head">
+        <h3 className="pv-h">{t('stage.title')}</h3>
+      </div>
+      <video
+        className="pv-film"
+        src={film.video}
+        poster={film.poster}
+        aria-label={t('showcase.label')}
+        autoPlay={!still}
+        controls={still}
+        muted
+        loop
+        playsInline
+        preload="metadata"
+      />
+      <p className="pv-stage-text">{t('showcase.caption')}</p>
     </section>
   );
 }

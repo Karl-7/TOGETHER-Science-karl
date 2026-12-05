@@ -100,6 +100,28 @@ describe('planning conversation (render)', () => {
     expect(html).not.toContain('Stop the motion');
   });
 
+  it('shows the rendered titration film in place of the drawing once the teacher names NaOH and HCl', () => {
+    const plan: Plan = {
+      ...kit,
+      stage: { module: 'distance_sensor', board: 'upright', motion: 'approach', amount: 25, props: [{ prop: 'flask', size: 15, distance: 5 }] },
+    };
+    const turns: PlanChatProps['turns'] = [
+      { id: 1, role: 'teacher', text: 'Neutralise HCl with NaOH and watch the indicator', state: 'done' },
+      { id: 2, role: 'assistant', text: 'A colour sensor watches the flask.', state: 'done' },
+    ];
+    const html = renderToStaticMarkup(<PlanChat {...props({ plan, turns })} />);
+    expect(html).toContain('<video');
+    expect(html).toContain('src="/media/titration.mp4"');
+    expect(html).toContain('poster="/media/titration-poster.jpg"');
+    expect(html).not.toContain('data-stage="upright"');
+    // Only the teacher's words and the plan count: the assistant naming both does not.
+    const said = renderToStaticMarkup(
+      <PlanChat {...props({ plan, turns: [turns[1]!, { id: 3, role: 'assistant', text: 'NaOH and HCl', state: 'done' }] })} />,
+    );
+    expect(said).not.toContain('<video');
+    expect(said).toContain('data-stage="upright"');
+  });
+
   it('waits for the first reply without a board, and cannot open a lab yet', () => {
     const html = renderToStaticMarkup(<PlanChat {...props({ plan: null, thinking: true, turns: [props().turns[0]!] })} />);
     expect(html).toContain('The lab assistant is thinking');

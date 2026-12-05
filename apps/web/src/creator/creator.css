@@ -491,3 +491,4 @@
 .st-labels text.is-drawn { font-style: italic; fill: var(--cr-accent); }
 .st-labels text.st-module { font-weight: 600; fill: var(--ink); }
 .st-svg[data-paused] * { animation-play-state: paused !important; }
+.pv-film { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: min(56vh, 440px); object-fit: cover; border-radius: 10px; background: #0b0d12; }
