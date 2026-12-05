@@ -12,7 +12,7 @@ export function Wordmark() {
   const t = useT(shellMessages);
   return (
     <Link to="/" className="wordmark" aria-label={t('frame.home')}>
-      <svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+      <svg width="22" height="22" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
         <circle cx="14" cy="22" r="10" fill="var(--course-forces)" />
         <circle cx="26" cy="22" r="10" fill="var(--course-matter)" opacity=".85" />
         <circle cx="20" cy="12" r="10" fill="var(--course-sound)" opacity=".85" />
@@ -54,9 +54,9 @@ export function BottomNav() {
   const { pathname } = useLocation();
   const starter = pathname === '/' || pathname.startsWith('/course');
   const items = [
-    { to: '/community', label: t('nav.community'), icon: <FlaskConical size={24} />, current: pathname.startsWith('/community') },
-    { to: '/', label: t('nav.courses'), icon: <PackageOpen size={24} />, current: starter },
-    { to: '/create', label: t('nav.create'), icon: <PlusCircle size={24} />, current: pathname.startsWith('/create') },
+    { to: '/community', label: t('nav.community'), icon: <FlaskConical size={22} strokeWidth={1.5} />, current: pathname.startsWith('/community') },
+    { to: '/', label: t('nav.courses'), icon: <PackageOpen size={22} strokeWidth={1.5} />, current: starter },
+    { to: '/create', label: t('nav.create'), icon: <PlusCircle size={22} strokeWidth={1.5} />, current: pathname.startsWith('/create') },
   ];
   return (
     <nav className="bottomnav" aria-label={t('nav.main')}>
@@ -91,7 +91,7 @@ function SettingsButton() {
   const setTheme = useTheme((s) => s.setTheme);
   return (
     <>
-      <IconButton label={t('tools.settings')} icon={<Settings2 size={24} />} onClick={() => setOpen(true)} aria-haspopup="dialog" className="topbar__settings" />
+      <IconButton label={t('tools.settings')} icon={<Settings2 size={18} strokeWidth={1.75} />} onClick={() => setOpen(true)} aria-haspopup="dialog" className="topbar__settings" />
       <Sheet open={open} onClose={() => setOpen(false)} title={t('tools.settings')} desktop="dialog" size="sm">
         <div className="shell-settings">
           <div className="shell-settings__row">
