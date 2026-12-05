@@ -1,13 +1,11 @@
 /**
  * Any LabSpec scene as a 3D studio: the 100 x 62.5 stage stands upright like a lab board over a faint grid floor,
- * every object becomes a shaded model (painted, metal, glass, water) or a glowing line, and bloom picks up the
- * emissive parts. Expressions are compiled once and evaluated every frame straight into the three.js objects.
+ * every object becomes a shaded model (painted, metal, glass, water) or a line, lit plainly: no glow, bloom or
+ * other light effects, only the models. Expressions are compiled once and evaluated every frame straight into the three.js objects.
  */
 import { createContext, useContext, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { Canvas, useFrame, useThree, type RootState } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
-import { Bloom, EffectComposer, ToneMapping, Vignette } from '@react-three/postprocessing';
-import { ToneMappingMode } from 'postprocessing';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -47,7 +45,6 @@ const tmpDir = new THREE.Vector3();
 const tmpQ = new THREE.Quaternion();
 const tmpM = new THREE.Matrix4();
 const tmpS = new THREE.Vector3();
-const BLUE = new THREE.Color('#3d6dff');
 const WHITE = new THREE.Color('#ffffff');
 
 /* ------------------------------------------------------------------------------------------------ context */
@@ -105,8 +102,9 @@ function autoMaterial(hex: string, c: THREE.Color): Material | 'paint' {
   return 'paint';
 }
 
-function glowMaterial(c: THREE.Color, intensity: number) {
-  return new THREE.MeshStandardMaterial({ color: c.clone().multiplyScalar(0.25), emissive: c, emissiveIntensity: intensity, roughness: 0.4 });
+/** A plain painted surface in the object's own colour, lit by the scene's lights only (no glow). */
+function paintMaterial(c: THREE.Color) {
+  return new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0 });
 }
 
 function surface(material: Material | undefined, hex: string, depth: number): THREE.Material {
@@ -138,8 +136,6 @@ function surface(material: Material | undefined, hex: string, depth: number): TH
         thickness: Math.max(0.02, depth),
         attenuationColor: c,
         attenuationDistance: 0.35,
-        emissive: c,
-        emissiveIntensity: 0.08,
         envMapIntensity: 1,
       });
     case 'wood':
@@ -159,11 +155,9 @@ function surface(material: Material | undefined, hex: string, depth: number): TH
         sheenColor: new THREE.Color('#c8ff8a'),
         clearcoat: 0.3,
         clearcoatRoughness: 0.3,
-        emissive: c,
-        emissiveIntensity: 0.06,
       });
     case 'glow':
-      return glowMaterial(c, 2.6);
+      return paintMaterial(c);
     default:
       return new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.05, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.2 });
   }
@@ -173,41 +167,6 @@ const additive = (vertexShader: string, fragmentShader: string, uniforms: Record
   new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
 
 /* ------------------------------------------------------------------------------------------------ studio */
-
-const floorVert = /* glsl */ `
-  varying vec3 vW;
-  void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const floorFrag = /* glsl */ `
-  uniform float uTime;
-  varying vec3 vW;
-  float grid(vec2 p, float s) {
-    vec2 g = abs(fract(p / s - 0.5) - 0.5) / fwidth(p / s);
-    return 1.0 - min(min(g.x, g.y), 1.0);
-  }
-  void main() {
-    vec2 p = vW.xz;
-    float d = length(p - vec2(0.0, 0.2));
-    float fall = smoothstep(14.0, 2.0, d);
-    vec3 horizon = vec3(0.006, 0.012, 0.034);
-    vec3 col = vec3(0.004, 0.007, 0.018);
-    col += vec3(0.006, 0.014, 0.045) * exp(-d * d * 0.35);
-    col += vec3(0.25, 0.38, 0.85) * (grid(p, 0.25) * 0.05 + grid(p, 0.05) * 0.014) * smoothstep(7.0, 1.0, d);
-    gl_FragColor = vec4(mix(horizon, col, fall), 1.0);
-  }`;
-const skyVert = /* glsl */ `
-  varying vec3 vD;
-  void main() { vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-const skyFrag = /* glsl */ `
-  varying vec3 vD;
-  void main() {
-    vec3 top = vec3(0.0012, 0.002, 0.006);
-    vec3 horizon = vec3(0.006, 0.012, 0.034);
-    vec3 col = mix(horizon, top, smoothstep(-0.02, 0.55, vD.y));
-    float spot = exp(-pow(length(vD - normalize(vec3(0.0, 0.32, -1.0))) * 1.7, 2.0));
-    col += vec3(0.006, 0.014, 0.042) * spot;
-    col = mix(horizon, col, smoothstep(0.0, 0.2, vD.y));
-    gl_FragColor = vec4(col, 1.0);
-  }`;
 
 function Studio() {
   const gl = useThree((s) => s.gl);
@@ -224,20 +183,10 @@ function Studio() {
       env.dispose();
     };
   }, [gl, scene]);
-  const floorMat = useMemo(() => new THREE.ShaderMaterial({ vertexShader: floorVert, fragmentShader: floorFrag, uniforms: { uTime: { value: 0 } } }), []);
-  const skyMat = useMemo(() => new THREE.ShaderMaterial({ vertexShader: skyVert, fragmentShader: skyFrag, side: THREE.BackSide, depthWrite: false }), []);
   return (
     <>
-      <mesh material={skyMat} renderOrder={-10}>
-        <sphereGeometry args={[40, 32, 16]} />
-      </mesh>
-      <mesh material={floorMat} rotation-x={-Math.PI / 2} position-y={-0.001}>
-        <planeGeometry args={[40, 40]} />
-      </mesh>
-      <ambientLight intensity={0.12} color="#8fb0ff" />
-      <directionalLight position={[1.6, 3.2, 2.6]} intensity={1.5} color="#ffffff" />
-      <directionalLight position={[-2.5, 1.2, 1.5]} intensity={0.35} color="#9db8ff" />
-      <directionalLight position={[0, 2.2, -3]} intensity={1.6} color="#5c86ff" />
+      <hemisphereLight args={['#ffffff', '#3a3f4a', 0.7]} />
+      <directionalLight position={[1.6, 3.2, 2.6]} intensity={1.6} color="#ffffff" />
     </>
   );
 }
@@ -257,30 +206,9 @@ function Rig() {
   return null;
 }
 
-/* ------------------------------------------------------------------------------------------------ holo ring */
-
-const ringFrag = /* glsl */ `
-  uniform vec3 uColor; uniform float uAlpha; uniform float uTime;
-  varying vec2 vUv;
-  void main() {
-    float d = length(vUv - 0.5) * 2.0;
-    float core = exp(-pow((d - 0.66) / 0.028, 2.0));
-    float halo = exp(-pow((d - 0.66) / 0.13, 2.0)) * 0.35;
-    float outer = exp(-pow((d - 0.86) / 0.012, 2.0)) * (0.35 + 0.15 * sin(uTime * 1.4));
-    float fill = smoothstep(0.66, 0.0, d) * 0.12;
-    float a = (core * 1.3 + halo + outer + fill) * uAlpha * smoothstep(1.0, 0.92, d);
-    gl_FragColor = vec4(uColor * a, 1.0);
-  }`;
 const uvVert = /* glsl */ `
   varying vec2 vUv;
   void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-
-function makeRing(hex: string) {
-  const c = new THREE.Color(hex).lerp(BLUE, 0.45);
-  const { l } = hsl(c);
-  if (l < 0.5) c.offsetHSL(0, 0, 0.5 - l);
-  return additive(uvVert, ringFrag, { uColor: { value: c }, uAlpha: { value: 1 }, uTime: { value: 0 } });
-}
 
 /* ------------------------------------------------------------------------------------------------ label */
 
@@ -294,7 +222,6 @@ const labelStyle: CSSProperties = {
   border: '1px solid rgba(120, 160, 255, 0.28)',
   borderRadius: 5,
   padding: '2px 6px',
-  textShadow: '0 0 6px rgba(80, 130, 255, 0.5)',
 };
 
 /* ------------------------------------------------------------------------------------------------ body */
@@ -332,7 +259,7 @@ function bodyBox(o: BodyObject, f: { x: CompiledExpr; y: CompiledExpr; w: Compil
 const depthOf = (w: number, h: number) => Math.min(Math.min(w, h) * 0.6, 8);
 
 function Body({ o }: { o: BodyObject }) {
-  const { expr, scope, first, reduced } = useLab();
+  const { expr, scope, first } = useLab();
   const f = useMemo(() => ({ x: expr(o.x), y: expr(o.y), w: expr(o.w), h: expr(o.h) }), [o, expr]);
   const box = useMemo<Box2>(() => ({ x: 0, y: 0, w: 0, h: 0 }), []);
   const init = useMemo(() => bodyBox(o, f, first, { x: 0, y: 0, w: 0, h: 0 }), [o, f, first]);
@@ -345,18 +272,14 @@ function Body({ o }: { o: BodyObject }) {
     return new RoundedBoxGeometry(base.w * K, base.h * K, baseD * K, 4, r);
   }, [o.shape, base, baseD]);
   const material = useMemo(() => surface(o.material, hex, baseD * K), [o.material, hex, baseD]);
-  const main = init.w <= 24 && init.h <= 24 && Math.min(init.w, init.h) >= 3.5;
-  const ringMat = useMemo(() => (main ? makeRing(hex) : null), [main, hex]);
   useEffect(
     () => () => {
       if (geometry !== geo().sphere) geometry.dispose();
       material.dispose();
-      ringMat?.dispose();
     },
-    [geometry, material, ringMat],
+    [geometry, material],
   );
   const mesh = useRef<THREE.Mesh>(null);
-  const ring = useRef<THREE.Mesh>(null);
   const label = useRef<THREE.Group>(null);
 
   useFrame((state) => {
@@ -374,21 +297,11 @@ function Body({ o }: { o: BodyObject }) {
       label.current.visible = visible;
       label.current.position.set(wx(b.x), wy(b.y - b.h / 2) + 0.035, (d / 2) * K);
     }
-    if (ring.current && ringMat) {
-      const bottom = Math.max(0, wy(b.y + b.h / 2));
-      ring.current.visible = visible;
-      ring.current.position.set(wx(b.x), 0.002, 0);
-      const r = (Math.max(b.w, d) / 2) * K * 1.5 + 0.03;
-      ring.current.scale.set(r * 2, r * 2, 1);
-      ringMat.uniforms.uAlpha!.value = 0.95 * Math.exp(-bottom * 1.6);
-      if (!reduced) ringMat.uniforms.uTime!.value = state.clock.elapsedTime;
-    }
   });
 
   return (
     <>
       <mesh ref={mesh} geometry={geometry} material={material} />
-      {ringMat && <mesh ref={ring} geometry={geo().plane} material={ringMat} rotation-x={-Math.PI / 2} renderOrder={2} />}
       {o.label && (
         <group ref={label}>
           <Html center zIndexRange={[20, 0]} style={{ transform: 'translateY(-50%)' }}>
@@ -411,8 +324,8 @@ function Line({ o }: { o: LineObject }) {
   const hex = colorHex(o.color);
   const material = useMemo(() => {
     const c = new THREE.Color(hex);
-    if (o.arrow && !o.material) return glowMaterial(c.clone().lerp(WHITE, 0.1), 2.2);
-    if (!o.material && autoMaterial(hex, c) === 'paint' && hsl(c).s > 0.35) return glowMaterial(c, 1.5);
+    if (o.arrow && !o.material) return paintMaterial(c.clone().lerp(WHITE, 0.1));
+    if (!o.material && autoMaterial(hex, c) === 'paint' && hsl(c).s > 0.35) return paintMaterial(c);
     return surface(o.material, hex, 0.01);
   }, [hex, o.arrow, o.material]);
   useEffect(() => () => material.dispose(), [material]);
@@ -475,17 +388,6 @@ const rayFrag = /* glsl */ `
     float a = (1.0 - vArc) * (0.35 + 0.65 * (1.0 - vArc)) * (0.55 + 1.6 * pulse) * uStrength;
     gl_FragColor = vec4(col * a * 1.6, 1.0);
   }`;
-const glowFrag = /* glsl */ `
-  uniform vec3 uColor; uniform float uStrength; uniform float uTime;
-  varying vec2 vUv;
-  void main() {
-    vec2 p = vUv - 0.5;
-    float d = length(p) * 2.0;
-    float ang = atan(p.y, p.x);
-    float shimmer = 0.85 + 0.15 * sin(ang * 7.0 + uTime * 1.3) * sin(d * 9.0 - uTime * 2.0);
-    float a = exp(-d * d * 4.5) * shimmer + exp(-d * d * 40.0) * 0.8;
-    gl_FragColor = vec4(uColor * a * uStrength * smoothstep(1.0, 0.85, d), 1.0);
-  }`;
 
 function rayGeometry() {
   const pos = new Float32Array(RAYS * RAY_SEG * 2 * 3);
@@ -543,18 +445,15 @@ function Field({ o }: { o: FieldObject }) {
   const group = useRef<THREE.Group>(null);
   const lines = useMemo(() => (o.kind === 'lines' ? rayGeometry() : null), [o.kind]);
   const lineMat = useMemo(() => additive(rayVert, rayFrag, { uTime: { value: 0 }, uStrength: { value: 1 }, uColor: { value: color } }), [color]);
-  const glowMat = useMemo(() => additive(uvVert, glowFrag, { uTime: { value: 0 }, uStrength: { value: 1 }, uColor: { value: color } }), [color]);
-  const arrowMat = useMemo(() => glowMaterial(color, 2), [color]);
+  const arrowMat = useMemo(() => paintMaterial(color), [color]);
   const arrows = useRef<THREE.InstancedMesh>(null);
-  const glow = useRef<THREE.Mesh>(null);
   useEffect(
     () => () => {
       lines?.dispose();
       lineMat.dispose();
-      glowMat.dispose();
       arrowMat.dispose();
     },
-    [lines, lineMat, glowMat, arrowMat],
+    [lines, lineMat, arrowMat],
   );
 
   useFrame((state) => {
@@ -574,13 +473,6 @@ function Field({ o }: { o: FieldObject }) {
       if (ln) ln.scale.setScalar(reach);
       lineMat.uniforms.uTime!.value = time;
       lineMat.uniforms.uStrength!.value = 0.35 + 0.8 * Math.min(str, 1.5);
-    }
-    if (glow.current) {
-      const isHeat = o.kind === 'heat';
-      const r = (isHeat ? 10 + 22 * Math.min(str, 1.5) : 4 + 6 * Math.min(str, 1.5)) * K;
-      glow.current.scale.set(r * 2, r * 2, 1);
-      glowMat.uniforms.uStrength!.value = (isHeat ? 1.6 : 1.2) * Math.min(str, 1.5);
-      glowMat.uniforms.uTime!.value = time;
     }
     const im = arrows.current;
     if (im) {
@@ -605,7 +497,6 @@ function Field({ o }: { o: FieldObject }) {
     <group ref={group}>
       {o.kind === 'lines' && lines && <lineSegments geometry={lines} material={lineMat} renderOrder={3} />}
       {o.kind === 'arrows' && <instancedMesh ref={arrows} args={[geo().cone, arrowMat, ARROW_RINGS.length * ARROW_DIRS]} frustumCulled={false} />}
-      <mesh ref={glow} geometry={geo().plane} material={glowMat} renderOrder={3} />
     </group>
   );
 }
@@ -642,9 +533,6 @@ function Wave({ o }: { o: WaveObject }) {
     const g = new THREE.CylinderGeometry(0.0055, 0.0055, 100 * K, 10, 320, true);
     g.rotateZ(-Math.PI / 2);
     const c = new THREE.Color(colorHex(o.color));
-    const { l } = hsl(c);
-    const dim = l < 0.35;
-    if (dim) c.lerp(new THREE.Color('#4a6cff'), 0.4);
     const m = new THREE.ShaderMaterial({
       vertexShader: waveVert,
       fragmentShader: waveFrag,
@@ -654,11 +542,8 @@ function Wave({ o }: { o: WaveObject }) {
         uPhase: { value: 0 },
         uK: { value: K },
         uColor: { value: c },
-        uGlow: { value: dim ? 0.6 : 1.6 },
+        uGlow: { value: 1 },
       },
-      transparent: dim,
-      depthWrite: !dim,
-      blending: dim ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     return { geometry: g, material: m };
   }, [o.color]);
@@ -710,7 +595,7 @@ function Particles({ o, bubble }: { o: ParticlesObject; bubble: boolean }) {
   const style = o.style ?? (bubble ? 'bubble' : 'ball');
   const material = useMemo(() => {
     const c = new THREE.Color(colorHex(o.color));
-    if (style === 'glow') return glowMaterial(c, 2.4);
+    if (style === 'glow') return paintMaterial(c);
     if (style === 'bubble')
       return new THREE.MeshPhysicalMaterial({
         color: c.clone().lerp(WHITE, 0.6),
@@ -719,12 +604,10 @@ function Particles({ o, bubble }: { o: ParticlesObject; bubble: boolean }) {
         transmission: 1,
         ior: 1.33,
         thickness: 0.01,
-        emissive: c,
-        emissiveIntensity: 0.25,
         envMapIntensity: 2,
         clearcoat: 1,
       });
-    return new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.25, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05, emissive: c, emissiveIntensity: 0.35 });
+    return new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.25, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05 });
   }, [o.color, style]);
   useEffect(() => () => material.dispose(), [material]);
   const im = useRef<THREE.InstancedMesh>(null);
@@ -795,9 +678,8 @@ function Liquid({ o }: { o: LiquidObject }) {
     const bodyMat = surface('water', hex, 0.2) as THREE.MeshPhysicalMaterial;
     bodyMat.transmission = 0.96;
     bodyMat.attenuationDistance = 1.4;
-    bodyMat.emissiveIntensity = 0.04;
-    const topMat = new THREE.MeshPhysicalMaterial({ color: c.clone().lerp(WHITE, 0.35), roughness: 0.05, transmission: 0.6, emissive: c, emissiveIntensity: 0.35, transparent: true, opacity: 0.85 });
-    const edgeMat = glowMaterial(c.clone().lerp(WHITE, 0.4), 2.2);
+    const topMat = new THREE.MeshPhysicalMaterial({ color: c.clone().lerp(WHITE, 0.35), roughness: 0.05, transmission: 0.6, transparent: true, opacity: 0.85 });
+    const edgeMat = paintMaterial(c.clone().lerp(WHITE, 0.4));
     return { body: bodyMat, top: topMat, edge: edgeMat };
   }, [hex]);
   useEffect(
@@ -1078,11 +960,6 @@ export default function LabSpecScene({ spec, frame, reducedMotion }: Lab3DProps)
           <Rig />
           <Objects />
         </Ctx.Provider>
-        <EffectComposer multisampling={4}>
-          <Bloom mipmapBlur luminanceThreshold={0.7} luminanceSmoothing={0.2} intensity={0.85} radius={0.72} />
-          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-          <Vignette offset={0.3} darkness={0.55} />
-        </EffectComposer>
       </Canvas>
     </div>
   );
