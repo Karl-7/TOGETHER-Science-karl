@@ -34,11 +34,13 @@ Without a key the site still works; authoring simply reports itself as unavailab
 
 ## Headers
 
-`vercel.json` sets a Content-Security-Policy (self, `blob:`/`data:` images, `connect-src` self plus the local bridge `ws://127.0.0.1:8787` and local feed `http://127.0.0.1:8766`), `Permissions-Policy: serial=(self)` for Web Serial, long immutable caching for `/assets/*`, and a short cache with revalidation for `/library/*`. The SPA rewrite excludes `/api/*`, `/library/*` and `/assets/*`.
+`vercel.json` sets a Content-Security-Policy (self, `blob:`/`data:` images, `connect-src` self plus the local bridge `ws://127.0.0.1:8787`), `Permissions-Policy: serial=(self)` for Web Serial, long immutable caching for `/assets/*`, and a short cache with revalidation for `/library/*`. The SPA rewrite excludes `/api/*`, `/library/*` and `/assets/*`.
+
+Redirects run before Vercel looks for a file. The retired `/library` page, and any `/library/` path that is not a `.json` or `.tgpkg` file, redirect to `/` (307). The library data files stay reachable, and a missing one returns 404 rather than the app shell. `scripts/vercel-routes.test.ts` checks these rules.
 
 ## Device-connected mode and the hosted site
 
-Web Serial (USB) works directly from the https site in desktop Chromium browsers, with no bridge. For other desktop browsers, run the bridge on the computer the board is plugged into (`npm run bridge`). A hosted https page reaching `ws://127.0.0.1:8787` relies on the browser treating loopback addresses as secure contexts, which Chromium-based browsers and Firefox do and Safari does not. The bridge accepts browser connections only from its origin allowlist, so a self-hosted copy adds its own address with `--allow-origin https://your-site`.
+Web Serial (USB) works directly from the https site in desktop Chromium browsers, with no bridge. For other desktop browsers, run the bridge on the computer the board is plugged into (`npm run bridge`). A hosted https page reaching `ws://127.0.0.1:8787` relies on the browser treating loopback addresses as secure contexts, which Chromium-based browsers and Firefox do and Safari does not. The bridge accepts browser connections only from its origin allowlist, so a self-hosted copy adds its own address with `--allow-origin https://your-site`. The hosted site only contacts the bridge after the user presses Connect kit, so a visitor without a kit sees no local network prompt ([SENSORS.md](SENSORS.md#when-the-app-connects-to-the-bridge)).
 
 ## Authoring endpoint: limits and build
 

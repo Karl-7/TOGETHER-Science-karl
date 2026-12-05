@@ -2,7 +2,7 @@
 import { expect, test } from './support/fixtures';
 
 const RETIRED = [
-  '/library', '/studio', '/studio/mechanics.pendulum-period', '/classroom', '/kits', '/evidence', '/atlas', '/compare',
+  '/library', '/library/old-page', '/studio', '/studio/mechanics.pendulum-period', '/classroom', '/kits', '/evidence', '/atlas', '/compare',
   '/sandbox', '/setup/mechanics.pendulum-period', '/equations', '/equations/mechanics.pendulum-period', '/lab',
 ];
 

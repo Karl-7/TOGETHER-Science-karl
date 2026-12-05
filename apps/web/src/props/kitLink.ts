@@ -1,11 +1,13 @@
 import { BridgeMessage, type Sample } from '@together/protocol';
 import { BRIDGE_URL } from '../state/station';
+import { bridgeAllowed, requestBridge, subscribeBridgeAccess } from '../state/bridgeAccess';
 import { createAdapter, webSerialAvailable, type LabAdapter } from '../lab/adapters';
 import { kitHub } from './kitHub';
 
 /**
  * Keeps the kit hub fed: the local bridge (WebSocket, retried with backoff) and, on request, Web Serial
- * through the runtime adapter. Reference-counted: it only runs while a prop is mounted.
+ * through the runtime adapter. Reference-counted: it only runs while a prop is mounted, and the bridge
+ * is only contacted once it is allowed (state/bridgeAccess.ts).
  */
 let users = 0;
 let ws: WebSocket | undefined;
@@ -21,7 +23,7 @@ export const kitLinkState = () => ({ bridgeOpen, serialOpen: !!serial });
 export const subscribeKitLink = (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; };
 
 function openBridge() {
-  if (users === 0 || ws || typeof WebSocket === 'undefined') return;
+  if (users === 0 || ws || typeof WebSocket === 'undefined' || !bridgeAllowed()) return;
   let sock: WebSocket;
   try { sock = new WebSocket(BRIDGE_URL); } catch { return schedule(); }
   ws = sock;
@@ -67,8 +69,15 @@ export function acquireKit(): () => void {
   };
 }
 
-/** Try the bridge now (resets the backoff). */
+subscribeBridgeAccess(() => {
+  backoff = 2000;
+  clearTimeout(retry);
+  openBridge();
+});
+
+/** The user asked for the kit: allow the bridge for this visit and try it now (resets the backoff). */
 export function connectBridge() {
+  requestBridge();
   backoff = 2000;
   clearTimeout(retry);
   openBridge();

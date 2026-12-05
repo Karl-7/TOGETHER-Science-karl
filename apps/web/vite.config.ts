@@ -1,7 +1,9 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { connect } from 'node:net';
 import { fileURLToPath } from 'node:url';
 
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
@@ -145,8 +147,60 @@ function release(): Plugin {
   };
 }
 
+/**
+ * Dev and preview servers only: `GET /__bridge-status` answers `{ "listening": boolean }` for the local
+ * sensor bridge. A page served from this computer asks this before it opens the bridge socket
+ * (src/state/bridgeAccess.ts), so it connects on its own when the bridge runs and logs no refused
+ * connection when it does not. The check is a real WebSocket opening handshake, which the bridge treats
+ * as an ordinary local client; a bare TCP connect would make it log a failed handshake.
+ */
+function bridgeStatus(): Plugin {
+  let host = '127.0.0.1';
+  let port = 8787;
+  const handler = (_req: IncomingMessage, res: ServerResponse) => {
+    const sock = connect({ host, port });
+    let connected = false;
+    let sent = false;
+    const reply = (listening: boolean) => {
+      if (sent) return;
+      sent = true;
+      sock.destroy();
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(JSON.stringify({ listening }));
+    };
+    sock.setTimeout(800, () => reply(connected));
+    sock.once('connect', () => {
+      connected = true;
+      const key = randomBytes(16).toString('base64');
+      sock.write(`GET / HTTP/1.1\r\nHost: ${host}:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n\r\n`);
+    });
+    sock.once('data', () => reply(true));
+    sock.once('error', () => reply(connected));
+    sock.once('close', () => reply(connected));
+  };
+  return {
+    name: 'together-bridge-status',
+    configResolved(config) {
+      try {
+        const url = new URL(config.env.VITE_BRIDGE_URL || 'ws://127.0.0.1:8787');
+        host = url.hostname.replace(/^\[|\]$/g, '');
+        port = Number(url.port) || 8787;
+      } catch {
+        /* keep the default address */
+      }
+    },
+    configureServer(server) {
+      server.middlewares.use('/__bridge-status', handler);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use('/__bridge-status', handler);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), release()],
+  plugins: [react(), release(), bridgeStatus()],
   resolve: {
     alias: {
       '@together/protocol': r('../../packages/protocol/src/index.ts'),

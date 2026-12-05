@@ -38,6 +38,15 @@ python bridge/bridge.py --simulate  # labelled synthetic data, ignored by the ap
 
 Full options and the wire protocol: [bridge/README.md](../bridge/README.md).
 
+### When the app connects to the bridge
+
+A visit without a kit makes no connection to `127.0.0.1`, so the console stays clean and the browser never asks the visitor for local network access.
+
+- **Hosted site.** The app looks for the bridge after the user presses **Connect kit** on a play page, and keeps looking for the rest of the visit. In desktop Chrome and Edge the same press also tries USB.
+- **Dev server and preview** (`npm run dev`, `vite preview`). The page asks its own server whether the bridge is listening (`GET /__bridge-status`) and connects on its own when it is. Start the bridge first, or reload the page after starting it.
+
+New code that talks to the bridge goes through `apps/web/src/state/bridgeAccess.ts`: check `bridgeAllowed()` before opening a socket, and call `requestBridge()` from the user action that asks for the kit.
+
 ## Adding a new sensor kind, end to end
 
 1. **Registry and bridge.** Describe the module and its channels in `registry/modules/<module>.json` (for example a channel `ph.value`). The bridge turns board packets into samples for those channels; extend `bridge/bridge.py` only if the board's packet format is new, and add a case in `bridge/test_bridge.py`.

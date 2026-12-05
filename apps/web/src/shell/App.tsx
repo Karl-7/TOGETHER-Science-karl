@@ -14,7 +14,7 @@ const Community = lazy(() => import('../creator/CommunityPage'));
 const LabPlayer = lazy(() => import('../creator/LabPlayerPage'));
 
 /** Spaces of the earlier version are no longer reachable; their code stays in its folders. */
-const RETIRED = ['/library', '/studio/*', '/classroom', '/kits', '/evidence', '/atlas', '/compare', '/sandbox', '/setup/*', '/equations/*', '/lab'];
+const RETIRED = ['/library/*', '/studio/*', '/classroom', '/kits', '/evidence', '/atlas', '/compare', '/sandbox', '/setup/*', '/equations/*', '/lab'];
 
 export function App() {
   return (
