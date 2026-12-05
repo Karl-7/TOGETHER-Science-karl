@@ -1,42 +1,51 @@
 # Kit bill of materials (published Atech prices only)
 
-Checked 2026-12-04. Sources: https://atech.dev/modules (lists 20 items, no prices shown), https://atech.dev/llms.txt (module price table, USD), https://atech.dev/buy (starter kits, USD). **No SEK prices are published** on any page read, so every SEK cell is `unknown`. Prices on the buy page include VAT per the page; whether llms.txt prices include VAT is not stated. The kit prices were Christmas sale prices on the check date and will change.
+Re-checked on 5 December 2026 against https://atech.dev/modules (no prices shown), https://atech.dev/llms.txt (module prices, USD) and https://atech.dev/buy (starter kits, USD). Prices matched the first check on 4 December. **No SEK prices are published** on any page read, so every SEK cell is `unknown`. The buy page states that its prices include VAT; llms.txt does not say. Kit prices were marked "Christmas Sale" on both dates and will change.
+
+## The pilot station
+
+This is the equipment the first lesson uses, and the only configuration with measured evidence in this repository.
+
+| Item | Detail | Price USD | Price SEK |
+|---|---|---|---|
+| 10-Port Motherboard | ESP32-S3, "10 (9 usable)" ports, 40 x 60 mm (atech.dev/modules) | unknown | unknown |
+| Distance Sensor | VL53L5CX, 8 x 8 zones, "up to 400cm range" (atech.dev/modules); used in port 4 | 19 | unknown |
+| USB-C data cable | Atech's docs note that charge-only cables cannot program the board | not an Atech line item | unknown |
+| Computer | Desktop Chromium browser for Web Serial, or any browser with the local bridge | school's own | |
+| Target and reference | Stiff matt white card (A4 or larger), tape measure, masking tape | school's own | |
+
+The board and Distance Sensor were confirmed on a real station, where the stock firmware delivered the nearest distance at 2.00 Hz ([evidence/conformance](../../evidence/conformance/2026-12-04-distance-min-static.json)). Lesson 2 uses the same station with the `stream-tof` firmware profile, which has not yet run on a board.
 
 ## Modules
 
-| Module | Interface | Ports | Price USD (llms.txt) | Price SEK |
-|---|---|---|---|---|
-| Distance Sensor (8x8 ToF, up to 400 cm) | I2C | 1 | 19 | unknown |
-| Orientation Sensor (6-axis IMU) | I2C | 1 | 19 | unknown |
-| Temperature and Humidity | I2C | 1 | 19 | unknown |
-| Air Quality (CO2) | I2C | 1 | 49 | unknown |
-| Soil Sensor | I2C | 1 | 19 | unknown |
-| Knob (rotary encoder) | Digital | 2 | 19 | unknown |
-| Button | Digital | 1 | 12 | unknown |
-| LED Grid (3x3) | Digital | 1 | 12 | unknown |
-| DC Motor | Digital | 1 | 19 | unknown |
-| Color Display (160x80) | Digital | 2 | 19 | unknown |
-| Big Screen (320x240) | Digital | 2 | 25 | unknown |
-| Speaker | I2S | 2 | 25 | unknown |
-| Microphone | I2S | 2 | 25 | unknown |
-| Camera (OV5640) | SPI | 2 | 49 | unknown |
-| microSD Card | SPI | 2 | 12 | unknown |
-| Load Cell | not listed | not listed | unknown (listed "coming soon" on /modules) | unknown |
-| Robot Arm Integrator | not listed | not listed | unknown (on /modules; not in the llms.txt table) | unknown |
-| Power Jack | not listed | not listed | unknown | unknown |
-| USB-C | not listed | not listed | unknown | unknown |
+| Module | Interface | Ports | Price USD (llms.txt) | Price SEK | Status in our registry |
+|---|---|---|---|---|---|
+| Distance Sensor (8x8 ToF) | I2C | 1 | 19 | unknown | tested |
+| Orientation Sensor (6-axis IMU) | I2C | 1 | 19 | unknown | documented, untested |
+| Temperature and Humidity | I2C | 1 | 19 | unknown | documented, untested |
+| Air Quality (CO2) | I2C | 1 | 49 | unknown | documented, untested |
+| Soil Sensor | I2C | 1 | 19 | unknown | documented, untested |
+| Knob (rotary encoder) | Digital | 2 | 19 | unknown | documented, untested |
+| Button | Digital | 1 | 12 | unknown | documented, untested |
+| LED Grid (3x3) | Digital | 1 | 12 | unknown | documented, untested |
+| Microphone | I2S | 2 | 25 | unknown | documented, untested |
+| DC Motor | Digital | 1 | 19 | unknown | not described |
+| Color Display (160x80) | Digital | 2 | 19 | unknown | not described |
+| Big Screen (320x240) | Digital | 2 | 25 | unknown | not described |
+| Speaker | I2S | 2 | 25 | unknown | not described |
+| Camera (OV5640) | SPI | 2 | 49 | unknown | not described |
+| microSD Card | SPI | 2 | 12 | unknown | not described |
 
-Note: /modules names the Big Screen at 2.0 inch and the Screen at 1.8 inch, while llms.txt describes a 160x80 color display. Treat the two as the same product line until confirmed.
+"Tested" means verified on a real board with measured evidence. "Documented, untested" means a descriptor in `registry/modules` built from the vendor's documentation, which experiments may plan against but which carries no measured rate. "Not described" means no descriptor yet; adding one is covered in [extension-guide.md](extension-guide.md).
 
 ## Boards
 
-| Item | Price USD | Price SEK |
-|---|---|---|
-| 10-Port Motherboard (40 x 60 mm, nine modules) | unknown | unknown |
-| 14-Port Motherboard | unknown | unknown |
-| Small 8-Port Board, Tiny 4-Port Board | unknown | unknown |
+| Item | Detail | Price USD | Price SEK |
+|---|---|---|---|
+| 10-Port Motherboard | ESP32-S3, 10 ports (9 usable) | unknown | unknown |
+| 14-Port Motherboard | ESP32, 14 ports | unknown | unknown |
 
-The llms.txt page says "The board has 12 module ports", which disagrees with the 10 and 14 port boards on /modules. Port count per board needs confirming before any kit plan relies on it.
+Atech's docs and llms.txt describe a board with 12 module ports (1 to 7, 9 to 11, 13 to 14), with port 8 as USB-C and port 12 as reset. That matches a 14-position layout with two positions reserved. Any kit plan should state which board it assumes.
 
 ## Starter kits (https://atech.dev/buy)
 
@@ -46,8 +55,8 @@ The llms.txt page says "The board has 12 module ports", which disagrees with the
 | Big Kit | 20 modules | 111 | 159 |
 | Chunky Kit | 30 modules | 309 | 399 |
 
-Which modules each kit contains was not listed in the text read. "Free international shipping on orders over $250." Big Kit in-stock modules ship first; special modules ship in January.
+Which modules and which board each kit contains is not listed in the page text, so we cannot say whether a starter kit includes a Distance Sensor. "Free international shipping" applies to orders over $250.
 
-## Gaps for the planner
+## Rules for the planner
 
-Module lists per kit, board prices and SEK prices are all unknown, so any cost the Kits space shows must display `unknown` for those and must not estimate. USD figures can be shown with their source and date.
+Board prices, kit contents and SEK prices are unknown, so the Kits space shows `unknown` for them and never estimates or sums an unknown price into a total. USD figures are shown with their source and date.

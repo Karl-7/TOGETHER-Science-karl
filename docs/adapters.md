@@ -40,7 +40,7 @@ A descriptor is a `ModuleDescriptor` from [`packages/protocol`](../packages/prot
       "shape": "scalar",
       "range": [0, 4000],
       "resolution": 1,
-      "rateHz": 9.6,
+      "rateHz": 2.0,
       "calibrationRequired": false,
       "evidence": "measured-on-configuration",
       "cautions": [
@@ -106,7 +106,7 @@ Four checks apply today.
 4. **Measured rates.** Record a capture and let the bridge compute rate, jitter and gap statistics. Put the result in `evidence/hardware/` and cite it in the channel's cautions or notes before marking its evidence `measured-on-configuration`.
 
    ```bash
-   python bridge/bridge.py --source serial --port COM4 --record fixtures/recorded/<date>-<module>-<what>.ndjson --duration 60 --evidence evidence/hardware/<date>-<module>-rate.json
+   python bridge/bridge.py --source serial --port <PORT> --record fixtures/recorded/<date>-<module>-<what>.ndjson --duration 60 --evidence evidence/hardware/<date>-<module>-rate.json
    python bridge/bridge.py --analyze fixtures/recorded/<file>.ndjson --evidence evidence/hardware/<file>-rate.json
    ```
 

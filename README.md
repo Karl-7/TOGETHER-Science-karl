@@ -1,6 +1,6 @@
 # TOGETHER Science
 
-**A physical laboratory for every classroom.** Students predict, move a real object, watch the real measurement drive a live scientific scene, and compare it with a model. Teachers write new experiments without code, the compiler checks them against the actual instrument, and the result is a portable package that runs the same way in any other classroom.
+**Turn one reusable instrument into many executable science lessons.** A student predicts, moves a real object, watches the measurement drive a live 3D scene, and compares the evidence with theory. A teacher writes a new experiment without code, a compiler checks it against the instrument actually on the desk, and the result is a portable package that runs the same way in any classroom.
 
 [![CI](https://github.com/FIXATHON26/TOGETHER-Science/actions/workflows/ci.yml/badge.svg)](https://github.com/FIXATHON26/TOGETHER-Science/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -9,63 +9,38 @@
 
 ## Demo
 
-<!-- DEMO: put the hero screenshot at docs/media/hero.png and replace LIVE_URL below with the deployed address. -->
+**Live app: [together-science-seven.vercel.app](https://together-science-seven.vercel.app)**
 
-![The Lab: a pendulum swinging past a distance sensor, with the measured bob, the model ghost and the period plot](docs/media/hero.png)
+![TOGETHER Science home: a live depth-sensor lattice and the first steps of an experiment](docs/media/home.png)
 
-The live site is at [LIVE_URL](LIVE_URL). It runs the library in rehearsal on labelled recorded or synthetic data. Connecting a real instrument works from a local install (see [Getting started](#getting-started)).
+The hosted app runs every lesson on labelled recorded or rehearsal data, so it works on any device without hardware. Connecting a real instrument needs a desktop browser next to the board (see [A real instrument](#a-real-instrument)). A 40-second walkthrough of a rehearsal run is in [docs/media/rehearsal-run.mp4](docs/media/rehearsal-run.mp4).
 
-## What it does
+## Features
 
-TOGETHER Science turns modular Atech instruments (a board with plug-in sensor modules) into a classroom laboratory. The app is organised into six main spaces.
-
-- **Lab.** A guided investigation on one screen. The live phenomenon fills the stage as a 3D scene driven by the sensor, and a rail beside it walks a group through question, prediction, conditions, recording and result, with plots, a comparison against the model and a notebook.
-- **Studio.** Where teachers author experiments as editable blocks, with diagnostics recompiled on every change, an optional authoring assistant whose proposals arrive as a reviewable diff, rehearsal in the Lab, and publishing as a versioned package.
-- **Library.** Browse experiments by question, family and validation status, see what each needs and whether this station can run it, follow forks back to their parents, and install a `.tgpkg` by dropping it on the page or opening a share link. Separate workspaces keep one browser's catalogs apart.
-- **Classroom.** Run a lesson with several groups. Groups use made-up names and everything stays on the device. When there are fewer instrument stations than groups, a rotation lets some groups measure while the others predict and rehearse, and a projector mode shows the class view.
-- **Kits.** Start from the modules a school owns, see which experiments they make runnable and which single module would unlock the most, and plan a kit for a class. Instrument makers can paste a module description here to check it.
-- **Evidence.** Every claim the product makes, with its status, the evidence behind it, the method and its limitations.
-
-Around them sit a few more views. **Atlas** draws curriculum goals, methods, experiments, quantities and instruments as one graph built from package and registry metadata. **Compare** checks two independent runs of the same package for compatibility and compares them condition by condition against their combined uncertainty. **Sandbox** is a virtual bench for rehearsing without hardware, driven by a forward model and labelled as rehearsal throughout. Each experiment also gets its models as live equations, printable setup cards and worksheets, and a hypothesis arena where students commit competing hypotheses before measuring. The interface is available in English and Swedish.
-
-Under all of it sits one rule. Every value on screen is labelled **measured**, **derived**, **predicted** or **illustrative**, in text and line style rather than colour alone, and rehearsal data is always labelled Rehearsal.
-
-## How it works
-
-```mermaid
-flowchart LR
-  board["Atech board"] -->|"USB serial"| bridge["Local bridge<br/>ws://127.0.0.1:8787"]
-  board -->|"Web Serial"| runtime
-  bridge --> runtime["Runtime<br/>normalize, record, analyse"]
-  fixtures["Recorded or synthetic<br/>fixtures"] --> runtime
-  manifest["experiment.yaml"] --> compiler["Compiler<br/>checks against the instrument"]
-  registry["Module registry"] --> compiler
-  compiler -->|"plan"| runtime
-  runtime --> scene["3D scene, plots,<br/>model comparison"]
-  manifest --> package[".tgpkg package"] -->|"install anywhere"| compiler
-```
-
-An experiment is a YAML manifest that declares the question, the instrument channels it needs, its variables, an analysis graph of vetted operators, a model written in a safe expression language, and how the scene and plots are bound to data. Before a run, the compiler resolves each requirement to a channel on the connected station and checks units, sampling rates, calibration, whether every variable can actually be observed, and whether every scene element is honestly labelled. When something is wrong it says where and offers a fix.
-
-During a run, samples arrive from the bridge, from Web Serial or from a labelled fixture, and the runtime normalizes them, appends them to the run record and executes the analysis. Operators refuse rather than guess, so too few cycles or uneven sampling produce a clear refusal instead of a number. Packages contain no code, which is what makes it safe for one teacher to install another teacher's experiment.
-
-The full picture is in [docs/architecture.md](docs/architecture.md).
+- **Real measurements, honestly labelled.** Every value on screen is marked **measured**, **derived**, **predicted** or **illustrative**, in words and line style rather than colour alone. Practice data is always labelled Rehearsal, and gaps in a recording stay gaps.
+- **A guided Lab.** Question, prediction, conditions, recording and result on one screen, with the phenomenon as a 3D scene driven by the sensor, plots, a comparison against the model and a notebook that exports JSON and CSV.
+- **Experiments that check themselves.** The Studio edits an experiment as blocks and recompiles on every change. The compiler checks units, sampling rates, calibration and whether each variable can actually be observed with the connected instrument, and when something is impossible it says where and offers a fix.
+- **Portable lessons.** An experiment packs into a `.tgpkg` file with checksums. Another teacher drops it onto their Library and it runs on the same runtime, offline, with no code inside the package.
+- **Forks with lineage.** Adapting a lesson keeps a link to its parent and a semantic diff of what changed. A fork never inherits a hardware-tested badge.
+- **Kit planning.** Start from the modules a school owns, see which lessons they make runnable, and which single module would unlock the most. Unknown prices stay unknown.
+- **Classroom tools.** Several groups, made-up group names, station rotation and a projector view, with everything stored on the device.
+- **Tools around each lesson.** Compare checks two independent runs against their combined uncertainty, live equations show the model with its measured inputs, setup cards print, a hypothesis arena lets students commit competing ideas before measuring, Atlas maps curriculum goals to lessons and instruments, and Sandbox is a labelled virtual bench for rehearsing without hardware.
+- **Built for every screen.** A dedicated phone layout, keyboard operation throughout, and English and Swedish.
 
 ## Tech stack
 
 - **TypeScript** throughout, as npm workspaces of small packages under `packages/`.
-- **React 18** with **Vite 5** for the web app, **three.js** with **React Three Fiber** and **drei** for the scenes, **uPlot** for plots and **zustand** for state.
-- **zod** for the protocol, with generated **JSON Schema** in `docs/schema`, **yaml** for manifests, **fflate** for package archives and **IndexedDB** (via `idb`) for run storage.
-- **Python 3.12** for the local bridge, with **pyserial**, **websockets** and the Atech SDK (`atech`).
-- **Vitest** for unit tests, **Playwright** for end-to-end journeys, **GitHub Actions** for CI and **Vercel** for hosting.
+- **React 18** and **Vite 5** for the web app, **three.js** with **React Three Fiber** for scenes, **uPlot** for plots, **zustand** for state.
+- **zod** for the shared protocol, with generated **JSON Schema** in `docs/schema`. **YAML** manifests, **fflate** archives, **IndexedDB** run storage, a service worker for offline use.
+- **Python** (3.10 or newer) for the local bridge, with **pyserial**, **websockets** and the Atech SDK (`atech`).
+- **Vitest** and **Playwright** for tests, **GitHub Actions** for CI, **Vercel** for hosting.
 
 ## Getting started
 
 ### Prerequisites
 
 - Node.js 20 or newer (CI runs 20 and 22).
-- For a real instrument, Python 3.12 and an Atech board with a distance sensor module.
-- A Chromium-based browser for Web Serial. Other browsers connect through the bridge.
+- For a real instrument: an Atech board with the Distance Sensor module, a USB-C data cable, and either desktop Chrome or Edge, or Python 3.10+ for the bridge.
 
 ### Install and run
 
@@ -73,18 +48,19 @@ The full picture is in [docs/architecture.md](docs/architecture.md).
 git clone https://github.com/FIXATHON26/TOGETHER-Science.git
 cd TOGETHER-Science
 npm ci
+npm run build:experiments -- --skip-invalid
 npm run dev
 ```
 
-Open http://localhost:5180. Without an instrument the app runs in rehearsal on labelled data, which is enough to try every space. To serve the experiment library locally as the hosted site does, run `npm run build:experiments -- --skip-invalid` once, which packs every experiment that validates into `apps/web/public/library/`.
+Open http://localhost:5180. The `build:experiments` step packs every valid experiment into the local library, as the hosted site does. Without an instrument the app runs on labelled rehearsal data, which is enough to try every space.
 
-### Authoring assistant (optional)
+### Configuration
 
-The Studio works fully without it. To enable it, copy `.env.example` to `.env.local`, fill in the key and a small daily cap, and start the local API server next to the dev server. The dev server forwards `/api` to it.
+Everything is optional. The Studio has an authoring assistant that drafts an experiment from a description and always recompiles its proposal before showing it as a diff. Without a key the assistant reports itself unavailable and the rest of the app is unchanged.
 
 ```bash
 cp .env.example .env.local
-node scripts/api-dev.mjs        # http://127.0.0.1:5190
+node scripts/api-dev.mjs        # local API on http://127.0.0.1:5190; the dev server forwards /api to it
 ```
 
 | Variable | Purpose |
@@ -93,144 +69,168 @@ node scripts/api-dev.mjs        # http://127.0.0.1:5190
 | `AUTHORING_DAILY_CAP_USD` | Daily spend cap per server instance, in US dollars. |
 | `AUTHORING_OFF` | `1` switches the endpoint off. |
 
+[.env.example](.env.example) lists the optional tuning variables.
+
 ### A real instrument
 
-Plug the board in over USB, then start the bridge.
+In desktop Chrome or Edge, open a lesson in the Lab, choose **USB serial** and pick the board. Atech documents Web Serial as desktop Chromium only, so in other browsers run the local bridge on the computer the board is plugged into.
 
 ```bash
 python -m venv .venv-atech
 # Windows: .venv-atech\Scripts\activate    macOS or Linux: source .venv-atech/bin/activate
-pip install --pre atech pyserial websockets
-python bridge/bridge.py --source serial --port COMx
+pip install --pre -r bridge/requirements.txt
+python bridge/bridge.py --port COM4        # your board's port, or leave --port out to use the first Atech board found
 ```
 
-Use your board's port in place of `COMx` (for example `COM4` on Windows or `/dev/ttyACM0` on Linux), or leave `--port` out to use the first Atech board found. The Lab finds the bridge on `ws://127.0.0.1:8787` and labels the data Live physical. Only one program can hold a serial port, so close serial monitors first. `python bridge/bridge.py --simulate` runs the same protocol on labelled synthetic data with no hardware, and the [bridge README](bridge/README.md) covers every option, including recording captures.
+Then choose **Local bridge** in the Lab. The bridge listens on `ws://127.0.0.1:8787` only. Only one program can hold a serial port, so close serial monitors first. `python bridge/bridge.py --simulate` serves the same protocol on labelled synthetic data. The [bridge README](bridge/README.md) covers every option, including recording captures.
 
 ## Usage
 
-Run a guided experiment by opening the Library, choosing **How does length set a pendulum's period?** and pressing Open in Lab. Write a prediction, enter the pendulum length, record a trial, and compare the measured period with the model `T = 2π·√(L/g)`. Adding `?demo=1` to a Lab address plays a narrated rehearsal run that drives the same controls a student uses.
+**Run a lesson.** In the Library, open **How repeatable is the sensor at different distances?** in the Lab. Commit a prediction, enter the ruler distance, record a trial, and compare the trial medians with the ruler. The full classroom version, with setup, timings and failure recovery, is in [docs/teacher/first-lesson.md](docs/teacher/first-lesson.md).
 
-Validate experiments from the terminal.
+**Validate experiments** from the terminal. Each finding names its place in the manifest and offers fixes.
 
 ```bash
 npm run exp:validate                              # every experiment
 npm run exp:validate -- kinematics.constant-speed # one experiment
 ```
 
-Each finding names its place in the manifest and offers fixes. Here the module registry records the stock firmware's measured rate, which is slower than the experiment needs, so the compiler refuses it and suggests an alternative channel.
+Here the measured stock rate of the sensor is slower than the experiment needs, so the compiler says so and offers two ways forward.
 
 ```
 kinematics.constant-speed  0.1.0  "Is it moving at a constant speed?"
-  ERROR      Nearest distance (tof.min_distance) gives 2 Hz in the module description, but "range" needs at least 5 Hz.
+  NEEDS TEST Needs a faster firmware profile: "range" requires 5 Hz, but Nearest distance (tof.min_distance) gives 2 Hz on its measured stock configuration. A station test will confirm the real rate.
              where: apparatus > required measurement 'range'  [SAMPLING_RATE_LOW]
-             fix:   Accept Zone distances (8x8) (tof.zones) (15 Hz)
-             fix:   Slow the experiment down so 2 Hz is enough, then lower the required rate
-  1 error, 0 warnings - readiness: invalid
+             fix:   Run it on a station with streaming firmware and check the measured rate
+             fix:   Run it as a labelled rehearsal until then
 ```
 
-Pack an experiment as a portable archive once it validates.
+**Create and pack an experiment.** Adding a lesson never requires app code.
 
 ```bash
+npm run exp:new -- mechanics.ramp-race --title "How fast does a cart leave a ramp?"
+npm run exp:validate -- mechanics.ramp-race
 npm run exp:pack -- engineering.repeatability-vs-distance
 # Packed dist/packages/engineering.repeatability-vs-distance-0.1.0.tgpkg
 ```
 
-Check a new instrument module description against a recorded capture.
+**Check an instrument module** against a recorded capture.
 
 ```bash
 node --import tsx scripts/conformance.mjs --descriptor registry/modules/distance_sensor.json --capture fixtures/recorded/2026-12-04-distance-min-static.ndjson
 ```
 
-## Experiments are a team feature
-
-Adding an experiment never requires app code. A teacher or developer scaffolds a folder, edits one YAML file, validates it, and the build publishes it to the library.
-
-```bash
-npm run exp:new -- mechanics.ramp-race --title "How fast does a cart leave a ramp?"
-npm run exp:validate -- mechanics.ramp-race
-```
-
-[docs/experiments.md](docs/experiments.md) is the authoring guide. It walks through every manifest section with the pendulum as the example, and lists the operators, the model grammar, the scene templates, the fixture rules and every diagnostic code. The library currently holds these packages, all at `draft` until they have run on hardware.
+The library ships with these lessons, all at `draft` until they have run on hardware.
 
 | Package | Question |
 |---|---|
+| `engineering.repeatability-vs-distance` | How repeatable is the sensor at different distances? |
+| `engineering.repeatability-dark-target` | Does a dark target change the sensor's readings? |
+| `optics.sixty-four-pixels` | The 64-pixel lab: what can a depth sensor see? |
 | `mechanics.pendulum-period` | How does length set a pendulum's period? |
 | `mechanics.hidden-length` | Find the hidden length |
 | `kinematics.constant-speed` | Is it moving at a constant speed? |
-| `engineering.repeatability-vs-distance` | How repeatable is the sensor at different distances? |
-| `engineering.repeatability-dark-target` | Does a dark target change the sensor's readings? |
-| `optics.sixty-four-pixels` | The 64-pixel lab, what can a depth sensor see? |
 | `computing.sampling-and-aliasing` | How slowly can you sample before the data lies? |
-| `mechanics.tilt-angle`, `thermal.sensor-cooling`, `environment.classroom-co2` | Untested drafts for modules not yet verified |
+| `mechanics.tilt-angle`, `thermal.sensor-cooling`, `environment.classroom-co2` | Drafts for modules not yet verified on a board |
 
 ## Project structure
 
 ```
 TOGETHER-Science/
-├── apps/web/            React app: one folder per space (lab, studio, library, classroom, kits, ...)
+├── apps/web/            React app, one folder per space (lab, studio, library, classroom, kits, ...)
 ├── packages/
-│   ├── protocol/        zod schemas for every shared shape (the single source of truth)
+│   ├── protocol/        zod schemas for every shared shape, the single source of truth
 │   ├── units/           dimensional analysis and unit conversion
-│   ├── operators/       the vetted analysis operators and the safe expression interpreter
-│   ├── compiler/        manifest checks against the instrument, repair suggestions
-│   ├── runtime/         adapters, normalization, run manager, run store, analysis execution
-│   ├── scene/           scene templates, binding validation, frame resolution (no rendering)
-│   ├── library/         package format, .tgpkg pack and unpack, forks, diffs, catalog
-│   ├── planner/         experiment coverage and kit planning
-│   ├── authoring/       authoring assistant handler with spend cap and rate limits
-│   ├── conformance/     module description and capture checks for instrument makers
-│   └── discovery/       competing hypotheses and the next most informative trial
+│   ├── operators/       vetted analysis operators and the safe expression interpreter
+│   ├── compiler/        checks a manifest against the instrument and suggests repairs
+│   ├── runtime/         adapters, normalization, run manager, run store, analysis
+│   ├── scene/           scene templates, binding validation, zone projection
+│   ├── library/         .tgpkg pack and unpack, forks, diffs, catalog
+│   ├── planner/         lesson coverage and kit planning
+│   ├── discovery/       competing hypotheses and the next most informative trial
+│   ├── conformance/     module description and capture checks
+│   └── authoring/       authoring endpoint with spend cap and rate limits
 ├── api/                 serverless functions: author, health
-├── bridge/              local Python bridge: board over USB to ws://127.0.0.1:8787
-├── firmware/stream-tof/ firmware profile streaming 8x8 distance frames with device time
-├── registry/            one ModuleDescriptor JSON per instrument module
-├── experiments/         experiment packages, one folder each, plus _template
+├── bridge/              local Python bridge, board over USB to ws://127.0.0.1:8787
+├── firmware/stream-tof/ firmware profile streaming 8x8 frames with device time
+├── registry/modules/    one ModuleDescriptor JSON per instrument module
+├── experiments/         lesson packages, one folder each, plus _template
 ├── fixtures/recorded/   real captures from a board
-├── evidence/            measured rates and firmware build records behind the registry's claims
-├── scripts/             experiment CLI, library build, conformance, deploy check, schema generator
-├── tests/               end-to-end journeys (Playwright) and cross-package tests
-└── docs/                architecture, authoring, adapters, protocol, deployment, partner material
+├── evidence/            measured rates, conformance reports and the claims table
+├── scripts/             experiment CLI, library build, conformance, deploy check
+├── tests/               end-to-end journeys and the independent referee suite
+└── docs/                architecture, authoring, teacher and partner guides
 ```
+
+## Architecture
+
+```mermaid
+flowchart LR
+  board["Atech board<br/>+ Distance Sensor"] -->|"USB serial"| bridge["Local bridge<br/>127.0.0.1:8787"]
+  board -->|"Web Serial"| runtime
+  bridge --> runtime["Runtime<br/>normalize, record, analyse"]
+  fixtures["Recorded or rehearsal<br/>data, labelled"] --> runtime
+  manifest["experiment.yaml"] --> compiler["Compiler<br/>checks against the instrument"]
+  registry["Module registry"] --> compiler
+  compiler -->|"plan"| runtime
+  runtime --> scene["3D scene, plots,<br/>model comparison"]
+  runtime --> runs["Run records<br/>append-only"]
+  manifest --> package[".tgpkg package"] -->|"install anywhere"| compiler
+```
+
+An experiment is a YAML manifest. It declares the question, the instrument channels it needs and at what rate, its variables, an analysis graph of named operators, a model in a safe expression language, and how the scene and plots bind to data. Before a run, the compiler resolves each requirement to a channel on the connected station and checks units, rates, calibration and observability, then marks the lesson ready, rehearsal-only, or in need of a fix.
+
+During a run, samples arrive from Web Serial, the bridge or a labelled fixture. The runtime normalizes them, appends them to the run record and executes the analysis. Operators refuse rather than guess, so too few readings or uneven sampling produce a clear refusal instead of a number. Each module is described by data in `registry/modules`, so a new module needs a descriptor rather than an app change. The full picture is in [docs/architecture.md](docs/architecture.md).
 
 ## Testing
 
 ```bash
-npm test                                # unit and cross-package tests (Vitest)
 npm run typecheck                       # TypeScript across every package and the app
-npm run exp:validate                    # every experiment compiles against the module registry
-npx playwright test                     # end-to-end journeys in Chromium (starts the dev server)
+npm test                                # unit, cross-package and referee tests (Vitest)
+npm run exp:validate                    # every lesson compiles against the module registry
+npm run build                           # packs the library and builds the production app
+npx playwright test                     # end-to-end journeys (uses the dev server on port 5180)
 python -m unittest discover -s bridge   # bridge tests, inside the Python environment above
 ```
 
-CI runs install, typecheck, tests, experiment validation and the production build on Node 20 and 22 for every push to `main` and every pull request.
+CI runs install, typecheck, tests, lesson validation and the production build on Node 20 and 22 for every push to `main` and every pull request.
 
 ## Deployment
 
-The site deploys to Vercel with no extra configuration, because `vercel.json` sets the install command (`npm ci`), the build (`npm run build`, which packs the library and builds the app), the output directory, security headers and caching. Set the authoring variables in the Vercel project if you want the assistant, or leave them blank and the rest of the site works unchanged. After a deploy, `node scripts/check-deploy.mjs https://<your-site>` verifies the page, the bundle, the library index and the health endpoint. [docs/deploy.md](docs/deploy.md) has the details, including how a hosted page reaches a local bridge.
+The site deploys to Vercel with no extra configuration: `vercel.json` sets the install and build commands, the output directory, security headers and caching. Leave the authoring variables blank and the rest of the site works unchanged. After a deploy, verify the page, bundle, library index and health endpoint.
 
-## Evidence and limitations
+```bash
+node scripts/check-deploy.mjs https://together-science-seven.vercel.app
+```
 
-The product only claims what it has measured, and says so where the claim is made.
+[docs/deploy.md](docs/deploy.md) has the details, including how a hosted page reaches a local bridge. Partners hosting their own copy can follow [docs/partner/extension-guide.md](docs/partner/extension-guide.md).
 
-- **Verified hardware.** The distance sensor (VL53L5CX, 8 × 8 zones) is the module verified on a real board. Other modules are described from the vendor's documentation and marked untested in the registry until they are measured.
-- **Rates come from recordings.** The stock firmware sends the nearest distance every 500 ms, measured at 2.00 Hz on a recorded session, with the report in `evidence/conformance`. That is too slow for timing experiments such as the pendulum, which is why the `stream-tof` firmware profile streams full 8 × 8 frames with device timestamps. Its 15 Hz rate is the driver's documented setting and is marked as not yet measured.
-- **Experiments are drafts.** No package claims hardware-tested status yet. A status is attached to one version with the configuration it ran on, so it is never inherited by forks or new versions.
-- **Zone directions are nominal.** Scenes place zone readings using the sensor's documented field of view, labelled as needing calibration until a station is calibrated against a known target.
-- **Browsers.** Web Serial needs a Chromium-based browser. A hosted https page reaching a local bridge depends on the browser treating loopback addresses as secure, which Chromium-based browsers and Firefox do.
+## Roadmap and limitations
 
-The Evidence space in the app lists every claim with its method and current status.
+The product claims only what it has measured, and says so where the claim is made. The Evidence space lists every claim with its method and status.
 
-## Partner integration
+- **Physical validation comes next.** The instrument connection, the stock rate and the recorded captures are real. No lesson has yet completed a full measured run with independent ruler references, so every package stays at `draft` and every result in the hosted app is recorded or rehearsal data.
+- **Rates come from recordings.** The stock firmware sends the nearest distance at 2.00 Hz, measured on a recorded session ([report](evidence/conformance/2026-12-04-distance-min-static.json)). That suits the repeatability lesson and is too slow for timing lessons such as the pendulum.
+- **The 64-pixel lab waits for its firmware.** The `stream-tof` profile streams all 64 zones with device timestamps. It builds and validates, and its 15 Hz is the driver setting until it is measured on a board.
+- **One verified module.** The Distance Sensor is verified on a real board. Other modules are described from vendor documentation and marked untested.
+- **Live measurement needs a computer.** Web Serial runs in desktop Chromium browsers, and the bridge serves other desktop browsers. Phones open lessons, recorded runs and rehearsals.
+- **Zone directions are nominal.** Scenes place zone readings using the documented field of view until a station is calibrated against a known target.
 
-Instrument makers integrate through data rather than code. A new module needs a `ModuleDescriptor` in `registry/modules` (see [docs/adapters.md](docs/adapters.md)), and from then on the compiler, the bridge, the Kits planner and every experiment can use it. Tools in other languages can validate packages, registry files and bridge traffic with the JSON Schemas in [docs/schema](docs/schema), described in [docs/protocol.md](docs/protocol.md). The [partner folder](docs/partner) holds the pilot proposal, the kit bill of materials from published prices, the risk register and the licence status of vendor assets.
+## Teachers and partners
+
+- [docs/teacher/first-lesson.md](docs/teacher/first-lesson.md): a classroom-ready first lesson.
+- [docs/experiments.md](docs/experiments.md): the authoring guide for every manifest section, operator and diagnostic.
+- [docs/partner/proposal.md](docs/partner/proposal.md): a proposed classroom pilot.
+- [docs/partner/extension-guide.md](docs/partner/extension-guide.md): adding modules and lessons, hosting, security and licensing.
+- [docs/partner/kit-bom.md](docs/partner/kit-bom.md) and [docs/partner/risk-register.md](docs/partner/risk-register.md): equipment from published prices, and known risks.
 
 ## Contributing
 
-Issues and pull requests are welcome. Before opening a pull request, run `npm run typecheck`, `npm test` and `npm run exp:validate`. New experiments go in `experiments/` and follow [docs/experiments.md](docs/experiments.md). Changes to `packages/protocol` are additive only, and after one, regenerate the schemas with `node --import tsx scripts/gen-schema.mjs`.
+Issues and pull requests are welcome. Before opening a pull request, run `npm run typecheck`, `npm test`, `npm run exp:validate` and `npm run build`. New lessons go in `experiments/` and follow [docs/experiments.md](docs/experiments.md). Changes to `packages/protocol` are additive only; after one, regenerate the schemas with `node --import tsx scripts/gen-schema.mjs`.
 
 ## License
 
-[MIT](LICENSE). Experiment packages carry their own licence in `provenance.license` (the included packages use CC-BY-4.0).
+[MIT](LICENSE). Lesson packages carry their own licence in `provenance.license`; the included lessons use CC-BY-4.0.
 
 ## Author
 

@@ -36,7 +36,7 @@ Without a key the site still works; authoring simply reports itself as unavailab
 
 ## Device-connected mode and the hosted site
 
-Run the bridge and the web app locally to use a board (`npm run bridge`, `npm run dev`). From the hosted https page, connecting to `ws://127.0.0.1:8787` or `http://127.0.0.1:8766` relies on browsers treating loopback addresses as secure contexts. Chromium-based browsers and Firefox allow this; Safari blocks it. The feed must also send CORS headers allowing the site's origin. This could not be exercised against a live deployment from here, so confirm it once on the real URL with the bridge running. Web Serial (USB) works directly from https in Chromium browsers with no bridge.
+Web Serial (USB) works directly from the https site in desktop Chromium browsers, with no bridge. For other desktop browsers, run the bridge on the computer the board is plugged into (`npm run bridge`). A hosted https page reaching `ws://127.0.0.1:8787` relies on the browser treating loopback addresses as secure contexts, which Chromium-based browsers and Firefox do and Safari does not. The bridge accepts browser connections only from its origin allowlist, so a self-hosted copy adds its own address with `--allow-origin https://your-site`.
 
 ## Authoring endpoint: limits and build
 
