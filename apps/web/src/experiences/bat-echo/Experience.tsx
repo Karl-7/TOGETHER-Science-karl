@@ -1,7 +1,8 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ExperienceProps } from '../registry';
 import { useCanvas2D, usePointerDrag, type CanvasFrame } from '../../sims/kit/useCanvas2D';
 import { useProp } from '../_forces/input';
+import { useBoard } from '../_handson/board/useBoard';
 import '../_forces/forces.css';
 import { drawDragCue } from '../_forces/cue';
 import { Readouts, writeReadout } from '../_forces/readout';
@@ -11,6 +12,10 @@ import {
   DIST_MIN,
   PING_EVERY,
   SLOWDOWN,
+  CALL_BEEP,
+  batLights,
+  batScreen,
+  echoBeep,
   TRACE_MS,
   VIEW_SPEED,
   echoDelayMs,
@@ -34,6 +39,10 @@ const ROWS = [
 interface Sim {
   pings: number[];
   untilPing: number;
+  callFlash: number;
+  echoFlash: number;
+  echoBeep: { f: number; ms: number } | null;
+  btn: boolean;
   lastPing: number;
   lit: Record<string, number>;
   calling: number;
@@ -56,6 +65,10 @@ const makeNoise = () => {
 const makeSim = (): Sim => ({
   pings: [],
   untilPing: 0.3,
+  callFlash: 0,
+  echoFlash: 0,
+  echoBeep: null,
+  btn: false,
   lastPing: -1,
   lit: {},
   calling: 0,
@@ -74,6 +87,12 @@ const ECHO = '255,214,160';
 
 export default function Experience({ running }: ExperienceProps) {
   const dist = useProp('distance', { min: DIST_MIN, max: DIST_MAX, initial: 0.47 });
+  const button = useProp('button');
+  const board = useBoard();
+  const boardRef = useRef(board);
+  boardRef.current = board;
+  const buttonRef = useRef(button);
+  buttonRef.current = button;
   const distRef = useRef(dist);
   distRef.current = dist;
   const sim = useRef<Sim>(makeSim()).current;
@@ -107,6 +126,10 @@ export default function Experience({ running }: ExperienceProps) {
       sim.moth += (target - sim.moth) * Math.min(1, d * 10);
       const moth = mothAt(sim.moth, time, reduced);
       const reflectors: Reflector[] = [...CAVE, moth];
+      const pressed = buttonRef.current.read().normalized > 0.5;
+      if (pressed && !sim.btn) sim.untilPing = 0;
+      sim.btn = pressed;
+      sim.echoBeep = null;
       if (d > 0) {
         sim.untilPing -= d;
         if (sim.untilPing <= 0) {
@@ -114,10 +137,14 @@ export default function Experience({ running }: ExperienceProps) {
           sim.pings.push(0);
           sim.lastPing = 0;
           sim.calling = 1;
+          sim.callFlash = 1;
+          sim.echoBeep = { ...CALL_BEEP };
           sim.noise = makeNoise();
           if (reduced) for (const r of reflectors) sim.lit[r.id] = 1;
         }
         sim.calling = Math.max(0, sim.calling - d * 4);
+        sim.callFlash = Math.max(0, sim.callFlash - d * 5);
+        sim.echoFlash = Math.max(0, sim.echoFlash - d * 3);
         for (const id in sim.lit) sim.lit[id] = Math.max(0, sim.lit[id]! - d * 0.9);
         for (let i = 0; i < sim.pings.length; i++) {
           const before = sim.pings[i]!;
@@ -126,6 +153,14 @@ export default function Experience({ running }: ExperienceProps) {
           for (const r of reflectors) {
             const tOut = pathTo(r) / VIEW_SPEED;
             if (before < tOut && age >= tOut) sim.lit[r.id] = 1;
+            // the echo is home when the sound has been out and back
+            if (before < 2 * tOut && age >= 2 * tOut) {
+              const st = echoesFor([r])[0]!.strength;
+              if (r.kind === 'moth') {
+                sim.echoFlash = Math.max(sim.echoFlash, 0.35 + 0.65 * st);
+                sim.echoBeep = echoBeep(r.kind, st);
+              } else if (!sim.echoBeep || sim.echoBeep.f === CALL_BEEP.f) sim.echoBeep = echoBeep(r.kind, st);
+            }
           }
         }
         sim.pings = sim.pings.filter((a) => a < PING_EVERY + 0.2);
@@ -179,6 +214,14 @@ export default function Experience({ running }: ExperienceProps) {
         drawDragCue(ctx, cx, cy, L.portrait ? 0 : 1, L.portrait ? 1 : 0, reduced ? 0 : time, 0.75, false);
       }
 
+      if (running) {
+        const mm = pathTo(moth);
+        boardRef.current.show({
+          lights: batLights(fractionFromDistance(sim.moth), sim.callFlash, sim.echoFlash),
+          beep: sim.echoBeep ?? undefined,
+          screen: batScreen(sim.moth, echoDelayMs(mm), fractionFromDistance(sim.moth)),
+        });
+      }
       writeReadout(
         panel.current,
         { dist: sim.moth.toFixed(2), delay: echoDelayMs(pathTo(moth)).toFixed(1), speed: `1/${SLOWDOWN}` },
@@ -187,6 +230,10 @@ export default function Experience({ running }: ExperienceProps) {
     },
     { running, maxDpr: typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 600 ? 1.5 : 2 },
   );
+
+  useEffect(() => {
+    if (!running) board.off();
+  }, [running, board]);
 
   usePointerDrag(ref, {
     onDown() {

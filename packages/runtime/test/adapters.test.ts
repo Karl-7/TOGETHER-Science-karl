@@ -254,6 +254,7 @@ describe('WebSerialAdapter', () => {
       open: vi.fn(async () => {}),
       close: vi.fn(async () => {}),
       getInfo: () => ({ usbVendorId: 0x303a }),
+      setSignals: vi.fn(async () => {}),
       readable: new ReadableStream<Uint8Array>({ start(c) { chunks.forEach((x) => c.enqueue(enc.encode(x))); c.close(); } }),
     };
     const serial: SerialLike = { getPorts: async () => [], requestPort: async () => port };
@@ -263,6 +264,7 @@ describe('WebSerialAdapter', () => {
     expect(a.status.state).toBe('permission-required');
     await a.requestPermission();
     expect(port.open).toHaveBeenCalledWith({ baudRate: 115200 });
+    expect(port.setSignals).toHaveBeenCalledWith({ dataTerminalReady: true, requestToSend: false });
     await vi.waitFor(() => expect(samples).toHaveLength(1));
     expect(samples[0]).toMatchObject({ value: 42, channelId: 'tof.min_distance', source: 'physical-live' });
     expect(a.stats.malformed).toBe(1);
