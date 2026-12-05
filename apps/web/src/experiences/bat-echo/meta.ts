@@ -6,8 +6,8 @@ export const meta: ExperienceMeta = {
   course: 'forces-fields',
   order: 2,
   title: 'Bat echo',
-  prompt: 'Move the moth and watch its echo on the trace',
-  needs: ['distance_sensor'],
+  prompt: 'Move your hand to move the moth: hear the echo come home',
+  needs: ['distance_sensor', 'button', 'neopixel', 'speaker', 'st7735_tft'],
   seeAlso: ['echo'],
   why: { sentence: 'Bats hear echoes to see in the dark.', Picture },
 };

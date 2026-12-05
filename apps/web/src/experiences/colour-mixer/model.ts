@@ -195,3 +195,36 @@ export function stageGeom(w: number, top: number, bottom: number): StageGeom {
   const ballR = Math.max(10, R * 0.17);
   return { horizon, lamps, pools, R, squash, ball: { x: cx, y: fy + d * squash * 0.1, r: ballR } };
 }
+
+// ---- the board answers: the whole light grid is the mixed lamp ---------------------------------------------
+
+/** Beep pitch of each lamp when it is picked: red low, green middle, blue high. */
+export const CHANNEL_BEEP_HZ = [440, 660, 990] as const;
+
+const CHANNEL_RGB: Rgb[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+
+/** All nine lights show the mixed colour. */
+export function mixLights(levels: Rgb): Rgb[] {
+  const c = toBytes(mix(levels));
+  return Array.from({ length: 9 }, () => [...c] as Rgb);
+}
+
+/** The knob's light ring glows in the picked lamp's colour, as bright as that lamp; button 1 shows the next lamp. */
+export function pickerLights(levels: Rgb, selected: number) {
+  const ch = ((selected % 3) + 3) % 3;
+  const lamp = (i: number, k: number) => toBytes(CHANNEL_RGB[i]!.map((v) => v * k) as Rgb);
+  return { ring: lamp(ch, 0.15 + 0.85 * clamp01(levels[ch]!)), next: lamp((ch + 1) % 3, 0.6) };
+}
+
+/** Small screen: the picked lamp and its percentage, the colour code large, the colour's name last. */
+export function mixScreen(levels: Rgb, selected: number) {
+  const ch = ((selected % 3) + 3) % 3;
+  const m = mix(levels);
+  return {
+    title: `${CHANNELS[ch]} ${Math.round(m[ch]! * 100)}%`,
+    big: toHex(m),
+    note: colourName(m),
+    color: toBytes(m),
+    level: m[ch]!,
+  };
+}

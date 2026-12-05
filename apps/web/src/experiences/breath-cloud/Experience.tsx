@@ -3,9 +3,11 @@ import type { ExperienceProps } from '../registry';
 import { useCanvas2D } from '../../sims/kit/useCanvas2D';
 import { usePalette } from '../../sims/kit/palette';
 import { useProp } from '../../props';
+import { useBoard } from '../_handson/board/useBoard';
 import { rng } from '../_air/util';
 import '../_air/air.css';
-import { MAX_PEOPLE, TIME_SCALE, bandOf, breathEnvelope, drowsiness, followSensor, micBreath, ppmToLevel, stepPpm } from './model';
+import { MAX_PEOPLE, TIME_SCALE, bandOf, breathEnvelope, drowsiness, micBreath, ppmToLevel, stepPpm } from './model';
+import { ALERT_EVERY, alertBeep, co2Lights, co2Screen, handBreath, nextPeople, ventilation } from './feedback';
 import { Cloud } from './particles';
 import { insideRect, layoutRoom, type RoomLayout } from './room';
 import { drawBreathScene, leafMid, makeSprite, mouths, plantLeaves, type SceneState } from './scene';
@@ -30,7 +32,14 @@ const newSim = (): Sim => ({
 });
 
 export default function Experience({ running }: ExperienceProps) {
-  const co2 = useProp('co2');
+  // The kit has no CO2 sensor: the distance sensor is your breath, the knob and shaking ventilate the room, button 1
+  // adds a person, and the board shows the room's CO2 on its lights, speaker and screen.
+  const dist = useProp('distance');
+  const knob = useProp('knob');
+  const shake = useProp('shake');
+  const button = useProp('button');
+  const board = useBoard();
+  const alert = useRef({ above: false, since: 0, btn: false });
   const micRef = useRef(0);
   const [micOn, setMicOn] = useState(false);
   const pal = usePalette();
@@ -47,10 +56,10 @@ export default function Experience({ running }: ExperienceProps) {
   const [plantNote, setPlantNote] = useState(false);
   const [ppm, setPpm] = useState(START_PPM);
   const lastShown = useRef(0);
-  const live = useRef({ co2, running, people, windowOpen, plant });
-  live.current = { co2, running, people, windowOpen, plant };
+  const live = useRef({ dist, knob, shake, button, board, running, people, windowOpen, plant });
+  live.current = { dist, knob, shake, button, board, running, people, windowOpen, plant };
 
-  const kit = co2.source === 'kit' && co2.ready;
+  const kit = dist.source === 'kit';
 
   const getLayout = (w: number, h: number) => {
     const key = `${Math.round(w)}x${Math.round(h)}`;
@@ -64,20 +73,33 @@ export default function Experience({ running }: ExperienceProps) {
   const { ref } = useCanvas2D(
     (f) => {
       const S = sim.current;
-      const { co2: c, running: run, people: n, windowOpen: open, plant: hasPlant } = live.current;
+      const { dist: dp, knob: kp, shake: sp, button: bp, board: bd, running: run, plant: hasPlant } = live.current;
       const { L, leaves } = getLayout(f.width, f.height);
       const dt = run ? f.dt : 0;
-      const sensorKit = c.source === 'kit' && c.ready;
+      const onBoard = dp.read().source === 'kit';
+      const open = live.current.windowOpen;
+      let n = live.current.people;
+      if (onBoard) {
+        const down = bp.read().normalized > 0.5;
+        if (down && !alert.current.btn) {
+          n = nextPeople(n);
+          setPeople(n);
+          live.current.people = n;
+        }
+        alert.current.btn = down;
+      }
 
       // Touch and mic add hard breathing from you; the kit measures the real room instead.
       const micAmount = micBreath(micRef.current);
-      S.breath = breathEnvelope(S.breath, hold.current || micAmount > 0.05, dt);
-      const breath = sensorKit ? 0 : S.breath * (hold.current ? 1 : micAmount);
+      if (onBoard) S.breath += (handBreath(dp.read().normalized) - S.breath) * (1 - Math.exp(-6 * dt));
+      else S.breath = breathEnvelope(S.breath, hold.current || micAmount > 0.05, dt);
+      const breath = onBoard ? S.breath : S.breath * (hold.current ? 1 : micAmount);
+      const openTarget = onBoard ? Math.max(open ? 1 : 0, ventilation(kp.read().normalized, sp.read().normalized)) : open ? 1 : 0;
 
       if (dt > 0) {
         S.minutes += (dt * TIME_SCALE) / 60;
-        S.windowT += ((open ? 1 : 0) - S.windowT) * (f.reduced ? 1 : 1 - Math.exp(-3.2 * dt));
-        S.ppm = sensorKit ? followSensor(S.ppm, c.value, dt) : stepPpm(S.ppm, { dt, people: n, breath, windowOpen: S.windowT, plant: hasPlant });
+        S.windowT += (openTarget - S.windowT) * (f.reduced ? 1 : 1 - Math.exp(-3.2 * dt));
+        S.ppm = stepPpm(S.ppm, { dt, people: n, breath, windowOpen: S.windowT, plant: hasPlant });
         S.cloud.step({
           dt,
           time: f.time,
@@ -87,7 +109,7 @@ export default function Experience({ running }: ExperienceProps) {
           plant: hasPlant,
           layout: L,
           leaves: hasPlant ? leaves : [],
-          mouths: mouths(L, sensorKit ? 1 : n),
+          mouths: mouths(L, n),
         });
       }
 
@@ -95,7 +117,7 @@ export default function Experience({ running }: ExperienceProps) {
         ppm: S.ppm,
         level: ppmToLevel(S.ppm),
         windowOpen: S.windowT,
-        people: sensorKit ? 1 : n,
+        people: n,
         plant: hasPlant,
         breath,
         drowsy: drowsiness(S.ppm),
@@ -104,6 +126,14 @@ export default function Experience({ running }: ExperienceProps) {
         reduced: f.reduced,
       };
       drawBreathScene(f.ctx, f.width, f.height, L, scene, S.cloud.ps, sprite, f.time, hazeRef.current);
+
+      if (run && onBoard) {
+        alert.current.since += f.dt;
+        const a = alertBeep(S.ppm, alert.current.above, alert.current.since);
+        if (a.beep) alert.current.since = 0;
+        alert.current.above = a.above;
+        bd.show({ lights: co2Lights(S.ppm), beep: a.beep ?? undefined, screen: co2Screen(S.ppm, n) });
+      }
 
       // The readout ticks a few times a second, which is as fast as a real monitor and cheap for React.
       if (f.time - lastShown.current > 0.25 || f.dt === 0) {
@@ -114,6 +144,10 @@ export default function Experience({ running }: ExperienceProps) {
     },
     { running, maxDpr: typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 600 ? 1.5 : 2 },
   );
+
+  useEffect(() => {
+    if (!running) board.off();
+  }, [running, board]);
 
   const toggleWindow = useCallback(() => {
     if (!live.current.running) return;
@@ -163,10 +197,10 @@ export default function Experience({ running }: ExperienceProps) {
       ? 'One plant takes up far less CO₂ than one person breathes out'
       : ppm >= 1200
         ? kit
-          ? 'Open a real window and watch the reading'
+          ? 'Turn the knob or shake the board to air the room'
           : 'Open the window to air the room'
         : kit
-          ? 'Breathe near the sensor'
+          ? 'Breathe out close to the sensor'
           : !tried
             ? 'Hold to breathe, or add people'
             : '';

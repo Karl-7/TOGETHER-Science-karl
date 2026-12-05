@@ -4,6 +4,12 @@ import {
   F_MAX,
   F_MIN,
   REEDS,
+  TONE_FLOOR,
+  pitchColour,
+  soundScreen,
+  soundTone,
+  spectrumLights,
+  wavelengthCm,
   SOUND_CUE_LEVEL,
   amplitudeFor,
   cueDone,
@@ -145,5 +151,41 @@ describe('cue', () => {
       expect(words).toBeGreaterThanOrEqual(2);
       expect(words).toBeLessThanOrEqual(5);
     }
+  });
+});
+
+describe('board feedback', () => {
+  it('the speaker plays the displayed pitch at the displayed loudness, silent when flat', () => {
+    expect(soundTone(440.4, 0.6)).toEqual({ f: 440, vol: 0.6 });
+    expect(soundTone(440, TONE_FLOOR / 2)).toBeNull();
+  });
+
+  it('wavelength is speed over frequency: 343 Hz is 1 m, higher notes are shorter', () => {
+    expect(wavelengthCm(343)).toBeCloseTo(100, 6);
+    expect(wavelengthCm(1000)).toBeLessThan(wavelengthCm(100));
+  });
+
+  it('spectrum lights: louder lights more cells, nothing lit when silent, bar one is lit first', () => {
+    const lit = (l: number[][]) => l.filter((c) => c.some((v) => v > 10)).length;
+    expect(lit(spectrumLights(300, 0))).toBe(0);
+    expect(lit(spectrumLights(300, 0.3))).toBeLessThan(lit(spectrumLights(300, 1)));
+    const quiet = spectrumLights(300, 0.3);
+    // bottom row (indices 6..8): the fundamental's column is brighter than the third harmonic's
+    expect(quiet[6]!.reduce((a, b) => a + b)).toBeGreaterThan(quiet[8]!.reduce((a, b) => a + b));
+  });
+
+  it('pitch colour runs from warm to cool and the screen text fits the board', () => {
+    const lo = pitchColour(F_MIN);
+    const hi = pitchColour(F_MAX);
+    expect(lo[0]).toBeGreaterThan(lo[2]);
+    expect(hi[2]).toBeGreaterThan(hi[1]);
+    for (const hz of [F_MIN, 440, F_MAX]) {
+      const s = soundScreen(hz, 0.5);
+      expect(s.title.length).toBeLessThanOrEqual(20);
+      expect(s.big.length).toBeLessThanOrEqual(10);
+      expect(s.note.length).toBeLessThanOrEqual(20);
+    }
+    expect(soundScreen(100, 1).note).toBe('wave 3.43 m');
+    expect(soundScreen(440, 1).note).toBe('wave 78 cm');
   });
 });
