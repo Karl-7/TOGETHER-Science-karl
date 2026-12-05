@@ -1,0 +1,365 @@
+{
+  "version": 1,
+  "id": "pouring-liquids-of-different-density",
+  "title": "Pouring liquids of different density",
+  "summary": "Tilt to pour honey, water and oil into a beaker and watch them stack by density.",
+  "topic": "matter",
+  "input": {
+    "kind": "tilt",
+    "label": "Pour angle",
+    "min": -45,
+    "max": 45,
+    "unit": "deg"
+  },
+  "controls": [
+    {
+      "id": "first",
+      "label": "Pour order (first: 0 honey, 1 water, 2 oil)",
+      "min": 0,
+      "max": 2,
+      "step": 1,
+      "value": 0
+    },
+    {
+      "id": "speed",
+      "label": "Pour speed at full tilt",
+      "min": 5,
+      "max": 40,
+      "step": 1,
+      "value": 20,
+      "unit": "mL/s"
+    }
+  ],
+  "variables": [
+    {
+      "id": "ang",
+      "label": "Tilt towards the beaker",
+      "expr": "max(input, 0)",
+      "unit": "deg"
+    },
+    {
+      "id": "rate",
+      "label": "Pour rate",
+      "expr": "ang < 12 ? 0 : speed * ((ang - 12) / 33) ^ 1.3",
+      "unit": "mL/s"
+    },
+    {
+      "id": "poured",
+      "label": "Volume poured",
+      "expr": "min(rate * t, 300)",
+      "unit": "mL"
+    },
+    {
+      "id": "vA",
+      "expr": "clamp(poured, 0, 100)",
+      "unit": "mL"
+    },
+    {
+      "id": "vB",
+      "expr": "clamp(poured - 100, 0, 100)",
+      "unit": "mL"
+    },
+    {
+      "id": "vC",
+      "expr": "clamp(poured - 200, 0, 100)",
+      "unit": "mL"
+    },
+    {
+      "id": "vHoney",
+      "label": "Honey",
+      "expr": "first < 0.5 ? vA : (first < 1.5 ? vC : vB)",
+      "unit": "mL"
+    },
+    {
+      "id": "vWater",
+      "label": "Water",
+      "expr": "first < 0.5 ? vB : (first < 1.5 ? vA : vC)",
+      "unit": "mL"
+    },
+    {
+      "id": "vOil",
+      "label": "Vegetable oil",
+      "expr": "first < 0.5 ? vC : (first < 1.5 ? vB : vA)",
+      "unit": "mL"
+    },
+    {
+      "id": "pouring",
+      "label": "Liquid in the stream (0 honey, 1 water, 2 oil)",
+      "expr": "rate > 0 && poured < 300 ? (round(first) + floor(poured / 100)) % 3 : -1"
+    },
+    {
+      "id": "hHoney",
+      "label": "Honey layer",
+      "expr": "vHoney / 35.26",
+      "unit": "cm"
+    },
+    {
+      "id": "hWater",
+      "label": "Water layer",
+      "expr": "vWater / 35.26",
+      "unit": "cm"
+    },
+    {
+      "id": "hOil",
+      "label": "Oil layer",
+      "expr": "vOil / 35.26",
+      "unit": "cm"
+    },
+    {
+      "id": "height",
+      "label": "Total height",
+      "expr": "hHoney + hWater + hOil",
+      "unit": "cm"
+    },
+    {
+      "id": "fill",
+      "label": "Fill level",
+      "expr": "poured / 400 * 100",
+      "unit": "%"
+    },
+    {
+      "id": "topRho",
+      "label": "Top layer density",
+      "expr": "vOil > 0 ? 920 : (vWater > 0 ? 1000 : (vHoney > 0 ? 1420 : 0))",
+      "unit": "kg/m³"
+    },
+    {
+      "id": "mass",
+      "label": "Mass of liquid",
+      "expr": "vHoney * 1.42 + vWater * 1.0 + vOil * 0.92",
+      "unit": "g"
+    },
+    {
+      "id": "avgRho",
+      "label": "Average density",
+      "expr": "poured > 0 ? mass / poured * 1000 : 0",
+      "unit": "kg/m³"
+    },
+    {
+      "id": "yTop",
+      "expr": "60 - height * 4"
+    },
+    {
+      "id": "yWater",
+      "expr": "60 - (hHoney + hWater) * 4"
+    },
+    {
+      "id": "yHoney",
+      "expr": "60 - hHoney * 4"
+    },
+    {
+      "id": "flaskA",
+      "expr": "(40 + max(input, -20) * 1.5) * pi / 180"
+    }
+  ],
+  "scene": {
+    "background": "lab",
+    "backdrop": "bench",
+    "objects": [
+      {
+        "id": "oil",
+        "type": "body",
+        "shape": "rect",
+        "x": "50",
+        "y": "(yTop + yWater) / 2",
+        "w": "27",
+        "h": "yWater - yTop",
+        "color": "#e9c54a",
+        "material": "water"
+      },
+      {
+        "id": "water",
+        "type": "body",
+        "shape": "rect",
+        "x": "50",
+        "y": "(yWater + yHoney) / 2",
+        "w": "27",
+        "h": "yHoney - yWater",
+        "color": "#8cc6ec",
+        "material": "water"
+      },
+      {
+        "id": "honey",
+        "type": "body",
+        "shape": "rect",
+        "x": "50",
+        "y": "(yHoney + 60) / 2",
+        "w": "27",
+        "h": "60 - yHoney",
+        "color": "#c2700f",
+        "material": "water"
+      },
+      {
+        "id": "wall-left",
+        "type": "line",
+        "x1": "36",
+        "y1": "16",
+        "x2": "36",
+        "y2": "61",
+        "color": "#cfe3ea",
+        "width": "1",
+        "material": "glass"
+      },
+      {
+        "id": "wall-right",
+        "type": "line",
+        "x1": "64",
+        "y1": "16",
+        "x2": "64",
+        "y2": "61",
+        "color": "#cfe3ea",
+        "width": "1",
+        "material": "glass"
+      },
+      {
+        "id": "beaker-base",
+        "type": "line",
+        "x1": "36",
+        "y1": "61",
+        "x2": "64",
+        "y2": "61",
+        "color": "#cfe3ea",
+        "width": "1.6",
+        "material": "glass"
+      },
+      {
+        "id": "flask",
+        "type": "line",
+        "x1": "46",
+        "y1": "9",
+        "x2": "46 - 18 * sin(flaskA)",
+        "y2": "9 + 18 * cos(flaskA)",
+        "color": "#d7e8ee",
+        "width": "4",
+        "material": "glass"
+      },
+      {
+        "id": "stream-honey",
+        "type": "line",
+        "x1": "47",
+        "y1": "10",
+        "x2": "48",
+        "y2": "yTop",
+        "color": "#c2700f",
+        "width": "pouring == 0 ? 0.6 + rate * 0.03 : 0",
+        "material": "water"
+      },
+      {
+        "id": "stream-water",
+        "type": "line",
+        "x1": "47",
+        "y1": "10",
+        "x2": "48",
+        "y2": "yTop",
+        "color": "#8cc6ec",
+        "width": "pouring == 1 ? 0.6 + rate * 0.03 : 0",
+        "material": "water"
+      },
+      {
+        "id": "stream-oil",
+        "type": "line",
+        "x1": "47",
+        "y1": "10",
+        "x2": "48",
+        "y2": "yTop",
+        "color": "#e9c54a",
+        "width": "pouring == 2 ? 0.6 + rate * 0.03 : 0",
+        "material": "water"
+      },
+      {
+        "id": "bubbles",
+        "type": "particles",
+        "count": 24,
+        "speed": "rate > 0 ? 4 : 0.5",
+        "spread": "0.6",
+        "color": "white",
+        "region": ["38", "yTop", "24", "max(60 - yTop, 0.1)"],
+        "style": "bubble"
+      },
+      {
+        "id": "fill-gauge",
+        "type": "gauge",
+        "value": "fill",
+        "min": 0,
+        "max": 100,
+        "label": "Fill level (%)",
+        "x": "84",
+        "y": "18",
+        "digits": 0
+      },
+      {
+        "id": "top-gauge",
+        "type": "gauge",
+        "value": "topRho",
+        "min": 0,
+        "max": 1500,
+        "label": "Top layer (kg/m³)",
+        "x": "84",
+        "y": "45",
+        "digits": 0
+      }
+    ]
+  },
+  "readouts": [
+    {
+      "label": "Pour rate",
+      "expr": "rate",
+      "unit": "mL/s",
+      "digits": 1
+    },
+    {
+      "label": "Volume in beaker",
+      "expr": "poured",
+      "unit": "mL",
+      "digits": 0
+    },
+    {
+      "label": "Liquid height",
+      "expr": "height",
+      "unit": "cm",
+      "digits": 1
+    },
+    {
+      "label": "Top layer density",
+      "expr": "topRho",
+      "unit": "kg/m³",
+      "digits": 0
+    },
+    {
+      "label": "Average density",
+      "expr": "avgRho",
+      "unit": "kg/m³",
+      "digits": 0
+    }
+  ],
+  "why": "Density is mass per volume: ρ = m / V. Honey (about 1420 kg/m³) is denser than water (1000 kg/m³), and vegetable oil (about 920 kg/m³) is lighter than both. In a column of liquids, gravity pulls hardest on each cubic centimetre of the densest one, so it sinks and pushes the lighter ones up until the stack runs from densest at the bottom to lightest at the top. Oil and water are immiscible: water molecules attract each other far more than they attract oil, so the two never mix and a sharp boundary forms. Honey does dissolve in water, but it is so thick that it sinks and stays as a layer for a long time. Pour in any order and the layers end up the same.",
+  "facts": [
+    {
+      "text": "Honey is about 17 percent water and 80 percent sugars, which is why it is 1.4 times as dense as water.",
+      "source": "https://en.wikipedia.org/wiki/Honey"
+    },
+    {
+      "text": "Most vegetable oils have a density between 910 and 930 kg/m³ at room temperature, so they float on water.",
+      "source": "https://en.wikipedia.org/wiki/Vegetable_oil"
+    },
+    {
+      "text": "Honey flows about 2000 to 10000 times more slowly than water at room temperature because it is so viscous.",
+      "source": "https://en.wikipedia.org/wiki/Viscosity"
+    }
+  ],
+  "board": {
+    "lights": {
+      "level": "fill / 100",
+      "color": "amber"
+    },
+    "vessel": {
+      "level": "fill / 100",
+      "color": "amber",
+      "label": "Beaker fill"
+    },
+    "screen": {
+      "title": "Density layers",
+      "readout": 1
+    }
+  }
+}
