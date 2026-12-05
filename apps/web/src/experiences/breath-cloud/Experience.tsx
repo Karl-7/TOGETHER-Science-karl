@@ -164,6 +164,10 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
   // Once the fill phase is over the hint says "Tap the window"; the breathing controls step aside until a refill.
   const showHold = !kit && hint !== 'Tap the window';
   const showHint = hint !== '' && !(showHold && sim.current.phase === 'fill');
+  // The button can leave the screen mid-press, taking its pointer-up with it: stop breathing when it goes.
+  useEffect(() => {
+    if (!showHold) endHold();
+  }, [showHold]);
 
   return (
     <div className="air-stage">
