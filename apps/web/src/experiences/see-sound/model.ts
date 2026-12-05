@@ -1,28 +1,87 @@
-// Pure wave logic for "See your voice". Louder = taller, higher pitch = closer together.
+// Pure logic for "See your voice": an oscilloscope trace, a spectrum and a bank of tuned reeds driven by
+// pitch and loudness. Louder makes a taller trace; higher pitch packs more cycles into the same time.
 
 export const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-/** Wavelength as a fraction of the stage width: low pitch is long (0.34), high pitch is short (0.065). */
-export const WAVELENGTH_LOW = 0.34;
-export const WAVELENGTH_HIGH = 0.065;
-/** How fast waves travel, in stage widths per second. */
-export const WAVE_SPEED = 0.42;
+/** Pitch range the inputs report, in hertz (log mapped onto 0..1). */
+export const F_MIN = 100;
+export const F_MAX = 1000;
 
-/** Higher pitch gives a shorter wavelength (waves closer together). Ease so the middle of the range is roomy. */
-export function wavelengthFor(pitch: number): number {
-  const p = clamp01(pitch);
-  return WAVELENGTH_LOW * Math.pow(WAVELENGTH_HIGH / WAVELENGTH_LOW, p);
+/** Normalized pitch (0..1, log) to hertz. */
+export function hzFrom(n: number): number {
+  return F_MIN * Math.pow(F_MAX / F_MIN, clamp01(n));
 }
 
-/** Frequency in cycles per second at the source: speed / wavelength. */
-export function frequencyFor(pitch: number): number {
-  return WAVE_SPEED / wavelengthFor(pitch);
+/** Level relative to full scale in decibels; silence floors at -60 dB. */
+export const DB_FLOOR = -60;
+export function dbFrom(level: number): number {
+  const l = clamp01(level);
+  return l <= 0.001 ? DB_FLOOR : Math.max(DB_FLOOR, 20 * Math.log10(l));
 }
 
-/** Loudness to wave height (0..1). A small gamma keeps quiet sounds visible without crushing loud ones. */
+/** Loudness to trace height (0..1). A small gamma keeps quiet sounds visible without crushing loud ones. */
 export function amplitudeFor(loud: number): number {
   return Math.pow(clamp01(loud), 0.8);
+}
+
+const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+/** Nearest equal-tempered note name with octave, A4 = 440 Hz. */
+export function noteName(hz: number): string {
+  if (!(hz > 0)) return '';
+  const m = Math.round(12 * Math.log2(hz / 440) + 69);
+  return `${NOTES[((m % 12) + 12) % 12]}${Math.floor(m / 12) - 1}`;
+}
+
+/** Relative strengths of the 1st, 2nd and 3rd harmonics in the synthesized tone (a soft, voice-like timbre). */
+export const HARMONICS = [1, 0.22, 0.09];
+const H_SUM = HARMONICS.reduce((a, b) => a + b, 0);
+
+/** Signed trace height (-1..1) at time t seconds for a tone of `hz` with peak `amp`. Phase 0 is a rising zero. */
+export function waveAt(t: number, hz: number, amp: number): number {
+  let v = 0;
+  for (let k = 0; k < HARMONICS.length; k++) v += HARMONICS[k]! * Math.sin(2 * Math.PI * hz * (k + 1) * t);
+  return (amp * v) / H_SUM;
+}
+
+/** Scope timebase: milliseconds per horizontal division. */
+export const MS_PER_DIV = 2;
+
+/** Number of full cycles visible across `divs` divisions at the scope timebase. */
+export const cyclesOnScreen = (hz: number, divs: number) => (hz * divs * MS_PER_DIV) / 1000;
+
+/** Spectrum axis, in hertz. */
+export const SPEC_MIN = 50;
+export const SPEC_MAX = 4000;
+export const specX = (hz: number) => Math.log(hz / SPEC_MIN) / Math.log(SPEC_MAX / SPEC_MIN);
+export const specHz = (x: number) => SPEC_MIN * Math.pow(SPEC_MAX / SPEC_MIN, x);
+
+/** Spectrum level (dB) at frequency `f` for a tone at `hz` and level `level`: harmonic peaks over a noise floor. */
+export function spectrumDb(f: number, hz: number, level: number): number {
+  const base = dbFrom(level);
+  let best = DB_FLOOR;
+  for (let k = 0; k < HARMONICS.length; k++) {
+    const fk = hz * (k + 1);
+    const oct = Math.log2(f / fk);
+    const peak = base + 20 * Math.log10(HARMONICS[k]!);
+    best = Math.max(best, peak - 375 * oct * oct);
+  }
+  return Math.max(DB_FLOOR, best);
+}
+
+/** Reed bank: a third of an octave apart from A2 to A5. */
+export const REEDS = Array.from({ length: 10 }, (_, i) => 110 * Math.pow(2, i / 3));
+/** Damping ratio of each reed: low, so each answers only near its own frequency. */
+export const REED_ZETA = 0.04;
+
+/**
+ * Steady-state response of a reed tuned to `f0` driven at `hz`, normalized so exact resonance gives 1.
+ * |H| = 1 / sqrt((1 - r^2)^2 + (2 zeta r)^2), scaled by 2 zeta.
+ */
+export function reedResponse(hz: number, f0: number, zeta = REED_ZETA): number {
+  const r = hz / f0;
+  const d = Math.sqrt((1 - r * r) ** 2 + (2 * zeta * r) ** 2);
+  return Math.min(1, (2 * zeta) / d);
 }
 
 /** A sudden jump in loudness from near-quiet is a clap. */
@@ -30,104 +89,65 @@ export function isClap(prev: number, now: number, sinceLast: number): boolean {
   return sinceLast > 0.28 && now - prev > 0.22 && now > 0.38;
 }
 
-/**
- * Remembers what the speaker did recently so a point `d` away shows what was sent `d / speed` seconds ago.
- * That is what makes the picture a travelling wave instead of a standing one.
- */
-export class WaveHistory {
-  private amp: Float32Array;
-  private phase: Float32Array;
-  private head = 0;
-  private count = 0;
-  private acc = 0;
-  private phaseNow = 0;
-  readonly step = 1 / 60;
-
-  constructor(readonly seconds = 4) {
-    const n = Math.ceil(seconds / this.step) + 2;
-    this.amp = new Float32Array(n);
-    this.phase = new Float32Array(n);
-  }
-
-  /** Advance by dt seconds, sending `amp` (0..1) at `freq` Hz. Phase is spread evenly over the samples taken. */
-  push(dt: number, amp: number, freq: number) {
-    if (dt <= 0) return;
-    const p0 = this.phaseNow;
-    this.phaseNow += Math.PI * 2 * freq * dt;
-    this.acc += dt;
-    while (this.acc >= this.step) {
-      this.acc -= this.step;
-      const frac = (dt - this.acc) / dt;
-      this.head = (this.head + 1) % this.amp.length;
-      this.amp[this.head] = amp;
-      this.phase[this.head] = p0 + (this.phaseNow - p0) * Math.min(1, frac);
-      this.count = Math.min(this.count + 1, this.amp.length);
-    }
-  }
-
-  private at(delay: number): [number, number] {
-    const f = Math.max(0, delay) / this.step;
-    const i = Math.min(Math.floor(f), this.count - 1);
-    if (i < 0) return [0, 0];
-    const fr = Math.min(1, f - i);
-    const n = this.amp.length;
-    const a = (this.head - i + n * 2) % n;
-    const b = (this.head - Math.min(i + 1, this.count - 1) + n * 2) % n;
-    return [lerp(this.amp[a]!, this.amp[b]!, fr), lerp(this.phase[a]!, this.phase[b]!, fr)];
-  }
-
-  /** Envelope (0..1) of the wave at a point `delay` seconds of travel from the source. */
-  envelope(delay: number): number {
-    return this.at(delay)[0];
-  }
-
-  /** Signed height (-1..1) at a point `delay` seconds of travel from the source. */
-  height(delay: number): number {
-    const [a, ph] = this.at(delay);
-    return a * Math.sin(ph);
-  }
-}
-
-/** Resting water line and the tallest crest, as fractions of the stage height. */
-export const BASE_Y = 0.72;
-export const MAX_RISE = 0.6;
-
-export interface Star {
-  /** Horizontal position, 0..1 of the width. */
-  x: number;
-  /** Vertical position, 0..1 of the height (small = high). */
-  y: number;
-  /** Wave envelope needed to reach it, 0..1. */
-  need: number;
-}
-
-/** Stars hang in an arc; the farther and higher, the louder the wave must be. */
-export function makeStars(count = 5): Star[] {
-  const stars: Star[] = [];
-  for (let i = 0; i < count; i++) {
-    const t = count === 1 ? 0.5 : i / (count - 1);
-    const need = lerp(0.5, 0.86, Math.sin(t * Math.PI * 0.5));
-    stars.push({ x: lerp(0.3, 0.9, t), y: BASE_Y - need * MAX_RISE, need });
-  }
-  return stars;
-}
-
-/** A star gathers charge while the wave reaches it and slowly loses it otherwise. Returns the new charge (0..1). */
-export function stepStar(charge: number, envelope: number, need: number, dt: number): number {
-  return clamp01(charge + (envelope >= need ? dt * 2.6 : -dt * 0.5));
-}
-
-export const allLit = (charges: number[]) => charges.length > 0 && charges.every((c) => c >= 1);
-
-/** Live sound above this level means the child is making a sound, so the touch cue can go. */
+/** Live sound above this level means someone is making a sound, so the cue can go. */
 export const SOUND_CUE_LEVEL = 0.12;
 
-/** The on-stage cue stays until the child touches the stage or the microphone hears them. */
+/** The on-stage cue stays until the stage is touched or the microphone hears a sound. */
 export function cueDone(done: boolean, touching: boolean, level: number): boolean {
   return done || touching || level > SOUND_CUE_LEVEL;
 }
 
 /** Short instruction for the cue: a drag when there is no microphone, a sound otherwise. */
 export function cueLabel(source: 'kit' | 'phone' | 'touch'): string {
-  return source === 'touch' ? 'Drag up' : 'Clap or hum';
+  return source === 'touch' ? 'Drag to play a tone' : 'Hum, whistle or speak';
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface Layout {
+  scope: Rect;
+  spec: Rect;
+  reeds: Rect;
+  /** Horizontal and vertical graticule divisions on the scope. */
+  divX: number;
+  divY: number;
+}
+
+/**
+ * Instrument panel layout for a stage of w x h CSS pixels, leaving `top` pixels for the readout strip.
+ * Wide: scope on top, spectrum and reeds side by side below. Tall: scope, spectrum, reeds stacked.
+ */
+export function layoutFor(w: number, h: number, top = 64): Layout {
+  const pad = w < 600 ? 12 : 20;
+  const gap = w < 600 ? 10 : 16;
+  const y0 = top;
+  const avail = Math.max(120, h - y0 - pad);
+  const wide = w >= 700 && w / h > 1.05;
+  if (wide) {
+    const scopeH = Math.round(avail * 0.6);
+    const lowH = avail - scopeH - gap;
+    const specW = Math.round((w - pad * 2 - gap) * 0.5);
+    return {
+      scope: { x: pad, y: y0, w: w - pad * 2, h: scopeH },
+      spec: { x: pad, y: y0 + scopeH + gap, w: specW, h: lowH },
+      reeds: { x: pad + specW + gap, y: y0 + scopeH + gap, w: w - pad * 2 - specW - gap, h: lowH },
+      divX: 10,
+      divY: 8,
+    };
+  }
+  const scopeH = Math.round(avail * 0.46);
+  const specH = Math.round(avail * 0.22);
+  const reedH = avail - scopeH - specH - gap * 2;
+  return {
+    scope: { x: pad, y: y0, w: w - pad * 2, h: scopeH },
+    spec: { x: pad, y: y0 + scopeH + gap, w: w - pad * 2, h: specH },
+    reeds: { x: pad, y: y0 + scopeH + specH + gap * 2, w: w - pad * 2, h: reedH },
+    divX: 8,
+    divY: 6,
+  };
 }

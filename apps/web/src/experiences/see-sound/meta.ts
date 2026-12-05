@@ -5,8 +5,8 @@ export const meta: ExperienceMeta = {
   id: 'see-sound',
   course: 'sound-waves',
   title: 'See your voice',
-  goal: 'Reach the stars',
+  prompt: 'Try a low hum, then a high whistle',
   needs: ['microphone'],
-  why: { sentence: 'Louder sounds make taller waves.', Picture },
+  why: { sentence: 'Louder sounds make taller waves, and higher notes pack the waves closer together.', Picture },
   order: 1,
 };
