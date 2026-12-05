@@ -210,6 +210,11 @@
       "level": "rate / 1.4",
       "color": "leaf"
     },
+    "vessel": {
+      "level": "0.72",
+      "color": "water",
+      "label": "Pondweed in water"
+    },
     "beepWhen": "(t * bubbles / 60) % 1 < 0.1",
     "screen": {
       "title": "Photosynthesis",
