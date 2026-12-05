@@ -308,7 +308,6 @@ export default function StudioPage() {
       <section className="st-section" aria-labelledby="st-section-title">
         <header className="st-section-head">
           <h2 id="st-section-title" tabIndex={-1}>{t(`section.${section}`)}</h2>
-          <p className="st-note">{t(`sectionHint.${section}`)}</p>
         </header>
         {placement.loose.length > 0 && (
           <div className="st-loose">

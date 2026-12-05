@@ -1,5 +1,5 @@
 /* Studio. Shared design tokens and primitives only. */
-.st-page { max-width: 1440px; margin: 0 auto; }
+.st-page { max-width: calc(var(--content-max, 1120px) + 2 * var(--gutter, 16px)); width: 100%; box-sizing: border-box; margin: 0 auto; }
 .st-page textarea.ts-input { field-sizing: content; min-height: 72px; max-height: 40vh; }
 .st-page h1 { font-size: var(--text-xl); letter-spacing: var(--tracking-tight); margin: 0; line-height: 1.2; }
 .st-page :where(button:not(.ts-btn):not(.ts-seg__item):not(.ts-iconbtn):not(.ts-disclosure__summary)) {

@@ -105,7 +105,6 @@ export function StartPanel({ onStart, onDescribe }: { onStart: (m: Manifest, not
     <div className="st-start">
       <section className="st-start-main" aria-labelledby="st-new">
         <h2 id="st-new">{t('start.new')}</h2>
-        <p className="st-note">{t('start.newBody')}</p>
         <div className="st-actions">
           <Button variant="primary" onClick={() => onStart(blankManifest())}>{t('start.blank')}</Button>
           <label className="st-file ts-btn ts-btn--secondary ts-btn--md">
@@ -114,7 +113,7 @@ export function StartPanel({ onStart, onDescribe }: { onStart: (m: Manifest, not
           </label>
         </div>
         {error && <p className="st-bad" role="alert">{error}</p>}
-        <Field label={t('start.describe')} hint={t('start.describeHint')}>
+        <Field label={t('start.describe')}>
           <TextArea rows={3} value={intent} placeholder={t('assist.placeholder')} onChange={(e) => setIntent(e.target.value)} />
         </Field>
         <div>

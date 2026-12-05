@@ -111,7 +111,6 @@ export function AssistPanel({ m, onAccept, ctx, intent, setIntent, askToken }: {
 
   return (
     <section className="st-panel" aria-label={t('view.assist')}>
-      <p className="st-note">{t('assist.intro')}</p>
       <Field label={t('assist.label')}>
         <TextArea rows={3} value={intent} placeholder={t('assist.placeholder')} onChange={(e) => setIntent(e.target.value)} />
       </Field>
@@ -144,7 +143,6 @@ export function AssistPanel({ m, onAccept, ctx, intent, setIntent, askToken }: {
           )}
           <h3 className="st-group">{t('assist.ifAccepted')}</h3>
           <StatusSummary state={proposal.check} />
-          {errorCount(proposal.check) > 0 && <p className="st-note">{t('assist.fixAfter')}</p>}
           {proposal.pending.length > 1 && (
             <Button size="sm" onClick={() => accept(proposal.pending)}>{t('assist.acceptAll')}</Button>
           )}

@@ -91,7 +91,6 @@ export function PublishPanel({ m, state, onChange, onJump }: { m: Manifest; stat
 
   return (
     <section className="st-panel" aria-label={t('view.publish')}>
-      <h3 className="st-group">{t('pub.previewTitle')}</h3>
       {ok ? (
         <ButtonLink to={rehearsalUrl(m.id)} onClick={() => saveDraft(m)}>{t('action.preview')}</ButtonLink>
       ) : (

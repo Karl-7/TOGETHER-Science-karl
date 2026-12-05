@@ -252,7 +252,7 @@ function RequirementRow({ r, i, update, ctx }: { r: RequiredCapability; i: numbe
   return (
     <Row
       path={p}
-      name={first?.label ?? r.accepts[0] ?? t('f.channel')}
+      name={first?.label ?? r.accepts[0] ?? t('f.requirement', { n: i + 1 })}
       onRemove={() => update((d) => void d.apparatus.requires.splice(i, 1))}
       id={<IdField path={`${p}/id`} label={t('f.requirementId')} value={r.id} onChange={(x) => set((y) => void (y.id = x.replace(/[^A-Za-z0-9_.-]/g, '')))} />}
     >
@@ -309,7 +309,7 @@ function ApparatusSection({ m, update, ctx }: Props) {
   return (
     <>
       <Sub title={t('sub.instrument')}>
-        <p className="st-note">{ctx.channelsFrom === 'station' ? t('ch.fromStation') : t('ch.fromRegistry')}</p>
+        {ctx.channelsFrom !== 'station' && <p className="st-note">{t('ch.fromRegistry')}</p>}
         <div className="st-list" data-path="/apparatus/requires">
           <Issues path="/apparatus/requires" />
           {m.apparatus.requires.map((r, i) => (
@@ -436,11 +436,13 @@ function MeasurementSection(props: Props) {
           const cap = requiredChannels(d)[0];
           const ch = ctx.channels.find((c) => c.id === cap);
           const kind = (ch && KINDS.includes(ch.kind as QuantityKind) ? ch.kind : 'length') as QuantityKind;
-          return { id: uniqueId('measured', d.variables.map((v) => v.id)), label: ch?.label ?? '', quantity: kind, unit: ch?.unit ?? UNIT_CHOICES[kind][0]!, role: 'dependent', source: cap ? { kind: 'channel', capability: cap } : { kind: 'manual', instrument: 'ruler' } };
+          const taken = d.variables.map((v) => v.id);
+          const fromLabel = ch ? toId(ch.label).slice(0, 32) : '';
+          return { id: fromLabel && !taken.includes(fromLabel) ? fromLabel : uniqueId('measured', taken), label: ch?.label ?? '', quantity: kind, unit: ch?.unit ?? UNIT_CHOICES[kind][0]!, role: 'dependent', source: cap ? { kind: 'channel', capability: cap } : { kind: 'manual', instrument: 'ruler' } };
         }}
       />
       <div className="st-grid">
-        <Field path="/acquisition/minRateHz" label={t('f.sampleRate')} unit="Hz" hint={t('f.sampleRateHint')}>
+        <Field path="/acquisition/minRateHz" label={t('f.sampleRate')} unit="Hz">
           <Num value={m.acquisition.minRateHz} min={0} onChange={(x) => update((d) => void (d.acquisition.minRateHz = x || undefined))} />
         </Field>
         <Field path="/acquisition/missingData" label={t('f.missing')}>
