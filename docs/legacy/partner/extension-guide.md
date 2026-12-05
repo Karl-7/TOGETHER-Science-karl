@@ -20,7 +20,7 @@ A module becomes usable when the capability registry describes it. The descripto
    .venv-atech/Scripts/atech info <module_id> --json > registry/raw/info-<module_id>.json
    ```
 
-2. **Write `registry/modules/<module_id>.json`.** It is a `ModuleDescriptor`, with a JSON Schema at [docs/schema/module-descriptor.schema.json](../schema/module-descriptor.schema.json). Copy [distance_sensor.json](../../registry/modules/distance_sensor.json) as a starting point. The fields that matter most:
+2. **Write `registry/modules/<module_id>.json`.** It is a `ModuleDescriptor`, with a JSON Schema at [docs/schema/module-descriptor.schema.json](../../schema/module-descriptor.schema.json). Copy [distance_sensor.json](../../../registry/modules/distance_sensor.json) as a starting point. The fields that matter most:
    - `channels[].id`: a stable namespaced id such as `climate.temperature`. Lessons refer to it, so it never changes once published.
    - `channels[].quantity`: kind, unit and one plain sentence on what the number means.
    - `rateHz` with `evidence`: `documented` for the vendor's figure, `measured-on-configuration` only with a capture in `evidence/`, or `unknown`.
@@ -28,7 +28,7 @@ A module becomes usable when the capability registry describes it. The descripto
    - `eventKeys`: the firmware key for each channel, using the `<instance>` placeholder so the same file works on any board.
    - `status`: `tested` only after a real board has produced measured evidence; otherwise `documented-untested`.
 
-3. **List it** in [registry/index.json](../../registry/index.json) with its id, name, status, file and channel ids.
+3. **List it** in [registry/index.json](../../../registry/index.json) with its id, name, status, file and channel ids.
 
 4. **Check it.** `npm run exp:validate` loads every descriptor before compiling the lessons, so a schema error or a slower declared rate shows up at once in every lesson that depends on it. In the app, the Kits space accepts a pasted descriptor and shows which library lessons it would make runnable.
 
@@ -41,7 +41,7 @@ A module becomes usable when the capability registry describes it. The descripto
 
    Only then mark the channel `measured-on-configuration` and cite the report in its cautions.
 
-The full field reference and the bridge protocol are in [docs/adapters.md](../adapters.md).
+The full field reference and the bridge protocol are in [docs/adapters.md](../../adapters.md).
 
 ## 2. Write an experiment package
 

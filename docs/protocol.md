@@ -59,7 +59,7 @@ A `StationState` is one of `disconnected`, `permission-required`, `connected-unv
 
 ## ExperimentManifest
 
-The `ExperimentManifest` is the portable, executable unit, written as `experiment.yaml` with the schema id `together.experiment/0.1`. Its sections are identity, `learning`, `apparatus`, `variables`, `acquisition`, `analysis`, `models`, `visualization`, `learner`, `safety`, `provenance` and `status`. [experiments.md](experiments.md) walks through each one.
+The `ExperimentManifest` is the portable, executable unit, written as `experiment.yaml` with the schema id `together.experiment/0.1`. Its sections are identity, `learning`, `apparatus`, `variables`, `acquisition`, `analysis`, `models`, `visualization`, `learner`, `safety`, `provenance` and `status`. [experiments.md](legacy/experiments.md) walks through each one.
 
 Manifests are identified by `hashManifest`, a SHA-256 over key-sorted canonical JSON that gives the same result in browsers and Node. The `status` section is left out of that hash, so recording that a version ran on a station does not change the identity its runs point back to.
 

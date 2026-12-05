@@ -199,8 +199,25 @@ TOGETHER-Science/
 ├── experiments/        lesson packages and their tooling
 ├── tests/e2e/          Playwright journeys, including the course bundle
 ├── scripts/            lesson CLI, library build and deploy check
-└── docs/               architecture, deployment, and teacher and partner guides
+└── docs/               lab, sensor and deployment guides; legacy/ holds retired-version docs
 ```
+
+## Repository map
+
+**Current** (routed in `apps/web/src/shell/App.tsx` or reached from it):
+
+- `apps/web/src/`: `shell`, `creator` (Labs gallery `/community`, Creator `/create`, lab player `/lab/:id`), `player` and `course` (starter pack `/play/:id`), `experiences`, `props` (inputs), `sims/kit`, `state`, `design`, `i18n`, `offline`
+- `packages/`: `labspec`, `labgen`, plus `protocol`, `runtime`, `library`, `compiler`, `operators`, `units`, `scene`, which current code imports (directly or through each other)
+- `labs/*.json`, `api/create-lab.ts` (and `api/health.ts`), `bridge/` (sensor bridge), `registry/modules`
+
+**Retired** (not routed, kept for reference; each folder holds a `RETIRED.md`):
+
+- `apps/web/src/`: `atlas`, `classroom`, `compare`, `equations`, `evidence`, `kits`, `lab`, `library`, `print`, `studio`, `virtual`, `discovery`, `scene` (`lab/adapters.ts` and `library/data/manifests.ts` are still imported by current code and must keep working)
+- `packages/`: `planner`, `discovery`, `conformance`, `authoring`
+- `api/author.ts`
+- `docs/legacy/`: documents that describe the retired version
+
+Rule: new features go only into the current folders. Current code must not import from retired folders, and nothing new may start depending on them.
 
 ## Architecture
 
@@ -239,7 +256,7 @@ node scripts/check-deploy.mjs https://together-science-seven.vercel.app
 
 ## Contributing
 
-Issues and pull requests are welcome. Before opening a pull request, run `npm run typecheck`, `npm test`, `npm run lab:validate` and `npm run build`. See [CONTRIBUTING.md](CONTRIBUTING.md). New labs go in `labs/`; new starter-pack experiments go in `apps/web/src/experiences/`, and new lesson packages go in `experiments/` and follow [docs/experiments.md](docs/experiments.md). Changes to `packages/protocol` are additive only; after one, regenerate the schemas with `node --import tsx scripts/gen-schema.mjs`.
+Issues and pull requests are welcome. Before opening a pull request, run `npm run typecheck`, `npm test`, `npm run lab:validate` and `npm run build`. See [CONTRIBUTING.md](CONTRIBUTING.md). New labs go in `labs/`; new starter-pack experiments go in `apps/web/src/experiences/`, and new lesson packages go in `experiments/` and follow [docs/legacy/experiments.md](docs/legacy/experiments.md). Changes to `packages/protocol` are additive only; after one, regenerate the schemas with `node --import tsx scripts/gen-schema.mjs`.
 
 ## License
 

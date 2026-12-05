@@ -4,7 +4,7 @@ An experiment in TOGETHER Science is a folder of plain files. The manifest, `exp
 
 Packages carry no code on purpose. A package written by one teacher is installed and run by another, so everything that computes has to be something the platform already trusts. Analysis is a graph of named, vetted operators. Models are short expressions read by a safe interpreter. The compiler checks the whole thing against the real instrument before anyone presses Record.
 
-This guide uses the hero package, [`experiments/mechanics.pendulum-period`](../experiments/mechanics.pendulum-period/experiment.yaml), as its running example. Open it next to this page.
+This guide uses the hero package, [`experiments/mechanics.pendulum-period`](../../experiments/mechanics.pendulum-period/experiment.yaml), as its running example. Open it next to this page.
 
 ## The ten-minute path
 
@@ -41,7 +41,7 @@ experiments/mechanics.pendulum-period/
   assets/                  optional images or 3D models
 ```
 
-`npm run exp:new` creates `experiment.yaml` from [`experiments/_template`](../experiments/_template/experiment.yaml), a `README.md`, and two content files, `content/teacher-notes.md` and `content/student-sheet.md`. Any Markdown file name under `content/` is accepted, so the existing packages use `teacher.md` and `student.md`.
+`npm run exp:new` creates `experiment.yaml` from [`experiments/_template`](../../experiments/_template/experiment.yaml), a `README.md`, and two content files, `content/teacher-notes.md` and `content/student-sheet.md`. Any Markdown file name under `content/` is accepted, so the existing packages use `teacher.md` and `student.md`.
 
 The package format accepts exactly these files, and the same rules apply when you validate, pack or install.
 
@@ -98,7 +98,7 @@ apparatus:
       check: With the bob at rest the live range reads roughly 60-100 mm.
 ```
 
-`requires` is the contract with the instrument. Each requirement lists the channel ids it `accepts` in order of preference (they come from [`registry/modules`](../registry/modules)), a minimum rate if timing matters, and `why`, which is shown to teachers when a station cannot meet it. Alternatives must measure the same quantity. When a station only offers the second choice, the compiler says so with a `CAPABILITY_ALTERNATIVE` tip and readiness becomes `compatible-alternative`.
+`requires` is the contract with the instrument. Each requirement lists the channel ids it `accepts` in order of preference (they come from [`registry/modules`](../../registry/modules)), a minimum rate if timing matters, and `why`, which is shown to teachers when a station cannot meet it. Alternatives must measure the same quantity. When a station only offers the second choice, the compiler says so with a `CAPABILITY_ALTERNATIVE` tip and readiness becomes `compatible-alternative`.
 
 Every `setup` step can carry a `check`, a short observable test the teacher can perform. The pendulum asks students to hold the bob aside and confirm that the live range reads the backstop, never `32767` (the sensor's "nothing in range" value).
 
@@ -263,7 +263,7 @@ Analysis inputs, model symbols, bindings and plots all point at values with the 
 
 ## Operator catalogue
 
-These are the twenty operators in [`packages/operators`](../packages/operators/src). `describeOperators()` returns the same list (id, version, label, description, inputs and output shape) for tools and the Studio. Every operator is at version 1.0.0. An operator never throws. When it cannot give an honest answer it returns no output and a refusal code, and the Lab shows the refusal message in place of a number.
+These are the twenty operators in [`packages/operators`](../../packages/operators/src). `describeOperators()` returns the same list (id, version, label, description, inputs and output shape) for tools and the Studio. Every operator is at version 1.0.0. An operator never throws. When it cannot give an honest answer it returns no output and a refusal code, and the Lab shows the refusal message in place of a number.
 
 Every operator can also refuse with `UNKNOWN_OPERATOR`, `BAD_PARAMS`, `MISSING_INPUT`, `BAD_SHAPE` or `UNIT_MISMATCH` when it is wired wrongly. The table lists the refusals specific to each one. Parameters in square brackets are optional, with the default after `=`.
 
@@ -315,7 +315,7 @@ Unit strings are parsed, never guessed. Write SI symbols with prefixes (`mm`, `k
 
 ## Scene templates and bindings
 
-A scene is a live 3D picture of the apparatus in which measured parts move with the data. Experiments choose one of four templates from [`packages/scene`](../packages/scene/src/templates) and bind data to its targets. Templates are pure data and geometry, so the same package draws the same scene in any copy of the app.
+A scene is a live 3D picture of the apparatus in which measured parts move with the data. Experiments choose one of four templates from [`packages/scene`](../../packages/scene/src/templates) and bind data to its targets. Templates are pure data and geometry, so the same package draws the same scene in any copy of the app.
 
 | Scene | Target (aliases) | Unit, shape | Evidence allowed |
 |---|---|---|---|

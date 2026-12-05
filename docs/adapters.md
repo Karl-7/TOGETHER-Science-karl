@@ -137,7 +137,7 @@ variables:
     source: { kind: channel, capability: climate.temperature }
 ```
 
-See [experiments.md](experiments.md) for the rest of the manifest.
+See [experiments.md](legacy/experiments.md) for the rest of the manifest.
 
 ## The bridge protocol
 

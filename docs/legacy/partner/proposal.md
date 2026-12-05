@@ -14,8 +14,8 @@ A small joint trial with one willing educator or school, Atech and TOGETHER Scie
 
 | Order | Lesson | What it needs | Status today |
 |---|---|---|---|
-| 1 | **How repeatable is the sensor at different distances?** ([teacher activity](../teacher/first-lesson.md)) | Stock firmware. The lesson needs 2 readings per second; the stock firmware was measured at 2.00 Hz ([evidence](../../evidence/conformance/2026-12-04-distance-min-static.json)). | The package validates and runs on labelled rehearsal data. The first measured classroom run is the next step. |
-| 2 | **The 64-pixel lab: what can a depth sensor see?** | A custom streaming firmware profile ([firmware/stream-tof](../../firmware/stream-tof)) that builds and validates but has not yet run on a board. | Offered only after that firmware is flashed and its rate is measured on hardware. |
+| 1 | **How repeatable is the sensor at different distances?** ([teacher activity](../teacher/first-lesson.md)) | Stock firmware. The lesson needs 2 readings per second; the stock firmware was measured at 2.00 Hz ([evidence](../../../evidence/conformance/2026-12-04-distance-min-static.json)). | The package validates and runs on labelled rehearsal data. The first measured classroom run is the next step. |
+| 2 | **The 64-pixel lab: what can a depth sensor see?** | A custom streaming firmware profile ([firmware/stream-tof](../../../firmware/stream-tof)) that builds and validates but has not yet run on a board. | Offered only after that firmware is flashed and its rate is measured on hardware. |
 
 Lesson 1 comes first because it works with the hardware exactly as it ships. Lesson 2 shows the marginal value of the same kit: a second, very different concept with no new hardware.
 

@@ -84,31 +84,31 @@ Compiling, analysis, scene resolution, packing and unpacking are all plain TypeS
 
 | Package | Role | Key exports |
 |---|---|---|
-| [`packages/protocol`](../packages/protocol/src/index.ts) | Every shape that crosses a module boundary, as zod schemas. Additive changes only. JSON Schema copies live in [`docs/schema`](schema). | `ExperimentManifest`, `Sample`, `StationProfile`, `ModuleDescriptor`, `CompileReport`, `RunRecord`, `BridgeMessage`, `BridgeCommand` |
-| [`packages/units`](../packages/units/src/index.ts) | Exact dimensional analysis and conversion, including affine temperatures. | `parseUnit`, `convert`, `sameDimension`, `unitMatchesKind`, `formatQuantity` |
-| [`packages/operators`](../packages/operators/src) | The twenty vetted analysis operators and the safe expression interpreter. | `OPERATORS`, `runOperator`, `checkOperator`, `describeOperators` |
-| [`packages/compiler`](../packages/compiler/src) | Manifest parsing, capability resolution, unit, sampling, observability and evidence checks, repair rules. | `parseManifest`, `compile`, `hashManifest`, `traceVariable`, `REPAIRS` |
-| [`packages/runtime`](../packages/runtime/src) | Adapters, event-key normalization, station state, run manager, run store, analysis execution, export. | `BridgeAdapter`, `WebSerialAdapter`, `RecordedAdapter`, `SyntheticAdapter`, `normalizeAtechPacket`, `RunManager`, `IndexedDbRunStore`, `executeAnalysis` |
-| [`packages/scene`](../packages/scene/src) | Scene templates as pure data, binding validation and frame resolution, with no rendering dependency. | `SCENE_TEMPLATES`, `validateBinding`, `resolveFrame` |
-| [`packages/library`](../packages/library/src) | Package format, `.tgpkg` pack and unpack, forks, semantic diff, catalog index, terminal rendering of diagnostics. | `packExperiment`, `unpackExperiment`, `forkManifest`, `diffManifests`, `buildIndex` |
-| [`packages/planner`](../packages/planner/src) | Which experiments a school can run with the modules it owns, and which kit covers a set of goals. | `coverage`, `planKits`, `bruteForce` |
-| [`packages/authoring`](../packages/authoring/src) | Server handler for the authoring assistant, with a daily spend cap and per-IP rate limits. Its output is always recompiled in the browser. | `handleAuthor`, `authorRequestSchema`, `authoringStatus` |
-| [`packages/conformance`](../packages/conformance/src) | Checks for a new instrument module, from its descriptor and from a recorded capture replayed through the runtime, and the experiments it would make runnable. | `checkDescriptor`, `checkCapture`, `coverageImpact` |
-| [`packages/discovery`](../packages/discovery/src) | Competing student hypotheses, fitted and ranked, with an honest verdict on whether the data can tell them apart and the most informative next trial. | `fitHypothesis`, `compareHypotheses`, `nextTrial` |
+| [`packages/protocol`](../../packages/protocol/src/index.ts) | Every shape that crosses a module boundary, as zod schemas. Additive changes only. JSON Schema copies live in [`docs/schema`](../schema). | `ExperimentManifest`, `Sample`, `StationProfile`, `ModuleDescriptor`, `CompileReport`, `RunRecord`, `BridgeMessage`, `BridgeCommand` |
+| [`packages/units`](../../packages/units/src/index.ts) | Exact dimensional analysis and conversion, including affine temperatures. | `parseUnit`, `convert`, `sameDimension`, `unitMatchesKind`, `formatQuantity` |
+| [`packages/operators`](../../packages/operators/src) | The twenty vetted analysis operators and the safe expression interpreter. | `OPERATORS`, `runOperator`, `checkOperator`, `describeOperators` |
+| [`packages/compiler`](../../packages/compiler/src) | Manifest parsing, capability resolution, unit, sampling, observability and evidence checks, repair rules. | `parseManifest`, `compile`, `hashManifest`, `traceVariable`, `REPAIRS` |
+| [`packages/runtime`](../../packages/runtime/src) | Adapters, event-key normalization, station state, run manager, run store, analysis execution, export. | `BridgeAdapter`, `WebSerialAdapter`, `RecordedAdapter`, `SyntheticAdapter`, `normalizeAtechPacket`, `RunManager`, `IndexedDbRunStore`, `executeAnalysis` |
+| [`packages/scene`](../../packages/scene/src) | Scene templates as pure data, binding validation and frame resolution, with no rendering dependency. | `SCENE_TEMPLATES`, `validateBinding`, `resolveFrame` |
+| [`packages/library`](../../packages/library/src) | Package format, `.tgpkg` pack and unpack, forks, semantic diff, catalog index, terminal rendering of diagnostics. | `packExperiment`, `unpackExperiment`, `forkManifest`, `diffManifests`, `buildIndex` |
+| [`packages/planner`](../../packages/planner/src) | Which experiments a school can run with the modules it owns, and which kit covers a set of goals. | `coverage`, `planKits`, `bruteForce` |
+| [`packages/authoring`](../../packages/authoring/src) | Server handler for the authoring assistant, with a daily spend cap and per-IP rate limits. Its output is always recompiled in the browser. | `handleAuthor`, `authorRequestSchema`, `authoringStatus` |
+| [`packages/conformance`](../../packages/conformance/src) | Checks for a new instrument module, from its descriptor and from a recorded capture replayed through the runtime, and the experiments it would make runnable. | `checkDescriptor`, `checkCapture`, `coverageImpact` |
+| [`packages/discovery`](../../packages/discovery/src) | Competing student hypotheses, fitted and ranked, with an honest verdict on whether the data can tell them apart and the most informative next trial. | `fitHypothesis`, `compareHypotheses`, `nextTrial` |
 
 Everything outside `packages/` lives in these folders.
 
 | Path | Role |
 |---|---|
-| [`apps/web`](../apps/web/src) | The React app. Each space has its own folder (`lab`, `studio`, `library`, `classroom`, `kits`, `evidence`, `atlas`, `compare`, `virtual` for the Sandbox, `equations`, `print` for setup cards, `discovery` for the hypothesis arena), with the 3D renderers in `scene`, translations in `i18n`, offline support in `offline`, and the frame and shared state in `shell` and `state`. |
-| [`api`](../api) | Vercel functions, `author.ts` and `health.ts`. `scripts/api-dev.mjs` serves the same handlers locally on port 5190. |
-| [`bridge`](../bridge) | The local Python bridge, its tests and its [README](../bridge/README.md). |
-| [`firmware/stream-tof`](../firmware/stream-tof) | A firmware profile that streams every 8 × 8 distance frame with a device timestamp and frame counter. |
-| [`registry`](../registry) | One `ModuleDescriptor` JSON per instrument module, plus the raw SDK output each one was written from. |
-| [`experiments`](../experiments) | Experiment packages, one folder each. See [experiments.md](experiments.md). |
-| [`fixtures/recorded`](../fixtures/recorded) | Real captures from a board, used as regression data. |
-| [`evidence`](../evidence) | Measured rates, firmware build logs and hashes that back claims made in the registry and the app. |
-| [`scripts`](../scripts) | The experiment CLI (`exp-new`, `exp-validate`, `exp-pack`), the library build, the conformance CLI, the deploy check and the schema generator. |
+| [`apps/web`](../../apps/web/src) | The React app. Each space has its own folder (`lab`, `studio`, `library`, `classroom`, `kits`, `evidence`, `atlas`, `compare`, `virtual` for the Sandbox, `equations`, `print` for setup cards, `discovery` for the hypothesis arena), with the 3D renderers in `scene`, translations in `i18n`, offline support in `offline`, and the frame and shared state in `shell` and `state`. |
+| [`api`](../../api) | Vercel functions, `author.ts` and `health.ts`. `scripts/api-dev.mjs` serves the same handlers locally on port 5190. |
+| [`bridge`](../../bridge) | The local Python bridge, its tests and its [README](../../bridge/README.md). |
+| [`firmware/stream-tof`](../../firmware/stream-tof) | A firmware profile that streams every 8 × 8 distance frame with a device timestamp and frame counter. |
+| [`registry`](../../registry) | One `ModuleDescriptor` JSON per instrument module, plus the raw SDK output each one was written from. |
+| [`experiments`](../../experiments) | Experiment packages, one folder each. See [experiments.md](experiments.md). |
+| [`fixtures/recorded`](../../fixtures/recorded) | Real captures from a board, used as regression data. |
+| [`evidence`](../../evidence) | Measured rates, firmware build logs and hashes that back claims made in the registry and the app. |
+| [`scripts`](../../scripts) | The experiment CLI (`exp-new`, `exp-validate`, `exp-pack`), the library build, the conformance CLI, the deploy check and the schema generator. |
 
 ## How a run works
 

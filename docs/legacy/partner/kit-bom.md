@@ -14,7 +14,7 @@ This is the equipment the first lesson uses, and the only configuration with mea
 | Computer | Desktop Chromium browser for Web Serial, or any browser with the local bridge | school's own | |
 | Target and reference | Stiff matt white card (A4 or larger), tape measure, masking tape | school's own | |
 
-The board and Distance Sensor were confirmed on a real station, where the stock firmware delivered the nearest distance at 2.00 Hz ([evidence/conformance](../../evidence/conformance/2026-12-04-distance-min-static.json)). Lesson 2 uses the same station with the `stream-tof` firmware profile, which has not yet run on a board.
+The board and Distance Sensor were confirmed on a real station, where the stock firmware delivered the nearest distance at 2.00 Hz ([evidence/conformance](../../../evidence/conformance/2026-12-04-distance-min-static.json)). Lesson 2 uses the same station with the `stream-tof` firmware profile, which has not yet run on a board.
 
 ## Modules
 

@@ -1,5 +1,7 @@
 # Deploying TOGETHER Science
 
+> Parts of this page describe the retired library and authoring studio (`api/author.ts`, `ANTHROPIC_API_KEY` for authoring). The current platform is mapped in [AGENTS.md](../AGENTS.md).
+
 The hosted site is the public, read-only and rehearsal experience: browse the library, run experiments on recorded or synthetic data (always labelled), and use the authoring studio. The device-connected mode, where the page reads a real Atech board, runs locally (see below).
 
 ## Deploy on Vercel
