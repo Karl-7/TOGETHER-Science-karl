@@ -2,22 +2,37 @@ import { describe, expect, it } from 'vitest';
 import {
   BURETTE_ML,
   DROP_ML,
+  CLEAR,
   EXERCISE,
+  HANDS,
   PHENOLPHTHALEIN,
   Titration,
   VISIBLE_CLOUD,
   acidFrom,
+  curvePoints,
   endPointDrops,
   equivalence,
   phAfter,
   phenolphthaleinColour,
   randomRecipe,
+  randomStart,
   readBurette,
   shadeOf,
   type Recipe,
 } from './titrationModel';
 
 const tenth: Recipe = { cBase: 0.1, cAcid: 0.1, vAcid: 25 };
+
+/** A run set up as the lesson does it: acid pipetted in, a drop of indicator, the burette filled. */
+function bench(r: Recipe, fallS = 0, start = 0) {
+  const t = new Titration(r, fallS, start);
+  t.pipetteIn();
+  t.fillBurette();
+  t.step(Math.max(HANDS.pipetteS, HANDS.fillS), 0);
+  t.addIndicator();
+  t.step(fallS, 0);
+  return t;
+}
 
 /** Adds `n` drops and lets them land without mixing time. */
 function pour(t: Titration, n: number) {
@@ -107,7 +122,7 @@ describe('burette and end point', () => {
   });
 
   it('stops at an empty burette', () => {
-    const t = new Titration(tenth);
+    const t = bench(tenth);
     pour(t, BURETTE_ML / DROP_ML + 5);
     expect(t.released).toBe(BURETTE_ML / DROP_ML);
     expect(t.empty).toBe(true);
@@ -116,7 +131,7 @@ describe('burette and end point', () => {
 
 describe('a drop, its cloud and the swirl', () => {
   it('lands after its fall: the reading moves at once, the flask when it lands', () => {
-    const t = new Titration(tenth, 0.15);
+    const t = bench(tenth, 0.15);
     t.addDrop();
     expect(t.reading).toBeCloseTo(DROP_ML, 10);
     expect(t.step(0.1, 0)).toBe(0);
@@ -126,7 +141,7 @@ describe('a drop, its cloud and the swirl', () => {
   });
 
   it('makes a pink cloud that a swirl makes vanish while acid is left', () => {
-    const t = new Titration(tenth);
+    const t = bench(tenth);
     pour(t, 100);
     expect(t.stage).toBe('mixing');
     expect(t.cloud).toBe(1);
@@ -137,8 +152,8 @@ describe('a drop, its cloud and the swirl', () => {
   });
 
   it('fades the cloud only slowly without a swirl', () => {
-    const still = new Titration(tenth);
-    const swirled = new Titration(tenth);
+    const still = bench(tenth);
+    const swirled = bench(tenth);
     pour(still, 1);
     pour(swirled, 1);
     for (let i = 0; i < 60; i++) {
@@ -150,7 +165,7 @@ describe('a drop, its cloud and the swirl', () => {
   });
 
   it('keeps the pink after a swirl once the end point is reached, and calls more drops an overshoot', () => {
-    const t = new Titration(tenth);
+    const t = bench(tenth);
     titrate(t, t.endDrops - 1);
     swirl(t, 3);
     expect(t.stage).toBe('acid');
@@ -162,5 +177,86 @@ describe('a drop, its cloud and the swirl', () => {
     swirl(t, 3);
     expect(t.stage).toBe('over');
     expect(shadeOf(t.mixedPh)).toBe('magenta');
+  });
+});
+
+describe('setting up a run: pipette, indicator, burette', () => {
+  it('starts with an empty flask and burette: no pH, no colour, no drops', () => {
+    const t = new Titration(tenth, 0, 0.4);
+    expect(t.flaskMl).toBe(0);
+    expect(Number.isNaN(t.mixedPh)).toBe(true);
+    expect(t.flaskColour).toEqual(CLEAR);
+    expect(t.meniscus).toBeNull();
+    expect(t.addDrop()).toBe(false);
+  });
+
+  it('runs the pipette out to exactly the acid volume, by itself once it is let go', () => {
+    const t = new Titration(tenth);
+    expect(t.pipetteIn()).toBe(true);
+    t.step(HANDS.pipetteS / 2, 0);
+    expect(t.acidMl).toBeCloseTo(tenth.vAcid / 2, 9);
+    expect(t.pipette).toBeCloseTo(0.5, 9);
+    t.step(HANDS.pipetteS, 0);
+    expect(t.acidMl).toBe(tenth.vAcid);
+    expect(t.acidIn).toBe(true);
+    expect(t.pipette).toBeNull();
+    expect(t.pipetteIn()).toBe(false);
+    expect(t.mixedPh).toBeCloseTo(1, 9);
+  });
+
+  it('keeps the acid colourless with the indicator in, and counts its drops as they land', () => {
+    const t = new Titration(tenth, 0.2);
+    t.pipetteIn();
+    t.step(HANDS.pipetteS, 0);
+    t.addIndicator();
+    t.addIndicator();
+    expect(t.indicatorInAir).toHaveLength(2);
+    t.step(0.25, 0);
+    expect(t.indicator).toBe(2);
+    expect(shadeOf(t.mixedPh)).toBe('colourless');
+  });
+
+  it('fills the burette to the start reading, and reads from there', () => {
+    const t = bench(tenth, 0, 0.4);
+    expect(t.filled).toBe(true);
+    expect(t.meniscus).toBeCloseTo(0.4, 9);
+    expect(t.reading).toBeCloseTo(0.4, 9);
+    t.addDrop();
+    expect(t.reading).toBeCloseTo(0.4 + DROP_ML, 9);
+  });
+
+  it('fills to a start reading in the first millilitre, a burette reading', () => {
+    for (const x of [0, 0.37, 0.999]) {
+      const s = randomStart(() => x);
+      expect(s).toBeGreaterThanOrEqual(EXERCISE.start[0]);
+      expect(s).toBeLessThan(EXERCISE.start[1]);
+      expect(readBurette(s)).toBeCloseTo(s, 12);
+    }
+  });
+
+  it('times how long the pink has stayed, from the end point on, and not before', () => {
+    const t = bench(tenth);
+    titrate(t, t.endDrops - 1);
+    swirl(t, 2);
+    expect(t.pinkFor).toBe(0);
+    pour(t, 1);
+    swirl(t, 3);
+    expect(t.stage).toBe('end');
+    expect(t.pinkFor).toBeGreaterThan(1);
+    pour(t, 1);
+    expect(t.pinkFor).toBe(0); // a new cloud: not yet a lasting pink
+  });
+});
+
+describe('the pH curve', () => {
+  it('has a point for the acid and one for every drop landed, rising to 7 at equivalence and past the indicator after', () => {
+    const eq = equivalence(tenth) / DROP_ML;
+    const pts = curvePoints(tenth, eq + 20);
+    expect(pts).toHaveLength(eq + 21);
+    expect(pts[0]).toEqual([0, phAfter(tenth, 0)]);
+    expect(pts[eq]![0]).toBeCloseTo(equivalence(tenth), 9);
+    expect(pts[eq]![1]).toBeCloseTo(7, 6);
+    expect(pts[eq + 20]![1]).toBeGreaterThan(PHENOLPHTHALEIN.to);
+    for (let k = 1; k < pts.length; k++) expect(pts[k]![1]).toBeGreaterThan(pts[k - 1]![1]);
   });
 });

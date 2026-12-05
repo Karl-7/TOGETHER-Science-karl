@@ -1,17 +1,17 @@
-// Live 3D pour: a vial poured into a flask, the dye turning colour with the air it takes in, by the TOGETHER-Science teammates (branch `pitch-video`, commit 6edd4a8, David Daniels),
-// taken over as it is. Changed here: the model is imported with ?url so it is a hashed, precached asset;
-// `run(on)` pauses the loop; `calm` (reduced motion) holds the camera, shake and flicker still; non-null
-// assertions where this project's noUncheckedIndexedAccess asks for them.
+// Live 3D pour: a vial poured into a flask, the dye turning colour with the air it takes in, by the TOGETHER-Science teammates (branch `pitch-video`, commit 6edd4a8, David Daniels).
+// Changed here: the model is imported with ?url so it is a hashed, precached asset; `run(on)` pauses the loop;
+// `calm` (reduced motion) holds the camera, shake and flicker still; non-null assertions where this project's
+// noUncheckedIndexedAccess asks for them. For the lab lesson: a plain look (a plain bench and background, plain
+// light, no bloom and no glow), the vial holds a colourless solution (each one poured is), the flask's colour
+// shows only once dye is in, a dropper over the flask lets the dye in (`dropper`, DROPPER_TIP), the flask rocks
+// while it is shaken (world.shake), and `inset` frames the glassware in the room the lesson's panels leave.
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import { framing, type Inset } from '../_shared/lesson'
 import glassware from './glassware.glb?url'
-import { DYE, dyeMix } from './dye'
-import { FLASK, MAX_DROPS, MAX_NODES, PIVOT, PourWorld, VIAL, CHEM, aeration, flaskInner, streamRadius, type PourState, type Shade } from './pourPhysics'
+import { CLEAR, flaskColour } from './dye'
+import { DYE_FULL_ML, FLASK, MAX_DROPS, MAX_NODES, PIVOT, PourWorld, VIAL, CHEM, aeration, flaskInner, streamRadius, type PourState, type Shade } from './pourPhysics'
 
 export type PourTelemetry = {
   q: number // ml per second leaving the vial
@@ -24,11 +24,15 @@ export type PourTelemetry = {
   dye: [number, number, number] // shares of the yellow, red and green forms
   fill: number // how high the liquid stands in the flask, 0 (floor) to 1 (rim)
   landed: number // parcels and drops that reached the flask this frame
+  tint: number // how strongly the dye colours the flask, 0 (no dye) to 1
 }
 
-const COL_YELLOW = new THREE.Color(...DYE.yellow)
 const COL_AIR = new THREE.Color(0.9, 0.95, 1.0)
-const dyeColor = (out: THREE.Color, y: number, r: number, g: number) => out.setRGB(...dyeMix(y, r, g))
+/** How strongly the dye in the flask shows: in proportion to the dye, full with a flask's worth. */
+const tintOf = (w: PourWorld) => Math.min(1, w.dyeMl / DYE_FULL_ML)
+/** The dropper's tip, over the middle of the flask's mouth. */
+export const DROPPER_TIP = { x: FLASK.x, y: FLASK.top + 1.2 }
+const DROPPER_LEN = 5
 const SIDES = 10
 const MAX_P = 600
 
@@ -47,7 +51,7 @@ const liquidVert = /* glsl */ `
 // you see the inside of the far wall, and painting that as the surface closes the liquid.
 const liquidFrag = /* glsl */ `
   uniform vec4 uPlane; uniform vec3 uColA; uniform vec3 uColB; uniform vec3 uColP;
-  uniform float uMix; uniform float uInflow; uniform float uTime; uniform vec3 uEntry;
+  uniform float uMix; uniform float uInflow; uniform float uTime; uniform vec3 uEntry; uniform float uAlpha;
   varying vec3 vW; varying vec3 vN;
   float swirl(vec3 p, float t) {
     return sin(p.x * 1.9 + t * 1.3 + sin(p.y * 2.3 - t)) * sin(p.y * 1.6 - t * 0.9 + sin(p.z * 2.1 + t * 0.7)) ;
@@ -73,9 +77,8 @@ const liquidFrag = /* glsl */ `
       float body = mix(1.0, 0.5, smoothstep(0.0, 4.5, depth));
       float spec = pow(max(dot(reflect(-V, N), normalize(vec3(0.35, 0.8, 0.5))), 0.0), 40.0);
       col = base * (0.5 * body + 0.5 * f) + vec3(0.1) * spec;
-      col += base * 0.6 * smoothstep(0.09, 0.0, depth); // the bright line where the surface meets the glass
     }
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(col, uAlpha);
   }`
 
 const streamFrag = /* glsl */ `
@@ -102,38 +105,8 @@ const dotFrag = /* glsl */ `
   varying vec3 vCol;
   void main() {
     float d = length(gl_PointCoord - 0.5);
-    float a = smoothstep(0.5, 0.0, d);
-    gl_FragColor = vec4(vCol * a * a * 1.6, 1.0);
-  }`
-
-const floorVert = /* glsl */ `
-  varying vec3 vW;
-  void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`
-const floorFrag = /* glsl */ `
-  uniform vec3 uGlow; uniform float uFlaskX;
-  varying vec3 vW;
-  float grid(vec2 p, float s) {
-    vec2 g = abs(fract(p / s - 0.5) - 0.5) / fwidth(p / s);
-    return 1.0 - min(min(g.x, g.y), 1.0);
-  }
-  void main() {
-    vec2 p = vW.xz;
-    vec2 f = p - vec2(uFlaskX, 0.0);
-    float d = length(f);
-    vec3 col = vec3(0.012, 0.02, 0.05);
-    col += vec3(0.25, 0.35, 0.7) * (grid(p, 5.0) * 0.05 + grid(p, 1.0) * 0.014);
-    // light from the liquid in the flask
-    col += uGlow * (0.3 * exp(-d * d / 60.0) + 0.35 * smoothstep(3.3, 2.3, d));
-    float fall = smoothstep(75.0, 14.0, length(p - vec2(-1.0, 0.0)));
-    gl_FragColor = vec4(mix(vec3(0.006, 0.01, 0.026), col, fall), 1.0);
-  }`
-
-const backFrag = /* glsl */ `
-  varying vec3 vW;
-  void main() {
-    float d = length((vW.xy - vec2(-4.0, 44.0)) * vec2(0.7, 1.0));
-    vec3 col = mix(vec3(0.03, 0.05, 0.14), vec3(0.006, 0.01, 0.026), smoothstep(2.0, 40.0, d));
-    gl_FragColor = vec4(col, 1.0);
+    if (d > 0.5) discard;
+    gl_FragColor = vec4(vCol, smoothstep(0.5, 0.3, d));
   }`
 
 function liquidMaterial(a: THREE.Color, b: THREE.Color, p: THREE.Color) {
@@ -141,7 +114,9 @@ function liquidMaterial(a: THREE.Color, b: THREE.Color, p: THREE.Color) {
     vertexShader: liquidVert,
     fragmentShader: liquidFrag,
     side: THREE.DoubleSide,
+    transparent: true,
     uniforms: {
+      uAlpha: { value: 1 },
       uPlane: { value: new THREE.Vector4(0, 1, 0, 0) },
       uColA: { value: a },
       uColB: { value: b },
@@ -159,13 +134,16 @@ export class PourScene {
   private renderer: THREE.WebGLRenderer
   private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(30, 1, 1, 700)
-  private composer: EffectComposer
-  private bloom: UnrealBloomPass
   private vial = new THREE.Group()
-  private vialLiquid = liquidMaterial(COL_YELLOW, COL_YELLOW, COL_YELLOW)
-  private now = COL_YELLOW.clone() // the colour of the flask, and the colour it is on its way to
-  private next = COL_YELLOW.clone()
-  private flaskLiquid = liquidMaterial(COL_YELLOW, this.now, this.next)
+  private inCol = new THREE.Color(...CLEAR) // the solution in the vial, and in the stream from it: both are colourless
+  private vialLiquid = liquidMaterial(this.inCol, this.inCol, this.inCol)
+  private now = new THREE.Color(...CLEAR) // the colour of the flask, and the colour it is on its way to
+  private next = new THREE.Color(...CLEAR)
+  private flaskLiquid = liquidMaterial(this.inCol, this.now, this.next)
+  private flaskGroup: THREE.Group | null = null
+  private flaskLiquidMesh: THREE.Object3D | null = null
+  private dropperGroup = new THREE.Group()
+  private rock = 0
   private vialLiquidMesh: THREE.Object3D | null = null
   private stream: THREE.Mesh
   private streamMat: THREE.ShaderMaterial
@@ -173,13 +151,15 @@ export class PourScene {
   private drops: THREE.InstancedMesh
   private dots: THREE.Points
   private dotMat: THREE.ShaderMaterial
-  private floorMat: THREE.ShaderMaterial
-  private glowCol = COL_YELLOW.clone()
   private inflow = 0
   private entryX = FLASK.x
   private time = 0
   /** Reduced motion: the camera holds still. */
   calm = false
+  /** Room the panels over the picture take off each side, px. */
+  inset: Inset = { left: 0, right: 0, top: 0, bottom: 0 }
+  /** The dropper is over the flask. */
+  dropper = false
   private raf = 0
   private last = 0
   private ro: ResizeObserver
@@ -193,30 +173,31 @@ export class PourScene {
     r.setPixelRatio(Math.min(devicePixelRatio, 2))
     r.toneMapping = THREE.ACESFilmicToneMapping
     r.toneMappingExposure = 1.05
-    this.scene.background = new THREE.Color('#03050d')
+    this.scene.background = new THREE.Color('#1c1f24')
     const pmrem = new THREE.PMREMGenerator(r)
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
     this.scene.environmentIntensity = 0.45
     this.scene.environmentRotation.y = 2.2 // keeps the reflection of the room's lamp off the front of the flask
     pmrem.dispose()
-    const key = new THREE.DirectionalLight('#ffffff', 0.25)
+    const key = new THREE.DirectionalLight('#ffffff', 1)
     key.position.set(-50, 40, 25)
     this.scene.add(key)
 
-    this.floorMat = new THREE.ShaderMaterial({
-      vertexShader: floorVert,
-      fragmentShader: floorFrag,
-      uniforms: {
-        uGlow: { value: this.glowCol },
-        uFlaskX: { value: FLASK.x },
-      },
-    })
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), this.floorMat)
+    // a plain dark worktop
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: '#3a3d42', roughness: 0.85 }))
     floor.rotation.x = -Math.PI / 2
     this.scene.add(floor)
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(500, 260), new THREE.ShaderMaterial({ vertexShader: floorVert, fragmentShader: backFrag }))
-    back.position.set(0, 60, -70)
-    this.scene.add(back)
+
+    // the dropper over the flask: a glass tube and a rubber bulb
+    const dGlass = new THREE.MeshPhysicalMaterial({ color: '#eaf1ff', roughness: 0.05, transparent: true, opacity: 0.3, depthWrite: false })
+    const dTube = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.07, DROPPER_LEN, 20, 1, true), dGlass)
+    dTube.position.y = DROPPER_LEN / 2
+    const bulb = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 1.3, 6, 20), new THREE.MeshStandardMaterial({ color: '#5a1f1a', roughness: 0.7 }))
+    bulb.position.y = DROPPER_LEN + 1
+    this.dropperGroup.add(dTube, bulb)
+    this.dropperGroup.position.set(DROPPER_TIP.x, DROPPER_TIP.y, 0)
+    this.dropperGroup.visible = false
+    this.scene.add(this.dropperGroup)
 
     // the glass, built in Blender
     this.vial.position.set(PIVOT.x, PIVOT.y, 0)
@@ -241,7 +222,9 @@ export class PourScene {
       const stand = new THREE.Group()
       stand.scale.setScalar(100)
       stand.position.set(FLASK.x, 0, 0)
-      stand.add(gltf.scene.getObjectByName('Flask')!, gltf.scene.getObjectByName('FlaskLiquid')!)
+      this.flaskLiquidMesh = gltf.scene.getObjectByName('FlaskLiquid') ?? null
+      stand.add(gltf.scene.getObjectByName('Flask')!, this.flaskLiquidMesh!)
+      this.flaskGroup = stand
       this.scene.add(stand)
     })
 
@@ -251,7 +234,7 @@ export class PourScene {
     sg.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(MAX_NODES * SIDES * 3), 3).setUsage(THREE.DynamicDrawUsage))
     this.streamIndex = new Uint16Array(MAX_NODES * SIDES * 6)
     sg.setIndex(new THREE.BufferAttribute(this.streamIndex, 1).setUsage(THREE.DynamicDrawUsage))
-    this.streamMat = new THREE.ShaderMaterial({ vertexShader: liquidVert, fragmentShader: streamFrag, uniforms: { uColA: { value: COL_YELLOW } }, side: THREE.DoubleSide })
+    this.streamMat = new THREE.ShaderMaterial({ vertexShader: liquidVert, fragmentShader: streamFrag, uniforms: { uColA: { value: this.inCol } }, side: THREE.DoubleSide })
     this.stream = new THREE.Mesh(sg, this.streamMat)
     this.stream.frustumCulled = false
     this.scene.add(this.stream)
@@ -263,17 +246,11 @@ export class PourScene {
     dg.setAttribute('position', new THREE.BufferAttribute(this.p.pos, 3).setUsage(THREE.DynamicDrawUsage))
     dg.setAttribute('aCol', new THREE.BufferAttribute(this.p.col, 3).setUsage(THREE.DynamicDrawUsage))
     dg.setAttribute('aSize', new THREE.BufferAttribute(this.p.size, 1).setUsage(THREE.DynamicDrawUsage))
-    this.dotMat = new THREE.ShaderMaterial({ vertexShader: dotVert, fragmentShader: dotFrag, uniforms: { uPx: { value: 300 } }, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })
+    this.dotMat = new THREE.ShaderMaterial({ vertexShader: dotVert, fragmentShader: dotFrag, uniforms: { uPx: { value: 300 } }, depthWrite: false, transparent: true })
     this.dots = new THREE.Points(dg, this.dotMat)
     this.dots.frustumCulled = false
     this.dots.renderOrder = 4
     this.scene.add(this.dots)
-
-    this.composer = new EffectComposer(r)
-    this.composer.addPass(new RenderPass(this.scene, this.camera))
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.6, 0.7)
-    this.composer.addPass(this.bloom)
-    this.composer.addPass(new OutputPass())
 
     this.ro = new ResizeObserver(() => this.resize())
     this.ro.observe(canvas)
@@ -286,7 +263,6 @@ export class PourScene {
     const w = this.canvas.clientWidth || 1
     const h = this.canvas.clientHeight || 1
     this.renderer.setSize(w, h, false)
-    this.composer.setSize(w, h)
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     this.dotMat.uniforms.uPx!.value = h * this.renderer.getPixelRatio() * 1.1
@@ -299,7 +275,7 @@ export class PourScene {
     this.time += dt
     this.world.step(dt)
     this.draw(dt)
-    this.composer.render()
+    this.renderer.render(this.scene, this.camera)
   }
 
   private spawn(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, size: number, c: THREE.Color, gain: number) {
@@ -325,10 +301,16 @@ export class PourScene {
     for (const h of w.hits) {
       inMl += h.ml
       this.entryX += (h.x - this.entryX) * 0.3
-      if (Math.random() < 0.15) this.spawn(0, h.x, level + 0.05, rnd(0.2), rnd(10), 14 + Math.random() * 16, rnd(10), 0.35, 0.12, COL_YELLOW, 1.2)
+      if (Math.random() < 0.15) this.spawn(0, h.x, level + 0.05, rnd(0.2), rnd(10), 14 + Math.random() * 16, rnd(10), 0.35, 0.12, this.inCol, 1)
     }
     this.inflow += ((dt > 0 ? Math.min(1, inMl / dt / 3.5) : 0) - this.inflow) * Math.min(1, dt * 6)
     // the air the stream drags under: this is the oxygen going in
+    // and the air a shake beats in, anywhere in the flask
+    if (w.flaskMl > 0) {
+      for (let k = Math.min(1.5, CHEM.shake * w.shake * 4) * dt * 60; k > Math.random(); k--) {
+        this.spawn(1, FLASK.x + rnd(flaskInner(level) * 0.7), level - 0.1 - Math.random() * Math.min(2.2, depthNow), rnd(flaskInner(level) * 0.7), rnd(2), -2 - Math.random() * 4, rnd(2), 1.5, 0.07 + Math.random() * 0.09, COL_AIR, 0.8)
+      }
+    }
     for (let k = Math.min(1.5, aeration(w.inQ) * 9) * dt * 60; k > Math.random(); k--) {
       this.spawn(1, this.entryX + rnd(0.35), level - 0.1 - Math.random() * Math.min(2.2, depthNow), rnd(0.35), rnd(2), -4 - Math.random() * 9, rnd(2), 2.5, 0.07 + Math.random() * 0.09, COL_AIR, 0.5)
     }
@@ -342,12 +324,23 @@ export class PourScene {
     if (this.vialLiquidMesh) this.vialLiquidMesh.visible = w.vol > 0.03
     const fl = this.flaskLiquid.uniforms
     ;(fl.uPlane!.value as THREE.Vector4).set(0, 1, 0, level + 0.03 * Math.sin(this.time * 9) * this.inflow)
-    // the colour now, and the colour this much oxygen is taking it to
-    dyeColor(this.now, w.yellow, w.red, w.green)
+    // the colour now, and the colour this much oxygen is taking it to; see-through while there is little dye
+    const tint = tintOf(w)
+    this.now.setRGB(...flaskColour(w.yellow, w.red, w.green, tint))
     const r1 = (CHEM.toRed * w.o2) / CHEM.fromRed
     const g1 = (CHEM.toGreen * w.o2) / CHEM.fromGreen
     const sum = 1 + r1 + r1 * g1
-    dyeColor(this.next, 1 / sum, r1 / sum, (r1 * g1) / sum)
+    this.next.setRGB(...flaskColour(1 / sum, r1 / sum, (r1 * g1) / sum, tint))
+    fl.uAlpha!.value = 0.35 + 0.65 * tint
+    this.vialLiquid.uniforms.uAlpha!.value = 0.35
+    if (this.flaskLiquidMesh) this.flaskLiquidMesh.visible = w.flaskMl > 0.05
+    // the flask rocks on the bench while it is shaken; the dropper stands over it while the dye goes in
+    if (this.flaskGroup) {
+      this.rock += dt * 2 * Math.PI * 3
+      const a = this.calm ? 0 : 0.35 * Math.min(1, w.shake)
+      this.flaskGroup.position.set(FLASK.x + a * Math.cos(this.rock), 0, a * Math.sin(this.rock))
+    }
+    this.dropperGroup.visible = this.dropper
     fl.uMix!.value = 0.2 + 0.8 * this.inflow
     fl.uInflow!.value = this.inflow
     fl.uTime!.value = this.time
@@ -444,19 +437,19 @@ export class PourScene {
     }
     for (const a of ['position', 'aCol', 'aSize']) this.dots.geometry.attributes[a]!.needsUpdate = true
 
-    this.glowCol.copy(this.now).multiplyScalar(0.45 + 0.25 * this.inflow)
-
-    // camera: a little above, drifting slowly, far enough to hold the vial at any tilt
+    // camera: a little above, drifting slowly, far enough to hold the vial at any tilt, in the room the panels leave
     const cx = 0.6
     const cy = 9.6
-    const half = Math.tan((this.camera.fov * Math.PI) / 360)
-    const dist = Math.max(27 / (2 * half), 26 / (2 * half * this.camera.aspect))
+    const pw = this.canvas.clientWidth || 1
+    const ph = this.canvas.clientHeight || 1
+    const { dist, dx, dy } = framing(pw, ph, this.inset, this.camera.fov, 26, 27)
+    this.camera.setViewOffset(pw, ph, -dx, -dy, pw, ph)
     const az = this.calm ? 0 : Math.sin(this.time * 0.19) * 0.1
     const el = 0.15 + (this.calm ? 0 : Math.sin(this.time * 0.13) * 0.025)
     this.camera.position.set(cx + Math.sin(az) * Math.cos(el) * dist, cy + Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist)
     this.camera.lookAt(cx, cy, 0)
 
-    this.onFrame({ q: w.qs, state: w.state, tilt: (w.theta * 180) / Math.PI, left: Math.max(0, w.vol), poured: w.delivered, shade: w.shade, oxygen: w.o2, dye: [w.yellow, w.red, w.green], fill: (w.level - FLASK.floor) / (FLASK.top - FLASK.floor), landed: w.hits.length })
+    this.onFrame({ q: w.qs, state: w.state, tilt: (w.theta * 180) / Math.PI, left: Math.max(0, w.vol), poured: w.delivered, shade: w.shade, oxygen: w.o2, dye: [w.yellow, w.red, w.green], fill: w.flaskMl > 0 ? (w.level - FLASK.floor) / (FLASK.top - FLASK.floor) : 0, landed: w.hits.length, tint })
   }
 
   /** Starts or pauses the loop (the page is paused while the experiment is). */

@@ -1,27 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import type { RGB } from '../_handson/board/useBoard';
-import { DYE } from './dye';
+import { CLEAR, DYE } from './dye';
 import { fastestPour, flaskLights, pourFeedback, toSrgb } from './feedback';
 import { BAND, CHEM, Q_DRIP } from './pourPhysics';
 import type { PourTelemetry } from './pourScene';
 
 const tel = (o: Partial<PourTelemetry>): PourTelemetry => ({
-  q: 0, state: 'idle', tilt: 0, left: 34, poured: 0, shade: 'yellow', oxygen: 0, dye: [1, 0, 0], fill: 0.5, landed: 0, ...o,
+  q: 0, state: 'idle', tilt: 0, left: 34, poured: 0, shade: 'yellow', oxygen: 0, dye: [1, 0, 0], fill: 0.5, landed: 0, tint: 1, ...o,
 });
 const effects = (fb: ReturnType<typeof pourFeedback>) => (fb.sounds ?? []).map((s) => s.effect);
 
 describe('pour-3d on the board', () => {
   it('drips for drops, pours for a stream, and bubbles only when the stream drags air in', () => {
-    expect(effects(pourFeedback(tel({ q: Q_DRIP / 2, landed: 1 }), null))).toEqual(['drip']);
-    expect(effects(pourFeedback(tel({ q: Q_DRIP / 2, landed: 0 }), null))).toEqual([]);
+    expect(effects(pourFeedback(tel({ q: Q_DRIP / 2, landed: 1 })))).toEqual(['drip']);
+    expect(effects(pourFeedback(tel({ q: Q_DRIP / 2, landed: 0 })))).toEqual([]);
     const between = (Q_DRIP + CHEM.q0) / 2;
-    expect(effects(pourFeedback(tel({ q: between }), null))).toEqual(['pour']);
-    expect(effects(pourFeedback(tel({ q: BAND.green[0] }), null))).toEqual(['pour', 'bubble']);
+    expect(effects(pourFeedback(tel({ q: between })))).toEqual(['pour']);
+    expect(effects(pourFeedback(tel({ q: BAND.green[0] })))).toEqual(['pour', 'bubble']);
   });
 
   it('pours and bubbles louder for a faster stream', () => {
-    const slow = pourFeedback(tel({ q: BAND.red[0] }), null).sounds!;
-    const fast = pourFeedback(tel({ q: fastestPour() }), null).sounds!;
+    const slow = pourFeedback(tel({ q: BAND.red[0] })).sounds!;
+    const fast = pourFeedback(tel({ q: fastestPour() })).sounds!;
     expect(fast[0]!.level!).toBeGreaterThan(slow[0]!.level!);
     expect(fast[1]!.level!).toBeGreaterThan(slow[1]!.level!);
     expect(fast[0]!.level).toBeCloseTo(1, 6);
@@ -30,7 +30,7 @@ describe('pour-3d on the board', () => {
   it('is heard across the flows the lab asks for, not squeezed into the bottom of the scale', () => {
     // The whole vial tipped at once is far faster than any band the lab scores.
     expect(fastestPour()).toBeGreaterThan(BAND.green[1]);
-    const level = (q: number) => pourFeedback(tel({ q }), null).sounds!.map((s) => s.level!);
+    const level = (q: number) => pourFeedback(tel({ q })).sounds!.map((s) => s.level!);
     const [redPour, redAir] = level((BAND.red[0] + BAND.red[1]) / 2);
     const [greenPour, greenAir] = level((BAND.green[0] + BAND.green[1]) / 2);
     expect(redPour).toBeGreaterThan(0.25);
@@ -41,7 +41,7 @@ describe('pour-3d on the board', () => {
 
   it('lights the flask in the colour the dye shows', () => {
     for (const [shade, dye] of [['yellow', [1, 0, 0]], ['red', [0, 1, 0]], ['green', [0, 0, 1]]] as const) {
-      const fb = pourFeedback(tel({ dye: [...dye], fill: 1 }), null);
+      const fb = pourFeedback(tel({ dye: [...dye], fill: 1 }));
       expect((fb.lights as RGB[])[4]).toEqual(toSrgb(DYE[shade]));
     }
   });
@@ -58,10 +58,9 @@ describe('pour-3d on the board', () => {
     expect(rows(1)).toEqual([200, 200, 200]);
   });
 
-  it('shows the colour to aim for on the knob ring and its flow band on the screen', () => {
-    const fb = pourFeedback(tel({}), 'red');
-    expect(fb.ring).toEqual(toSrgb(DYE.red));
-    expect(fb.screen?.note).toContain(`${BAND.red[0]}-${BAND.red[1]}`);
+  it('lights a flask without dye in the colour of a clear solution, whatever the dye shares say', () => {
+    const fb = pourFeedback(tel({ dye: [0, 0, 1], tint: 0, fill: 1 }));
+    expect((fb.lights as RGB[])[4]).toEqual(toSrgb(CLEAR));
   });
 
   it('converts linear light with the sRGB transfer function', () => {

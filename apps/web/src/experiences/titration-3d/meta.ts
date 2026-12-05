@@ -6,7 +6,7 @@ export const meta: ExperienceMeta = {
   course: 'mixing-matter',
   order: 4,
   title: 'Titration in 3D',
-  prompt: 'Try: press button 1 for the sodium hydroxide, tilt the board for drops and swirl until the pink stays',
+  prompt: 'Try: follow the lab sheet: button 1 for each reagent, tilt the board to use it, shake to swirl until the pale pink stays',
   needs: ['button', 'icm40608'],
   why: {
     sentence: 'Every hydroxide ion meets a hydrogen ion and makes water; once the acid is used up, one more drop of base turns the phenolphthalein pink for good.',

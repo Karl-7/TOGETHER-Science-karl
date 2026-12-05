@@ -14,6 +14,10 @@
 // Pouring is how oxygen gets in: the stream drags air under the surface, and a faster stream drags in far more.
 // So a trickle leaves the flask yellow, a steady pour turns it red, a fast pour turns it green,
 // and afterwards it runs back green, red, yellow by itself. Time is compressed: a real flask takes minutes.
+//
+// For the lab lesson (lightLesson.ts) the flask starts empty (startMl), the vial is filled with each solution in
+// turn and poured in, the dye comes from a dropper (drip) in its oxygen-rich green form, the dye reacts only once it
+// is in, and shaking the flask (shake, 0..1) takes air in as the stream does.
 
 export const G = 981
 export const VIAL = { R: 1.4, H: 9, lipR: 1.7, start: 34 }
@@ -104,18 +108,21 @@ export const CHEM = {
   use: 0.24, // oxygen used for each step the dye is turned forward
   air: 0.013, // oxygen dragged in by the stream
   q0: 0.6, // below this flow the stream goes in without taking air along
+  shake: 0.35, // oxygen taken in per second by a full shake (the air above beaten in): found by running the model so a shake of about a second ends red and a few seconds green (lightLesson.test.ts)
 }
 export const aeration = (q: number) => CHEM.air * Math.max(0, q - CHEM.q0) ** 2
 export type Shade = 'yellow' | 'red' | 'green'
 // The steady flow, in ml per second, that ends on each colour. Found by running the model, so change it with CHEM.
 export const BAND = { red: [2, 3.8], green: [4.2, 12] } as const
-export type Target = keyof typeof BAND
 // The stream always lands in the mouth: a faster pour only reaches a little further across it.
 const fall = Math.sqrt((2 * (PIVOT.y - FLASK.top)) / G)
 const throwAt = (q: number) => (FLASK.x - PIVOT.x + 0.45 * Math.tanh((q - 3.5) / 3.5)) / fall
 
 export type PourState = 'idle' | 'pouring' | 'done'
 export type Hit = { x: number; y: number; ml: number }
+export { DROP_ML }
+/** The dye a flask of solution takes to show its colour fully: a few drops of the indicator solution, three. */
+export const DYE_FULL_ML = 3 * DROP_ML
 
 export class PourWorld {
   hand = 0 // tilt the hand asks for, radians
@@ -137,11 +144,14 @@ export class PourWorld {
   state: PourState = 'idle'
   time = 0
   hits: Hit[] = [] // what landed during the last step, for the picture
+  startMl = FLASK.start // what the flask holds before anything is poured
+  dyeMl = 0 // ml of dye solution that have reached the flask
+  shake = 0 // how hard the flask is being shaken, 0 to 1
 
   // the stream is a chain of small parcels, each one falling by itself
   n = { x: new Float32Array(MAX_NODES), y: new Float32Array(MAX_NODES), vx: new Float32Array(MAX_NODES), vy: new Float32Array(MAX_NODES), q: new Float32Array(MAX_NODES), ml: new Float32Array(MAX_NODES), chain: new Int32Array(MAX_NODES), on: new Uint8Array(MAX_NODES), inside: new Uint8Array(MAX_NODES), age: new Float32Array(MAX_NODES) }
   head_i = 0
-  d = { x: new Float32Array(MAX_DROPS), y: new Float32Array(MAX_DROPS), vx: new Float32Array(MAX_DROPS), vy: new Float32Array(MAX_DROPS), on: new Uint8Array(MAX_DROPS), inside: new Uint8Array(MAX_DROPS) }
+  d = { x: new Float32Array(MAX_DROPS), y: new Float32Array(MAX_DROPS), vx: new Float32Array(MAX_DROPS), vy: new Float32Array(MAX_DROPS), on: new Uint8Array(MAX_DROPS), inside: new Uint8Array(MAX_DROPS), dye: new Uint8Array(MAX_DROPS) }
   private drop_i = 0
   private chain = 1
   private pending = 0
@@ -152,22 +162,47 @@ export class PourWorld {
     return this.green > this.red && this.green > this.yellow ? 'green' : this.red > this.yellow ? 'red' : 'yellow'
   }
   get flaskMl() {
-    return FLASK.start + this.delivered
+    return this.startMl + this.delivered
   }
   get level() {
     return flaskLevel(this.flaskMl)
   }
-  get airborne() {
-    return VIAL.start - this.vol - this.delivered
+  /** ml of the vial's liquid in the air (the dropper's drops are not the vial's) */
+  airborne() {
+    let ml = this.pending
+    for (let i = 0; i < MAX_NODES; i++) if (this.n.on[i]) ml += this.n.ml[i]!
+    for (let i = 0; i < MAX_DROPS; i++) if (this.d.on[i] && !this.d.dye[i]) ml += DROP_ML
+    return ml
   }
 
   reset() {
     this.vol = VIAL.start
-    this.delivered = this.inQ = this.landed = this.q = this.qs = this.pending = this.o2 = this.red = this.green = 0
+    this.delivered = this.inQ = this.landed = this.q = this.qs = this.pending = this.o2 = this.red = this.green = this.dyeMl = 0
     this.yellow = 1
     this.n.on.fill(0)
     this.d.on.fill(0)
     this.state = 'idle'
+  }
+
+  /** Fills the vial with `ml` of a solution, standing it ready to pour. */
+  fillVial(ml: number) {
+    this.vol = ml
+    this.pending = 0
+    this.state = 'idle'
+  }
+
+  /** Lets one drop of dye fall from a dropper whose tip is at (x, y). */
+  drip(x: number, y: number) {
+    const i = this.drop_i
+    this.drop_i = (i + 1) % MAX_DROPS
+    if (this.d.on[i]) this.count(DROP_ML, this.d.dye[i] === 1)
+    this.d.x[i] = x
+    this.d.y[i] = y
+    this.d.vx[i] = 0
+    this.d.vy[i] = 0
+    this.d.on[i] = 1
+    this.d.inside[i] = 0
+    this.d.dye[i] = 1
   }
 
   step(dt: number) {
@@ -208,7 +243,8 @@ export class PourWorld {
       if (this.pending >= DROP_ML || (this.pending > 0 && this.vol <= 0 && this.q === 0)) {
         const i = this.drop_i
         this.drop_i = (i + 1) % MAX_DROPS
-        if (this.d.on[i]) this.count(DROP_ML)
+        if (this.d.on[i]) this.count(DROP_ML, this.d.dye[i] === 1)
+        this.d.dye[i] = 0
         this.d.x[i] = PIVOT.x + 0.05
         this.d.y[i] = PIVOT.y - 0.12
         this.d.vx[i] = throwAt(0) * 0.92
@@ -226,34 +262,45 @@ export class PourWorld {
       if (this.fall(this.n, i, h, level, streamRadius(this.n.q[i]!, Math.hypot(this.n.vx[i]!, this.n.vy[i]!)), this.n.ml[i]!)) this.n.on[i] = 0
     }
     for (let i = 0; i < MAX_DROPS; i++) {
-      if (this.d.on[i] && this.fall(this.d, i, h, level, 0.2, DROP_ML)) this.d.on[i] = 0
+      if (this.d.on[i] && this.fall(this.d, i, h, level, 0.2, DROP_ML, this.d.dye[i] === 1)) this.d.on[i] = 0
     }
 
     this.inQ += (this.landed / h - this.inQ) * Math.min(1, h / 0.25)
     this.landed = 0
     this.react(h)
 
-    if (this.vol <= 0.02 && this.airborne < 0.02) this.state = 'done'
+    if (this.vol <= 0.02 && this.airborne() < 0.02) this.state = 'done'
     else this.state = this.q <= 0 ? 'idle' : 'pouring'
   }
 
-  // The dye in the flask: oxygen pushes it yellow, red, green, and glucose pulls it back.
+  // The dye in the flask: oxygen pushes it yellow, red, green, and glucose pulls it back. Air comes in with the
+  // stream and with a shake; only the dye uses it up.
   private react(h: number) {
+    const air = aeration(this.inQ) + CHEM.shake * clamp(this.shake, 0, 1)
+    if (this.dyeMl <= 0) {
+      this.o2 = clamp(this.o2 + air * (1 - this.o2) * h, 0, 1)
+      return
+    }
     const up1 = CHEM.toRed * this.o2 * this.yellow
     const up2 = CHEM.toGreen * this.o2 * this.red
     this.yellow = clamp(this.yellow + (CHEM.fromRed * this.red - up1) * h, 0, 1)
     this.green = clamp(this.green + (up2 - CHEM.fromGreen * this.green) * h, 0, 1 - this.yellow)
     this.red = 1 - this.yellow - this.green
-    this.o2 = clamp(this.o2 + (aeration(this.inQ) * (1 - this.o2) - CHEM.use * (up1 + up2)) * h, 0, 1)
+    this.o2 = clamp(this.o2 + (air * (1 - this.o2) - CHEM.use * (up1 + up2)) * h, 0, 1)
   }
 
-  // Liquid that reaches the flask is fresh, yellow and without oxygen: it thins out what is there.
-  private count(ml: number) {
+  // Liquid that reaches the flask thins out the oxygen in it. Dye comes from its bottle in its green, oxygen-rich
+  // form, so it adds to the green share; the solutions bring no dye and leave the shares as they are.
+  private count(ml: number, dye = false) {
     const keep = this.flaskMl / (this.flaskMl + ml)
-    this.red *= keep
-    this.green *= keep
-    this.yellow = 1 - this.red - this.green
     this.o2 *= keep
+    if (dye) {
+      const was = this.dyeMl
+      this.dyeMl += ml
+      this.red = (this.red * was) / this.dyeMl
+      this.green = (this.green * was + ml) / this.dyeMl
+      this.yellow = 1 - this.red - this.green
+    }
     this.delivered += ml
     this.landed += ml
   }
@@ -276,7 +323,7 @@ export class PourWorld {
   }
 
   // Move one parcel. Returns true when it has landed.
-  private fall(p: { x: Float32Array; y: Float32Array; vx: Float32Array; vy: Float32Array; inside: Uint8Array }, i: number, h: number, level: number, r: number, ml: number): boolean {
+  private fall(p: { x: Float32Array; y: Float32Array; vx: Float32Array; vy: Float32Array; inside: Uint8Array }, i: number, h: number, level: number, r: number, ml: number, dye = false): boolean {
     const y0 = p.y[i]
     p.vy[i]! -= G * h
     p.x[i]! += p.vx[i]! * h
@@ -286,7 +333,7 @@ export class PourWorld {
     const off = x - FLASK.x
     const land = (hy: number) => {
       this.hits.push({ x, y: hy, ml })
-      this.count(ml)
+      this.count(ml, dye)
       return true
     }
     if (!p.inside[i] && y0! > FLASK.top && y! <= FLASK.top) p.inside[i] = 1

@@ -3,10 +3,13 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NONE, ReagentPick, nextPick, stripLayout, type StripItem } from './reagentStrip';
-import { ReagentStrip } from './ReagentStrip';
+import { ReagentStrip, fitFont } from './ReagentStrip';
 import { REAGENTS as POUR } from '../pour-3d/feedback';
 import { REAGENTS as TITRATION } from '../titration-3d/feedback';
+import { TITR_REAGENTS } from '../titration-3d/titrationLesson';
+import { LIGHT_REAGENTS } from '../pour-3d/lightLesson';
 import { titrationMessages } from '../titration-3d/messages';
+import { lightMessages } from '../pour-3d/messages';
 
 /** The most reagents any experiment that uses the row has. */
 const MOST = Math.max(POUR.length, TITRATION.length);
@@ -45,6 +48,11 @@ describe('ReagentPick: button 1 alone', () => {
     expect(p.index).toBe(NONE);
     p.choose(7);
     expect(p.index).toBe(NONE);
+  });
+  it('holds the reagents of each lesson, in the order its steps use them', () => {
+    expect(TITRATION.map((r) => r.id)).toEqual([...TITR_REAGENTS]);
+    expect(POUR.map((r) => r.id)).toEqual([...LIGHT_REAGENTS]);
+    for (const list of [POUR, TITRATION]) expect(list.length).toBeGreaterThan(1);
   });
   it('is what pour-3d and titration-3d choose with: each has its reagents, the strip starts empty', () => {
     for (const list of [POUR, TITRATION]) {
@@ -89,12 +97,29 @@ describe('stripLayout: the row along the bottom of the picture', () => {
 
 describe('ReagentStrip', () => {
   it('shows every reagent with its colour, and marks only the chosen one', () => {
-    const items: StripItem[] = [...TITRATION.map((r) => ({ name: titrationMessages.en[r.key], color: r.color })), ...POUR];
+    const items: StripItem[] = [...TITRATION.map((r) => ({ name: titrationMessages.en[r.key], color: r.color })), ...POUR.map((r) => ({ name: lightMessages.en[r.key], color: r.color }))];
     const none = renderToStaticMarkup(<ReagentStrip items={items} selected={NONE} onPick={() => {}} label="Reagents" />);
     for (const it of items) expect(none).toContain(it.name);
     expect(none).not.toContain('aria-pressed="true"');
     const one = renderToStaticMarkup(<ReagentStrip items={items} selected={1} onPick={() => {}} label="Reagents" />);
     expect(one.match(/aria-pressed="true"/g)).toHaveLength(1);
     expect(one.indexOf('aria-pressed="true"')).toBeGreaterThan(one.indexOf(items[0]!.name));
+  });
+});
+
+describe('fitFont: the names fit their slots', () => {
+  it('keeps the row\'s size when the words fit, and shrinks it for a long word in a narrow slot', () => {
+    const short = [{ name: 'HCl', color: '#fff' }];
+    const long = [{ name: 'Phenolphthalein', color: '#fff' }];
+    expect(fitFont(18, 300, short)).toBe(18);
+    const f = fitFont(18, 120, long);
+    expect(f).toBeLessThan(18);
+    expect(f * (15 * 0.6 + 3.5)).toBeLessThanOrEqual(120 + 1e-9);
+  });
+  it('shrinks a long name of short words until it fits two lines', () => {
+    const many = [{ name: 'Sodium hydroxide solution', color: '#fff' }];
+    const f = fitFont(18, 120, many);
+    expect(f).toBeLessThan(fitFont(18, 120, [{ name: 'hydroxide', color: '#fff' }]));
+    expect(f * (25 * 0.6 + 2 * 3.5)).toBeLessThanOrEqual(2 * 120 + 1e-9);
   });
 });

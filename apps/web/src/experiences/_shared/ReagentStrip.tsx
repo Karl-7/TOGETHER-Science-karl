@@ -37,6 +37,8 @@ export function ReagentStrip({ items, selected, onPick, label }: ReagentStripPro
   }, []);
 
   const L = size && size.w > 0 && size.h > 0 ? stripLayout(size.w, size.h, items.length) : null;
+  // the names' size: the row's, made smaller where the longest word would not fit across a slot
+  const font = L && L.slots[0] ? fitFont(L.font, L.slots[0].w, items) : 0;
   useLayoutEffect(() => {
     const parent = ref.current?.parentElement;
     if (parent && L && size) parent.style.setProperty('--strip', `${Math.round(size.h - L.top)}px`);
@@ -53,7 +55,9 @@ export function ReagentStrip({ items, selected, onPick, label }: ReagentStripPro
             className={`rstrip-slot${i === selected ? ' on' : ''}`}
             aria-pressed={i === selected}
             onClick={() => onPick(i)}
-            style={s && L ? { left: s.x, top: s.y, width: s.w, height: s.h, fontSize: L.font } : undefined}
+            // a tap or click chooses without taking the keyboard's focus, so Space and Enter go on working the scene
+            onMouseDown={(e) => e.preventDefault()}
+            style={s && L ? { left: s.x, top: s.y, width: s.w, height: s.h, fontSize: font } : undefined}
           >
             <i style={{ background: it.color }} aria-hidden="true" />
             <span>{it.name}</span>
@@ -62,4 +66,23 @@ export function ReagentStrip({ items, selected, onPick, label }: ReagentStripPro
       })}
     </div>
   );
+}
+
+// A glyph of the sans-serif face is about this wide on average, in em; a slot spends about this many em on its
+// swatch, the gap and its padding, and shows a name on at most LINES lines (reagentStrip.css).
+const GLYPH_EM = 0.6;
+const CHROME_EM = 3.5;
+const LINES = 2;
+
+/**
+ * The largest font, up to `font`, at which every name fits a `slotW` wide slot: its longest word on one line, and
+ * the whole name within LINES lines.
+ */
+export function fitFont(font: number, slotW: number, items: readonly StripItem[]): number {
+  let f = font;
+  for (const it of items) {
+    const longest = Math.max(1, ...it.name.split(/\s+/).map((w) => w.length));
+    f = Math.min(f, slotW / (longest * GLYPH_EM + CHROME_EM), (LINES * slotW) / (it.name.length * GLYPH_EM + LINES * CHROME_EM));
+  }
+  return f;
 }

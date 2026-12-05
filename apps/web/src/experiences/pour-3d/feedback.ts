@@ -1,12 +1,12 @@
-// The pour lab on the board: the lights are the flask, filled as high as the liquid stands and in the colour the dye
-// shows; the speaker pours, drips and bubbles the way the stream does (bubbles only when the stream drags air in:
-// that air is what turns the dye); the knob's ring shows the colour to aim for. Pure mapping, no DOM.
+// The pour lab on the board: the lights are the flask, filled as high as the liquid stands and in the colour it
+// shows (colourless until the dye is in); the speaker pours, drips and bubbles the way the stream does (bubbles only
+// when the stream drags air in: that air is what turns the dye). Pure mapping, no DOM.
 import type { BoardFeedback, RGB } from '../_handson/board/useBoard';
 import { clamp01, scaleRgb } from '../_forces/boardfx';
-import { DYE, dyeMix, type Linear } from './dye';
-import { BAND, CHEM, MAX_TILT, PourWorld, Q_DRIP, type Target } from './pourPhysics';
+import { flaskColour, type Linear } from './dye';
+import type { LightReagent } from './lightLesson';
+import { CHEM, MAX_TILT, PourWorld, Q_DRIP } from './pourPhysics';
 import type { PourTelemetry } from './pourScene';
-import type { StripItem } from '../_shared/reagentStrip';
 
 /** A linear-light colour as the 0..255 sRGB the board's lights take (the sRGB transfer function). */
 export const toSrgb = (c: Linear): RGB =>
@@ -22,8 +22,16 @@ export function flaskLights(col: RGB, fill: number): RGB[] {
   return out;
 }
 
-/** The experiment's reagents, for the row along the bottom: the yellow dye solution the vial is filled with. */
-export const REAGENTS: readonly StripItem[] = [{ name: 'Traffic-light solution', color: `rgb(${toSrgb(DYE.yellow).join(',')})` }];
+/**
+ * The experiment's reagents, for the row along the bottom, in the lesson's order (lightLesson.ts LIGHT_REAGENTS), by
+ * their message keys: two colourless solutions (clear glass) and the indigo carmine, a deep blue.
+ */
+const CLEAR_GLASS = 'rgba(225, 236, 248, 0.9)';
+export const REAGENTS = [
+  { id: 'glucose', key: 'light.reagent.glucose', color: CLEAR_GLASS },
+  { id: 'naoh', key: 'light.reagent.naoh', color: CLEAR_GLASS },
+  { id: 'dye', key: 'light.reagent.dye', color: '#1f3fa8' },
+] as const satisfies readonly { id: LightReagent; key: string; color: string }[];
 
 let peak = 0;
 /** The fastest pour the hand can give (ml/s): the full vial tipped at once to the steepest tilt, run through the lab's
@@ -43,8 +51,8 @@ export function fastestPour(): number {
 /** 0..1 on a log scale (loudness is heard that way) from where something starts to the fastest pour. */
 const loudness = (q: number, from: number) => (q <= from ? 0 : clamp01(Math.log(q / from) / Math.log(fastestPour() / from)));
 
-export function pourFeedback(t: PourTelemetry, target: Target | null): BoardFeedback {
-  const col = toSrgb(dyeMix(...t.dye));
+export function pourFeedback(t: PourTelemetry): BoardFeedback {
+  const col = toSrgb(flaskColour(...t.dye, t.tint));
   const sounds: NonNullable<BoardFeedback['sounds']> = [];
   // A stream pours from where the liquid stops leaving in drops; it bubbles once it is fast enough to drag air in.
   if (t.q > Q_DRIP) sounds.push({ effect: 'pour', level: loudness(t.q, Q_DRIP) });
@@ -53,11 +61,10 @@ export function pourFeedback(t: PourTelemetry, target: Target | null): BoardFeed
   return {
     lights: flaskLights(col, t.fill),
     sounds,
-    ring: target ? toSrgb(DYE[target]) : null,
     screen: {
-      title: `FLASK  ${t.shade.toUpperCase()}`,
+      title: `FLASK  ${t.tint > 0 ? t.shade.toUpperCase() : 'CLEAR'}`,
       big: `${t.q.toFixed(1)} ml/s`,
-      note: target ? `${target} ${BAND[target][0]}-${BAND[target][1]} ml/s` : `poured ${t.poured.toFixed(0)} ml`,
+      note: `poured ${t.poured.toFixed(0)} ml`,
       color: col,
       level: t.fill,
     },
