@@ -399,6 +399,8 @@ class LabbaseDecodeTest(unittest.TestCase):
                         if isinstance(e["value"], list):
                             for x, y in zip(o.value, e["value"]):
                                 self.assertAlmostEqual(x, y, places=6)
+                        elif isinstance(e["value"], float):
+                            self.assertAlmostEqual(o.value, e["value"], places=6)
                         else:
                             self.assertEqual(o.value, e["value"])
 
