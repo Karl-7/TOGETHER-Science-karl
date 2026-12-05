@@ -1,0 +1,142 @@
+# Creating labs
+
+A lab is one JSON file (a **LabSpec**) that a generic engine runs. A lab never contains code: a physical input feeds named variables, and a small scene and a few readouts are bound to them. There are three ways to make one.
+
+## 1. In the app (everyone)
+
+1. Open **Create** (`/create`).
+2. Type or speak what you want to explore, for example "how the length of a pendulum changes its swing".
+3. Watch the lab appear, then refine it by voice or text ("make the ball bigger", "add a gravity slider").
+4. Save it, and publish it to the community when you are happy with it.
+
+## 2. As a developer or coding agent: a file in `labs/`
+
+```bash
+npm run lab:new -- my-lab-id "My lab title"   # writes labs/my-lab-id.json from a valid template
+# edit labs/my-lab-id.json
+npm run lab:validate                          # must print "ok" for every file
+git add labs/my-lab-id.json && git commit -m "feat(labs): add my-lab-id"
+```
+
+Rules:
+
+- One LabSpec per file, at the repository root in `labs/`.
+- The filename must equal the spec `id` (`labs/<id>.json`). Ids are unique and URL-safe: lowercase letters, digits, hyphens.
+- `npm run lab:validate` checks every file with the same validator the app uses, and exits with an error on any problem.
+- Committed labs appear in **Community** as **Featured**, with no other registration step.
+
+Reference labs to copy from: [`labs/pendulum-length-and-period.json`](../labs/pendulum-length-and-period.json), [`labs/standing-wave-on-a-string.json`](../labs/standing-wave-on-a-string.json), [`labs/light-and-photosynthesis.json`](../labs/light-and-photosynthesis.json).
+
+## 3. API: `POST /api/create-lab`
+
+```bash
+curl -N -X POST http://localhost:8787/api/create-lab \
+  -H 'content-type: application/json' \
+  -d '{"prompt":"a lab about how a lens focuses light"}'
+```
+
+Body: `{ "prompt": string, "refine"?: LabSpec }`. Pass `refine` with an existing spec to change it instead of starting over. `GET /api/create-lab` returns `{available, reason?, model, search}`.
+
+The response is an NDJSON stream, one JSON event per line:
+
+| Event | Meaning |
+|---|---|
+| `{"type":"status","text":"..."}` | Progress message ("Designing the lab"). |
+| `{"type":"partial","spec":LabSpec}` | A valid spec so far, for live preview. |
+| `{"type":"done","spec":LabSpec,"sources":[{"title","url"}]}` | The final, validated spec. |
+| `{"type":"error","error":"...","message":"..."}` | Failure. |
+
+Add `?stream=0` for a single JSON response instead of a stream. Checks that need no network (method, content type, body, rate, budget) answer with plain JSON and an HTTP status before the stream starts. Locally the endpoint is served by `scripts/api-dev.mjs`; the implementation is in `packages/labgen/src`.
+
+Environment variables (server side only, never commit them): `ANTHROPIC_API_KEY` (required), `TAVILY_API_KEY` (optional, adds web sources), `LABGEN_MODEL`, `LABGEN_EFFORT`, `LABGEN_MAX_TOKENS` (default 8000), `LABGEN_TIMEOUT_S` (default 150), `LABGEN_RATE_PER_MIN` (10), `LABGEN_RATE_PER_DAY` (100), `LABGEN_DAILY_CALLS` (200 total per day), `LABGEN_ALLOWED_ORIGINS`, `LABGEN_OFF` (kill switch).
+
+## LabSpec reference
+
+Source of truth: `packages/labspec/src/types.ts`. Strings are shortened and arrays truncated past the limits below.
+
+| Field | Type | Notes |
+|---|---|---|
+| `version` | `1` | Always 1. |
+| `id` | string | Slug, max 48 chars, equals the filename. |
+| `title` | string | Max 80. |
+| `summary` | string | One sentence, max 220. |
+| `topic` | enum | `forces`, `matter`, `waves`, `life`, `earth`, `space`, `electricity`, `light`, `other`. |
+| `input` | object | `{kind, label, min, max, unit}`. `kind` is one of `distance`, `tilt`, `sound`, `light`, `temperature`, `co2`, `touch`. `label` max 48, `unit` max 12. |
+| `controls` | array, max 6 | On-screen sliders: `{id, label, min, max, step, value, unit?}`. `value` lies inside `min..max`. |
+| `variables` | array, max 24 | `{id, label?, expr, unit?}`. Evaluated in order. |
+| `scene` | object | `{background, objects}`. Backgrounds: `lab`, `dark`, `sky`, `water`, `space`, `paper`. Max 40 objects, drawn in order. |
+| `readouts` | array, max 6 | `{label, expr, unit?, digits?}`. `digits` 0..6, default 1. |
+| `why` | string | The science, shown on demand. Max 1200. |
+| `facts` | array, max 6 | `{text, source?}`. `source` is an http(s) URL. |
+
+Identifiers (`id` of a control or variable) match `[A-Za-z_][A-Za-z0-9_]*`, max 32 chars, and cannot be a function or constant name.
+
+### Expressions
+
+Every number in a scene object, variable or readout is a plain math expression, max 300 characters, with no code execution.
+
+- **Names you may read:** `input` (the live input in `input.unit`, between `input.min` and `input.max`), `t` (seconds since the lab started), every control `id`, and every variable defined **earlier** in `variables`.
+- **Constants:** `pi`, `tau`.
+- **Operators:** `+ - * /`, parentheses, unary minus.
+- **Functions:** `sin cos tan asin acos atan atan2(y,x) abs sqrt exp log log10 pow(a,b) floor ceil round sign hypot(a,b[,c]) min(...) max(...) clamp(x,lo,hi) lerp(a,b,k) smoothstep(e0,e1,x)`. `min` and `max` take 1 to 8 arguments.
+
+### Scene
+
+Coordinates run **x 0..100 left to right, y 0..62.5 top to bottom** (a 16:10 stage). Colors are `#rgb`, `#rrggbb` or a palette name (`white black gray slate red orange amber yellow lime green teal cyan sky blue indigo violet purple pink brown gold silver copper water leaf`). Anything else becomes a neutral gray.
+
+| `type` | Fields (all expressions unless noted) |
+|---|---|
+| `body` | `shape` (`circle` or `rect`, literal), `x`, `y` (centre), `w`, `h` (circle uses `w` as diameter), `color`, `label?` |
+| `line` | `x1 y1 x2 y2`, `color`, `width?` (default 0.4), `arrow?` (boolean, arrowhead at x2,y2) |
+| `field` | `kind` (`lines`, `arrows`, `heat`), `source: [x, y]`, `strength` (roughly 0..1), `color` |
+| `wave` | `amplitude`, `wavelength`, `speed`, `y`, `color`. Drawn as `y + amplitude * sin(2*pi*(x - speed*t)/wavelength)` across the full width. |
+| `particles` | `count` (number, max 400), `speed`, `spread` (0..1), `color`, `region: [x, y, w, h]` |
+| `liquid` | `level` (0..1 of stage height), `color`, `x`, `w` |
+| `gauge` | `value`, `min`, `max` (numbers), `label` (string), `x`, `y` |
+| `trail` | `x`, `y`, `color`. The fading recent path of the point. |
+
+### A complete example
+
+A ball that follows your hand along a ramp-free track, with a speed readout. JSON has no comments, so each part is explained after the file.
+
+```json
+{
+  "version": 1,
+  "id": "hand-driven-spring",
+  "title": "A spring you stretch with your hand",
+  "summary": "Move your hand to stretch a spring and see the restoring force grow in proportion.",
+  "topic": "forces",
+  "input": { "kind": "distance", "label": "Hand distance", "min": 5, "max": 60, "unit": "cm" },
+  "controls": [
+    { "id": "k", "label": "Spring stiffness", "min": 1, "max": 10, "step": 0.5, "value": 4, "unit": "N/m" }
+  ],
+  "variables": [
+    { "id": "stretch", "label": "Stretch", "expr": "clamp((input - 5) / 55, 0, 1) * 0.5", "unit": "m" },
+    { "id": "force", "label": "Force", "expr": "k * stretch", "unit": "N" },
+    { "id": "ballX", "expr": "20 + stretch * 140" }
+  ],
+  "scene": {
+    "background": "lab",
+    "objects": [
+      { "type": "body", "shape": "rect", "x": "10", "y": "31", "w": "3", "h": "20", "color": "slate" },
+      { "type": "line", "x1": "11.5", "y1": "31", "x2": "ballX", "y2": "31", "color": "gray", "width": "0.6" },
+      { "type": "body", "shape": "circle", "x": "ballX", "y": "31", "w": "8", "h": "8", "color": "blue" },
+      { "type": "line", "x1": "ballX", "y1": "40", "x2": "ballX - force * 8", "y2": "40", "color": "red", "arrow": true }
+    ]
+  },
+  "readouts": [
+    { "label": "Stretch", "expr": "stretch * 100", "unit": "cm", "digits": 0 },
+    { "label": "Force", "expr": "force", "unit": "N", "digits": 2 }
+  ],
+  "why": "A spring pulls back with a force proportional to how far it is stretched (Hooke's law): F = k x. A stiffer spring gives a larger force for the same stretch.",
+  "facts": [{ "text": "Hooke's law holds only until the spring is stretched past its elastic limit." }]
+}
+```
+
+- `input` declares what drives the lab: a distance from 5 to 60 cm. Without a kit the same value comes from the phone or a touch slider (see [SENSORS.md](SENSORS.md)).
+- `controls` adds one slider; its id `k` is now a name in every expression.
+- `variables` run top to bottom: `force` may use `stretch` and `k`, `ballX` may use `stretch`.
+- `scene.objects` are drawn in order, so the wall is behind the spring, the spring behind the ball.
+- `readouts` show live numbers; `why` and `facts` back the science.
+
+Validate it with `npm run lab:validate` before committing.
