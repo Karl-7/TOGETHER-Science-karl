@@ -155,6 +155,9 @@
   --course-air: #1f9d55;
   --course-air-ink: #12703a;
   --course-air-soft: #e3f8ea;
+  --course-earth: #c2255c;
+  --course-earth-ink: #9c1c49;
+  --course-earth-soft: #ffe6ef;
   --radius-card: 28px;
   --shadow-soft: 0 2px 4px rgb(30 50 110 / 0.04), 0 14px 36px rgb(30 50 110 / 0.1);
   --shadow-lift: 0 4px 8px rgb(30 50 110 / 0.06), 0 24px 52px rgb(30 50 110 / 0.16);
@@ -297,6 +300,7 @@
   --course-matter: #ff9248; --course-matter-ink: #ffb985; --course-matter-soft: rgb(255 146 72 / 0.16);
   --course-sound: #a58bff; --course-sound-ink: #c8b9ff; --course-sound-soft: rgb(165 139 255 / 0.16);
   --course-air: #4cd08a; --course-air-ink: #8fe6b6; --course-air-soft: rgb(76 208 138 / 0.16);
+  --course-earth: #f06595; --course-earth-ink: #ff9bbb; --course-earth-soft: rgb(240 101 149 / 0.16);
   --shadow-soft: 0 10px 30px rgb(0 0 0 / 0.5);
   --shadow-lift: 0 18px 44px rgb(0 0 0 / 0.6);
   --scene-is-dark: 1;

@@ -4,6 +4,7 @@
 [data-course='mixing-matter'], .tile[data-course='mixing-matter'] { --ac: var(--course-matter); --ac-ink: var(--course-matter-ink); --ac-soft: var(--course-matter-soft); }
 [data-course='sound-waves'], .tile[data-course='sound-waves'] { --ac: var(--course-sound); --ac-ink: var(--course-sound-ink); --ac-soft: var(--course-sound-soft); }
 [data-course='air-life'], .tile[data-course='air-life'] { --ac: var(--course-air); --ac-ink: var(--course-air-ink); --ac-soft: var(--course-air-soft); }
+[data-course='earth-space'], .tile[data-course='earth-space'] { --ac: var(--course-earth); --ac-ink: var(--course-earth-ink); --ac-soft: var(--course-earth-soft); }
 
 .course__head {
   display: grid;
@@ -118,6 +119,13 @@ a.xcard:hover .xcard__go { transform: translateX(4px) scale(1.06); }
 .cart--sound .w3 { animation-delay: 0.6s; }
 @keyframes slide { from { transform: translateX(-14px) scaleY(0.7); } to { transform: translateX(14px) scaleY(1.1); } }
 .cart--air .cart__cloud { animation: drift 5s ease-in-out infinite alternate; }
+.cart--earth { color: var(--course-earth); }
+.cart--earth .cart__tower { transform-box: fill-box; transform-origin: 50% 100%; animation: quake 0.9s ease-in-out infinite alternate; }
+.cart--earth .t2 { animation-duration: 0.5s; }
+.cart--earth .t3 { animation-duration: 0.7s; }
+.cart--earth .cart__marble { animation: roll 3s ease-in-out infinite alternate; }
+@keyframes quake { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg); } }
+@keyframes roll { from { transform: translateX(-16px); } to { transform: translateX(30px); } }
 .cart--air .cart__leaf { transform-origin: 168px 134px; animation: sway 3s ease-in-out infinite alternate; }
 @keyframes drift { to { transform: translateX(26px); } }
 @keyframes sway { from { transform: rotate(-5deg); } to { transform: rotate(6deg); } }

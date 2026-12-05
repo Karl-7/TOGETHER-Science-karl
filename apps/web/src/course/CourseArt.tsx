@@ -70,11 +70,25 @@ function Air() {
   );
 }
 
+function Earth() {
+  return (
+    <svg viewBox="0 0 240 160" aria-hidden="true" focusable="false" className="cart cart--earth">
+      <rect x="20" y="132" width="200" height="14" rx="7" fill="currentColor" opacity=".35" />
+      <rect className="cart__tower t1" x="48" y="62" width="30" height="70" rx="5" fill="currentColor" />
+      <rect className="cart__tower t2" x="92" y="98" width="30" height="34" rx="5" fill="currentColor" opacity=".7" />
+      <rect className="cart__tower t3" x="136" y="40" width="26" height="92" rx="5" fill="currentColor" opacity=".85" />
+      <g fill="rgb(255 255 255 / .8)"><rect x="56" y="74" width="8" height="8" rx="2" /><rect x="56" y="94" width="8" height="8" rx="2" /><rect x="144" y="54" width="8" height="8" rx="2" /><rect x="144" y="78" width="8" height="8" rx="2" /></g>
+      <circle className="cart__marble" cx="188" cy="122" r="9" fill="#ffc53d" />
+    </svg>
+  );
+}
+
 const ART: Record<CourseId, () => JSX.Element> = {
   'forces-fields': Forces,
   'mixing-matter': Matter,
   'sound-waves': Sound,
   'air-life': Air,
+  'earth-space': Earth,
 };
 
 export function CourseArt({ course }: { course: CourseId }) {

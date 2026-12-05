@@ -2,7 +2,7 @@
 // picture of the science behind it. Each experiment lives in its own folder and is listed here.
 import type { ComponentType, LazyExoticComponent } from 'react';
 
-export type CourseId = 'forces-fields' | 'mixing-matter' | 'sound-waves' | 'air-life';
+export type CourseId = 'forces-fields' | 'mixing-matter' | 'sound-waves' | 'air-life' | 'earth-space';
 
 export interface Course {
   id: CourseId;
@@ -44,6 +44,7 @@ export const COURSES: Course[] = [
   { id: 'mixing-matter', title: 'Mixing & Matter', accent: 'var(--course-matter, #e8590c)' },
   { id: 'sound-waves', title: 'Sound & Waves', accent: 'var(--course-sound, #7048e8)' },
   { id: 'air-life', title: 'Air & Life', accent: 'var(--course-air, #2b8a3e)' },
+  { id: 'earth-space', title: 'Earth & Motion', accent: 'var(--course-earth, #c2255c)' },
 ];
 
 // Each experiment folder exports `entry` (an ExperienceEntry) from ./<id>/entry.ts(x); found automatically,

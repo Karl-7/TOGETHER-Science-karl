@@ -20,6 +20,8 @@ export const PLANNED: PlannedExperiment[] = [
   { id: 'colour-mixer', course: 'sound-waves', title: 'Colour Mixer', goal: 'Match the target colour', needs: ['rotary_encoder', 'neopixel'], order: 2 },
   { id: 'breath-cloud', course: 'air-life', title: 'Breath Cloud', goal: 'Keep the room fresh', needs: ['scd40'], order: 1 },
   { id: 'thirsty-plant', course: 'air-life', title: 'Thirsty Plant', goal: 'Keep it happy', needs: ['soil_sensor'], order: 2 },
+  { id: 'earthquake', course: 'earth-space', title: 'Shake the City', goal: 'Keep every tower standing', needs: ['icm40608'], order: 1 },
+  { id: 'marble-run', course: 'earth-space', title: 'Roll the Marble', goal: 'Roll it into the gold cup', needs: ['icm40608'], order: 2 },
 ];
 
 export interface CatalogItem {
