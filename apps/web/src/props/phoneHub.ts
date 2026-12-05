@@ -30,6 +30,8 @@ class PhoneHub {
   private ctx: AudioContext | undefined;
   private micTimer: ReturnType<typeof setInterval> | undefined;
   private micUsers = 0;
+  private micPending: Promise<boolean> | undefined;
+  private motionPending: Promise<boolean> | undefined;
   private inited = false;
 
   snapshot(): PhoneSnapshot { return this.s; }
@@ -79,11 +81,21 @@ class PhoneHub {
     this.set({ shake: Math.max(level, decayed), shakeAt: now });
   };
 
-  /** Ask for motion permission (iOS) and start it. Must be called from a tap. */
-  async requestMotion(): Promise<boolean> {
+  /**
+   * Ask for motion permission (iOS) and start it. Must be called from a tap. Concurrent calls share one
+   * prompt, so several props can ask from the same tap.
+   */
+  requestMotion(): Promise<boolean> {
     this.init();
-    if (this.s.motion === 'unsupported') return false;
-    if (this.s.motion === 'on') { this.startMotion(); return true; }
+    if (this.s.motion === 'unsupported') return Promise.resolve(false);
+    if (this.s.motion === 'on') { this.startMotion(); return Promise.resolve(true); }
+    if (!this.motionPending) {
+      this.motionPending = this.askMotion().finally(() => { this.motionPending = undefined; });
+    }
+    return this.motionPending;
+  }
+
+  private async askMotion(): Promise<boolean> {
     try {
       const res = await (window.DeviceOrientationEvent as unknown as IOSPermission).requestPermission?.();
       if (res === 'granted') {
@@ -104,6 +116,15 @@ class PhoneHub {
     if (this.s.mic === 'unsupported') return false;
     this.micUsers += 1;
     if (this.micStream) return true;
+    if (!this.micPending) {
+      this.micPending = this.openMic().finally(() => { this.micPending = undefined; });
+    }
+    const ok = await this.micPending;
+    if (!ok) this.micUsers = Math.max(0, this.micUsers - 1);
+    return ok;
+  }
+
+  private async openMic(): Promise<boolean> {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       if (this.micUsers === 0) { stream.getTracks().forEach((t) => t.stop()); return false; }
@@ -127,7 +148,6 @@ class PhoneHub {
       this.emitState();
       return true;
     } catch {
-      this.micUsers = Math.max(0, this.micUsers - 1);
       this.set({ mic: 'denied' });
       this.emitState();
       return false;

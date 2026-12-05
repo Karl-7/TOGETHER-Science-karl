@@ -135,8 +135,5 @@
 }
 
 .srcbtn--quiet { display: inline-flex; align-items: center; gap: var(--space-2); background: transparent; color: var(--ink-3); border-color: var(--line); }
-.bigbtn--tap { background: var(--ac); color: #fff; min-height: 68px; }
-.player__tapdock { position: absolute; left: 0; right: 0; bottom: var(--space-4); z-index: 3; display: flex; justify-content: center; pointer-events: none; }
-.player__tapdock > * { pointer-events: auto; }
-
-.bigbtn--tap { white-space: nowrap; }
+/* The one phone-permission button sits in the top bar, so it never covers the stage. */
+.player__phone { white-space: nowrap; min-height: 44px; }

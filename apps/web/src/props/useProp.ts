@@ -7,6 +7,7 @@ import { phoneHub } from './phoneHub';
 import { availableSources, candidates, pickSource, rawFor } from './resolve';
 import { Smoother } from './smoothing';
 import { usePropsStore } from './store';
+import { usePhoneNeed } from './phoneNeeds';
 
 const RENDER_EVERY_MS = 33;
 
@@ -99,6 +100,9 @@ export function useProp(kind: PropKind, opts: PropOptions = {}): Prop {
     }
     return false;
   }, [cfg.phone]);
+
+  // List this prop's phone sensor for the player's single phone button, unless the kit or touch drives it.
+  usePhoneNeed(kind, cfg.phone, reading.source !== 'kit' && preferred !== 'touch', requestPhone);
 
   const setTouch = useCallback((v: number) => usePropsStore.getState().setTouch(kind, v), [kind]);
   const select = useCallback((s: PropSource | undefined) => usePropsStore.getState().setPref(kind, s), [kind]);

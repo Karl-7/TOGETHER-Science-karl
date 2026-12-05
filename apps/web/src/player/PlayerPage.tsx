@@ -1,11 +1,12 @@
-import { Suspense, useCallback, useMemo, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Hand, Pause, Play, Plug, RotateCcw, Sparkles, Target } from 'lucide-react';
 import { useT } from '../i18n';
 import { shellMessages } from '../shell/messages';
 import { Safe } from '../course/Safe';
 import { courseById, findPlanned, findPlayable, nextPlayable } from '../course/catalog';
-import { SourcePill, useKitStatus, useProp, type PropKind } from '../props';
+import { SourcePill, useKitStatus } from '../props';
+import { usePhoneTap } from '../props/phoneNeeds';
 import { KIND_CONFIG } from '../props/config';
 import { usePropsStore } from '../props/store';
 import type { PropSource } from '../props';
@@ -90,8 +91,6 @@ function Player({ entryId }: { entryId: string }) {
 
   const phoneUseful = usePropsStore((s) => s.active.some((k) => KIND_CONFIG[k].phone !== null));
   const start = () => setPhase('running');
-  const activeAll = usePropsStore((s) => s.active);
-  const activeKinds = useMemo(() => [...new Set(activeAll)], [activeAll]);
 
   const running = phase === 'running';
 
@@ -107,6 +106,7 @@ function Player({ entryId }: { entryId: string }) {
           <span>{entry.goal}</span>
         </div>
         <div className="player__tools">
+          <PhoneTap />
           <SourcePill className="player__pill" />
           {(phase === 'running' || phase === 'paused') && (
             <>
@@ -129,12 +129,6 @@ function Player({ entryId }: { entryId: string }) {
             </Suspense>
           </Safe>
         </div>
-
-        {phase !== 'intro' && phase !== 'won' && (
-          <div className="player__tapdock">
-            {activeKinds[0] && <PhoneTap kind={activeKinds[0]} />}
-          </div>
-        )}
 
         {phase === 'paused' && (
           <div className="player__veil player__veil--light">
@@ -168,7 +162,6 @@ function Player({ entryId }: { entryId: string }) {
                   </button>
                 )}
               </div>
-              {activeKinds[0] && <PhoneTap kind={activeKinds[0]} />}
               <button ref={startRef} type="button" className="bigbtn bigbtn--go" onClick={start}>
                 <Play size={30} aria-hidden="true" fill="currentColor" />
                 {t('play.start')}
@@ -221,14 +214,17 @@ function SourceChoice({ active, onClick, label }: { active: boolean; onClick: ()
   );
 }
 
-/** iOS motion and the microphone need a tap: a big friendly target until the phone sensor is allowed. */
-function PhoneTap({ kind }: { kind: PropKind }) {
+/**
+ * The one phone button, in the top bar beside the source pill. Shown while a mounted prop waits for iOS
+ * motion or the microphone; one tap asks for every sensor the mounted props need.
+ */
+function PhoneTap() {
   const t = useT(shellMessages);
-  const p = useProp(kind);
-  if (!p.phoneNeedsTap || p.source === 'kit' || p.preferred === 'touch') return null;
+  const tap = usePhoneTap();
+  if (!tap.visible) return null;
   return (
-    <button type="button" className="bigbtn bigbtn--tap" onClick={() => void p.requestPhone()}>
-      <Hand size={26} aria-hidden="true" />
+    <button type="button" className="srcbtn player__phone" onClick={() => void tap.request()}>
+      <Hand size={20} aria-hidden="true" />
       {t('play.allowPhone')}
     </button>
   );
