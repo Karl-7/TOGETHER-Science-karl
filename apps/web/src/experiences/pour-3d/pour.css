@@ -1,0 +1,17 @@
+/* What the pour experiment adds to the shared 3D styles (../_friend3d/lab.css). From the TOGETHER-Science teammates' pour.css. */
+.f3d.pour.yellow { --tone: #ffd23f; }
+.f3d.pour.red { --tone: #ff4d4d; }
+.f3d.pour.green { --tone: #3ddc6a; }
+.f3d.pour .f3d-force { font-size: clamp(56px, 8vw, 104px); }
+.pour-result { position: absolute; right: 28px; top: 50%; transform: translateY(-70%); width: min(340px, 34vw); display: grid; justify-items: center; gap: 12px; padding: 26px 34px; border-radius: 18px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(8, 13, 32, 0.82); backdrop-filter: blur(14px); text-align: center; }
+.pour-result p { margin: 0; color: #c5d0f5; font-size: 15px; }
+@media (max-width: 820px) {
+  .pour-result { right: 18px; top: 84px; transform: none; width: auto; left: 18px; }
+}
+.pour-goal { display: grid; gap: 2px; margin-bottom: 14px; font-size: 22px; font-weight: 500; }
+.pour-goal b.red { color: #ff4d4d; }
+.pour-goal b.green { color: #3ddc6a; }
+.pour-goal small { font-size: 13px; font-weight: 400; color: #8793b8; }
+.pour-result strong { font-size: 20px; font-weight: 600; }
+.pour-hit { color: #3ddc6a; }
+.pour-miss { color: #ffb347; }
