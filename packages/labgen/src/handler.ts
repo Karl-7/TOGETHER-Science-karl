@@ -11,6 +11,9 @@ import { LABSPEC_OUTPUT_SCHEMA } from './schema';
 import { DailyCounter, RateLimiter } from './limits';
 import { SEARCH_TIMEOUT_MS, searchSources, type FetchFn } from './search';
 import { applyPatch, readOps, readPatchReply } from './patch';
+import { checkPlan, plannedInputKinds, planBoard, PLAN_OUTPUT_SCHEMA, type Plan } from './plan/plan';
+import { assignPorts, type PortsResult } from './plan/ports';
+import { PLAN_SYSTEM_PROMPT, buildPlanMessage, buildPlanRepairMessage, buildRevisePlanMessage } from './plan/prompt';
 
 export const MAX_PROMPT_CHARS = 1500;
 const MAX_REFINE_JSON_CHARS = 60_000;
@@ -146,7 +149,7 @@ export interface LabSource {
 
 export type LabEvent = { type: 'status'; text: string } | { type: 'partial'; spec: LabSpec };
 
-export type LabErrorCode = 'invalid-request' | 'unavailable' | 'rate-limited' | 'declined' | 'incomplete' | 'invalid-spec' | 'timeout' | 'upstream-error';
+export type LabErrorCode = 'invalid-request' | 'unavailable' | 'rate-limited' | 'declined' | 'incomplete' | 'invalid-spec' | 'invalid-plan' | 'timeout' | 'upstream-error';
 
 export interface LabErrorBody {
   error: LabErrorCode;
@@ -161,7 +164,13 @@ export interface LabSuccessBody {
   sources: LabSource[];
 }
 
-export type LabResult = { status: 200; body: LabSuccessBody } | { status: number; body: LabErrorBody };
+/** A plan, and where its parts go on its board (computed here, not by the model). */
+export interface PlanSuccessBody {
+  plan: Plan;
+  ports: PortsResult;
+}
+
+export type LabResult = { status: 200; body: LabSuccessBody | PlanSuccessBody } | { status: number; body: LabErrorBody };
 
 export type PreparedJob =
   | { ok: false; status: number; body: LabErrorBody }
@@ -185,7 +194,11 @@ function redact(text: string, secrets: string[]): string {
 
 interface LabRequest {
   prompt: string;
+  /** 'plan' asks for a plan instead of a lab. */
+  mode?: 'plan';
   refine?: LabSpec;
+  /** Plan mode: the plan to revise. Build mode: the approved plan the new lab follows. */
+  plan?: Plan;
 }
 
 function parseRequest(body: unknown): LabRequest | LabErrorBody {
@@ -196,6 +209,25 @@ function parseRequest(body: unknown): LabRequest | LabErrorBody {
   const prompt = b.prompt.replace(/\s+/g, ' ').trim();
   if (prompt.length < 3) return bad('Describe the lab in a few words.');
   if (prompt.length > MAX_PROMPT_CHARS) return bad(`Keep the request under ${MAX_PROMPT_CHARS} characters.`);
+  if (b.mode !== undefined && b.mode !== 'plan') return bad('"mode" is "plan" or left out.');
+  const mode = b.mode === 'plan' ? ('plan' as const) : undefined;
+  let plan: Plan | undefined;
+  if (b.plan !== undefined && b.plan !== null) {
+    let size = 0;
+    try {
+      size = JSON.stringify(b.plan).length;
+    } catch {
+      return bad('The plan is not valid JSON.');
+    }
+    if (size > MAX_REFINE_JSON_CHARS) return bad('The plan is too large.');
+    const checked = checkPlan(b.plan);
+    if (!checked.ok) return { ...bad('The plan did not pass the checks.'), errors: checked.errors.slice(0, 20) };
+    plan = checked.plan;
+  }
+  if (mode === 'plan' || plan) {
+    if (b.refine !== undefined && b.refine !== null) return bad('A plan is for a new lab: leave out "refine".');
+    return { prompt, mode, plan };
+  }
   if (b.refine === undefined || b.refine === null) return { prompt };
   let size = 0;
   try {
@@ -267,7 +299,7 @@ export function prepareCreateLab(body: unknown, env: LabgenEnv, ctx: LabContext 
   if (retryAfterS > 0) return refuse(429, { error: 'rate-limited', retryAfterS, message: `Too many requests. Try again in ${retryAfterS} s.` });
   if (!state.calls.take(cfg.dailyCalls)) return refuse(503, unavailable('daily-cap'));
 
-  return { ok: true, run: (emit) => runJob(req, cfg, env, state, ctx, emit ?? (() => {})) };
+  return { ok: true, run: (emit) => (req.mode === 'plan' ? runPlanJob : runJob)(req, cfg, env, state, ctx, emit ?? (() => {})) };
 }
 
 /** Fast mode has its own rate limit and capacity: a 429 or 529 there is retried at standard speed. */
@@ -278,12 +310,15 @@ function isCapacityError(err: unknown): boolean {
 /** Model calls one request may make: the draft or patch, a retry or fallback, and a repair. */
 const MAX_CALLS = 4;
 
-/** A patch is a few hundred tokens; this only bounds a reply that goes wrong. */
+/** A patch or a plan is a few hundred tokens; this only bounds a reply that goes wrong. */
 const PATCH_MAX_TOKENS = 4000;
 
 const DECLINED: LabErrorBody = { error: 'declined', message: 'This request cannot be turned into a lab. Try describing a science topic.' };
 
-async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state: LabgenState, ctx: LabContext, emit: (ev: LabEvent) => void): Promise<LabResult> {
+type Params = Omit<StreamParams, 'stream'>;
+
+/** What one request needs to talk to the model: a deadline, the call budget, request parameters and a streamed call. */
+function openSession(cfg: LabgenConfig, env: LabgenEnv, state: LabgenState, ctx: LabContext, emit: (ev: LabEvent) => void) {
   const key = (env.ANTHROPIC_API_KEY ?? '').trim();
   const searchKey = (env.TAVILY_API_KEY ?? '').trim();
   const secrets = [key, searchKey];
@@ -297,6 +332,68 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
     } catch {
       /* a closed connection must not break the job */
     }
+  };
+  const client: LabClient = ctx.client ?? (new Anthropic({ apiKey: key, maxRetries: 1 }) as unknown as LabClient);
+  // prepareCreateLab counted the first call; every later call counts again. At most MAX_CALLS per request.
+  let counted = true;
+  let made = 0;
+  const takeCall = () => {
+    if (made >= MAX_CALLS) return false;
+    if (counted) counted = false;
+    else if (!state.calls.take(cfg.dailyCalls)) return false;
+    made++;
+    return true;
+  };
+  /** Request parameters; `schema` turns on structured output. */
+  const params = (system: string, messages: MessageParam[], schema: Record<string, unknown> | undefined, maxTokens: number): Params => ({
+    model: cfg.model,
+    max_tokens: maxTokens,
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
+    messages,
+    output_config: schema ? { effort: cfg.effort, format: { type: 'json_schema', schema } } : { effort: cfg.effort },
+    ...(cfg.fast ? { speed: 'fast' as const } : {}),
+  });
+  const debug = flag(env.LABGEN_DEBUG);
+  /** One streamed call. In fast mode a capacity error fails fast and the call runs again at standard speed. */
+  const callModel = async (p0: Params, onSnapshot: (snapshot: string) => void): Promise<BetaMessage> => {
+    const once = (p: Params) => {
+      const stream = client.beta.messages.stream(p, { signal: deadline.signal, ...(p.speed ? { maxRetries: 0 } : {}) });
+      stream.on('text', (_delta, snapshot) => onSnapshot(snapshot));
+      if (!debug) return stream.finalMessage();
+      const t0 = Date.now();
+      return stream.finalMessage().then((m) => {
+        const u = m.usage as unknown as Record<string, unknown>;
+        console.log(`labgen: ${String(u.speed ?? 'standard')} out=${String(u.output_tokens)} in=${String(u.input_tokens)} cached=${String(u.cache_read_input_tokens ?? 0)} ${Date.now() - t0} ms`);
+        return m;
+      });
+    };
+    try {
+      return await once(p0);
+    } catch (err) {
+      if (!p0.speed || deadline.signal.aborted || !isCapacityError(err)) throw err;
+      const { speed: _speed, ...standard } = p0;
+      return once(standard);
+    }
+  };
+  const close = () => {
+    clearTimeout(timer);
+    ctx.signal?.removeEventListener('abort', onAbort);
+  };
+  return { searchKey, secrets, deadline, safeEmit, takeCall, params, callModel, debug, close };
+}
+
+async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state: LabgenState, ctx: LabContext, emit: (ev: LabEvent) => void): Promise<LabResult> {
+  const { searchKey, secrets, deadline, safeEmit, takeCall, params, callModel, debug, close } = openSession(cfg, env, state, ctx, emit);
+  const request = (messages: MessageParam[], format: boolean, maxTokens: number) =>
+    params(LABGEN_SYSTEM_PROMPT, messages, format ? LABSPEC_OUTPUT_SCHEMA : undefined, maxTokens);
+  // A lab built from an approved plan must read what the planned sensors measure.
+  const kinds = req.plan ? plannedInputKinds(req.plan) : [];
+  const checkLab = (doc: unknown): ReturnType<typeof validateLabSpec> => {
+    const c = validateLabSpec(finish(doc, req.refine));
+    if (!c.ok || kinds.length === 0 || kinds.includes(c.spec.input.kind)) return c;
+    return { ok: false, errors: [`input.kind: the approved plan's sensors measure ${kinds.join(' or ')}, not ${c.spec.input.kind}`] };
   };
 
   try {
@@ -315,50 +412,6 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
       body: { spec: { ...spec, facts: spec.facts.map((f) => (f.source && !allowed.has(f.source) ? { text: f.text } : f)) }, sources },
     });
     safeEmit({ type: 'status', text: req.refine ? 'Updating the lab' : 'Designing the lab' });
-
-    const client: LabClient = ctx.client ?? (new Anthropic({ apiKey: key, maxRetries: 1 }) as unknown as LabClient);
-    // prepareCreateLab counted the first call; every later call counts again. At most MAX_CALLS per request.
-    let counted = true;
-    let made = 0;
-    const takeCall = () => {
-      if (made >= MAX_CALLS) return false;
-      if (counted) counted = false;
-      else if (!state.calls.take(cfg.dailyCalls)) return false;
-      made++;
-      return true;
-    };
-    const request = (messages: MessageParam[], format: boolean, maxTokens: number): Omit<StreamParams, 'stream'> => ({
-      model: cfg.model,
-      max_tokens: maxTokens,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      system: [{ type: 'text', text: LABGEN_SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
-      messages,
-      output_config: format ? { effort: cfg.effort, format: { type: 'json_schema', schema: LABSPEC_OUTPUT_SCHEMA } } : { effort: cfg.effort },
-      ...(cfg.fast ? { speed: 'fast' as const } : {}),
-    });
-    const debug = flag(env.LABGEN_DEBUG);
-    /** One streamed call. In fast mode a capacity error fails fast and the call runs again at standard speed. */
-    const callModel = async (params: Omit<StreamParams, 'stream'>, onSnapshot: (snapshot: string) => void): Promise<BetaMessage> => {
-      const once = (p: Omit<StreamParams, 'stream'>) => {
-        const stream = client.beta.messages.stream(p, { signal: deadline.signal, ...(p.speed ? { maxRetries: 0 } : {}) });
-        stream.on('text', (_delta, snapshot) => onSnapshot(snapshot));
-        if (!debug) return stream.finalMessage();
-        const t0 = Date.now();
-        return stream.finalMessage().then((m) => {
-          const u = m.usage as unknown as Record<string, unknown>;
-          console.log(`labgen: ${String(u.speed ?? 'standard')} out=${String(u.output_tokens)} in=${String(u.input_tokens)} cached=${String(u.cache_read_input_tokens ?? 0)} ${Date.now() - t0} ms`);
-          return m;
-        });
-      };
-      try {
-        return await once(params);
-      } catch (err) {
-        if (!params.speed || deadline.signal.aborted || !isCapacityError(err)) throw err;
-        const { speed: _speed, ...standard } = params;
-        return once(standard);
-      }
-    };
 
     // 5. Edits: ask for a patch first, apply it here and stream each step. Fall back to a full rewrite when the
     // patch does not apply or the result does not validate.
@@ -426,7 +479,7 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
 
     // 6. New labs, and edits whose patch failed: the whole lab, streamed, with one repair round.
     const messages: MessageParam[] = [
-      { role: 'user', content: req.refine ? buildRefineMessage(req.prompt, req.refine) : buildCreateMessage(req.prompt, snippets) },
+      { role: 'user', content: req.refine ? buildRefineMessage(req.prompt, req.refine) : buildCreateMessage(req.prompt, snippets, req.plan) },
     ];
     let useFormat = true;
     let repaired = false;
@@ -479,7 +532,7 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
       const text = readText(msg);
       let raw = parseOutput(text);
       if (msg.stop_reason === 'max_tokens') raw = parsePartialJson(text)?.value;
-      const checked = validateLabSpec(finish(raw, req.refine));
+      const checked = checkLab(raw);
       if (checked.ok) return success(checked.spec);
       if (msg.stop_reason === 'max_tokens') {
         return fail(502, { error: 'incomplete', message: 'The lab was too large to finish. Try a simpler request.' });
@@ -503,7 +556,7 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
         if (fix && fix.stop_reason !== 'max_tokens') {
           const reply = readPatchReply(parseOutput(readText(fix)));
           const r = reply.kind === 'ops' ? applyPatch(raw as Record<string, unknown>, reply.ops) : reply.kind === 'lab' ? { ok: true as const, doc: reply.lab } : undefined;
-          const fixed = r?.ok ? validateLabSpec(finish(r.doc, req.refine)) : undefined;
+          const fixed = r?.ok ? checkLab(r.doc) : undefined;
           if (fixed?.ok) return success(fixed.spec);
           if (debug) console.log(`labgen: patch repair did not validate (${r && !r.ok ? r.error : (fixed && !fixed.ok ? fixed.errors.slice(0, 2).join(' | ') : reply.kind)})`);
         }
@@ -516,8 +569,50 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
     console.error(redact(`labgen: internal error (${err instanceof Error ? err.name : 'unknown'})`, secrets));
     return fail(500, { error: 'upstream-error', message: 'The lab could not be written. Try again.' });
   } finally {
-    clearTimeout(timer);
-    ctx.signal?.removeEventListener('abort', onAbort);
+    close();
+  }
+}
+
+/** A plan: one call, with one repair round when the plan does not pass the checks. Ports are assigned here. */
+async function runPlanJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state: LabgenState, ctx: LabContext, emit: (ev: LabEvent) => void): Promise<LabResult> {
+  const { secrets, deadline, safeEmit, takeCall, params, callModel, debug, close } = openSession(cfg, env, state, ctx, emit);
+  try {
+    safeEmit({ type: 'status', text: req.plan ? 'Revising the plan' : 'Analysing the request' });
+    const messages: MessageParam[] = [{ role: 'user', content: req.plan ? buildRevisePlanMessage(req.prompt, req.plan) : buildPlanMessage(req.prompt) }];
+    let useFormat = true;
+    let repaired = false;
+    let errors: string[] = [];
+    while (takeCall()) {
+      let msg: BetaMessage;
+      try {
+        msg = await callModel(params(PLAN_SYSTEM_PROMPT, messages, useFormat ? PLAN_OUTPUT_SCHEMA : undefined, Math.min(cfg.maxTokens, PATCH_MAX_TOKENS)), () => {});
+      } catch (err) {
+        // A schema the API will not accept must not take the planner down: retry once without it.
+        if (useFormat && err instanceof Anthropic.BadRequestError && !deadline.signal.aborted) {
+          useFormat = false;
+          continue;
+        }
+        return upstreamFailure(err, secrets, deadline.signal.aborted);
+      }
+      if (msg.stop_reason === 'refusal') return fail(422, DECLINED);
+      const text = readText(msg);
+      const raw = parseOutput(text);
+      const checked = checkPlan(raw);
+      if (checked.ok) return { status: 200, body: { plan: checked.plan, ports: assignPorts(planBoard(checked.plan), checked.plan.parts) } };
+      errors = raw === undefined ? ['plan: the reply was not a JSON object'] : checked.errors;
+      if (debug) console.log(`labgen: plan failed the checks (${errors.length}): ${errors.slice(0, 3).join(' | ')}`);
+      if (repaired || msg.stop_reason === 'max_tokens') break;
+      repaired = true;
+      safeEmit({ type: 'status', text: 'Checking the plan' });
+      messages.push({ role: 'assistant', content: text || '{}' }, { role: 'user', content: buildPlanRepairMessage(errors.slice(0, 20)) });
+    }
+    if (!errors.length) return fail(503, unavailable('daily-cap'));
+    return fail(422, { error: 'invalid-plan', message: 'The plan did not pass the checks. Try rephrasing the request.', errors: errors.slice(0, 20) });
+  } catch (err) {
+    console.error(redact(`labgen: internal error (${err instanceof Error ? err.name : 'unknown'})`, secrets));
+    return fail(500, { error: 'upstream-error', message: 'The plan could not be written. Try again.' });
+  } finally {
+    close();
   }
 }
 

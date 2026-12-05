@@ -1,13 +1,15 @@
 // Client for POST /api/create-lab. The answer streams as one JSON event per line (NDJSON or SSE `data:` lines):
-// status text, partial specs while the lab is written, then the finished spec and its sources.
+// status text, partial specs while the lab is written, then the finished spec and its sources. In plan mode the
+// finished event carries a plan instead, checked here with the server's own rules.
+import { checkPlan, type Plan } from '@together/labgen/plan';
 import { sanitizePartialLabSpec, validateLabSpec, type LabSpec } from './spec';
 import type { LabSource } from './store';
 
 export type CreateEvent =
   | { type: 'status'; text: string }
   | { type: 'partial'; spec: unknown }
-  | { type: 'done'; spec: unknown; sources?: LabSource[] }
-  | { type: 'error'; error: string };
+  | { type: 'done'; spec?: unknown; sources?: LabSource[]; plan?: unknown }
+  | { type: 'error'; error: string; message?: string };
 
 export type FailureKind = 'unavailable' | 'error' | 'invalid';
 
@@ -25,6 +27,14 @@ export class CreateLabError extends Error {
 export interface CreateRequest {
   prompt: string;
   refine?: LabSpec;
+  /** The approved plan a new lab follows. */
+  plan?: Plan;
+}
+
+export interface PlanRequest {
+  prompt: string;
+  /** The plan to revise with the feedback in `prompt`. */
+  plan?: Plan;
 }
 
 export interface CreateHandlers {
@@ -68,15 +78,18 @@ function finish(spec: unknown, sources: unknown): CreateResult {
   return { spec: r.spec, sources: cleanSources(sources) };
 }
 
-/** Ask for a new lab, or for a change to `refine`. Resolves with a validated spec; throws CreateLabError. */
-export async function createLab(req: CreateRequest, h: CreateHandlers = {}): Promise<CreateResult> {
+/** A server message, else its error code. */
+const errorText = (b: { error?: unknown; message?: unknown }) => (typeof b.message === 'string' && b.message ? b.message : typeof b.error === 'string' ? b.error : '');
+
+/** POST to the lab builder and read its answer until `finish` accepts the result. Throws CreateLabError. */
+async function post<T>(body: object, h: CreateHandlers, finish: (done: Extract<CreateEvent, { type: 'done' }>) => T): Promise<T> {
   const doFetch = h.fetchImpl ?? fetch;
   let res: Response;
   try {
     res = await doFetch('/api/create-lab', {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/x-ndjson, text/event-stream, application/json' },
-      body: JSON.stringify(req.refine ? { prompt: req.prompt, refine: req.refine } : { prompt: req.prompt }),
+      body: JSON.stringify(body),
       signal: h.signal,
     });
   } catch (e) {
@@ -87,8 +100,7 @@ export async function createLab(req: CreateRequest, h: CreateHandlers = {}): Pro
   if (!res.ok) {
     let msg = '';
     try {
-      const body = (await res.json()) as { error?: unknown };
-      if (typeof body.error === 'string') msg = body.error;
+      msg = errorText((await res.json()) as { error?: unknown; message?: unknown });
     } catch {
       /* no JSON body */
     }
@@ -100,23 +112,23 @@ export async function createLab(req: CreateRequest, h: CreateHandlers = {}): Pro
 
   const type = res.headers.get('content-type') ?? '';
   if (type.includes('application/json') || !res.body) {
-    const body = (await res.json()) as { spec?: unknown; sources?: unknown; error?: unknown };
-    if (typeof body.error === 'string') throw new CreateLabError('error', body.error);
-    return finish(body.spec, body.sources);
+    const json = (await res.json()) as { spec?: unknown; sources?: LabSource[]; plan?: unknown; error?: unknown; message?: unknown };
+    if (typeof json.error === 'string') throw new CreateLabError('error', errorText(json));
+    return finish({ type: 'done', ...json });
   }
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buf = '';
-  let result: CreateResult | null = null;
+  let result: { value: T } | null = null;
   const handle = (ev: CreateEvent | null) => {
     if (!ev) return;
     if (ev.type === 'status' && typeof ev.text === 'string') h.onStatus?.(ev.text);
     else if (ev.type === 'partial') {
       const p = sanitizePartialLabSpec(ev.spec);
       if (p) h.onPartial?.(p);
-    } else if (ev.type === 'done') result = finish(ev.spec, ev.sources);
-    else if (ev.type === 'error') throw new CreateLabError('error', typeof ev.error === 'string' ? ev.error : 'Something went wrong.');
+    } else if (ev.type === 'done') result = { value: finish(ev) };
+    else if (ev.type === 'error') throw new CreateLabError('error', errorText(ev) || 'Something went wrong.');
   };
   for (;;) {
     const { value, done } = await reader.read();
@@ -136,6 +148,27 @@ export async function createLab(req: CreateRequest, h: CreateHandlers = {}): Pro
   } catch {
     /* already closed */
   }
-  if (!result) throw new CreateLabError('error', 'The answer ended before the lab was finished.');
-  return result;
+  if (!result) throw new CreateLabError('error', 'The answer ended before it was finished.');
+  return (result as { value: T }).value;
+}
+
+/** Ask for a new lab (following an approved `plan`, if given), or for a change to `refine`. Resolves with a validated spec. */
+export function createLab(req: CreateRequest, h: CreateHandlers = {}): Promise<CreateResult> {
+  const body = req.refine ? { prompt: req.prompt, refine: req.refine } : req.plan ? { prompt: req.prompt, plan: req.plan } : { prompt: req.prompt };
+  return post(body, h, (ev) => finish(ev.spec, ev.sources));
+}
+
+/** Ask for a plan, or for a revision of `plan` with the feedback in `prompt`. Resolves with a checked plan. */
+export async function requestPlan(req: PlanRequest, h: CreateHandlers = {}): Promise<Plan> {
+  try {
+    return await post(req.plan ? { prompt: req.prompt, mode: 'plan', plan: req.plan } : { prompt: req.prompt, mode: 'plan' }, h, (ev) => {
+      const r = checkPlan(ev.plan);
+      if (!r.ok) throw new CreateLabError('invalid', 'The plan that came back did not pass the checks.', r.errors.slice(0, 6));
+      return r.plan;
+    });
+  } catch (e) {
+    // There is no plan without the server: say so plainly rather than make one up.
+    if (e instanceof CreateLabError && e.kind === 'unavailable') throw new CreateLabError('unavailable', `Planning a lab needs the lab assistant on the server. ${e.message}`);
+    throw e;
+  }
 }
