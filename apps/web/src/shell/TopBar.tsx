@@ -19,7 +19,7 @@ export function Wordmark() {
         <circle cx="20" cy="12" r="10" fill="var(--course-sound)" opacity=".85" />
         <circle cx="20" cy="22" r="4" fill="#fff" />
       </svg>
-      <span className="wordmark__text">Open<b>Labs</b></span>
+      <span className="wordmark__text">TOGETHER <b>Science</b></span>
     </Link>
   );
 }

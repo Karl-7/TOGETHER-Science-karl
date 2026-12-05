@@ -1,6 +1,6 @@
 {
-  "name": "OpenLabs",
-  "short_name": "OpenLabs",
+  "name": "TOGETHER Science",
+  "short_name": "TOGETHER",
   "description": "Browse community science labs or build your own by voice or text. Runs on your phone's sensors.",
   "id": "/",
   "start_url": "/",

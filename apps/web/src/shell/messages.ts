@@ -6,7 +6,7 @@ export const shellMessages = defineDictionary(
     'frame.skip': 'Skip to content',
     'frame.loading': 'Loading',
     'frame.exitPresent': 'Exit presentation',
-    'frame.home': 'OpenLabs, home',
+    'frame.home': 'TOGETHER Science, home',
 
     'nav.main': 'Main',
     'nav.lab': 'Lab',
@@ -139,7 +139,7 @@ export const shellMessages = defineDictionary(
     'frame.skip': 'Hoppa till innehållet',
     'frame.loading': 'Laddar',
     'frame.exitPresent': 'Avsluta presentation',
-    'frame.home': 'OpenLabs, startsida',
+    'frame.home': 'TOGETHER Science, startsida',
 
     'nav.main': 'Huvudmeny',
     'nav.lab': 'Labb',
