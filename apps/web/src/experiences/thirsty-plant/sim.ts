@@ -3,9 +3,13 @@ import { approach } from '../../sims/kit/draw';
 import { clamp } from '../_air/util';
 import type { PlantLayout } from './layout';
 import {
+  CAN_FULL,
+  CAN_SECS,
+  canPour,
   drainRate,
   drinkRate,
   evaporationRate,
+  keptFill,
   meanMoisture,
   newSoil,
   parchedOf,
@@ -26,6 +30,10 @@ export interface SimInput {
   drag: { x: number; y: number } | null;
   /** Hold-to-water button or keyboard: the can moves over the pot and pours. */
   keyPour: boolean;
+  /** The kit's board is the watering can: how far it is tipped, degrees. Otherwise null. */
+  boardTilt?: number | null;
+  /** Light on the plant, 0..1 (default 0.5, an ordinary day). */
+  light?: number;
 }
 
 export class PlantSim {
@@ -42,6 +50,10 @@ export class PlantSim {
   soilDrops: SoilDrop[] = [];
   vapour: Vapour[] = [];
   can: CanState | null = null;
+  /** Water left in the board's can, 0..1 of its height (only the board's can runs dry). */
+  canLevel = CAN_FULL;
+  /** Drops that hit the soil during the last step (a drip click each on the board). */
+  landed = 0;
   private prevSensor: number | null = null;
   private acc = { drop: 0, soil: 0, vap: 0 };
   private rand: () => number;
@@ -60,7 +72,23 @@ export class PlantSim {
     // Pouring: the can above the pot, or a real sensor's reading climbing.
     let pour = 0;
     let tip = { x: 0, y: 0 };
-    if (this.can && !kit) {
+    const board = o.boardTilt !== null && o.boardTilt !== undefined && !kit ? o.boardTilt : null;
+    if (this.can && board !== null) {
+      // The board is the can in the child's hand: it hangs over the pot and tips as the board tips; the water
+      // spills when its surface passes the lip, and the can runs dry.
+      const c = this.can;
+      const cu = L.can.size;
+      const goal = { x: L.pot.cx + L.pot.w * 0.5 + cu * 0.35, y: L.opening.y - cu * 1.5 };
+      c.x += (goal.x - c.x) * (1 - Math.exp(-14 * dt));
+      c.y += (goal.y - c.y) * (1 - Math.exp(-14 * dt));
+      c.facing = -1;
+      c.tilt = clamp(board / 90);
+      c.invite = false;
+      pour = canPour(this.canLevel, board);
+      // Only what stands over the lip can leave, at the weir's rate.
+      if (pour > 0) this.canLevel = Math.max(0, this.canLevel - Math.min(this.canLevel - keptFill(board), (pour * dt) / CAN_SECS));
+      tip = spoutTip(c, cu);
+    } else if (this.can && !kit) {
       const c = this.can;
       const cu = L.can.size;
       let target = o.drag;
@@ -84,7 +112,7 @@ export class PlantSim {
     this.pour = pour;
     if (pour > 0.1) this.everPoured = true;
 
-    this.layers = stepSoil(this.layers, { dt, pour, sensor: o.sensor });
+    this.layers = stepSoil(this.layers, { dt, pour, sensor: o.sensor, light: o.light });
     this.m = meanMoisture(this.layers);
     const bottom = this.layers[this.layers.length - 1] ?? 0;
     this.saucer = clamp(this.saucer + drainRate(bottom) * 3 * dt - 0.006 * dt);
@@ -100,8 +128,14 @@ export class PlantSim {
     this.stepVapour(o);
   }
 
+  /** Fill the board's can again. */
+  refill() {
+    this.canLevel = CAN_FULL;
+  }
+
   private stepDrops(o: SimInput, pour: number, tip: { x: number; y: number }, kit: boolean) {
     const { L, dt } = o;
+    this.landed = 0;
     const g = L.u * 150;
     this.acc.drop += pour * (kit ? 36 : 60) * dt;
     while (this.acc.drop >= 1 && this.drops.length < 170) {
@@ -133,6 +167,7 @@ export class PlantSim {
         if (d.life <= 0) dead = true;
       } else if (d.y >= L.opening.y) {
         dead = true;
+        if (d.x > L.opening.x0 && d.x < L.opening.x1) this.landed++;
         if (d.x > L.opening.x0 && d.x < L.opening.x1 && this.drops.length < 200) {
           for (let k = 0; k < 2; k++)
             this.drops.push({ x: d.x, y: L.opening.y - 1, vx: (this.rand() - 0.5) * L.u * 14, vy: -L.u * (5 + this.rand() * 9), life: 1, kind: 1 });

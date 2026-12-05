@@ -3,17 +3,23 @@ import { rng } from '../_air/util';
 import { innerHalfWidth, layoutPlant } from './layout';
 import { meta } from './meta';
 import {
+  CAN_ASPECT,
+  CAN_FULL,
   DRY,
   LAYERS,
   WATERLOGGED,
   bandOf,
+  canPour,
   drinkRate,
   evaporationRate,
+  keptFill,
+  lightOf,
   meanMoisture,
   newSoil,
   parchedOf,
   pourFromRise,
   pourOf,
+  spillDeg,
   stepSoil,
   turgorOf,
   yellowOf,
@@ -30,7 +36,7 @@ const run = (layers: number[], pour: number, secs: number, sensor: number | null
 describe('meta', () => {
   it('is free play: an open prompt and no goal', () => {
     expect(meta.goal).toBeUndefined();
-    expect(meta.prompt).toBe('Try: water it, then let it dry out');
+    expect(meta.prompt).toBe('Try: tip the board to water it, then turn up the sun');
   });
 });
 
@@ -164,11 +170,66 @@ describe('layout and pose', () => {
   });
 });
 
+describe('light and the can', () => {
+  it('strong sun dries the soil faster than shade; an ordinary day keeps the old rates', () => {
+    const wet = newSoil(0.6);
+    const dry = (light: number | undefined) => {
+      let l = wet;
+      for (let t = 0; t < 30; t += 0.05) l = stepSoil(l, { dt: 0.05, pour: 0, light });
+      return meanMoisture(l);
+    };
+    expect(dry(1)).toBeLessThan(dry(0.5));
+    expect(dry(0.5)).toBeLessThan(dry(0));
+    expect(dry(undefined)).toBe(dry(0.5));
+  });
+  it('a hand near the sensor shades the leaves', () => {
+    expect(lightOf(1, 0)).toBe(1);
+    expect(lightOf(1, 1)).toBe(0);
+    expect(lightOf(0.8, 0.5)).toBeCloseTo(0.4, 9);
+  });
+  it('the can keeps all its water upright, spills from the angle the geometry gives, and none past level', () => {
+    expect(keptFill(0)).toBe(1);
+    expect(keptFill(90)).toBe(0);
+    for (const level of [0.2, 0.5, 0.8, 1]) {
+      const a = spillDeg(level);
+      expect(keptFill(a)).toBeCloseTo(level, 6); // at the spill angle the can holds exactly what it has
+      expect(canPour(level, a - 1)).toBe(0);
+      expect(canPour(level, a + 5)).toBeGreaterThan(0);
+    }
+    expect(spillDeg(1)).toBe(0); // brim full spills at once
+    expect(spillDeg(0)).toBe(90);
+    expect(spillDeg(0.9)).toBeLessThan(spillDeg(0.3)); // a fuller can pours sooner
+    expect(canPour(0.5, 90)).toBe(1);
+    expect(CAN_ASPECT).toBeGreaterThan(0);
+  });
+});
+
 describe('sim', () => {
   const L = layoutPlant(900, 800);
-  const stepFor = (s: PlantSim, secs: number, o: { drag?: { x: number; y: number } | null; keyPour?: boolean; sensor?: number | null }) => {
-    for (let t = 0; t < secs; t += 1 / 60) s.step({ dt: 1 / 60, L, sensor: o.sensor ?? null, drag: o.drag ?? null, keyPour: o.keyPour ?? false });
+  const stepFor = (s: PlantSim, secs: number, o: { drag?: { x: number; y: number } | null; keyPour?: boolean; sensor?: number | null; boardTilt?: number | null }) => {
+    for (let t = 0; t < secs; t += 1 / 60) s.step({ dt: 1 / 60, L, sensor: o.sensor ?? null, drag: o.drag ?? null, keyPour: o.keyPour ?? false, boardTilt: o.boardTilt ?? null });
   };
+
+  it('the board is the can: held level it keeps its water, tipped it waters the pot until it runs dry, then refills', () => {
+    const s = new PlantSim(rng(5));
+    const m0 = s.m;
+    stepFor(s, 1, { boardTilt: 5 });
+    expect(s.canLevel).toBe(CAN_FULL);
+    expect(spillDeg(CAN_FULL)).toBeGreaterThan(5);
+    expect(s.can!.x).toBeGreaterThan(L.pot.cx); // over the pot, spout towards it
+    stepFor(s, 0.5, { boardTilt: 5 });
+    expect(s.m).toBeLessThan(m0 + 0.01);
+    let clicks = 0;
+    for (let t = 0; t < 30 && s.canLevel > 0; t += 1 / 60) {
+      s.step({ dt: 1 / 60, L, sensor: null, drag: null, keyPour: false, boardTilt: 100 });
+      clicks += s.landed;
+    }
+    expect(s.canLevel).toBe(0);
+    expect(clicks).toBeGreaterThan(10);
+    expect(s.m).toBeGreaterThan(m0 + 0.1);
+    s.refill();
+    expect(s.canLevel).toBe(CAN_FULL);
+  });
 
   it('starts wilting; watering with the can revives it; left alone it dries and wilts again', () => {
     const s = new PlantSim(rng(1));
