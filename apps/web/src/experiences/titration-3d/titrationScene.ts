@@ -1,9 +1,14 @@
 // The titration bench in plain three.js: a clamp stand, a 50 mL burette over a 100 mL conical flask on a white tile.
+// The clamp stand and its clamp are Poly Haven's "Chemistry Set" (CC0, polyhaven.com/a/chemistry_set), taken out
+// with scripts/polyhaven-parts.mjs; the burette and the flask are built here to their real sizes.
 // Drops fall from the tip, a pink cloud blooms where they land and spins away with a swirl. No simulation of the
 // liquid: the chemistry and the mixing live in titrationModel.ts, this only draws them. Units: centimetres.
 // `run(on)` pauses the loop; `calm` (reduced motion) holds the camera still.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import standUrl from './stand.glb?url';
 import { BURETTE_ML, type Linear } from './titrationModel';
 
 /** What the scene draws this frame. */
@@ -80,8 +85,9 @@ const SCALE = 20;
 const TUBE_TOP = SCALE_LO + SCALE + 1.6;
 const BORE = 0.55;
 const SCALE_W = 2.4; // the printed scale: ticks over the tube, numbers beside it
-const ROD_X = -7.5;
-const ROD_Z = -3;
+/** Seen from above, the way from the stand's rod to the burette: the rod stands behind it and to its left. */
+const ROD_TO_BURETTE = new THREE.Vector2(7.5, 3).normalize();
+const TILE_BOTTOM = -0.4;
 
 /** How long a drop falls from the tip to the liquid (s): free fall, g = 9.81 m/s^2. */
 export function fallSeconds(ml: number): number {
@@ -149,22 +155,15 @@ export class TitrationScene {
     key.position.set(-20, 40, 30);
     this.scene.add(key);
 
-    // stand, base and tile
-    const metal = new THREE.MeshStandardMaterial({ color: '#9aa3b5', metalness: 0.8, roughness: 0.35 });
-    const base = new THREE.Mesh(new THREE.BoxGeometry(22, 0.9, 13), new THREE.MeshStandardMaterial({ color: '#2b3142', roughness: 0.7 }));
-    base.position.set(-2.5, -0.85, 0);
+    // the tile; the clamp stand comes in when its model has loaded
     const tile = new THREE.Mesh(new THREE.BoxGeometry(10, 0.4, 10), new THREE.MeshStandardMaterial({ color: '#f4f6f8', roughness: 0.35 }));
-    tile.position.set(0, -0.2, 0);
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, TUBE_TOP + 4, 20), metal);
-    rod.position.set(ROD_X, (TUBE_TOP + 4) / 2 - 0.4, ROD_Z);
-    // the clamp's arm, from the rod to the burette
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(ROD_X, ROD_Z), 0.5, 0.6), metal);
-    arm.position.set(ROD_X / 2, SCALE_LO + SCALE * 0.55, ROD_Z / 2);
-    arm.rotation.y = Math.atan2(ROD_Z, -ROD_X);
-    const jaw = new THREE.Mesh(new THREE.TorusGeometry(BORE + 0.32, 0.18, 10, 24), metal);
-    jaw.rotation.x = Math.PI / 2;
-    jaw.position.set(0, SCALE_LO + SCALE * 0.55, 0);
-    this.scene.add(base, tile, rod, arm, jaw);
+    tile.position.set(0, TILE_BOTTOM + 0.2, 0);
+    this.scene.add(tile);
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    loader.load(standUrl, (g) => {
+      if (this.disposed) return;
+      this.scene.add(placeStand(g.scene, SCALE_LO + SCALE * 0.55));
+    });
 
     // glass
     const glass = new THREE.MeshPhysicalMaterial({ color: '#dfeaff', roughness: 0.05, metalness: 0, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.2 });
@@ -312,9 +311,65 @@ export class TitrationScene {
     }
   }
 
+  private disposed = false;
+
   dispose() {
+    this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
     this.renderer.dispose();
   }
+}
+
+/** The box round the points of `root`'s meshes (world space) that `keep` accepts. */
+function pointsBox(root: THREE.Object3D, keep: (v: THREE.Vector3) => boolean = () => true): THREE.Box3 {
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const p = m.geometry.attributes.position!;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+      if (keep(v)) box.expandByPoint(v);
+    }
+  });
+  return box;
+}
+
+/**
+ * Stands the clamp stand model (metres) in the scene (centimetres): its rod as far behind the burette as the clamp
+ * reaches, the clamp turned towards the burette and raised to `clampY`, the base under the tile. Where the rod, the
+ * base top and the clamp's jaw are is read from the model's own points.
+ */
+function placeStand(model: THREE.Object3D, clampY: number): THREE.Object3D {
+  const stand = model.getObjectByName('chemistry_set_clamp_stand')!;
+  const clamp = model.getObjectByName('chemistry_set_clamp')!;
+  const all = pointsBox(stand);
+  // the rod: what stands above half the height; the base: what lies outside the rod's footprint
+  const rodBox = pointsBox(stand, (v) => v.y > (all.min.y + all.max.y) / 2);
+  const rod = rodBox.getCenter(new THREE.Vector3());
+  const baseTop = pointsBox(stand, (v) => v.x < rodBox.min.x || v.x > rodBox.max.x || v.z < rodBox.min.z || v.z > rodBox.max.z).max.y;
+  // the clamp's jaw: its end farther from the rod, in by half the clamp's width
+  const cb = pointsBox(clamp);
+  const size = cb.getSize(new THREE.Vector3());
+  const c = cb.getCenter(new THREE.Vector3());
+  const alongX = size.x >= size.z;
+  const ends = alongX
+    ? [new THREE.Vector2(cb.min.x + size.z / 2, c.z), new THREE.Vector2(cb.max.x - size.z / 2, c.z)]
+    : [new THREE.Vector2(c.x, cb.min.z + size.x / 2), new THREE.Vector2(c.x, cb.max.z - size.x / 2)];
+  const rod2 = new THREE.Vector2(rod.x, rod.z);
+  const jaw = ends[0]!.distanceTo(rod2) > ends[1]!.distanceTo(rod2) ? ends[0]! : ends[1]!;
+  const reach = jaw.distanceTo(rod2) * 100;
+  const out = jaw.clone().sub(rod2);
+  // raise the clamp to the burette's height (model metres, measured from the base's underside)
+  clamp.position.y += (clampY - TILE_BOTTOM) / 100 + (baseTop - all.min.y) - (c.y - all.min.y);
+  model.position.set(-rod.x, -all.min.y, -rod.z);
+  const holder = new THREE.Group();
+  holder.add(model);
+  holder.scale.setScalar(100);
+  holder.rotation.y = Math.atan2(-ROD_TO_BURETTE.y, ROD_TO_BURETTE.x) - Math.atan2(-out.y, out.x);
+  holder.position.set(-ROD_TO_BURETTE.x * reach, TILE_BOTTOM - (baseTop - all.min.y) * 100, -ROD_TO_BURETTE.y * reach);
+  return holder;
 }
