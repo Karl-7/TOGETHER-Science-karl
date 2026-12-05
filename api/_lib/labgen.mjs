@@ -1815,9 +1815,9 @@ function concatBytes(buffers) {
   }
   return output;
 }
-function encodeUTF8(str3) {
+function encodeUTF8(str4) {
   let encoder;
-  return (encodeUTF8_ ?? (encoder = new globalThis.TextEncoder(), encodeUTF8_ = encoder.encode.bind(encoder)))(str3);
+  return (encodeUTF8_ ?? (encoder = new globalThis.TextEncoder(), encodeUTF8_ = encoder.encode.bind(encoder)))(str4);
 }
 function decodeUTF8(bytes) {
   let decoder;
@@ -2881,15 +2881,15 @@ var init_utils2 = __esm({
       return array;
     })();
     limit = 1024;
-    encode = (str3, _defaultEncoder, charset, _kind, format) => {
-      if (str3.length === 0) {
-        return str3;
+    encode = (str4, _defaultEncoder, charset, _kind, format) => {
+      if (str4.length === 0) {
+        return str4;
       }
-      let string = str3;
-      if (typeof str3 === "symbol") {
-        string = Symbol.prototype.toString.call(str3);
-      } else if (typeof str3 !== "string") {
-        string = String(str3);
+      let string = str4;
+      if (typeof str4 === "symbol") {
+        string = Symbol.prototype.toString.call(str4);
+      } else if (typeof str4 !== "string") {
+        string = String(str4);
       }
       if (charset === "iso-8859-1") {
         return escape(string).replace(/%u[0-9a-f]{4}/gi, function($0) {
@@ -4575,8 +4575,8 @@ var init_pagination = __esm({
 });
 
 // node_modules/@anthropic-ai/sdk/internal/utils/path.mjs
-function encodeURIPath(str3) {
-  return str3.replace(/[^A-Za-z0-9\-._~!$&'()*+,;=:@]+/g, encodeURIComponent);
+function encodeURIPath(str4) {
+  return str4.replace(/[^A-Za-z0-9\-._~!$&'()*+,;=:@]+/g, encodeURIComponent);
 }
 var EMPTY, createPathTagFunction, path;
 var init_path = __esm({
@@ -7294,13 +7294,13 @@ var fromBase64;
 var init_base64 = __esm({
   "node_modules/@anthropic-ai/sdk/internal/utils/base64.mjs"() {
     init_error();
-    fromBase64 = (str3) => {
+    fromBase64 = (str4) => {
       if (typeof globalThis.Buffer !== "undefined") {
-        const buf = globalThis.Buffer.from(str3, "base64");
+        const buf = globalThis.Buffer.from(str4, "base64");
         return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
       }
       if (typeof atob !== "undefined") {
-        const bstr = atob(str3);
+        const bstr = atob(str4);
         const buf = new Uint8Array(bstr.length);
         for (let i = 0; i < bstr.length; i++) {
           buf[i] = bstr.charCodeAt(i);
@@ -9709,9 +9709,9 @@ var init_memories = __esm({
       return SessionMemoryError2;
     })();
     DeletePass = class {
-      constructor(mode, cap, waiveWindow) {
+      constructor(mode, cap2, waiveWindow) {
         this.mode = mode;
-        this.cap = cap;
+        this.cap = cap2;
         this.waiveWindow = waiveWindow;
         this.attempted = 0;
         this.capped = 0;
@@ -33923,6 +33923,8 @@ var init_sdk = __esm({
 init_sdk();
 
 // packages/labspec/src/types.ts
+var SCENE_W = 100;
+var SCENE_H = 62.5;
 var TOPICS = ["forces", "matter", "waves", "life", "earth", "space", "electricity", "light", "other"];
 var INPUT_KINDS = ["distance", "tilt", "sound", "light", "temperature", "co2", "touch"];
 var BACKGROUNDS = ["lab", "dark", "sky", "water", "space", "paper"];
@@ -34358,8 +34360,8 @@ var Ctx = class {
     return s;
   }
 };
-function list(v, cap) {
-  return Array.isArray(v) ? v.slice(0, cap) : [];
+function list(v, cap2) {
+  return Array.isArray(v) ? v.slice(0, cap2) : [];
 }
 function validIdent(id, taken) {
   if (!IDENT.test(id)) return "must be a name of letters, digits and _ (starting with a letter)";
@@ -34686,6 +34688,46 @@ function check(x, lenient) {
     }
   };
 }
+function labScopeNames(spec) {
+  return [...BUILTIN_NAMES, ...spec.controls.map((c) => c.id), ...spec.variables.map((v) => v.id)];
+}
+
+// packages/labspec/src/runtime.ts
+function compileLab(spec) {
+  const names = labScopeNames(spec);
+  const nameSet = new Set(names);
+  const cache = /* @__PURE__ */ new Map();
+  const expr = (src) => {
+    let fn = cache.get(src);
+    if (!fn) {
+      try {
+        fn = compileExpr(src, nameSet);
+      } catch {
+        fn = () => 0;
+      }
+      cache.set(src, fn);
+    }
+    return fn;
+  };
+  const vars = spec.variables.map((v) => ({ id: v.id, fn: expr(v.expr) }));
+  const { min, max } = spec.input;
+  return {
+    names,
+    initialControls: () => Object.fromEntries(spec.controls.map((c) => [c.id, c.value])),
+    scope(input, controls, t) {
+      const s = /* @__PURE__ */ Object.create(null);
+      s.input = Number.isFinite(input) ? Math.min(max, Math.max(min, input)) : min;
+      s.t = Number.isFinite(t) ? t : 0;
+      for (const c of spec.controls) {
+        const v = Object.prototype.hasOwnProperty.call(controls, c.id) ? controls[c.id] : c.value;
+        s[c.id] = typeof v === "number" && Number.isFinite(v) ? Math.min(c.max, Math.max(c.min, v)) : c.value;
+      }
+      for (const v of vars) s[v.id] = v.fn(s);
+      return s;
+    },
+    expr
+  };
+}
 
 // packages/labspec/src/examples.ts
 var pendulum = {
@@ -34826,6 +34868,665 @@ var photosynthesis = {
 };
 var EXAMPLE_LABS = [pendulum, standingWave, photosynthesis];
 
+// packages/labspec/src/quality.ts
+var LAB_STANDARD = [
+  { id: "finite", label: "No broken math", description: "Every variable, readout and scene value is a real number at every sampled state." },
+  { id: "on-stage", label: "Stays on stage", description: "Moving bodies, lines and trails stay inside the stage at every sampled state." },
+  { id: "clear-of-gauges", label: "Clear of dials", description: "No body or line runs into a dial or the readout column." },
+  { id: "no-overlap", label: "No overlaps", description: "Bodies that stay still do not sit inside each other, beyond touching." },
+  { id: "labels-clear", label: "Labels readable", description: "Body labels are not covered by lines or arrows." },
+  { id: "responds", label: "Responds to input", description: "Moving the input from min to max visibly changes the scene and at least one readout." },
+  { id: "controls-used", label: "Every slider works", description: "Every on-screen control feeds something the scene or a readout shows." },
+  { id: "gauge-matches-readout", label: "Dials agree", description: "A dial and a readout for the same quantity show the same value, and each dial stays on its scale." },
+  { id: "input-consistent", label: "Input reads true", description: "A readout of the input quantity follows the input itself, with its sign." },
+  { id: "units", label: "Real units", description: "The input, controls and readouts carry clean units, except true ratios." },
+  { id: "explains", label: "Explains the science", description: "The explanation is 60 to 150 words and there are 2 to 4 facts." },
+  { id: "board", label: "Board works", description: "Board lights stay within 0..1 and the board screen shows a readout that exists." }
+];
+var ERROR_CHECKS = /* @__PURE__ */ new Set(["finite", "on-stage", "responds", "gauge-matches-readout", "input-consistent"]);
+var MAX_ISSUES_PER_CHECK = 6;
+var SLOTS = 6;
+var TOL = 1;
+var LABEL_SIZE = 2;
+var LABEL_CHAR_W = 0.55 * LABEL_SIZE;
+var GAUGE_BOX = { left: 8.5, right: 8.5, top: 8.5, bottom: 11 };
+var str = (v) => typeof v === "string" ? v : typeof v === "number" && Number.isFinite(v) ? String(v) : "0";
+var fmt = (v) => {
+  if (!Number.isFinite(v)) return String(v);
+  const a = Math.abs(v);
+  return a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : a >= 1 ? v.toFixed(2) : v.toPrecision(2);
+};
+var MOJIBAKE = /Ã|Â|â€|âˆ|Î[^a-zA-Z\s]|Ï[^a-zA-Z\s]/;
+function objName(o, i) {
+  const label = o.type === "body" ? o.label : o.type === "gauge" ? o.label : void 0;
+  if (label) return `"${label}"`;
+  if (o.id) return `"${o.id}"`;
+  return `the ${o.type} at /scene/objects/${i}`;
+}
+function objectFields(o) {
+  switch (o.type) {
+    case "body":
+      return [["x", str(o.x)], ["y", str(o.y)], ["w", str(o.w)], o.shape === "circle" ? ["w", str(o.w)] : ["h", str(o.h)]];
+    case "line":
+      return [["x1", str(o.x1)], ["y1", str(o.y1)], ["x2", str(o.x2)], ["y2", str(o.y2)], ["width", o.width === void 0 ? "0.4" : str(o.width)]];
+    case "trail":
+      return [["x", str(o.x)], ["y", str(o.y)]];
+    case "gauge":
+      return [["x", str(o.x)], ["y", str(o.y)], ["value", str(o.value)]];
+    case "wave":
+      return [["amplitude", str(o.amplitude)], ["wavelength", str(o.wavelength)], ["speed", str(o.speed)], ["y", str(o.y)]];
+    case "field":
+      return [["source/0", str(o.source?.[0])], ["source/1", str(o.source?.[1])], ["strength", str(o.strength)]];
+    case "particles":
+      return [
+        ["region/0", str(o.region?.[0])],
+        ["region/1", str(o.region?.[1])],
+        ["region/2", str(o.region?.[2])],
+        ["region/3", str(o.region?.[3])],
+        ["speed", str(o.speed)],
+        ["spread", str(o.spread)]
+      ];
+    case "liquid":
+      return [["level", str(o.level)], ["x", str(o.x)], ["w", str(o.w)]];
+    default:
+      return [];
+  }
+}
+function bodyBox(g, off) {
+  const w = Math.abs(g[off + 2]) / 2;
+  const h = Math.abs(g[off + 3]) / 2;
+  return [g[off] - w, g[off + 1] - h, g[off] + w, g[off + 1] + h];
+}
+function segHits(x1, y1, x2, y2, bx1, by1, bx2, by2) {
+  if (Math.max(x1, x2) < bx1 || Math.min(x1, x2) > bx2 || Math.max(y1, y2) < by1 || Math.min(y1, y2) > by2) return false;
+  let t0 = 0;
+  let t1 = 1;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const clip = (pk, qk) => {
+    if (pk === 0) return qk >= 0;
+    const r = qk / pk;
+    if (pk < 0) {
+      if (r > t1) return false;
+      if (r > t0) t0 = r;
+    } else {
+      if (r < t0) return false;
+      if (r < t1) t1 = r;
+    }
+    return true;
+  };
+  return clip(-dx, x1 - bx1) && clip(dx, bx2 - x1) && clip(-dy, y1 - by1) && clip(dy, by2 - y1);
+}
+function shrink(b, d) {
+  return [b[0] + d, b[1] + d, b[2] - d, b[3] - d];
+}
+function labelBox(label, cx, cy, W, H) {
+  const tw = label.length * LABEL_CHAR_W;
+  const hh = LABEL_SIZE * 0.6;
+  if (tw < W * 0.84 && H > LABEL_SIZE * 1.55) return { box: [cx - tw / 2, cy - hh, cx + tw / 2, cy + hh], inside: true };
+  const left = 0.4;
+  const right = SCENE_W - 0.4;
+  const gap = 0.9;
+  if (W > H * 2.4) {
+    let lx2 = cx + W / 2 + gap;
+    if (lx2 + tw <= right) return { box: [lx2, cy - hh, lx2 + tw, cy + hh], inside: false };
+    lx2 = cx - W / 2 - gap;
+    if (lx2 - tw >= left) return { box: [lx2 - tw, cy - hh, lx2, cy + hh], inside: false };
+    const mx = Math.min(Math.max(cx, left + tw / 2), right - tw / 2);
+    const my = cy + H / 2 + LABEL_SIZE * 0.9;
+    return { box: [mx - tw / 2, my - hh, mx + tw / 2, my + hh], inside: false };
+  }
+  const lx = Math.min(Math.max(cx, left + tw / 2), right - tw / 2);
+  let ly = cy + H / 2 + LABEL_SIZE * 0.95;
+  if (ly > SCENE_H - LABEL_SIZE * 0.6) ly = cy - H / 2 - LABEL_SIZE * 0.8;
+  return { box: [lx - tw / 2, ly - hh, lx + tw / 2, ly + hh], inside: false };
+}
+var STOP_WORDS = /* @__PURE__ */ new Set(["the", "of", "a", "an", "now", "current", "live", "value", "reading", "at", "in", "on", "is", "and", "to"]);
+var QUALIFIERS = /* @__PURE__ */ new Set([
+  "bottom",
+  "top",
+  "max",
+  "maximum",
+  "peak",
+  "final",
+  "start",
+  "initial",
+  "average",
+  "mean",
+  "total",
+  "end",
+  "min",
+  "minimum",
+  "highest",
+  "lowest",
+  "first",
+  "last",
+  "predicted",
+  "expected",
+  "target",
+  "previous",
+  "change",
+  "rate"
+]);
+function labelInfo(label) {
+  const m = /\(([^)]*)\)\s*$/.exec(label);
+  const base = m ? label.slice(0, m.index) : label;
+  const words = base.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && !STOP_WORDS.has(w));
+  return {
+    content: new Set(words.filter((w) => !QUALIFIERS.has(w))),
+    quals: new Set(words.filter((w) => QUALIFIERS.has(w))),
+    unit: m ? normUnit(m[1]) : ""
+  };
+}
+function normUnit(u) {
+  const s = (u ?? "").trim().toLowerCase().replace(/\s+/g, "");
+  if (s === "\xB0" || s === "deg" || s === "degree" || s === "degrees") return "deg";
+  if (s === "c" || s === "\xB0c" || s === "degc") return "\xB0c";
+  return s;
+}
+var sameSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
+var RATIO_LABEL = /ratio|index|factor|fraction|efficien|count|number|coefficient|multiplier|relative|gain|magnification|mach|share|probability|\bph\b|harmonic|mode|order|level|times/i;
+function checkLabQuality(spec, opts) {
+  const issues2 = [];
+  const counts = /* @__PURE__ */ new Map();
+  const add = (code, path4, message, fix) => {
+    const n = counts.get(code) ?? 0;
+    counts.set(code, n + 1);
+    if (n >= MAX_ISSUES_PER_CHECK) return;
+    issues2.push({ code, severity: ERROR_CHECKS.has(code) ? "error" : "warning", path: path4, message, ...fix ? { fix } : {} });
+  };
+  const input = spec.input ?? { kind: "touch", label: "Input", min: 0, max: 1, unit: "" };
+  const controls = Array.isArray(spec.controls) ? spec.controls : [];
+  const variables = Array.isArray(spec.variables) ? spec.variables : [];
+  const objects = Array.isArray(spec.scene?.objects) ? spec.scene.objects : [];
+  const readouts = Array.isArray(spec.readouts) ? spec.readouts : [];
+  const board = spec.board;
+  const safeSpec = { ...spec, input, controls, variables, readouts };
+  const rt = compileLab(safeSpec);
+  const nameSet = new Set(labScopeNames(safeSpec));
+  const iMin = Number.isFinite(input.min) ? input.min : 0;
+  const iMax = Number.isFinite(input.max) && input.max !== iMin ? input.max : iMin + 1;
+  const iUnit = input.unit ?? "";
+  const finiteFailed = /* @__PURE__ */ new Set();
+  const probe = (src, path4) => {
+    try {
+      compileExpr(src, nameSet);
+    } catch {
+      finiteFailed.add(path4);
+      add("finite", path4, `The expression "${src.slice(0, 60)}" cannot be read, so it always shows 0.`, `Rewrite ${path4} using only input, t, control ids, earlier variable ids and the listed functions.`);
+      return null;
+    }
+    const wrapped = `abs(${src})<1e12`;
+    if (wrapped.length > 300) return null;
+    try {
+      return compileExpr(wrapped, nameSet);
+    } catch {
+      return null;
+    }
+  };
+  const varProbes = variables.map((v, i) => probe(str(v.expr), `/variables/${i}/expr`));
+  const objFields = objects.map(objectFields);
+  const objFns = objFields.map((fs5) => fs5.map(([, src]) => rt.expr(src)));
+  const objProbes = objFields.map((fs5, i) => fs5.map(([f2, src]) => probe(src, `/scene/objects/${i}/${f2}`)));
+  const roFns = readouts.map((r) => rt.expr(str(r.expr)));
+  const roProbes = readouts.map((r, i) => probe(str(r.expr), `/readouts/${i}/expr`));
+  const boardSrc = [];
+  if (board?.lights?.level !== void 0) boardSrc.push(["/board/lights/level", str(board.lights.level)]);
+  if (board?.vessel?.level !== void 0) boardSrc.push(["/board/vessel/level", str(board.vessel.level)]);
+  if (board?.tone !== void 0) boardSrc.push(["/board/tone", str(board.tone)]);
+  if (board?.beepWhen !== void 0) boardSrc.push(["/board/beepWhen", str(board.beepWhen)]);
+  const boardFns = boardSrc.map(([, s]) => rt.expr(s));
+  const boardProbes = boardSrc.map(([p, s]) => probe(s, p));
+  const nt = Math.max(4, Math.min(200, Math.round(opts?.samples ?? 16)));
+  const times = Array.from({ length: nt }, (_, k) => k * 10 / (nt - 1));
+  const base = rt.initialControls();
+  const ctrlStates = [{ label: "", values: base }];
+  for (const c of controls) {
+    ctrlStates.push({ label: `${c.label} at its minimum`, values: { ...base, [c.id]: c.min } });
+    ctrlStates.push({ label: `${c.label} at its maximum`, values: { ...base, [c.id]: c.max } });
+  }
+  if (controls.length > 1) {
+    ctrlStates.push({ label: "every control at its minimum", values: Object.fromEntries(controls.map((c) => [c.id, c.min])) });
+    ctrlStates.push({ label: "every control at its maximum", values: Object.fromEntries(controls.map((c) => [c.id, c.max])) });
+  }
+  const inputs = [iMin, (iMin + iMax) / 2, iMax];
+  const states = [];
+  const stateAt = new Int32Array(ctrlStates.length * 3 * nt).fill(-1);
+  const tIndex = [];
+  ctrlStates.forEach((cs, c) => {
+    inputs.forEach((inp, ii) => {
+      times.forEach((t, k) => {
+        if (c > 0 && k % 2 === 1 && k !== nt - 1) return;
+        stateAt[(c * 3 + ii) * nt + k] = states.length;
+        tIndex.push(k);
+        states.push({ input: inp, controls: cs.values, t, ctrl: cs.label });
+      });
+    });
+  });
+  const NS = states.length;
+  const NO = objects.length;
+  const NR = readouts.length;
+  const NB = boardSrc.length;
+  const G = new Float64Array(NS * NO * SLOTS);
+  const R = new Float64Array(NS * NR);
+  const B = new Float64Array(NS * NB);
+  const describe = (si) => {
+    const st = states[si];
+    return `input ${fmt(st.input)}${iUnit ? " " + iUnit : ""}${st.ctrl ? ", " + st.ctrl : ""}, t = ${st.t.toFixed(1)} s`;
+  };
+  const probeAt = (p, path4, s, si) => {
+    if (!p || finiteFailed.has(path4) || p(s) === 1) return;
+    finiteFailed.add(path4);
+    add("finite", path4, `This value stops being a real number (it divides by zero or takes the root of a negative) at ${describe(si)}.`, `Guard ${path4} with max(), clamp() or a ternary so it stays finite for every input and control value.`);
+  };
+  for (let si = 0; si < NS; si++) {
+    const st = states[si];
+    const s = rt.scope(st.input, st.controls, st.t);
+    const k = tIndex[si];
+    const doProbe = k % 2 === 0 || k === nt - 1;
+    if (doProbe) for (let v = 0; v < varProbes.length; v++) probeAt(varProbes[v], `/variables/${v}/expr`, s, si);
+    for (let o = 0; o < NO; o++) {
+      const fns = objFns[o];
+      const off = (si * NO + o) * SLOTS;
+      for (let f2 = 0; f2 < fns.length; f2++) {
+        G[off + f2] = fns[f2](s);
+        if (doProbe) probeAt(objProbes[o][f2], `/scene/objects/${o}/${objFields[o][f2][0]}`, s, si);
+      }
+    }
+    for (let r = 0; r < NR; r++) {
+      R[si * NR + r] = roFns[r](s);
+      if (doProbe) probeAt(roProbes[r], `/readouts/${r}/expr`, s, si);
+    }
+    for (let b = 0; b < NB; b++) {
+      B[si * NB + b] = boardFns[b](s);
+      if (doProbe) probeAt(boardProbes[b], boardSrc[b][0], s, si);
+    }
+  }
+  const posSlots = (o) => o.type === "body" || o.type === "trail" || o.type === "gauge" ? [0, 1] : o.type === "line" ? [0, 1, 2, 3] : [];
+  const moving = objects.map((o, i) => {
+    const slots = o.type === "body" ? [0, 1, 2, 3] : posSlots(o);
+    for (const k of slots) {
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let si = 0; si < NS; si++) {
+        const v = G[(si * NO + i) * SLOTS + k];
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+      if (hi - lo > 0.05) return true;
+    }
+    return false;
+  });
+  const isHuge = (w, h) => Math.abs(w) >= 60 || Math.abs(h) >= 40;
+  const stage = [-TOL, -TOL, SCENE_W + TOL, SCENE_H + TOL];
+  const outside = (x, y) => x < stage[0] || x > stage[2] || y < stage[1] || y > stage[3];
+  objects.forEach((o, i) => {
+    if (!moving[i] || o.type !== "body" && o.type !== "line" && o.type !== "trail") return;
+    for (let si = 0; si < NS; si++) {
+      const off = (si * NO + i) * SLOTS;
+      let off_ = false;
+      if (o.type === "body") {
+        if (isHuge(G[off + 2], G[off + 3])) return;
+        const b = bodyBox(G, off);
+        off_ = outside(b[0], b[1]) || outside(b[2], b[3]);
+      } else if (o.type === "line") off_ = outside(G[off], G[off + 1]) || outside(G[off + 2], G[off + 3]);
+      else off_ = outside(G[off], G[off + 1]);
+      if (off_) {
+        add("on-stage", `/scene/objects/${i}`, `${cap(objName(o, i))} leaves the stage at ${describe(si)}.`, `Scale or clamp the position of /scene/objects/${i} so it stays within x 0..100 and y 0..62.5 for every input, control and time.`);
+        return;
+      }
+    }
+  });
+  const keepOut = [];
+  objects.forEach((o, i) => {
+    if (o.type !== "gauge") return;
+    const box = new Float64Array(NS * 4);
+    for (let si = 0; si < NS; si++) {
+      const off = (si * NO + i) * SLOTS;
+      box[si * 4] = G[off] - GAUGE_BOX.left + 0.5;
+      box[si * 4 + 1] = G[off + 1] - GAUGE_BOX.top + 0.5;
+      box[si * 4 + 2] = G[off] + GAUGE_BOX.right - 0.5;
+      box[si * 4 + 3] = G[off + 1] + GAUGE_BOX.bottom - 0.5;
+    }
+    keepOut.push({ name: `the dial ${objName(o, i)}`, path: `/scene/objects/${i}`, box });
+  });
+  if (NR > 0) {
+    const longest = Math.max(...readouts.map((r) => (r.label ?? "").length));
+    const col = shrink([1, 1, 1 + Math.min(46, Math.max(10, longest * 0.85 + 3)), 1 + NR * 6.6], 0.5);
+    const box = new Float64Array(NS * 4);
+    for (let si = 0; si < NS; si++) box.set(col, si * 4);
+    keepOut.push({ name: "the readouts", path: "/readouts", box });
+  }
+  objects.forEach((o, i) => {
+    if (o.type !== "body" && o.type !== "line") return;
+    for (const k of keepOut) {
+      for (let si = 0; si < NS; si++) {
+        const off = (si * NO + i) * SLOTS;
+        const kb = k.box;
+        const q = si * 4;
+        let hit = false;
+        if (o.type === "body") {
+          if (isHuge(G[off + 2], G[off + 3])) return;
+          const w = Math.abs(G[off + 2]) / 2;
+          const h = Math.abs(G[off + 3]) / 2;
+          hit = G[off] - w < kb[q + 2] && kb[q] < G[off] + w && G[off + 1] - h < kb[q + 3] && kb[q + 1] < G[off + 1] + h;
+        } else hit = segHits(G[off], G[off + 1], G[off + 2], G[off + 3], kb[q], kb[q + 1], kb[q + 2], kb[q + 3]);
+        if (hit) {
+          add("clear-of-gauges", `/scene/objects/${i}`, `${cap(objName(o, i))} runs into ${k.name} at ${describe(si)}.`, `Move /scene/objects/${i} or ${k.path} so they never share space; dials take about 17 x 20 units around their centre and the readouts fill the top-left corner.`);
+          break;
+        }
+      }
+    }
+  });
+  const still = objects.map((o, i) => o.type === "body" && !moving[i] && !isHuge(G[i * SLOTS + 2], G[i * SLOTS + 3]) ? i : -1).filter((i) => i >= 0);
+  for (let a = 0; a < still.length; a++) {
+    for (let b = a + 1; b < still.length; b++) {
+      const ia = still[a];
+      const ib = still[b];
+      const A = bodyBox(G, ia * SLOTS);
+      const Bx = bodyBox(G, ib * SLOTS);
+      const ox = Math.min(A[2], Bx[2]) - Math.max(A[0], Bx[0]);
+      const oy = Math.min(A[3], Bx[3]) - Math.max(A[1], Bx[1]);
+      if (ox <= 0.8 || oy <= 0.8) continue;
+      const contains = (p, q) => p[0] <= q[0] + 0.3 && p[1] <= q[1] + 0.3 && p[2] >= q[2] - 0.3 && p[3] >= q[3] - 0.3;
+      if (contains(A, Bx) || contains(Bx, A)) continue;
+      const oa = objects[ia];
+      const ob = objects[ib];
+      const area = (q, circle) => (q[2] - q[0]) * (q[3] - q[1]) * (circle ? Math.PI / 4 : 1);
+      let overlapArea = ox * oy;
+      if (oa.shape === "circle" && ob.shape === "circle") {
+        const ra = (A[2] - A[0]) / 2;
+        const rb = (Bx[2] - Bx[0]) / 2;
+        const d = Math.hypot((A[0] + A[2]) / 2 - (Bx[0] + Bx[2]) / 2, (A[1] + A[3]) / 2 - (Bx[1] + Bx[3]) / 2);
+        if (ra + rb - d <= 0.8) continue;
+        overlapArea = Math.min(overlapArea, Math.PI * Math.min(ra, rb) ** 2);
+      }
+      const smaller = Math.min(area(A, oa.shape === "circle"), area(Bx, ob.shape === "circle"));
+      if (smaller <= 0 || overlapArea < 0.25 * smaller) continue;
+      add("no-overlap", `/scene/objects/${ib}`, `${cap(objName(ob, ib))} sits partly inside ${objName(oa, ia)}.`, `Move /scene/objects/${ib} or /scene/objects/${ia} so the two bodies touch at most, or nest one fully inside the other.`);
+    }
+  }
+  objects.forEach((o, i) => {
+    if (o.type !== "body" || !o.label) return;
+    const label = o.label;
+    const boxes = new Float64Array(NS * 4);
+    const inside = new Uint8Array(NS);
+    for (let si = 0; si < NS; si++) {
+      const off = (si * NO + i) * SLOTS;
+      const lb = labelBox(label, G[off], G[off + 1], Math.abs(G[off + 2]), Math.abs(G[off + 3]));
+      boxes.set(lb.box, si * 4);
+      inside[si] = lb.inside ? 1 : 0;
+    }
+    objects.forEach((l, j) => {
+      if (l.type !== "line" || j === i || j < i && !l.arrow) return;
+      let hits = 0;
+      let first2 = -1;
+      for (let si = 0; si < NS; si++) {
+        if (j < i && inside[si]) continue;
+        const lo = (si * NO + j) * SLOTS;
+        const x1 = G[lo];
+        const y1 = G[lo + 1];
+        const x2 = G[lo + 2];
+        const y2 = G[lo + 3];
+        if (Math.hypot(x2 - x1, y2 - y1) < 0.3) continue;
+        const half = Math.max(0, Math.abs(G[lo + 4]) / 2 - 0.1);
+        const q = si * 4;
+        if (segHits(x1, y1, x2, y2, boxes[q] - half, boxes[q + 1] - half, boxes[q + 2] + half, boxes[q + 3] + half)) {
+          hits++;
+          if (first2 < 0) first2 = si;
+        }
+      }
+      if (hits > 0 && hits >= NS * 0.15) {
+        add("labels-clear", `/scene/objects/${i}`, `The label "${label}" is covered by ${l.arrow ? "an arrow" : "a line"} (/scene/objects/${j}), for example at ${describe(first2)}.`, `Shorten or re-aim /scene/objects/${j}, or move body /scene/objects/${i}, so the label printed ${LABEL_SIZE * 2} units below the body stays clear; or drop the label if the body is obvious.`);
+      }
+    });
+  });
+  {
+    let sceneMoves = false;
+    let readoutMoves = NR === 0;
+    for (let c = 0; c < ctrlStates.length && !(sceneMoves && readoutMoves); c++) {
+      for (let pk = 0; pk < nt * 3; pk++) {
+        const k = pk % nt;
+        const pair2 = pk / nt | 0;
+        const s0 = stateAt[(c * 3 + (pair2 === 2 ? 1 : 0)) * nt + k];
+        const s1 = stateAt[(c * 3 + (pair2 === 1 ? 1 : 2)) * nt + k];
+        if (s0 < 0 || s1 < 0) continue;
+        if (!sceneMoves) {
+          for (let i = 0; i < NO && !sceneMoves; i++) {
+            const o = objects[i];
+            const a = (s0 * NO + i) * SLOTS;
+            const b = (s1 * NO + i) * SLOTS;
+            const d = (q) => Math.abs(G[a + q] - G[b + q]);
+            switch (o.type) {
+              case "body":
+                sceneMoves = d(0) > 1 || d(1) > 1 || d(2) > 1 || d(3) > 1;
+                break;
+              case "line":
+                sceneMoves = d(0) > 1 || d(1) > 1 || d(2) > 1 || d(3) > 1;
+                break;
+              case "trail":
+                sceneMoves = d(0) > 1 || d(1) > 1;
+                break;
+              case "gauge":
+                sceneMoves = d(2) > 0.02 * Math.abs((o.max ?? 1) - (o.min ?? 0) || 1);
+                break;
+              case "wave":
+                sceneMoves = d(0) > 0.5 || d(1) > 1 || d(2) > 0.5 || d(3) > 1;
+                break;
+              case "field":
+                sceneMoves = d(0) > 1 || d(1) > 1 || d(2) > 0.05;
+                break;
+              case "particles":
+                sceneMoves = d(0) > 1 || d(1) > 1 || d(2) > 1 || d(3) > 1 || d(4) > 0.05 * Math.max(1, Math.abs(G[a + 4])) || d(5) > 0.05;
+                break;
+              case "liquid":
+                sceneMoves = d(0) * SCENE_H > 1 || d(1) > 1 || d(2) > 1;
+                break;
+            }
+          }
+        }
+        if (!readoutMoves) {
+          for (let r = 0; r < NR; r++) {
+            const step = 10 ** -Math.max(0, Math.min(6, readouts[r].digits ?? 1));
+            if (Math.abs(R[s0 * NR + r] - R[s1 * NR + r]) >= step) readoutMoves = true;
+          }
+        }
+      }
+    }
+    if (!sceneMoves) add("responds", "/scene/objects", `Moving the ${input.label || "input"} from ${fmt(iMin)} to ${fmt(iMax)} ${iUnit} does not visibly change the scene.`, "Make a body, line, wave or field position depend on input strongly enough to move at least a few units between input min and max.");
+    if (!readoutMoves) add("responds", "/readouts", `Moving the ${input.label || "input"} from min to max does not change any readout.`, "Make at least one readout depend on input (directly or through a variable).");
+  }
+  {
+    const namesOf = (src) => {
+      try {
+        return compileExprInfo(src, nameSet).names;
+      } catch {
+        return [];
+      }
+    };
+    const varIndex = new Map(variables.map((v, i) => [v.id, i]));
+    const reached = /* @__PURE__ */ new Set();
+    const queue = [];
+    const push = (src) => {
+      for (const n of namesOf(src)) if (!reached.has(n)) reached.add(n), queue.push(n);
+    };
+    objFields.forEach((fs5) => fs5.forEach(([, s]) => push(s)));
+    readouts.forEach((r) => push(str(r.expr)));
+    boardSrc.forEach(([, s]) => push(s));
+    while (queue.length) {
+      const n = queue.pop();
+      const vi = varIndex.get(n);
+      if (vi !== void 0) push(str(variables[vi].expr));
+    }
+    controls.forEach((c, i) => {
+      if (!reached.has(c.id)) add("controls-used", `/controls/${i}`, `The slider "${c.label}" changes nothing on screen.`, `Use control "${c.id}" in a variable that reaches the scene or a readout, or remove /controls/${i}.`);
+    });
+  }
+  objects.forEach((o, i) => {
+    if (o.type !== "gauge") return;
+    const gMin = Number.isFinite(o.min) ? o.min : 0;
+    const gMax = Number.isFinite(o.max) && o.max !== gMin ? o.max : gMin + 1;
+    const span = Math.abs(gMax - gMin);
+    let lo = Infinity;
+    let hi = -Infinity;
+    let loAt = 0;
+    let hiAt = 0;
+    for (let si = 0; si < NS; si++) {
+      const v = G[(si * NO + i) * SLOTS + 2];
+      if (v < lo) lo = v, loAt = si;
+      if (v > hi) hi = v, hiAt = si;
+    }
+    const low = Math.min(gMin, gMax);
+    const high = Math.max(gMin, gMax);
+    if (hi > high + 0.03 * span) {
+      add("gauge-matches-readout", `/scene/objects/${i}`, `The dial ${objName(o, i)} goes past its scale: it reaches ${fmt(hi)} on a ${fmt(low)} to ${fmt(high)} dial at ${describe(hiAt)}.`, `Set max of /scene/objects/${i} to at least ${fmt(hi)}, or limit the value with clamp().`);
+    } else if (lo < low - 0.03 * span) {
+      add("gauge-matches-readout", `/scene/objects/${i}`, `The dial ${objName(o, i)} drops below its scale: it reaches ${fmt(lo)} on a ${fmt(low)} to ${fmt(high)} dial at ${describe(loAt)}.`, `Set min of /scene/objects/${i} to at most ${fmt(lo)}, or limit the value with clamp().`);
+    }
+    const gi = labelInfo(o.label ?? "");
+    const gExpr = str(o.value).replace(/\s+/g, "");
+    readouts.forEach((r, j) => {
+      const ri = labelInfo(r.label ?? "");
+      const sameExpr = str(r.expr).replace(/\s+/g, "") === gExpr;
+      const rUnit = normUnit(r.unit);
+      const unitsOk = !gi.unit || !rUnit || gi.unit === rUnit;
+      if (!sameExpr && !(unitsOk && gi.content.size > 0 && sameSet(gi.content, ri.content) && sameSet(gi.quals, ri.quals))) return;
+      const digits = Math.max(0, Math.min(6, r.digits ?? 1));
+      let ratio = NaN;
+      let ratioSteady = true;
+      for (let si = 0; si < NS; si++) {
+        const g = G[(si * NO + i) * SLOTS + 2];
+        const v = R[si * NR + j];
+        if (Math.abs(v) > 1e-9 && Math.abs(g) > 1e-9) {
+          const q = g / v;
+          if (Number.isNaN(ratio)) ratio = q;
+          else if (Math.abs(q - ratio) > 1e-6 * Math.abs(ratio)) ratioSteady = false;
+        }
+      }
+      if (!sameExpr && ratioSteady && Number.isFinite(ratio) && Math.abs(Math.log10(Math.abs(ratio)) - Math.round(Math.log10(Math.abs(ratio)))) < 1e-6 && Math.abs(ratio - 1) > 1e-6) return;
+      for (let si = 0; si < NS; si++) {
+        const g = G[(si * NO + i) * SLOTS + 2];
+        const v = R[si * NR + j];
+        const tol = Math.max(0.02 * Math.max(Math.abs(g), Math.abs(v)), 0.5 * 10 ** -digits, 2e-3 * span);
+        if (Math.abs(g - v) > tol) {
+          add("gauge-matches-readout", `/scene/objects/${i}`, `The dial ${objName(o, i)} shows ${fmt(g)} while the readout "${r.label}" shows ${fmt(v)} at ${describe(si)}.`, `Make /scene/objects/${i}/value and /readouts/${j}/expr the same expression (or the same variable).`);
+          return;
+        }
+      }
+    });
+  });
+  {
+    const inLabel = labelInfo(input.label ?? "");
+    const GENERIC = /* @__PURE__ */ new Set(["phone", "hand", "your", "input", "touch", "slider", "sensor", "board", "kit", "value"]);
+    const nouns = new Set([...inLabel.content].filter((w) => w.length >= 3 && !GENERIC.has(w)));
+    if (input.kind && input.kind !== "touch") nouns.add(input.kind);
+    const iu = normUnit(iUnit);
+    const N = 11;
+    const xs = Array.from({ length: N }, (_, k) => iMin + (iMax - iMin) * k / (N - 1));
+    const scopes = xs.map((x) => rt.scope(x, base, 0));
+    readouts.forEach((r, j) => {
+      const rl = labelInfo(r.label ?? "");
+      const byNoun = [...rl.content].some((w) => nouns.has(w));
+      const byUnit = !!iu && normUnit(r.unit) === iu;
+      if (!byNoun && !byUnit) return;
+      const ys = scopes.map((s) => roFns[j](s));
+      const yLo = Math.min(...ys);
+      const yHi = Math.max(...ys);
+      const yScale = Math.max(Math.abs(yLo), Math.abs(yHi), 1e-9);
+      if (yHi - yLo <= 1e-6 * yScale) return;
+      if (iMin < 0 && iMax > 0) {
+        let symmetric = true;
+        let pairs = 0;
+        for (let k = 0; k < N; k++) {
+          const x = xs[k];
+          if (Math.abs(x) < 1e-9 || -x < iMin || -x > iMax) continue;
+          const yNeg = roFns[j](rt.scope(-x, base, 0));
+          pairs++;
+          if (Math.abs(yNeg - ys[k]) > 1e-6 * yScale) {
+            symmetric = false;
+            break;
+          }
+        }
+        if (symmetric && pairs > 0) {
+          add("input-consistent", `/readouts/${j}`, `The readout "${r.label}" shows the same value for ${fmt(iMin)} and ${fmt(iMax)} ${iUnit}, so it hides the sign the input slider shows.`, `Make /readouts/${j}/expr follow input with its sign, or change input min to 0 so the slider and the readout agree.`);
+          return;
+        }
+      }
+      const mx = xs.reduce((a, b) => a + b, 0) / N;
+      const my = ys.reduce((a, b) => a + b, 0) / N;
+      let sxy = 0;
+      let sxx = 0;
+      let syy = 0;
+      for (let k = 0; k < N; k++) {
+        sxy += (xs[k] - mx) * (ys[k] - my);
+        sxx += (xs[k] - mx) ** 2;
+        syy += (ys[k] - my) ** 2;
+      }
+      const slope = sxx > 0 ? sxy / sxx : 0;
+      const r2 = sxx > 0 && syy > 0 ? sxy * sxy / (sxx * syy) : 0;
+      const intercept = my - slope * mx;
+      const negInput = Math.abs(slope + 1) < 1e-3 && Math.abs(intercept) < 1e-3 * Math.max(Math.abs(iMin), Math.abs(iMax), 1);
+      if (r2 > 0.9999 && slope < 0 && (negInput || byNoun)) {
+        add("input-consistent", `/readouts/${j}`, `The readout "${r.label}" goes down as the ${input.label || "input"} goes up, so it disagrees with the slider.`, `Make /readouts/${j}/expr rise with input (use input or a positive scale of it, not -input).`);
+      }
+    });
+  }
+  {
+    const checkUnit = (unit, label, path4, what) => {
+      const u = (unit ?? "").trim();
+      if (u && MOJIBAKE.test(u)) {
+        add("units", path4, `The unit of ${what} "${label}" is garbled ("${u}").`, `Rewrite the unit at ${path4} in plain UTF-8, for example "m/s\xB2" or "\xB0C".`);
+      } else if (!u && !RATIO_LABEL.test(label)) {
+        add("units", path4, `${cap(what)} "${label}" has no unit.`, `Give ${path4} a real unit (for example "m", "s", "N", "\xB0C"), or relabel it as a ratio if it has none.`);
+      }
+    };
+    checkUnit(input.unit, input.label ?? "Input", "/input/unit", "the input");
+    controls.forEach((c, i) => checkUnit(c.unit, c.label, `/controls/${i}/unit`, "the slider"));
+    readouts.forEach((r, i) => checkUnit(r.unit, r.label, `/readouts/${i}/unit`, "the readout"));
+  }
+  {
+    const why = typeof spec.why === "string" ? spec.why.trim() : "";
+    const words = why ? why.split(/\s+/).length : 0;
+    if (words < 60 || words > 150) {
+      add("explains", "/why", `The explanation is ${words} words; it should be 60 to 150.`, words < 60 ? "Expand why to 60-150 words: name the cause, the rule and what the child sees change." : "Cut why to at most 150 words, keeping the cause, the rule and what the child sees change.");
+    }
+    if (MOJIBAKE.test(why)) add("explains", "/why", "The explanation contains garbled characters.", "Rewrite symbols in why as plain UTF-8 (\u03B8, \u221A, \xB2, \xB0) or as words.");
+    const facts = Array.isArray(spec.facts) ? spec.facts : [];
+    if (facts.length < 2 || facts.length > 4) add("explains", "/facts", `The lab has ${facts.length} facts; it should have 2 to 4.`, "Give facts 2 to 4 short, true entries about the science on screen.");
+    facts.forEach((f2, i) => {
+      if (MOJIBAKE.test(f2?.text ?? "")) add("explains", `/facts/${i}/text`, "This fact contains garbled characters.", `Rewrite /facts/${i}/text in plain UTF-8.`);
+    });
+  }
+  if (board) {
+    boardSrc.forEach(([path4], b) => {
+      if (path4 !== "/board/lights/level" && path4 !== "/board/vessel/level") return;
+      for (let si = 0; si < NS; si++) {
+        const v = B[si * NB + b];
+        if (v < -0.02 || v > 1.02) {
+          add("board", path4, `The board ${path4.includes("lights") ? "lights" : "beaker"} level reaches ${fmt(v)} at ${describe(si)}; it should stay between 0 and 1.`, `Wrap ${path4} in clamp(..., 0, 1) or divide by the largest value it can reach.`);
+          return;
+        }
+      }
+    });
+    const ri = board.screen?.readout;
+    if (ri !== void 0 && (!Number.isInteger(ri) || ri < 0 || ri >= NR)) {
+      add("board", "/board/screen/readout", `The board screen points at readout ${ri}, which does not exist.`, `Set /board/screen/readout to an index from 0 to ${Math.max(0, NR - 1)}.`);
+    }
+  }
+  const checks = LAB_STANDARD.map((c) => ({ id: c.id, label: c.label, passed: !counts.has(c.id) }));
+  let total = 0;
+  let got = 0;
+  for (const c of checks) {
+    const w = ERROR_CHECKS.has(c.id) ? 2 : 1;
+    total += w;
+    if (c.passed) got += w;
+  }
+  return { score: Math.round(100 * got / total), checks, issues: issues2, samples: NS };
+}
+function cap(s) {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 // packages/labgen/src/partial.ts
 var closers = (stack) => stack.map((f2) => f2.kind === "{" ? "}" : "]").reverse().join("");
 var WS = /\s/;
@@ -34964,9 +35665,9 @@ function parsePartialJson(input) {
 }
 
 // packages/labgen/src/schema.ts
-var str = { type: "string" };
+var str2 = { type: "string" };
 var num = { type: "number" };
-var strList = { type: "array", items: str };
+var strList = { type: "array", items: str2 };
 var bool = { type: "boolean" };
 var int = { type: "integer" };
 var oneOf = (values) => ({ type: "string", enum: [...values] });
@@ -34978,35 +35679,35 @@ var f = (schema, doc) => doc ? { schema, doc } : { schema };
 var look = (values) => f(oneOf(["", ...values]), `${values.join(", ")} or ""`);
 var SCENE_OBJECTS = {
   body: {
-    fields: { shape: f(oneOf(["circle", "rect"]), "circle or rect"), x: f(str), y: f(str), w: f(str), h: f(str), color: f(str), material: look(MATERIALS), label: f(str) },
+    fields: { shape: f(oneOf(["circle", "rect"]), "circle or rect"), x: f(str2), y: f(str2), w: f(str2), h: f(str2), color: f(str2), material: look(MATERIALS), label: f(str2) },
     doc: 'A solid shape. x, y are the centre; a circle uses w as its diameter. label is a word or two shown beside it, or "".'
   },
   line: {
-    fields: { x1: f(str), y1: f(str), x2: f(str), y2: f(str), color: f(str), material: look(MATERIALS), width: f(str), arrow: f(bool) },
+    fields: { x1: f(str2), y1: f(str2), x2: f(str2), y2: f(str2), color: f(str2), material: look(MATERIALS), width: f(str2), arrow: f(bool) },
     doc: 'A rod, string, ramp surface, ray or force arrow. width in scene units ("0.4" is typical, "0.8" for a solid rod or ramp); arrow true draws an arrowhead at x2, y2 (use it for forces, velocities and rays).'
   },
   field: {
-    fields: { kind: f(oneOf(FIELD_KINDS), FIELD_KINDS.join(", ")), source: f(strList, "[x, y]"), strength: f(str), color: f(str) },
+    fields: { kind: f(oneOf(FIELD_KINDS), FIELD_KINDS.join(", ")), source: f(strList, "[x, y]"), strength: f(str2), color: f(str2) },
     doc: "A field around a source point. strength around 0 to 1."
   },
   wave: {
-    fields: { amplitude: f(str), wavelength: f(str), speed: f(str), y: f(str), color: f(str) },
+    fields: { amplitude: f(str2), wavelength: f(str2), speed: f(str2), y: f(str2), color: f(str2) },
     doc: 'Drawn across the full width as y + amplitude * sin(2 * pi * (x - speed * t) / wavelength). speed "0" with an amplitude that oscillates in t makes a standing wave with a node at x = 0.'
   },
   particles: {
-    fields: { count: f(int), speed: f(str), spread: f(str), color: f(str), style: look(PARTICLE_STYLES), region: f(strList, "[x, y, w, h]") },
+    fields: { count: f(int), speed: f(str2), spread: f(str2), color: f(str2), style: look(PARTICLE_STYLES), region: f(strList, "[x, y, w, h]") },
     doc: "count (1 to 400) dots drifting inside region, given by its top-left corner and size. speed in scene units per second, spread 0 to 1 is how random the motion is. style ball (shaded spheres), bubble (bubbles in a liquid) or glow (bright points, for light, sparks or hot gas)."
   },
   liquid: {
-    fields: { level: f(str), color: f(str), x: f(str), w: f(str) },
+    fields: { level: f(str2), color: f(str2), x: f(str2), w: f(str2) },
     doc: "A glass column with liquid filled from the floor; it draws its own glass from near the top of the stage down to the floor. level is the fill fraction 0 to 1, x the left edge of the column (not its centre), w its width."
   },
   gauge: {
-    fields: { value: f(str), min: f(num), max: f(num), label: f(str), x: f(str), y: f(str) },
+    fields: { value: f(str2), min: f(num), max: f(num), label: f(str2), x: f(str2), y: f(str2) },
     doc: 'A dial centred on x, y showing value between min and max (numbers). label names the quantity with its unit, like "Speed (m/s)".'
   },
   trail: {
-    fields: { x: f(str), y: f(str), color: f(str) },
+    fields: { x: f(str2), y: f(str2), color: f(str2) },
     doc: "Draws the recent path of a moving point; put it before the body it follows."
   }
 };
@@ -35020,24 +35721,24 @@ var sceneObject = {
   anyOf: Object.entries(SCENE_OBJECTS).map(([type, def]) => obj({ type: tag(type), ...fieldSchemas(def.fields) }))
 };
 var TOP = {
-  title: str,
-  summary: str,
+  title: str2,
+  summary: str2,
   topic: oneOf(TOPICS),
-  input: obj({ kind: oneOf(INPUT_KINDS), label: str, min: num, max: num, unit: str }),
-  controls: { type: "array", items: obj({ id: str, label: str, min: num, max: num, step: num, value: num, unit: str }) },
+  input: obj({ kind: oneOf(INPUT_KINDS), label: str2, min: num, max: num, unit: str2 }),
+  controls: { type: "array", items: obj({ id: str2, label: str2, min: num, max: num, step: num, value: num, unit: str2 }) },
   scene: obj({ ...fieldSchemas(SCENE_FIELDS), objects: { type: "array", items: sceneObject } }),
-  variables: { type: "array", items: obj({ id: str, label: str, expr: str, unit: str }) },
-  readouts: { type: "array", items: obj({ label: str, expr: str, unit: str, digits: int }) },
+  variables: { type: "array", items: obj({ id: str2, label: str2, expr: str2, unit: str2 }) },
+  readouts: { type: "array", items: obj({ label: str2, expr: str2, unit: str2, digits: int }) },
   board: obj({
-    lights: obj({ level: str, color: str }),
-    vessel: obj({ level: str, color: str, label: str }),
-    tone: str,
-    beepWhen: str,
-    sounds: { type: "array", items: obj({ effect: oneOf(Object.keys(LAB_SOUNDS)), level: str, when: str, size: str }) },
-    screen: obj({ title: str, readout: int })
+    lights: obj({ level: str2, color: str2 }),
+    vessel: obj({ level: str2, color: str2, label: str2 }),
+    tone: str2,
+    beepWhen: str2,
+    sounds: { type: "array", items: obj({ effect: oneOf(Object.keys(LAB_SOUNDS)), level: str2, when: str2, size: str2 }) },
+    screen: obj({ title: str2, readout: int })
   }),
-  why: str,
-  facts: { type: "array", items: obj({ text: str, source: str }) }
+  why: str2,
+  facts: { type: "array", items: obj({ text: str2, source: str2 }) }
 };
 function cleanWireBoard(v) {
   if (!v || typeof v !== "object" || Array.isArray(v)) return void 0;
@@ -39294,15 +39995,15 @@ function plannedInputKinds(plan) {
 }
 var ChatLineSchema = external_exports.object({ role: external_exports.enum(["teacher", "assistant"]), text });
 var obj2 = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
-var str2 = { type: "string" };
+var str3 = { type: "string" };
 var num2 = { type: "number" };
 var oneOf2 = (values) => ({ type: "string", enum: [...values] });
 var PLAN_OUTPUT_SCHEMA = obj2({
-  reply: str2,
-  title: str2,
-  goal: str2,
+  reply: str3,
+  title: str3,
+  goal: str3,
   board: oneOf2(["", ...BOARD_IDS]),
-  parts: { type: "array", items: obj2({ module: oneOf2(MODULE_IDS), purpose: str2 }) },
+  parts: { type: "array", items: obj2({ module: oneOf2(MODULE_IDS), purpose: str3 }) },
   stage: obj2({
     module: oneOf2(["", ...MODULE_IDS]),
     board: oneOf2(["", ...POSE_IDS]),
@@ -39425,6 +40126,18 @@ function planBrief(plan) {
   return lines.join("\n");
 }
 
+// packages/labgen/src/quality.ts
+var QUALITY_MIN_SCORE = 85;
+var MAX_REPAIR_ISSUES = 20;
+var standardCheck = () => (spec) => checkLabQuality(spec);
+var LAB_STANDARD_ITEMS = LAB_STANDARD;
+var hasErrors = (r) => r.issues.some((i) => i.severity === "error");
+var needsRepair = (r) => hasErrors(r) || r.score < QUALITY_MIN_SCORE;
+function issuesToFix(r) {
+  const rank = (i) => i.severity === "error" ? 0 : 1;
+  return [...r.issues].sort((a, b) => rank(a) - rank(b)).slice(0, MAX_REPAIR_ISSUES);
+}
+
 // packages/labgen/src/prompt.ts
 function toWire(spec) {
   const src = spec;
@@ -39434,6 +40147,14 @@ function toWire(spec) {
   return out;
 }
 var examples = [EXAMPLE_LABS[0], EXAMPLE_LABS[2]].filter((l) => !!l).map((l) => JSON.stringify(toWire(l))).join("\n\n");
+function standardSection() {
+  if (!LAB_STANDARD_ITEMS.length) return "";
+  return `# Lab Standard
+Every finished lab is checked against these points; meet all of them the first time:
+${LAB_STANDARD_ITEMS.map((s) => `- ${s.label}`).join("\n")}
+
+`;
+}
 var LABGEN_SYSTEM_PROMPT = `You design interactive science labs for a hands-on science platform used by curious adults, teachers and students of every age. A lab is one live input that a person physically changes (tilting the phone, their voice, a hand near a sensor, or a touch slider), a few optional on-screen controls, and an animated scene that responds in real time. You write each lab as a JSON object in the LabSpec format below. A generic engine renders it, so the JSON is the whole lab: never write code, HTML or markdown.
 
 # Quality bar
@@ -39450,7 +40171,7 @@ The scene should look like a clean, realistic scientific illustration, not a dia
 - Backdrop: bench (a lab worktop along the floor) for tabletop experiments, floor (grass under sky, sand under water) for outdoor and large-scale scenes, grid (a measuring grid with ticks) for graph-like and paper labs, none for space and scenes that fill the whole stage. With bench or floor the surface runs from y 54 (back edge) to y 62.5 (front edge): do not draw your own floor or table top, and stand objects on it with their bottom edge at about y 58.
 - Colours match the material: metals silver, slate, copper or gold; wood brown or "#a0703c"; glass "#cfe3ee"; water water; plants leaf; soil "#6b4f3a"; air and gas pale tints. Use 3 to 5 colours: muted ones for the setting and one strong accent for what moves or matters. Force and velocity arrows red, amber or blue.
 - No overlaps. Every object has its own space unless it physically touches another (a ball on a ramp, a bob on its string, a block on a table). Keep 3 units clear of the stage edges. The main action uses about x 4 to 74. Gauges sit in a column on the right at x 86, the first at y 14 and a second at y 40; use at most two gauges unless the lab truly needs a third (then y 12, 32, 52). Each gauge is about 16 units across with its label below it, so nothing else goes in x 77 to 96 where a gauge is. Check that moving parts stay inside the stage and clear of the gauges at the extremes of the input and of every control.
-- Labels: give the main bodies a short label ("Bob", "Cart", "Sun") when it helps; leave the setting and decorations unlabelled ("").
+- Labels: give the main bodies a short label ("Bob", "Cart", "Sun") when it helps; leave the setting and decorations unlabelled (""). A body's label is drawn next to it: place and size the body so that no line, string, rod or arrow passes through where its label sits.
 
 # Inputs and controls
 - Pick the input a person would naturally use for the phenomenon. tilt (degrees, typically -45 to 45) for slopes, angles, balance, levels and anything that leans. sound (30 to 100 dB) when the person speaks, sings, claps or whistles: loudness, vibration, sound waves. distance (hand distance from a sensor, typically 2 to 80 cm) when moving a hand nearer or farther is the natural action. light (0 to 2000 lux), temperature (0 to 50 \xB0C) and co2 (400 to 5000 ppm) only when the lab is about them. touch (an on-screen slider, any range and unit) when no sensor fits.
@@ -39467,6 +40188,8 @@ Top level, in this order: ${WIRE_ORDER.join(", ")}.
 - scene: { ${sceneFieldDocs()}, objects }. objects (at most ${LIMITS.objects}, usually 6 to 20) are drawn in order, later on top. Write the scene before the variables: first the setting with fixed numbers, then the moving parts, whose expressions may use variable ids that you define right after the scene.
 - variables: up to ${LIMITS.variables} derived quantities { id, label, expr, unit }, computed in order before every frame. Define every variable id the scene uses. Keep them to what the lab needs; write fixed layout numbers directly in the scene instead of as variables.
 - readouts: 2 to 4 live numbers { label, expr, unit, digits } with real units.
+  - A readout of the input, or of a quantity set by it, has the same sign as the input: when the input rises, the number rises. For tilt, define a variable that maps it to the physical angle explicitly (for example angle = clamp(input, 0, 40) for a ramp angle in degrees), label it ("Ramp angle", unit "\xB0") and show that variable; never show -input or a mirrored value under the input's name.
+  - A gauge and the readout for the same quantity use exactly the same expression (best: the same variable id), with the same unit in the gauge label.
 - board: what the kit's board shows while the lab plays: { lights: { level, color }, vessel: { level, color, label }, tone, beepWhen, sounds, screen: { title, readout } }. Write "" for any part you leave out (a negative readout leaves the screen's reading to the default).
   - lights.level is an expression from 0 to 1: the quantity the lab is about divided by a maximum the lab can actually reach (from its input range or controls), not a guess. color is a palette colour that suits it.
   - vessel is only for a lab about a liquid: the board draws a beaker filled to level (0 to 1, normally the scene's liquid level) that the person tilts by hand. label is at most ${LIMITS.boardTextChars} characters.
@@ -39477,7 +40200,7 @@ Top level, in this order: ${WIRE_ORDER.join(", ")}.
 - facts: 2 to 4 short, accurate facts { text, source }. source is the URL of the reference material the fact comes from, or "" when none.
 Write "" for any label or unit you do not need.
 
-# Expressions
+${standardSection()}# Expressions
 Every expr and every position or size in the scene is a math expression (a JSON string). Names available: input (the live input value), t (seconds since the lab started), each control id, and each variable id (a variable may use only the variables listed before it; the scene and readouts may use all of them). Operators: + - * / % ^ (power), comparisons < <= > >= == != (give 1 or 0), && || !, and cond ? a : b. Functions: ${Object.keys(EXPR_FUNCTIONS).join(", ")}. Constants: pi, tau. Nothing else exists: no units inside expressions, no property access, no strings.
 Ids are short names of letters, digits and _, starting with a letter, unique across controls and variables, and must not be input, t, a function or a constant name.
 Animate with t: for example a swing angle A * cos(2 * pi * t / period). Map the input to a physical quantity with clamp and lerp, for example lerp(0.2, 1.5, clamp((input - 5) / 55, 0, 1)).
@@ -39569,6 +40292,19 @@ ${errors.map((e) => `- ${e}`).join("\n")}
 
 Return the complete corrected lab as one JSON object.`;
 }
+function buildQualityRepairMessage(current, issues2) {
+  const list2 = issues2.map((i) => `- [${i.severity}] ${i.path || "(whole lab)"}: ${i.message}${i.fix ? ` Fix: ${i.fix}` : ""}`).join("\n");
+  return `Here is the current lab:
+${JSON.stringify(toWire(current))}
+
+List indexes, for paths:
+${labIndex(current)}
+
+It passes validation but falls short of the Lab Standard:
+${list2}
+
+Reply with a patch, as in Editing a lab, that fixes every issue listed. Paths point into the lab shown above. Keep everything else as it is.`;
+}
 
 // packages/labgen/src/limits.ts
 var RateLimiter = class {
@@ -39619,9 +40355,9 @@ var DailyCounter = class {
     }
   }
   /** Take one call if under `cap`. */
-  take(cap) {
+  take(cap2) {
     this.roll();
-    if (this.used >= cap) return false;
+    if (this.used >= cap2) return false;
     this.used++;
     return true;
   }
@@ -40084,7 +40820,7 @@ function prepareCreateLab(body, env, ctx = {}) {
 function isCapacityError(err) {
   return err instanceof Anthropic.RateLimitError || err instanceof Anthropic.APIError && err.status === 529;
 }
-var MAX_CALLS = 4;
+var MAX_CALLS = 5;
 var PATCH_MAX_TOKENS = 4e3;
 var DECLINED = { error: "declined", message: "This request cannot be turned into a lab. Try describing a science topic." };
 function openSession(cfg, env, state, ctx, emit) {
@@ -40171,10 +40907,49 @@ async function runJob(req, cfg, env, state, ctx, emit) {
     }
     const sources = snippets.map((s) => ({ title: s.title, url: s.url }));
     const allowed = /* @__PURE__ */ new Set([...sources.map((s) => s.url), ...(req.refine?.facts ?? []).flatMap((f2) => f2.source ? [f2.source] : [])]);
-    const success = (spec) => ({
-      status: 200,
-      body: { spec: { ...spec, facts: spec.facts.map((f2) => f2.source && !allowed.has(f2.source) ? { text: f2.text } : f2) }, sources }
-    });
+    const cite = (spec) => ({ ...spec, facts: spec.facts.map((f2) => f2.source && !allowed.has(f2.source) ? { text: f2.text } : f2) });
+    const answer = (spec, quality) => ({ status: 200, body: quality ? { spec, sources, quality } : { spec, sources } });
+    const checkQuality = ctx.quality === void 0 ? standardCheck() : ctx.quality;
+    const rate = (spec) => {
+      try {
+        return checkQuality?.(spec);
+      } catch {
+        return void 0;
+      }
+    };
+    const success = async (validated) => {
+      const spec = cite(validated);
+      if (!checkQuality) return answer(spec);
+      safeEmit({ type: "status", text: "Checking the lab against the standard" });
+      const report = rate(spec);
+      if (!report) return answer(spec);
+      safeEmit({ type: "quality", report, round: 0 });
+      const issues2 = issuesToFix(report);
+      if (!needsRepair(report) || issues2.length === 0 || deadline.signal.aborted || !takeCall()) return answer(spec, report);
+      safeEmit({ type: "status", text: `Fixing ${issues2.length} ${issues2.length === 1 ? "issue" : "issues"}` });
+      let fix;
+      try {
+        fix = await callModel(request([{ role: "user", content: buildQualityRepairMessage(spec, issues2) }], false, Math.min(cfg.maxTokens, PATCH_MAX_TOKENS)), () => {
+        });
+      } catch (err) {
+        if (debug) console.log(`labgen: quality repair skipped (${err instanceof BudgetError ? "over budget" : err instanceof Error ? err.name : "unknown"})`);
+        return answer(spec, report);
+      }
+      if (fix.stop_reason === "refusal" || fix.stop_reason === "max_tokens") return answer(spec, report);
+      const reply = readPatchReply(parseOutput(readText(fix)));
+      const r = reply.kind === "ops" ? applyPatch(toWire(spec), reply.ops) : reply.kind === "lab" ? { ok: true, doc: reply.lab } : void 0;
+      const checked = r?.ok ? checkLab(r.doc) : void 0;
+      if (!checked?.ok) {
+        if (debug) console.log(`labgen: quality repair did not validate (${r && !r.ok ? r.error : checked && !checked.ok ? checked.errors.slice(0, 2).join(" | ") : reply.kind})`);
+        return answer(spec, report);
+      }
+      const fixed = cite(checked.spec);
+      const after = rate(fixed);
+      if (!after) return answer(spec, report);
+      safeEmit({ type: "quality", report: after, round: 1 });
+      if (debug) console.log(`labgen: quality ${report.score} -> ${after.score}`);
+      return after.score > report.score ? answer(fixed, after) : answer(spec, report);
+    };
     safeEmit({ type: "status", text: req.refine ? "Updating the lab" : "Designing the lab" });
     if (req.refine) {
       takeCall();
@@ -40229,7 +41004,7 @@ async function runJob(req, cfg, env, state, ctx, emit) {
         }
         if (doc) {
           const checked = validateLabSpec(finish(doc, refine));
-          if (checked.ok) return success(checked.spec);
+          if (checked.ok) return await success(checked.spec);
         }
       }
       safeEmit({ type: "status", text: "Rewriting the lab" });
@@ -40284,7 +41059,7 @@ async function runJob(req, cfg, env, state, ctx, emit) {
       let raw = parseOutput(text2);
       if (msg.stop_reason === "max_tokens") raw = parsePartialJson(text2)?.value;
       const checked = checkLab(raw);
-      if (checked.ok) return success(checked.spec);
+      if (checked.ok) return await success(checked.spec);
       if (msg.stop_reason === "max_tokens") {
         return fail(502, { error: "incomplete", message: "The lab was too large to finish. Try a simpler request." });
       }
@@ -40307,7 +41082,7 @@ async function runJob(req, cfg, env, state, ctx, emit) {
           const reply = readPatchReply(parseOutput(readText(fix)));
           const r = reply.kind === "ops" ? applyPatch(raw, reply.ops) : reply.kind === "lab" ? { ok: true, doc: reply.lab } : void 0;
           const fixed = r?.ok ? checkLab(r.doc) : void 0;
-          if (fixed?.ok) return success(fixed.spec);
+          if (fixed?.ok) return await success(fixed.spec);
           if (debug) console.log(`labgen: patch repair did not validate (${r && !r.ok ? r.error : fixed && !fixed.ok ? fixed.errors.slice(0, 2).join(" | ") : reply.kind})`);
         }
       }

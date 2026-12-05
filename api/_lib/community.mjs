@@ -915,6 +915,7 @@ var catalog_generated_default = {
     "light-and-photosynthesis",
     "magnetic-field-of-a-bar-magnet",
     "pendulum-length-and-period",
+    "pouring-liquids-of-different-density",
     "projectile-motion-with-air-drag",
     "refraction-and-total-internal-reflection",
     "resistance-of-a-wire",
