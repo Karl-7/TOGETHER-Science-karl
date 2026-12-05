@@ -18,3 +18,13 @@ export function dyeMix(y: number, r: number, g: number): Linear {
   const n = a + b + c || 1
   return [0, 1, 2].map((k) => (DYE.yellow[k]! * a + DYE.red[k]! * b + DYE.green[k]! * c) / n) as Linear
 }
+
+/** A colourless solution seen through the glass, linear light. */
+export const CLEAR: Linear = [0.86, 0.9, 0.95]
+
+/** The colour of the flask: colourless without dye, the dye's mix at full strength (tint 1). */
+export function flaskColour(y: number, r: number, g: number, tint: number): Linear {
+  const k = Math.min(1, Math.max(0, tint))
+  const d = dyeMix(y, r, g)
+  return [0, 1, 2].map((i) => CLEAR[i]! + (d[i]! - CLEAR[i]!) * k) as Linear
+}

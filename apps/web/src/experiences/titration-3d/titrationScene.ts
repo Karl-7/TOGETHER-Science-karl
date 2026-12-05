@@ -1,22 +1,31 @@
 // The titration bench in plain three.js: a clamp stand, a 50 mL burette over a 100 mL conical flask on a white tile.
 // The clamp stand and its clamp are Poly Haven's "Chemistry Set" (CC0, polyhaven.com/a/chemistry_set), taken out
 // with scripts/polyhaven-parts.mjs; the burette and the flask are built here to their real sizes.
-// Drops fall from the tip, a pink cloud blooms where they land and spins away with a swirl. No simulation of the
-// liquid: the chemistry and the mixing live in titrationModel.ts, this only draws them. Units: centimetres.
-// `run(on)` pauses the loop; `calm` (reduced motion) holds the camera still.
+// A pipette runs the acid into the flask, a dropper lets the indicator fall, the burette fills; then drops fall from
+// its tip, a pink cloud spreads where they land and spins away with a swirl. Plain materials and plain light, no glow.
+// No simulation of the liquid: the chemistry and the mixing live in titrationModel.ts, this only draws them.
+// Units: centimetres. `run(on)` pauses the loop; `calm` (reduced motion) holds the camera still; `inset` is the room
+// the lesson's panels take off each side of the picture (px), and the bench is framed in what is left.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { framing, type Inset } from '../_shared/lesson';
 import standUrl from './stand.glb?url';
 import { BURETTE_ML, type Linear } from './titrationModel';
 
 /** What the scene draws this frame. */
 export interface SceneView {
-  /** mL out of the burette. */
-  delivered: number;
+  /** Where the liquid stands in the burette, on its scale (mL); null: the burette is empty. */
+  meniscus: number | null;
   /** mL of liquid in the flask. */
   flaskMl: number;
+  /** The pipette over the flask: share of its acid still in it; null: it is not there. */
+  pipette: number | null;
+  /** The indicator's dropper is over the flask. */
+  dropper: boolean;
+  /** Progress 0..1 of each indicator drop in the air. */
+  dropperFalling: number[];
   /** Colour of the mixed flask and of the cloud, linear light. */
   flask: Linear;
   cloudColour: Linear;
@@ -77,6 +86,43 @@ export function levelOf(ml: number): number {
   return INNER[0]![1] + lo * DY;
 }
 
+// A 25 mL bulb pipette, (radius, distance from the tip) along its axis, and its inside a little narrower. It is held
+// slanting into the flask's neck, its tip at PIPETTE_TIP, leaning PIPETTE_LEAN from upright, away from the burette.
+const PIPETTE: [number, number][] = [
+  [0.07, 0],
+  [0.28, 3],
+  [0.28, 9],
+  [1.05, 10.5],
+  [1.05, 15.5],
+  [0.28, 17],
+  [0.28, 30],
+];
+const PIPETTE_WALL = 0.06;
+const PIPETTE_MARK = 24; // the graduation mark the pipette is filled to, from the tip
+const PIPETTE_TIP = new THREE.Vector3(0.35, 8.6, 0.25);
+const PIPETTE_LEAN = 0.42;
+/** Radius of the pipette's inside at a distance along it. */
+const pipetteR = (y: number) => {
+  for (let i = 1; i < PIPETTE.length; i++) {
+    const [r1, y1] = PIPETTE[i]!;
+    const [r0, y0] = PIPETTE[i - 1]!;
+    if (y <= y1) return Math.max(0.01, r0 + ((r1 - r0) * (y - y0)) / (y1 - y0) - PIPETTE_WALL);
+  }
+  return PIPETTE[PIPETTE.length - 1]![0] - PIPETTE_WALL;
+};
+// volume held from the tip up to each distance, to place the liquid's top from the share left in it
+const PIPETTE_VOL: number[] = [0];
+for (let y = 0; y < PIPETTE_MARK; y += DY) PIPETTE_VOL.push(PIPETTE_VOL[PIPETTE_VOL.length - 1]! + Math.PI * pipetteR(y + DY / 2) ** 2 * DY);
+function pipetteLevel(share: number): number {
+  const want = share * PIPETTE_VOL[PIPETTE_VOL.length - 1]!;
+  let i = 0;
+  while (i < PIPETTE_VOL.length - 1 && PIPETTE_VOL[i + 1]! <= want) i++;
+  return i * DY;
+}
+// The dropper: a glass tube with a rubber bulb, its tip just over the flask's mouth, in front of the burette's tip.
+const DROPPER_TIP = new THREE.Vector3(0.62, 11.1, 0.62);
+const DROPPER_LEN = 6;
+
 // The burette: graduated from 0 mL at the top to 50 mL at the bottom over SCALE cm, its tip TIP cm above the tile.
 const TIP = 11.6;
 const COCK = 14.2;
@@ -128,6 +174,11 @@ export class TitrationScene {
   private buretteLiquid: THREE.Mesh;
   private handle: THREE.Mesh;
   private drops: THREE.Mesh[] = [];
+  private indicatorDrops: THREE.Mesh[] = [];
+  private pipette = new THREE.Group();
+  private pipetteLiquid: THREE.Mesh;
+  private pipetteTop = -1;
+  private dropper = new THREE.Group();
   private cloud: THREE.Mesh;
   private cloudMat: THREE.MeshBasicMaterial;
   private level = -1;
@@ -138,6 +189,8 @@ export class TitrationScene {
   private ro: ResizeObserver;
   /** Reduced motion: the camera holds still. */
   calm = false;
+  /** Room the panels over the picture take off each side, px. */
+  inset: Inset = { left: 0, right: 0, top: 0, bottom: 0 };
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -146,7 +199,7 @@ export class TitrationScene {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true }));
     r.setPixelRatio(Math.min(devicePixelRatio, 2));
     r.toneMapping = THREE.ACESFilmicToneMapping;
-    this.scene.background = new THREE.Color('#03050d');
+    this.scene.background = new THREE.Color('#1c1f24');
     const pmrem = new THREE.PMREMGenerator(r);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.6;
@@ -162,7 +215,12 @@ export class TitrationScene {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     loader.load(standUrl, (g) => {
       if (this.disposed) return;
-      this.scene.add(placeStand(g.scene, SCALE_LO + SCALE * 0.55));
+      const { stand, floor } = placeStand(g.scene, SCALE_LO + SCALE * 0.55);
+      // the bench the stand stands on: a plain dark worktop
+      const bench = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: '#3a3d42', roughness: 0.85 }));
+      bench.rotation.x = -Math.PI / 2;
+      bench.position.y = floor;
+      this.scene.add(stand, bench);
     });
 
     // glass
@@ -215,8 +273,35 @@ export class TitrationScene {
       const d = new THREE.Mesh(dropGeo, water);
       d.visible = false;
       this.drops.push(d);
-      this.scene.add(d);
+      const k = new THREE.Mesh(dropGeo, water);
+      k.visible = false;
+      this.indicatorDrops.push(k);
+      this.scene.add(d, k);
     }
+
+    // the pipette, slanting into the neck, and the acid in it
+    const pip = new THREE.Mesh(new THREE.LatheGeometry(PIPETTE.map(([x, y]) => new THREE.Vector2(x, y)), 32), glass);
+    pip.renderOrder = 3;
+    const mark = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.06, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+    mark.position.y = PIPETTE_MARK;
+    this.pipetteLiquid = new THREE.Mesh(new THREE.BufferGeometry(), water);
+    this.pipette.add(pip, mark, this.pipetteLiquid);
+    this.pipette.position.copy(PIPETTE_TIP);
+    this.pipette.rotation.set(PIPETTE_LEAN * 0.45, 0, -PIPETTE_LEAN);
+    this.pipette.visible = false;
+    this.scene.add(this.pipette);
+
+    // the dropper: a glass tube and a rubber bulb
+    const dTube = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.08, DROPPER_LEN, 20, 1, true), glass);
+    dTube.position.y = DROPPER_LEN / 2;
+    dTube.renderOrder = 3;
+    const rubber = new THREE.MeshStandardMaterial({ color: '#5a1f1a', roughness: 0.7 });
+    const bulb = new THREE.Mesh(new THREE.CapsuleGeometry(0.55, 1.4, 6, 20), rubber);
+    bulb.position.y = DROPPER_LEN + 1.1;
+    this.dropper.add(dTube, bulb);
+    this.dropper.position.copy(DROPPER_TIP);
+    this.dropper.visible = false;
+    this.scene.add(this.dropper);
 
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas);
@@ -231,6 +316,19 @@ export class TitrationScene {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** The acid in the pipette, from its tip up to the share of it still there. */
+  private setPipette(share: number) {
+    const top = pipetteLevel(share);
+    if (Math.abs(top - this.pipetteTop) < 1e-3) return;
+    this.pipetteTop = top;
+    const pts: THREE.Vector2[] = [new THREE.Vector2(0, 0)];
+    for (let y = 0; y < top; y += 0.25) pts.push(new THREE.Vector2(pipetteR(y), y));
+    pts.push(new THREE.Vector2(pipetteR(top), top), new THREE.Vector2(0, top));
+    this.pipetteLiquid.geometry.dispose();
+    this.pipetteLiquid.geometry = new THREE.LatheGeometry(pts, 24);
+    this.pipetteLiquid.visible = top > 0.05;
   }
 
   private setLevel(y: number) {
@@ -254,10 +352,10 @@ export class TitrationScene {
 
     // the flask: liquid as high as its volume, in its colour; swirled in small circles on the tile
     const y = levelOf(v.flaskMl);
-    this.setLevel(y);
+    this.liquid.visible = y > INNER[0]![1]; // anything to draw above the flask's floor
+    if (this.liquid.visible) this.setLevel(y);
     const [fr, fg, fb] = v.flask;
     this.liquidMat.color.setRGB(fr * 0.8, fg * 0.9, fb);
-    this.liquidMat.emissive.setRGB(fr * 0.12, fg * 0.12, fb * 0.14);
     this.liquidMat.opacity = 0.55 + 0.35 * (1 - Math.min(fr, fg, fb));
     this.phase += dt * 2 * Math.PI * 2.2 * Math.min(1, v.swirl * 4);
     const s = v.swirl;
@@ -268,18 +366,32 @@ export class TitrationScene {
     const k = v.cloud;
     this.cloudMat.color.setRGB(...v.cloudColour);
     this.cloudMat.opacity = 0.85 * k;
-    this.cloud.visible = k > 0.002;
+    this.cloud.visible = k > 0.002 && v.flaskMl > 0;
     const depth = y - INNER[0]![1];
     const rad = Math.min(innerR(y) * 0.8, 0.5 + 2.2 * (1 - k));
     this.cloud.scale.set(rad, Math.max(0.05, depth * 0.45), rad * (1 - 0.4 * s));
     this.cloud.position.set(1.2 * s * Math.cos(this.phase * 0.8), y - depth * 0.45, 1.2 * s * Math.sin(this.phase * 0.8));
 
-    // the burette: liquid down to the reading, the tap turned while a drop is let go
-    const top = SCALE_LO + SCALE * (1 - v.delivered / BURETTE_ML);
-    const bottom = TIP + 0.2;
-    this.buretteLiquid.scale.y = top - bottom;
-    this.buretteLiquid.position.y = (top + bottom) / 2;
+    // the burette: liquid from the tip up to the meniscus, the tap turned while a drop is let go
+    this.buretteLiquid.visible = v.meniscus !== null;
+    if (v.meniscus !== null) {
+      const top = SCALE_LO + SCALE * (1 - v.meniscus / BURETTE_ML);
+      const bottom = TIP + 0.2;
+      this.buretteLiquid.scale.y = top - bottom;
+      this.buretteLiquid.position.y = (top + bottom) / 2;
+    }
     this.handle.rotation.y = v.tap ? 0.5 : 0;
+
+    // the pipette while it runs out, the dropper and its drops while the indicator goes in
+    this.pipette.visible = v.pipette !== null;
+    if (v.pipette !== null) this.setPipette(v.pipette);
+    this.dropper.visible = v.dropper;
+    for (let i = 0; i < this.indicatorDrops.length; i++) {
+      const p = v.dropperFalling[i];
+      const d = this.indicatorDrops[i]!;
+      d.visible = p !== undefined;
+      if (p !== undefined) d.position.set(DROPPER_TIP.x, DROPPER_TIP.y - (DROPPER_TIP.y - y) * p * p, DROPPER_TIP.z);
+    }
 
     // falling drops: free fall from the tip to the surface
     for (let i = 0; i < this.drops.length; i++) {
@@ -289,14 +401,17 @@ export class TitrationScene {
       if (p !== undefined) d.position.set(0, TIP - 0.2 - (TIP - 0.2 - y) * p * p, 0);
     }
 
-    // camera: in front, a little above, framing the whole stand; a slow drift unless calm
-    const H = TUBE_TOP + 1;
+    // camera: in front, a little above, framing the whole stand in the room the panels leave; a slow drift unless calm
+    // the subject: the stand from the bench to the burette's top, with room for the view from a little above
+    const H = TUBE_TOP + 8;
     const W = 22;
-    const half = Math.tan((this.camera.fov * Math.PI) / 360);
-    const dist = Math.max(H / (2 * half), W / (2 * half * this.camera.aspect));
+    const pw = this.canvas.clientWidth || 1;
+    const ph = this.canvas.clientHeight || 1;
+    const { dist, dx, dy } = framing(pw, ph, this.inset, this.camera.fov, W, H);
+    this.camera.setViewOffset(pw, ph, -dx, -dy, pw, ph);
     const az = this.calm ? 0.25 : 0.25 + Math.sin(this.time * 0.15) * 0.12;
     const el = 0.2;
-    const cy = H / 2 - 1.5;
+    const cy = TUBE_TOP / 2 + 0.5;
     this.camera.position.set(Math.sin(az) * Math.cos(el) * dist, cy + Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist);
     this.camera.lookAt(-0.5, cy, 0);
     this.renderer.render(this.scene, this.camera);
@@ -341,9 +456,10 @@ function pointsBox(root: THREE.Object3D, keep: (v: THREE.Vector3) => boolean = (
 /**
  * Stands the clamp stand model (metres) in the scene (centimetres): its rod as far behind the burette as the clamp
  * reaches, the clamp turned towards the burette and raised to `clampY`, the base under the tile. Where the rod, the
- * base top and the clamp's jaw are is read from the model's own points.
+ * base top and the clamp's jaw are is read from the model's own points. Returns the stand and the height of the
+ * base's underside, where the bench is.
  */
-function placeStand(model: THREE.Object3D, clampY: number): THREE.Object3D {
+function placeStand(model: THREE.Object3D, clampY: number): { stand: THREE.Object3D; floor: number } {
   const stand = model.getObjectByName('chemistry_set_clamp_stand')!;
   const clamp = model.getObjectByName('chemistry_set_clamp')!;
   const all = pointsBox(stand);
@@ -371,5 +487,5 @@ function placeStand(model: THREE.Object3D, clampY: number): THREE.Object3D {
   holder.scale.setScalar(100);
   holder.rotation.y = Math.atan2(-ROD_TO_BURETTE.y, ROD_TO_BURETTE.x) - Math.atan2(-out.y, out.x);
   holder.position.set(-ROD_TO_BURETTE.x * reach, TILE_BOTTOM - (baseTop - all.min.y) * 100, -ROD_TO_BURETTE.y * reach);
-  return holder;
+  return { stand: holder, floor: holder.position.y };
 }

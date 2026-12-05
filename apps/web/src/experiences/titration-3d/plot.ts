@@ -1,53 +1,65 @@
-// The pH curve of the round, shown with the result: what a pH meter in the flask would have read for every volume
-// of the burette, from the model, with the pupil's end point and the first lasting pink marked.
-import { BURETTE_ML, PHENOLPHTHALEIN, phAfter, type Recipe } from './titrationModel';
+// The live pH curve beside the titration: pH against the volume of sodium hydroxide added, a point for every drop
+// that has landed (titrationModel.ts curvePoints), with pH 7 and phenolphthalein's colour change range marked.
+// Sizes come from the canvas's own size.
+import { BURETTE_ML, PHENOLPHTHALEIN } from './titrationModel';
 
-export function drawCurve(cv: HTMLCanvasElement, r: Recipe, yours: number, end: number) {
+const PH_MAX = 14;
+
+export function drawPhCurve(cv: HTMLCanvasElement, pts: readonly [number, number][]) {
   const dpr = Math.min(devicePixelRatio, 2);
   const W = cv.clientWidth;
   const H = cv.clientHeight;
-  if (cv.width !== W * dpr) {
-    cv.width = W * dpr;
-    cv.height = H * dpr;
+  if (!W || !H) return;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
   }
-  const c = cv.getContext('2d')!;
+  const c = cv.getContext('2d');
+  if (!c) return;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, W, H);
-  const l = 26;
-  const b = H - 18;
-  const top = 6;
-  const X = (v: number) => l + (v / BURETTE_ML) * (W - l - 8);
-  const Y = (ph: number) => b - (ph / 14) * (b - top);
+  const font = Math.max(9, Math.round(H / 14));
+  const l = font * 2;
+  const r = W - font * 0.6;
+  const top = font * 0.6;
+  const b = H - font * 1.6;
+  const X = (v: number) => l + (v / BURETTE_ML) * (r - l);
+  const Y = (ph: number) => b - (ph / PH_MAX) * (b - top);
   // phenolphthalein's range
-  c.fillStyle = '#ff2d9522';
-  c.fillRect(l, Y(PHENOLPHTHALEIN.to), W - 8 - l, Y(PHENOLPHTHALEIN.from) - Y(PHENOLPHTHALEIN.to));
-  c.font = '10px ui-monospace, "SF Mono", Menlo, Consolas, monospace';
-  c.fillStyle = '#8793b8';
+  c.fillStyle = 'rgba(255, 105, 170, 0.22)';
+  c.fillRect(l, Y(PHENOLPHTHALEIN.to), r - l, Y(PHENOLPHTHALEIN.from) - Y(PHENOLPHTHALEIN.to));
+  // axes and pH 7
+  c.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(l, top);
+  c.lineTo(l, b);
+  c.lineTo(r, b);
+  c.stroke();
+  c.setLineDash([4, 3]);
+  c.beginPath();
+  c.moveTo(l, Y(7));
+  c.lineTo(r, Y(7));
+  c.stroke();
+  c.setLineDash([]);
+  c.font = `${font}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+  c.fillStyle = '#9aa3b2';
   c.textAlign = 'right';
-  for (const ph of [0, 7, 14]) c.fillText(String(ph), l - 6, Y(ph) + 3);
+  c.textBaseline = 'middle';
+  for (const ph of [0, 7, 14]) c.fillText(String(ph), l - font * 0.4, Y(ph));
   c.textAlign = 'center';
-  for (let v = 0; v <= BURETTE_ML; v += 10) c.fillText(String(v), X(v), H - 4);
-  // the curve, one sample a pixel
-  c.strokeStyle = '#c5d0f5';
+  c.textBaseline = 'top';
+  for (let v = 0; v <= BURETTE_ML; v += 10) c.fillText(String(v), X(v), b + font * 0.3);
+  if (!pts.length) return;
+  // the curve so far, and the last point
+  c.strokeStyle = '#e6e9ee';
   c.lineWidth = 2;
   c.beginPath();
-  for (let px = l; px <= W - 8; px++) {
-    const v = ((px - l) / (W - l - 8)) * BURETTE_ML;
-    const y = Y(phAfter(r, v));
-    if (px === l) c.moveTo(px, y);
-    else c.lineTo(px, y);
-  }
+  pts.forEach(([v, ph], k) => (k ? c.lineTo(X(v), Y(ph)) : c.moveTo(X(v), Y(ph))));
   c.stroke();
-  const mark = (v: number, col: string) => {
-    c.strokeStyle = col;
-    c.lineWidth = 2;
-    c.setLineDash([3, 3]);
-    c.beginPath();
-    c.moveTo(X(v), top);
-    c.lineTo(X(v), b);
-    c.stroke();
-    c.setLineDash([]);
-  };
-  mark(end, '#ff2d95');
-  mark(yours, '#ffffff');
+  const [v, ph] = pts[pts.length - 1]!;
+  c.fillStyle = '#ffffff';
+  c.beginPath();
+  c.arc(X(v), Y(ph), Math.max(2.5, font / 3), 0, Math.PI * 2);
+  c.fill();
 }

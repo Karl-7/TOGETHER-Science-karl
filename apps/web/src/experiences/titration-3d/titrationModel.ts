@@ -45,13 +45,28 @@ export interface Recipe {
  * concentration is unknown to the pupil: a dilute school acid somewhere in this range, so the end point lies well
  * inside the 50 mL burette (12.5 to 37.5 mL here) and moves from round to round.
  */
-export const EXERCISE = { cBase: 0.1, vAcid: 25.0, cAcid: [0.05, 0.15] as const };
+export const EXERCISE = { cBase: 0.1, vAcid: 25.0, cAcid: [0.05, 0.15] as const, start: [0, 1] as const };
 
 /** A new round: an acid of unknown concentration, picked at random in the exercise's range. */
 export function randomRecipe(rand: () => number = Math.random): Recipe {
   const [lo, hi] = EXERCISE.cAcid;
   return { cBase: EXERCISE.cBase, vAcid: EXERCISE.vAcid, cAcid: lo + rand() * (hi - lo) };
 }
+
+/**
+ * Where the burette is filled to: as the book says, to the zero mark or a little below it, so the start reading is
+ * somewhere in the first millilitre (EXERCISE.start), read like any reading.
+ */
+export function randomStart(rand: () => number = Math.random): number {
+  const [lo, hi] = EXERCISE.start;
+  return Math.min(hi - READ_ML, readBurette(lo + rand() * (hi - lo)));
+}
+
+/**
+ * How long the app's hands take (s): the pipette to run out, the burette to fill. A real pipette drains in about
+ * fifteen seconds; the app keeps it short. Timing of the picture, not chemistry.
+ */
+export const HANDS = { pipetteS: 3, fillS: 1.5 } as const;
 
 /**
  * pH of a solution holding `nAcid` mmol of strong acid and `nBase` mmol of strong base in `vTotal` mL. From the
@@ -80,6 +95,8 @@ export const pinkShare = (ph: number) => 1 / (1 + Math.pow(10, PKIN - ph));
  * phenolphthalein scenes use (#ff2d95). It absorbs green most, blue a little, red not at all.
  */
 const FULL_PINK: Linear = [1, 0.0262, 0.3005];
+/** A colourless solution: white light through it unchanged. */
+export const CLEAR: Linear = [1, 1, 1];
 const ABSORB = FULL_PINK.map((t) => -Math.log(t)) as Linear;
 
 /**
@@ -117,8 +134,35 @@ export const VISIBLE_CLOUD = 1 / 255;
 /** 'acid': colourless after mixing; 'mixing': a pink cloud still shows; 'end': the first lasting pink; 'over': more. */
 export type Stage = 'acid' | 'mixing' | 'end' | 'over';
 
-/** One round of the titration: drops leave the burette, fall, land as a cloud and mix in. */
+/** pH of the flask after `drops` drops of the burette's base have mixed in: what a pH meter reads once it settles. */
+export const phAfterDrops = (r: Recipe, drops: number) => phAfter(r, drops * DROP_ML);
+
+/**
+ * The pH curve so far: one point (mL of base, pH once mixed) for the acid alone and for each drop that has landed.
+ */
+export function curvePoints(r: Recipe, landed: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (let k = 0; k <= landed; k++) out.push([k * DROP_ML, phAfterDrops(r, k)]);
+  return out;
+}
+
+/**
+ * One run of the titration, from the empty flask on: the acid pipetted in, the indicator dropped in, the burette
+ * filled to its start reading, then drops of base leave the burette, fall, land as a cloud and mix in.
+ */
 export class Titration {
+  /** mL of acid in the flask so far (the pipette runs out to recipe.vAcid). */
+  acidMl = 0;
+  private pipetting = false;
+  /** Drops of indicator that have reached the flask. */
+  indicator = 0;
+  /** Seconds each falling indicator drop still has to fall. */
+  private dropper: number[] = [];
+  /** How full the burette is, 0 (empty) to 1 (filled to the start reading). */
+  fill = 0;
+  private filling = false;
+  /** Seconds the mixed flask has stayed pink with nothing falling into it. */
+  pinkFor = 0;
   /** Drops that have left the burette. */
   released = 0;
   /** Drops that have reached the flask. */
@@ -130,17 +174,56 @@ export class Titration {
   /** Seconds each falling drop still has to fall. */
   private falling: number[] = [];
 
-  /** `fallS`: how long a drop takes from the tip to the liquid. */
+  /** `fallS`: how long a drop takes from the tip to the liquid; `start`: the burette's start reading, mL. */
   constructor(
     readonly recipe: Recipe,
     readonly fallS = 0,
+    readonly start = 0,
   ) {
     this.endDrops = endPointDrops(recipe);
   }
 
-  /** The burette holds no more drops. */
+  /** All the acid is in the flask. */
+  get acidIn() {
+    return this.acidMl >= this.recipe.vAcid;
+  }
+
+  /** The pipette is running out into the flask: share of its acid still in it, null when it is not in use. */
+  get pipette(): number | null {
+    return this.pipetting ? 1 - this.acidMl / this.recipe.vAcid : null;
+  }
+
+  /** Lets the pipette run out into the flask. */
+  pipetteIn(): boolean {
+    if (this.acidIn || this.pipetting) return false;
+    this.pipetting = true;
+    return true;
+  }
+
+  /** Lets one drop of indicator go from the dropper. */
+  addIndicator(): void {
+    this.dropper.push(this.fallS);
+  }
+
+  /** Progress 0..1 of each indicator drop still in the air. */
+  get indicatorInAir(): number[] {
+    return this.fallS > 0 ? this.dropper.map((t) => 1 - t / this.fallS) : [];
+  }
+
+  /** Fills the burette to its start reading. */
+  fillBurette(): boolean {
+    if (this.fill > 0) return false;
+    this.filling = true;
+    return true;
+  }
+
+  get filled() {
+    return this.fill >= 1;
+  }
+
+  /** The burette holds no more drops (or has not been filled). */
   get empty() {
-    return (this.released + 1) * DROP_ML > BURETTE_ML + 1e-9;
+    return !this.filled || this.start + (this.released + 1) * DROP_ML > BURETTE_ML + 1e-9;
   }
 
   /** Lets one drop go. False when the burette is empty. */
@@ -151,8 +234,22 @@ export class Titration {
     return true;
   }
 
-  /** Advances `dt` seconds with the flask swirled at `swirl` (0..1). Returns the drops that landed. */
+  /** Advances `dt` seconds with the flask swirled at `swirl` (0..1). Returns the drops of base that landed. */
   step(dt: number, swirl: number): number {
+    const r = this.recipe;
+    if (this.pipetting) {
+      this.acidMl = Math.min(r.vAcid, this.acidMl + (r.vAcid / HANDS.pipetteS) * dt);
+      if (this.acidIn) this.pipetting = false;
+    }
+    if (this.filling) {
+      this.fill = Math.min(1, this.fill + dt / HANDS.fillS);
+      if (this.filled) this.filling = false;
+    }
+    this.dropper = this.dropper.map((t) => t - dt).filter((t) => {
+      if (t > 0) return true;
+      if (this.acidMl > 0) this.indicator++;
+      return false;
+    });
     let landed = 0;
     this.falling = this.falling.map((t) => t - dt).filter((t) => {
       if (t > 0) return true;
@@ -163,6 +260,8 @@ export class Titration {
     this.unmixed *= Math.exp(-dt * (1 / MIX.stillS + Math.max(0, swirl) / MIX.swirlS));
     this.unmixed += landed * DROP_ML;
     this.landed += landed;
+    const pink = this.indicator > 0 && (this.stage === 'end' || this.stage === 'over') && this.falling.length === 0;
+    this.pinkFor = pink ? this.pinkFor + dt : 0;
     return landed;
   }
 
@@ -178,18 +277,35 @@ export class Titration {
 
   /** What the burette reads now (mL, to 0.05). */
   get reading() {
-    return readBurette(this.delivered);
+    return readBurette(this.start + this.delivered);
+  }
+
+  /** Where the liquid stands in the burette, on its scale (mL), null while it is empty; it rises while it fills. */
+  get meniscus(): number | null {
+    if (this.fill <= 0) return null;
+    return BURETTE_ML - this.fill * (BURETTE_ML - this.start) + this.delivered;
   }
 
   /** mL of liquid in the flask. */
   get flaskMl() {
-    return this.recipe.vAcid + this.landed * DROP_ML;
+    return this.acidMl + this.landed * DROP_ML;
   }
 
-  /** pH of the mixed flask, the cloud left out. */
+  /** pH of the mixed flask, the cloud left out; NaN while the flask is empty. */
   get mixedPh() {
     const r = this.recipe;
-    return phOf(r.cAcid * r.vAcid, r.cBase * (this.landed * DROP_ML - this.unmixed), this.flaskMl);
+    if (this.acidMl <= 0) return Number.NaN;
+    return phOf(r.cAcid * this.acidMl, r.cBase * (this.landed * DROP_ML - this.unmixed), this.flaskMl);
+  }
+
+  /** The colour of the mixed flask, linear light: colourless until the indicator is in. */
+  get flaskColour(): Linear {
+    return this.indicator > 0 && this.acidMl > 0 ? phenolphthaleinColour(this.mixedPh) : CLEAR;
+  }
+
+  /** The colour of a fresh drop's cloud, linear light. */
+  get cloudColour(): Linear {
+    return this.indicator > 0 ? phenolphthaleinColour(this.cloudPh) : CLEAR;
   }
 
   /** How strongly the cloud shows, 0..1: one drop's worth unmixed is a full cloud. */

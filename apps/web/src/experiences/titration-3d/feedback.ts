@@ -4,12 +4,19 @@
 import type { BoardFeedback, RGB } from '../_handson/board/useBoard';
 import { clamp01, toSrgb } from '../_shared/colour';
 import { BURETTE_ML, MIX, phenolphthaleinColour, type Linear, type Stage } from './titrationModel';
+import type { TitrReagent } from './titrationLesson';
 
 /**
- * The experiment's reagents, for the row along the bottom (_shared/ReagentStrip): the burette's sodium hydroxide, by
- * its message key. It is a colourless solution, so its swatch is clear glass.
+ * The experiment's reagents, for the row along the bottom (_shared/ReagentStrip), in the lesson's order
+ * (titrationLesson.ts TITR_REAGENTS), by their message keys. All three are colourless solutions, so each swatch is
+ * clear glass; the names tell them apart.
  */
-export const REAGENTS = [{ key: 'titr.reagent.base', color: 'rgba(225, 236, 248, 0.9)' }] as const;
+const CLEAR_GLASS = 'rgba(225, 236, 248, 0.9)';
+export const REAGENTS = [
+  { id: 'hcl', key: 'titr.reagent.hcl', color: CLEAR_GLASS },
+  { id: 'indicator', key: 'titr.reagent.indicator', color: CLEAR_GLASS },
+  { id: 'naoh', key: 'titr.reagent.naoh', color: CLEAR_GLASS },
+] as const satisfies readonly { id: TitrReagent; key: string; color: string }[];
 
 /** One frame of the titration as the board needs it. */
 export interface TitrationFrame {
