@@ -34,6 +34,8 @@ interface Ring {
 }
 
 const STARS = makeStars(5);
+// Cached background gradient (static), rebuilt only when the stage size or DPR changes.
+let skyCache: { key: string; canvas: HTMLCanvasElement } | null = null;
 const SKY = Array.from({ length: 70 }, (_, i) => {
   const s = Math.sin(i * 12.9898) * 43758.5453;
   const t = Math.sin(i * 78.233) * 12345.678;
@@ -132,13 +134,23 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
     const hue = lerp(190, 262, pitch);
     const col = (l: number, a: number) => `hsla(${hue}, 95%, ${l}%, ${a})`;
 
-    // night sky + deep water
-    const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, '#030918');
-    sky.addColorStop(0.55, '#0a2158');
-    sky.addColorStop(1, '#06143a');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, h);
+    // night sky + deep water: the gradient never changes, so it is painted once per size into a cache
+    const skyKey = `${w}x${h}@${f.dpr}`;
+    if (!skyCache || skyCache.key !== skyKey) {
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w * f.dpr));
+      c.height = Math.max(1, Math.round(h * f.dpr));
+      const cc = c.getContext('2d')!;
+      cc.scale(f.dpr, f.dpr);
+      const sky = cc.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, '#030918');
+      sky.addColorStop(0.55, '#0a2158');
+      sky.addColorStop(1, '#06143a');
+      cc.fillStyle = sky;
+      cc.fillRect(0, 0, w, h);
+      skyCache = { key: skyKey, canvas: c };
+    }
+    ctx.drawImage(skyCache.canvas, 0, 0, w, h);
     for (const d of SKY) {
       const tw = 0.35 + 0.35 * Math.sin(time * 1.6 + d.p);
       ctx.fillStyle = `rgba(200,225,255,${tw})`;
