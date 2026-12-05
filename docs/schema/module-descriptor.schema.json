@@ -76,6 +76,7 @@
             "enum": [
               "scalar",
               "vector3",
+              "vector",
               "grid",
               "waveform",
               "event"
@@ -149,6 +150,32 @@
         "type": "string"
       },
       "default": {}
+    },
+    "composes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "moduleId": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "ports": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "moduleId",
+          "instance",
+          "ports"
+        ],
+        "additionalProperties": true
+      }
     },
     "docsUrl": {
       "type": "string"

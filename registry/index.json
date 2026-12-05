@@ -96,6 +96,15 @@
         "soil.moisture",
         "soil.raw"
       ]
+    },
+    {
+      "id": "labbase",
+      "name": "Hands-on Lab base firmware (14-port Big Kit)",
+      "status": "documented-untested",
+      "file": "modules/labbase.json",
+      "channels": [
+        "labbase.raw"
+      ]
     }
   ]
 }
