@@ -3,6 +3,7 @@
 // writer the lab bench uses sends only what changed, through the bridge or Web Serial.
 import { useCallback, useEffect, useRef } from 'react';
 import { acquireKit, kitLinkState, sendFx, subscribeKitLink } from '../../../props/kitLink';
+import type { BoardSound } from '@together/protocol';
 import type { LabOut, LabWireValue, RGB } from '../engine/lab';
 import { FrameWriter, quietFrame, screenTokens } from '../host/frame';
 
@@ -32,8 +33,13 @@ export interface BoardFeedback {
   beep?: { f: number; ms: number };
   /** Geiger-like clicks this frame (any count > 0 clicks once). */
   clicks?: number;
-  /** Rumble: random low tones, 0..1. */
+  /** Rumble: low noise, 0..1 (the hiss sound at its biggest size). */
   noise?: number;
+  /**
+   * Sound effects (names and kinds: @together/protocol BOARD_SOUNDS), level and size 0..1 (defaults 1 and 0.5). One
+   * that plays once (drip, thud...) plays each frame it is listed; one at a level (pour, flame...) sounds while listed.
+   */
+  sounds?: { effect: BoardSound; level?: number; size?: number }[];
   /** The light ring of the knob. */
   ring?: RGB | null;
   /** The lights of button 1 and button 2. */
@@ -73,6 +79,7 @@ export function frameOf(fb: BoardFeedback): LabOut {
   O.beeps = fb.beep ? [fb.beep] : [];
   O.clicks = fb.clicks ?? 0;
   O.noise = fb.noise ?? 0;
+  O.sfx = (fb.sounds ?? []).map((x) => ({ name: x.effect, level: x.level ?? 1, size: x.size ?? 0.5 }));
   O.ring = fb.ring ?? null;
   O.btn = [fb.buttons?.[0] ?? null, fb.buttons?.[1] ?? null, null];
   O.lcd = fb.screen

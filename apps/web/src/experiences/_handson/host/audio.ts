@@ -2,7 +2,8 @@
 // `micStop`, `micRead`). The board has a buzzer but no microphone; the laptop plays the experiment's sound and
 // listens for it.
 import type { LabOut } from '../engine/lab';
-import { LAPTOP_BEEP_GAIN, LAPTOP_TONE_GAIN } from './frame';
+import { LAPTOP_BEEP_GAIN, LAPTOP_TONE_GAIN, SoundWriter } from './frame';
+import { SfxPlayer, sfxCommands, type SfxCmd } from './sfx';
 
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 
@@ -16,7 +17,9 @@ export class LaptopAudio {
   private master!: GainNode;
   private v1!: Voice;
   private v2!: Voice;
-  private ng!: GainNode;
+  /** The board's sound effects and its noise, from the board's own synthesizer (sfx.ts). */
+  private sfx!: SfxPlayer;
+  private sounds = new SoundWriter();
   private an: AnalyserNode | null = null;
   private micBuf = new Float32Array(1024);
   private stream: MediaStream | null = null;
@@ -48,21 +51,7 @@ export class LaptopAudio {
     };
     this.v1 = voice();
     this.v2 = voice();
-    const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    const src = ctx.createBufferSource();
-    const lp = ctx.createBiquadFilter();
-    src.buffer = buf;
-    src.loop = true;
-    lp.type = 'lowpass';
-    lp.frequency.value = 900;
-    this.ng = ctx.createGain();
-    this.ng.gain.value = 0;
-    src.connect(lp);
-    lp.connect(this.ng);
-    this.ng.connect(this.master);
-    src.start();
+    this.sfx = new SfxPlayer(ctx, this.master);
   }
 
   private blip(f: number, ms: number, vol: number, type: OscillatorType = 'sine') {
@@ -90,10 +79,21 @@ export class LaptopAudio {
     };
     set(this.v1, O.tone);
     set(this.v2, O.tone2);
-    this.ng.gain.setTargetAtTime(on ? O.noise * 0.9 : 0, t, 0.03);
-    if (!on) return;
+    if (!on) {
+      this.sfx.stop();
+      this.sounds.forget();
+      return;
+    }
+    const toks = this.sounds.tokens(O);
+    if (toks.length) for (const c of sfxCommands(toks.join(';'))) this.sfx.send(c);
     for (const b of O.beeps) this.blip(b.f, b.ms, LAPTOP_BEEP_GAIN);
     for (let i = 0; i < Math.min(O.clicks, 3); i++) this.blip(1700 + Math.random() * 500, 14, 0.25, 'square');
+  }
+
+  /** Play one command of the board's synthesizer now (the board sounds preview); heard while the laptop sound is on. */
+  preview(c: SfxCmd) {
+    this.init();
+    this.sfx?.send(c);
   }
 
   /** Listen with the laptop microphone. Resolves to an error text when it cannot. */
@@ -139,6 +139,7 @@ export class LaptopAudio {
 
   close() {
     this.micStop();
+    this.sfx?.stop();
     void this.ctx?.close();
     this.ctx = null;
   }

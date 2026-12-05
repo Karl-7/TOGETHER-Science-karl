@@ -2,6 +2,7 @@
 // (tests/test_lab.py, every scene draws cleanly while everything moves) run on the engine as this app loads it. Every
 // line the page would send the board passes the firmware grammar, and the board screen's copy draws it.
 import { describe, expect, it } from 'vitest';
+import { BOARD_SOUNDS } from '@together/protocol';
 import { fxError } from '@together/runtime';
 import { LabBoardScreen, LabEngine, LabScenes, SCENE_H, SCENE_W, type LabOut } from './lab';
 import { FrameWriter, screenTokens } from '../host/frame';
@@ -30,6 +31,8 @@ function fakeContext(texts: string[]): CanvasRenderingContext2D {
 
 const FPS = 30;
 const SECONDS = 8;
+/** Every sound effect the presets asked for, by name. */
+const heard = new Set<string>();
 
 describe('the lab engine as the app loads it', () => {
   it('every effect in the catalogue asks for a scene that has a drawer', () => {
@@ -74,6 +77,7 @@ describe('the lab engine as the app loads it', () => {
       const raw = rawInputs(board, sim, now, wantZones, null);
       const O: LabOut = eng.tick(raw, now);
       O.errors.forEach((e) => errors.add(e));
+      O.sfx.forEach((s) => heard.add(s.name));
       const scr = screenTokens(O);
       if (scr.trouble) bad.push(`board screen at ${now}: ${scr.trouble}`);
       screen.update(scr.g, scr.d, scr.e, raw, now * 1000);
@@ -88,5 +92,10 @@ describe('the lab engine as the app loads it', () => {
     expect(lines.map((l) => fxError(l)).filter(Boolean)).toEqual([]);
     expect(texts.length).toBeGreaterThan(0);
     expect(texts.filter((t) => /NaN|undefined|Infinity/.test(t))).toEqual([]);
+  });
+
+  it('asks only for sound effects the board has (a misspelt one would be dropped without a word)', () => {
+    expect(heard.size).toBeGreaterThan(0);
+    expect([...heard].filter((n) => !(n in BOARD_SOUNDS))).toEqual([]);
   });
 });

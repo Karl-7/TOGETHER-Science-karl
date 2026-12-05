@@ -45362,7 +45362,8 @@ var ChannelCapability = external_exports.object({
   id: external_exports.string(),
   label: external_exports.string(),
   quantity: Quantity,
-  shape: external_exports.enum(["scalar", "vector3", "grid", "waveform", "event"]),
+  /** `vector`: a fixed-length list of numbers that is not a 3-axis quantity (see the channel's semantics). */
+  shape: external_exports.enum(["scalar", "vector3", "vector", "grid", "waveform", "event"]),
   gridShape: external_exports.tuple([external_exports.number().int(), external_exports.number().int()]).optional(),
   range: external_exports.tuple([external_exports.number(), external_exports.number()]).optional(),
   resolution: external_exports.number().optional(),
@@ -45382,6 +45383,8 @@ var ModuleDescriptor = external_exports.object({
   channels: external_exports.array(ChannelCapability),
   /** Firmware event keys that feed each channel, e.g. {"tof.min_distance": "<instance>_min_distance"}. */
   eventKeys: external_exports.record(external_exports.string()).default({}),
+  /** A firmware that is a fixed set of other modules (e.g. firmware/labbase): the modules and ports it places. */
+  composes: external_exports.array(external_exports.object({ moduleId: external_exports.string(), instance: external_exports.string(), ports: external_exports.array(external_exports.number().int()) })).optional(),
   docsUrl: external_exports.string().optional(),
   modelUrl: external_exports.string().optional(),
   status: external_exports.enum(["tested", "documented-untested", "planned"]),
@@ -45673,6 +45676,8 @@ var BridgeMessage = external_exports.discriminatedUnion("type", [
   external_exports.object({ type: external_exports.literal("samples"), samples: external_exports.array(Sample) }),
   external_exports.object({ type: external_exports.literal("log"), level: external_exports.enum(["info", "warn", "error"]), message: external_exports.string() })
 ]);
+var FIRMWARE_LINE_MAX = 4096;
+var FX_MAX_CHARS = FIRMWARE_LINE_MAX - JSON.stringify({ action: "fx", value: "" }).length;
 var BridgeCommand = external_exports.discriminatedUnion("type", [
   external_exports.object({ type: external_exports.literal("describe") }),
   external_exports.object({ type: external_exports.literal("start"), runId: external_exports.string(), channels: external_exports.array(external_exports.string()) }),
@@ -45680,7 +45685,13 @@ var BridgeCommand = external_exports.discriminatedUnion("type", [
   /** Only bounded, allowlisted feedback actions (e.g. LED state). Never arbitrary firmware. */
   external_exports.object({ type: external_exports.literal("indicate"), state: external_exports.enum(["ready", "recording", "done", "off"]) }),
   /** Light every pixel of the station's neopixel module with one colour. The bridge allows about 20 a second and keeps the newest. */
-  external_exports.object({ type: external_exports.literal("led"), r: external_exports.number().int().min(0).max(255), g: external_exports.number().int().min(0).max(255), b: external_exports.number().int().min(0).max(255) })
+  external_exports.object({ type: external_exports.literal("led"), r: external_exports.number().int().min(0).max(255), g: external_exports.number().int().min(0).max(255), b: external_exports.number().int().min(0).max(255) }),
+  /**
+   * One output frame for the labbase firmware (firmware/labbase): ';'-separated tokens (light grid, motor,
+   * tone, volume, ring, button lights, small screen text, picture and events, depth-picture switch). The bridge checks every token against
+   * the allowlisted grammar and forwards it as the board's `fx` action only when a labbase station is on.
+   */
+  external_exports.object({ type: external_exports.literal("fx"), value: external_exports.string().max(FX_MAX_CHARS) })
 ]);
 
 // packages/compiler/src/parse.ts
@@ -52975,6 +52986,106 @@ var modules_generated_default = [
       "Driver auto-detects ICM-40608 (0x68) or LSM6DSOX (0x6A); background task polls at 100 Hz.",
       "accel, gyro, pitch, roll and die temperature have no stock event key; a streaming profile must emit them before a station can offer them.",
       "Source: atech info icm40608 --json (atech 1.0.0a16), raw copy in registry/raw/info-icm40608.json"
+    ]
+  },
+  {
+    id: "labbase",
+    vendor: "Atech",
+    name: "Hands-on Lab base firmware (14-port Big Kit)",
+    ports: 14,
+    channels: [
+      {
+        id: "labbase.raw",
+        label: "Lab base telemetry line",
+        quantity: {
+          kind: "dimensionless",
+          unit: "1",
+          frame: "module",
+          semantics: "15 numbers per line: [dist_mm (32767 = nothing in range), ax, ay, az (g, rounded to whole mg), gx, gy, gz (deg/s), knob position, down_mask (bit0 button 1, bit1 button 2, bit2 knob push), presses of button 1, presses of button 2, presses of the knob (running counters), magnet_mode (0 off, 1 north, 2 south), board millis, draw_us (how long the board's last drawing of its small screen took, 0 before the first)]; firmware from before the board drew its own screen sends the first 14"
+        },
+        shape: "vector",
+        resolution: 1,
+        rateHz: 30,
+        cautions: [
+          "Mixed units: read it by position, not as one physical vector.",
+          "Sample time t is the board's own millis (device-monotonic), the last element of the value.",
+          "30 Hz is the firmware's documented 33 ms period; not measured on hardware.",
+          "The press counters are running counts: a tap shorter than one line still changes them."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
+      },
+      {
+        id: "button2.pressed",
+        label: "Button 2 state change",
+        quantity: {
+          kind: "dimensionless",
+          unit: "1",
+          semantics: '1 on press edge, 0 on release edge of the second button (port 11), from bit 1 of down_mask and the presses of button 2 in each "s" line'
+        },
+        shape: "event",
+        cautions: [
+          'Decoded from the "s" line, so it has no event key of its own; timed by the board clock.',
+          "A tap shorter than one line (33 ms) is seen through the press counter and arrives as a 1 then a 0 at the same time."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
+      }
+    ],
+    eventKeys: {
+      "labbase.raw": "s"
+    },
+    composes: [
+      {
+        moduleId: "rotary_encoder",
+        instance: "knob",
+        ports: [
+          1,
+          2
+        ]
+      },
+      {
+        moduleId: "distance_sensor",
+        instance: "dist",
+        ports: [
+          5
+        ]
+      },
+      {
+        moduleId: "icm40608",
+        instance: "imu",
+        ports: [
+          6
+        ]
+      },
+      {
+        moduleId: "neopixel",
+        instance: "led",
+        ports: [
+          7
+        ]
+      },
+      {
+        moduleId: "button",
+        instance: "b1",
+        ports: [
+          10
+        ]
+      },
+      {
+        moduleId: "button",
+        instance: "b2",
+        ports: [
+          11
+        ]
+      }
+    ],
+    status: "documented-untested",
+    notes: [
+      "Composite firmware: firmware/labbase. Not an Atech SDK module; there is no `atech info labbase`. Nothing has run on hardware.",
+      "composes lists the registry modules this firmware places, so a station on this firmware carries their channels (tof.min_distance, imu.*, knob.*, button.pressed for button 1, plus its own button2.pressed for button 2) and the bridge can address the light grid as `led`. Its screen, motor and speaker (st7735_tft, dc_motor, speaker) have no registry entry and are driven only through the `fx` bridge command.",
+      'Wire: key "s" (30 Hz) carries the 15 numbers above; key "z" carries the 64 zone distances in mm (row*8+col, 0 = no reading) only while the depth picture is on (fx token z1). Both are decoded by the bridge and the browser into the channels of the composed modules; tof.zones comes from "z".',
+      "Accepts one action, fx, with ';'-separated tokens (z, p, m, t, v, r, b, d); see firmware/labbase/README.md and the bridge `fx` command."
     ]
   },
   {

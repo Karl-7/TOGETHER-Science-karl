@@ -1,4 +1,4 @@
-import { FX_MAX_CHARS, type GridValue, type QualityFlag, type Sample } from '@together/protocol';
+import { BOARD_SOUNDS, FX_MAX_CHARS, type BoardSound, type GridValue, type QualityFlag, type Sample } from '@together/protocol';
 import { TOF_OUT_OF_RANGE } from './registry';
 
 // firmware/labbase on the wire: the "s" and "z" lines, and the fx output grammar. The bridge has the same
@@ -169,6 +169,8 @@ export function labbaseSamples(
 const HEX6 = '[0-9A-Fa-f]{6}';
 // Printable ASCII except ; | " \ (the wire's separators and escapes).
 const TEXT = '[ !#-:<-\\[\\]-{}~]';
+/** A whole number 0..100, no leading zero (a sound's level and size). */
+const PERCENT = '(100|[1-9]?[0-9])';
 /** Token letter -> [argument pattern, what it is], from the firmware's fx handler. */
 const FX_TOKEN: Record<string, [RegExp, string]> = {
   z: [/^[01]$/, 'z0 or z1'],
@@ -179,7 +181,16 @@ const FX_TOKEN: Record<string, [RegExp, string]> = {
   r: [new RegExp(`^${HEX6}$`), 'r and 6 hex digits'],
   b: [new RegExp(`^[12]${HEX6}$`), 'b1 or b2 and 6 hex digits'],
   d: [new RegExp(`^${HEX6}[0-9]{2}\\|${TEXT}{0,20}\\|${TEXT}{0,10}\\|${TEXT}{0,20}$`), 'd, 6 hex digits, 2 digit level, then |title(20)|big(10)|note(20)'],
+  s: [
+    new RegExp(`^(${Object.keys(BOARD_SOUNDS).join('|')})(,l=${PERCENT})?(,s=${PERCENT})?$`),
+    `s and a sound (${Object.keys(BOARD_SOUNDS).join(' ')}), then ,l=0..100 and ,s=0..100 if given`,
+  ],
 };
+
+/** A sound token that plays once (drip, thud...): kept like an event when frames merge. */
+function soundOnce(tok: string): boolean {
+  return tok[0] === 's' && BOARD_SOUNDS[tok.slice(1).split(',')[0] as BoardSound] === 'once';
+}
 
 // The board screen's picture (g) and events (e), as boardscreen.js `encode` / `encodeEvent` write them and the
 // firmware's lab_take reads them: values are a number with up to 3 decimals, a word a-z or a colour (6 hex digits),
@@ -221,7 +232,7 @@ export function fxError(value: unknown): string | undefined {
       continue;
     }
     const spec = FX_TOKEN[tok.slice(0, 1)];
-    if (!spec) return `fx token ${JSON.stringify(tok.slice(0, 12))} is not one of z p m t v r b d g e`;
+    if (!spec) return `fx token ${JSON.stringify(tok.slice(0, 12))} is not one of z p m t v r b d g e s`;
     if (!spec[0].test(tok.slice(1))) return `fx token ${JSON.stringify(tok.slice(0, 12))} must be ${spec[1]}`;
     if (tok[0] === 'm' && Math.abs(Number(tok.slice(1))) > 255) return `fx token ${JSON.stringify(tok)}: motor speed must be -255..255`;
   }
@@ -230,15 +241,16 @@ export function fxError(value: unknown): string | undefined {
 
 /**
  * Two frames that both wait for the board become one: the newest token of each kind wins (kind = the letter, plus
- * the button number), so a token meant for something else is not lost. Events (e) are one-shot: every one is kept,
- * in order; if the merged frame would not fit one line, the oldest events go first (as the Hands-on Lab page's queue).
+ * the button number or the sound's name), so a token meant for something else is not lost. Events (e) and sounds that
+ * play once are one-shot: every one is kept, in order; if the merged frame would not fit one line, the oldest go
+ * first (as the Hands-on Lab page's queue).
  */
 export function fxMerge(pending: string | undefined, next: string): string {
-  const kind = (tok: string) => (tok[0] === 'b' ? tok.slice(0, 2) : tok[0]!);
+  const kind = (tok: string) => (tok[0] === 'b' ? tok.slice(0, 2) : tok[0] === 's' ? tok.split(',')[0]! : tok[0]!);
   const merged = new Map<string, string>();
   const events: string[] = [];
   for (const tok of [...(pending ? pending.split(';') : []), ...next.split(';')]) {
-    if (tok[0] === 'e') {
+    if (tok[0] === 'e' || soundOnce(tok)) {
       events.push(tok);
       continue;
     }

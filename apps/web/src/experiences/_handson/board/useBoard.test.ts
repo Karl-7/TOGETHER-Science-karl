@@ -19,6 +19,12 @@ describe('board feedback', () => {
     expect(l).toMatch(/d00000050\|Gap\|12 mm\|pull!/);
   });
 
+  it('sound effects go to the board, with their defaults', () => {
+    const l = line({ sounds: [{ effect: 'thud' }, { effect: 'bubble', level: 0.3, size: 0.9 }] });
+    expect(fxError(l)).toBeUndefined();
+    expect(l.split(';')).toEqual(expect.arrayContaining(['sthud,l=100,s=50', 'sbubble,l=30,s=90']));
+  });
+
   it('nine colours go to the nine lights in order', () => {
     const nine = Array.from({ length: 9 }, (_, i) => [i, 0, 0] as [number, number, number]);
     expect(line({ lights: nine })).toContain('p' + nine.map(([r]) => r.toString(16).padStart(2, '0') + '0000').join(''));

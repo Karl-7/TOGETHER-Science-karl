@@ -33931,6 +33931,21 @@ var MATERIALS = ["metal", "glass", "wood", "rubber", "plastic", "water", "matte"
 var BACKDROPS = ["bench", "floor", "grid", "none"];
 var PARTICLE_STYLES = ["ball", "bubble", "glow"];
 var SCENE_OBJECT_TYPES = ["body", "line", "field", "wave", "particles", "liquid", "gauge", "trail"];
+var LAB_SOUNDS = {
+  drip: "once",
+  splash: "once",
+  pop: "once",
+  clink: "once",
+  thud: "once",
+  whoosh: "once",
+  pour: "level",
+  bubble: "level",
+  fizz: "level",
+  hiss: "level",
+  crackle: "level",
+  flame: "level",
+  scrape: "level"
+};
 var LIMITS = {
   idChars: 48,
   identChars: 32,
@@ -33952,7 +33967,8 @@ var LIMITS = {
   /** The board screen's title line holds 20 characters. */
   boardTitleChars: 20,
   /** A text line under the board's picture holds 26 characters. */
-  boardTextChars: 26
+  boardTextChars: 26,
+  boardSounds: 3
 };
 var PALETTE = {
   white: "#f5f7fa",
@@ -34549,6 +34565,8 @@ function parseBoard(v, c, names, readouts) {
   }
   if (v.tone !== void 0) out.tone = c.expr(v.tone, "board.tone", names);
   if (v.beepWhen !== void 0) out.beepWhen = c.expr(v.beepWhen, "board.beepWhen", names);
+  const sounds = parseSounds(v.sounds, c, names);
+  if (sounds.length) out.sounds = sounds;
   if (isObj2(v.screen)) {
     const screen = {};
     const title = cleanText(v.screen.title, LIMITS.boardTitleChars);
@@ -34558,6 +34576,22 @@ function parseBoard(v, c, names, readouts) {
     if (Object.keys(screen).length) out.screen = screen;
   }
   return Object.keys(out).length ? out : void 0;
+}
+function parseSounds(v, c, names) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const x of v.slice(0, LIMITS.boardSounds)) {
+    if (!isObj2(x) || typeof x.effect !== "string" || !Object.prototype.hasOwnProperty.call(LAB_SOUNDS, x.effect)) continue;
+    const effect = x.effect;
+    if (LAB_SOUNDS[effect] === "once" ? x.when === void 0 : x.level === void 0) continue;
+    const path4 = `board.sounds[${out.length}]`;
+    const s = { effect };
+    if (x.level !== void 0) s.level = c.expr(x.level, `${path4}.level`, names);
+    if (x.when !== void 0) s.when = c.expr(x.when, `${path4}.when`, names);
+    if (x.size !== void 0) s.size = c.expr(x.size, `${path4}.size`, names);
+    out.push(s);
+  }
+  return out;
 }
 function validateLabSpec(x) {
   return check(x, false);
@@ -34999,6 +35033,7 @@ var TOP = {
     vessel: obj({ level: str, color: str, label: str }),
     tone: str,
     beepWhen: str,
+    sounds: { type: "array", items: obj({ effect: oneOf(Object.keys(LAB_SOUNDS)), level: str, when: str, size: str }) },
     screen: obj({ title: str, readout: int })
   }),
   why: str,
@@ -35021,6 +35056,8 @@ function cleanWireBoard(v) {
   if (vessel) out.vessel = vessel;
   if (given(b.tone)) out.tone = b.tone;
   if (given(b.beepWhen)) out.beepWhen = b.beepWhen;
+  const sounds = Array.isArray(b.sounds) ? b.sounds.map((x) => part(x, (o) => "effect" in o)).filter((x) => x) : [];
+  if (sounds.length) out.sounds = sounds;
   if (screen) out.screen = screen;
   return Object.keys(out).length ? out : void 0;
 }
@@ -39430,10 +39467,11 @@ Top level, in this order: ${WIRE_ORDER.join(", ")}.
 - scene: { ${sceneFieldDocs()}, objects }. objects (at most ${LIMITS.objects}, usually 6 to 20) are drawn in order, later on top. Write the scene before the variables: first the setting with fixed numbers, then the moving parts, whose expressions may use variable ids that you define right after the scene.
 - variables: up to ${LIMITS.variables} derived quantities { id, label, expr, unit }, computed in order before every frame. Define every variable id the scene uses. Keep them to what the lab needs; write fixed layout numbers directly in the scene instead of as variables.
 - readouts: 2 to 4 live numbers { label, expr, unit, digits } with real units.
-- board: what the kit's board shows while the lab plays: { lights: { level, color }, vessel: { level, color, label }, tone, beepWhen, screen: { title, readout } }. Write "" for any part you leave out (a negative readout leaves the screen's reading to the default).
+- board: what the kit's board shows while the lab plays: { lights: { level, color }, vessel: { level, color, label }, tone, beepWhen, sounds, screen: { title, readout } }. Write "" for any part you leave out (a negative readout leaves the screen's reading to the default).
   - lights.level is an expression from 0 to 1: the quantity the lab is about divided by a maximum the lab can actually reach (from its input range or controls), not a guess. color is a palette colour that suits it.
   - vessel is only for a lab about a liquid: the board draws a beaker filled to level (0 to 1, normally the scene's liquid level) that the person tilts by hand. label is at most ${LIMITS.boardTextChars} characters.
   - tone is in Hz. Use it only when the quantity is a pitch or a rate; otherwise "". beepWhen is a comparison that becomes true at a meaningful event (a bounce, a landing, crossing a threshold); it beeps once each time it becomes true.
+  - sounds: up to ${LIMITS.boardSounds} sound effects { effect, level, when, size } for what the scene shows a liquid, a solid or a flame doing; [] when none fits. drip, splash, pop, clink (glass), thud (impact) and whoosh (ignition) play once each time when becomes true; pour, bubble, fizz, hiss (gas), crackle (fire), flame and scrape (friction) sound while level (0 to 1) is above 0, and while when is true if given. size is 0 (small, high) to 1 (big, low).
   - screen.title is at most ${LIMITS.boardTitleChars} characters; screen.readout is the index of the readout shown big.
 - why: 60 to 150 words explaining the science behind what the person sees, with the key formula in plain text.
 - facts: 2 to 4 short, accurate facts { text, source }. source is the URL of the reference material the fact comes from, or "" when none.

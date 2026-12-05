@@ -83,6 +83,7 @@
     this.clicks = 0;
     this.noise = 0;          // 0..1
     this.beeps = [];         // one-shots: {f, ms}
+    this.sfx = [];           // sound effects: {name, level, size} (lab.ts LabSound); a one-shot each time it plays
     this.reads = [];         // {label, value, unit, digits}
     this.plots = {};
     this.ring = null;
@@ -115,6 +116,11 @@
   Out.prototype.beep = function (f, ms) { if (this.beeps.length < 4) this.beeps.push({ f: f, ms: ms || 80 }); };
   Out.prototype.buzz = function (x) { if (x > this.vib) this.vib = clamp(x, 0, 1); };
   Out.prototype.hiss = function (x) { if (x > this.noise) this.noise = clamp(x, 0, 1); };
+  // A sound effect of the board's speaker (firmware/labbase `s` token): level and size 0..1, by default 1 and 0.5.
+  // drip, splash, pop, clink, thud and whoosh play once per call; the others sound while they are called each frame.
+  Out.prototype.sound = function (name, level, size) {
+    if (this.sfx.length < 8) this.sfx.push({ name: name, level: clamp(level == null ? 1 : level, 0, 1), size: clamp(size == null ? 0.5 : size, 0, 1) });
+  };
   // Where a readout's number comes from: measured (a sensor or the microphone), calculated (a formula of
   // measured or chosen values and true constants), simulated (a model of a virtual object) or set (chosen
   // by the student or the plan). A missing or unknown kind is kept as given so the tests can catch it.
@@ -228,6 +234,8 @@
     flashPixels(F, n, c, cells);
     return n;
   }
+  // Each new bubble bursts at the surface: a small pop (at most three a frame, as the clicks were).
+  function pops(O, n) { for (var i = 0; i < Math.min(n, 3); i++) O.sound('pop', 1, 0); }
   function flicker(F, period) {
     var st = F.st;
     if (!st.fl || F.t - st.flT > period) {
@@ -240,7 +248,7 @@
     switch (type) {
       case 'fizz':
         O.fill(col, 0.6);
-        if (sparkle(F, age < 6 ? 14 : 3, WHITE) > 0) O.clicks++;
+        pops(O, sparkle(F, age < 6 ? 14 : 3, WHITE));
         break;
       case 'precipitate':
         k = clamp(age / 4, 0, 1);
@@ -309,7 +317,7 @@
       var base = [0.35, 0.7, 1][Math.floor(i / 3)];
       O.add(i, mix(c1, c2, st.fw[i]), k * base * (0.45 + 0.55 * st.fl[i]));
     }
-    if (p.crackle) { O.hiss(0.07 * k); if (Math.random() < 3 * F.dt) O.clicks++; }
+    if (p.crackle) O.sound('crackle', k);
     O.read('Flame size', k * 100, '%', 0, 'simulated');
     if (pair) O.read('Element', p.element, '', null, 'simulated');
   };
@@ -379,7 +387,7 @@
     var ready = hand && (hand.form !== 'powder' || hand.mixed >= 1);
     if (hand && hand.form === 'powder' && hand.mixed < 1 && shaking > 0.1) {
       hand.mixed = Math.min(1, hand.mixed + F.dt * (0.4 + shaking));
-      if (Math.random() < 0.5) O.clicks++;
+      if (Math.random() < 0.5) O.sound('clink', clamp(shaking, 0, 1), 0);   // crystals rattling in the glass
       if (hand.mixed >= 1) { F.say(hand.name + ' dissolved: tilt to pour', 3); O.beep(880, 80); }
     }
 
@@ -398,7 +406,7 @@
           lab.added.push(hand.button);
           F.say('Added: ' + hand.name, 2.5);
         }
-        O.hiss(0.12 + 0.2 * rate);
+        O.sound('pour', rate);
         if (hand.level <= 0.001) { hand.level = 0; O.beep(520, 60); }
       }
     } else if (hand && hand.level > 0 && !ready && shaking < 0.05 && hand.level > kept) {
@@ -435,6 +443,7 @@
       st.fx = best >= 0 ? { type: rx[best].fx, t0: F.t } : null;
       if (best >= 0 && rx[best].note) F.say(rx[best].note, 7);
       if (best >= 0 && rx[best].fx === 'flash') O.beep(1200, 80);
+      if (best >= 0 && rx[best].fx === 'explode') O.sound('whoosh');
     }
     st.col = mix(st.col, target, 1 - Math.exp(-F.dt * 3 / Math.max(0.05, p.mix_time_s)));
     var fxType = st.fx ? st.fx.type : 'none', fxAge = st.fx ? F.t - st.fx.t0 : 0;
@@ -590,7 +599,7 @@
       if (st.judged) { st.judged = false; st.verdict = null; }   // more titrant: judge the new volume
       st.dropAcc += added;
       var n = Math.floor(st.dropAcc / DROP_ML);
-      if (n > 0) { st.dropAcc -= n * DROP_ML; st.drops += n; O.clicks += Math.min(n, 3); O.buzz(0.12); }
+      if (n > 0) { st.dropAcc -= n * DROP_ML; st.drops += n; for (var dn = 0; dn < Math.min(n, 3); dn++) O.sound('drip'); O.buzz(0.12); }
       st.local = clamp(st.local + added / 0.4, 0, 1); // 0.4 mL makes a full coloured patch
     }
     // the patch fades on its own in a few seconds, at once with a swirl
@@ -666,8 +675,7 @@
     var T = tempFrom(F, p.temp_source, p.base_temp_c, 5);
     var rate = clamp(p.base_rate * Math.pow(2, (T - 25) / 10) * (st.cat ? p.catalyst_factor : 1), 0, 400);
     O.fill(hex(p.color), 0.45);
-    var n = sparkle(F, Math.min(rate, 80), WHITE);
-    if (n > 0) O.clicks += Math.min(n, 3);
+    pops(O, sparkle(F, Math.min(rate, 80), WHITE));
     if (p.catalyst_button >= 1) O.btn[p.catalyst_button - 1] = st.cat ? [255, 200, 0] : [60, 50, 0];
     O.read('Temperature', T, '°C', 0, 'simulated');
     O.read('Reaction rate', rate, 'bubbles/s', 1, 'simulated');
@@ -677,7 +685,7 @@
 
   impl.explosion = function (F) {
     var p = F.p, st = F.st, O = F.O;
-    if (F.g.edge) st.t0 = F.t;
+    if (F.g.edge) { st.t0 = F.t; O.sound('whoosh', p.power); }
     if (st.t0 == null) return;
     var age = F.t - st.t0, a;
     if (age < 1.2) {
@@ -693,7 +701,7 @@
   impl.fizz = function (F) {
     if (!F.g.on) return;
     F.O.fill(hex(F.p.color), 0.5);
-    if (sparkle(F, F.p.rate, WHITE) > 0) F.O.clicks++;
+    pops(F.O, sparkle(F, F.p.rate, WHITE));
   };
 
   impl.color_change = function (F) {
@@ -1003,8 +1011,10 @@
     // slope, gain / (damping * friction) (a friction of 0 has no top speed: nothing to scale by, no buzz).
     function hit(v) { st.hit = Math.max(st.hit || 0, over(Math.abs(v) * SLOPE_DAMP * p.friction, SLOPE_GAIN)); }
     st.hit = (st.hit || 0) * Math.exp(-F.dt * 8);
-    if (st.x < 0 || st.x > 2) { if (Math.abs(st.vx) > 0.8) O.clicks++; hit(st.vx); st.x = clamp(st.x, 0, 2); st.vx *= -0.45; }
-    if (st.y < 0 || st.y > 2) { if (Math.abs(st.vy) > 0.8) O.clicks++; hit(st.vy); st.y = clamp(st.y, 0, 2); st.vy *= -0.45; }
+    // The ball knocks on the wall as loud as the buzz is strong (a friction of 0 has no scale: full loudness).
+    function knock(v) { if (Math.abs(v) > 0.8) O.sound('thud', over(Math.abs(v) * SLOPE_DAMP * p.friction, SLOPE_GAIN) || 1); }
+    if (st.x < 0 || st.x > 2) { knock(st.vx); hit(st.vx); st.x = clamp(st.x, 0, 2); st.vx *= -0.45; }
+    if (st.y < 0 || st.y > 2) { knock(st.vy); hit(st.vy); st.y = clamp(st.y, 0, 2); st.vy *= -0.45; }
     O.buzz(st.hit);
     for (var i = 0; i < 9; i++) {
       var d = Math.hypot((i % 3) - st.x, Math.floor(i / 3) - st.y);
@@ -1067,7 +1077,7 @@
     if (I.adev > 0.5 && I.adev > st.lv) {
       st.lv = I.adev;
       st.peak = I.adev; st.peakClipped = I.clipA;
-      O.beep(200 + 300 * clamp(I.adev / IMU.ACCEL_G, 0, 1), 60);
+      O.sound('thud', over(I.adev, IMU.ACCEL_G));
     }
     // The last peak is held as a bar over the accelerometer's range; a peak at the rail is only a lower bound, so it is red.
     // No buzz: the motor would shake the sensor that is measuring the knock.
@@ -1712,7 +1722,7 @@
     if (st.fly) {
       var k = s.T > 0 ? (F.t - s.t0) / Math.min(s.T, 4) : 1;           // a long flight is shown in 4 s
       if (k >= 1) {
-        st.fly = false; st.last = s; O.clicks++;
+        st.fly = false; st.last = s; O.sound('thud');
         F.say('Landed ' + s.R.toFixed(2) + ' m away after ' + s.T.toFixed(2) + ' s', 6);
       } else {
         dot(2 * s.w * k, 2 * s.h * 4 * k * (1 - k), 1);                // the grid is the longest range wide, the greatest height tall
@@ -1849,7 +1859,7 @@
       var boiling = F.g.on && top < 300 && st.T[j] >= top;
       if (boiling && !st.boil[j]) { O.beep(880, 120); F.say(names[j] + ' boils: it stays at ' + top + ' °C', 5); }
       st.boil[j] = boiling;
-      if (boiling && Math.random() < 5 * F.dt) O.clicks++;
+      if (boiling) O.sound('bubble');
       var share = hiT > p.start_c ? clamp((st.T[j] - p.start_c) / (hiT - p.start_c), 0, 1) : 1;
       var c = heatColor(share), k = boiling ? 0.6 + 0.4 * Math.random() : 1;
       for (i = 0; i < 3; i++) O.add((2 - i) * 3 + j * 2, c, k * clamp(share * 3 - i, 0, 1));

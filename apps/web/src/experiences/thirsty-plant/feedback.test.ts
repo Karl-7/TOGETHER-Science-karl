@@ -21,9 +21,9 @@ describe('thirsty plant on the board', () => {
     expect(brown[1]).toBeLessThan(green[1]);
     expect(yellow[0]).toBeGreaterThan(green[0]);
   });
-  it('a drip click per drop on the soil', () => {
-    expect(plantFeedback({ ...base, landed: 3 }).clicks).toBe(3);
-    expect(plantFeedback(base).clicks).toBe(0);
+  it('a drip sound per drop on the soil', () => {
+    expect(plantFeedback({ ...base, landed: 3 }).sounds).toEqual([{ effect: 'drip' }, { effect: 'drip' }, { effect: 'drip' }]);
+    expect(plantFeedback({ ...base, landed: 0 }).sounds).toEqual([]);
   });
   it('beeps up into good soil and down out of it, a low note when the can runs dry, a bright one when filled', () => {
     expect(plantFeedback({ ...base, m: DRY + 0.01, lastBand: 'dry' }).beep).toEqual({ f: BAND_HZ.good, ms: 110 });

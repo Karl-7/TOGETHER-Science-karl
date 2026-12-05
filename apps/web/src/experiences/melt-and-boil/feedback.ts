@@ -1,6 +1,6 @@
 // Melt and boil on the board: the kit has no thermometer, so the knob is the plate's heater, tilting stirs, the
 // buttons bring new ice and drop in cubes, and the board carries the water: the lights are its thermometer (or the
-// ice left, or the bubbles of the boil), the speaker clicks with the bubbles and beeps at each change of state, the
+// ice left, or the bubbles of the boil), the speaker bubbles with the boil and beeps at each change of state, the
 // knob's ring glows with the heater and the screen shows the temperature. Pure mappings, no drawing.
 import type { BoardFeedback, RGB } from '../_handson/board/useBoard';
 import { STATE_LABEL, T_BOIL, T_START, clamp, heaterOf, iceOf, lerp, phaseOf, tempOf, type Phase, type Sample, type State } from './model';
@@ -106,8 +106,6 @@ export interface MeltBoardIn {
   /** Bubbles 0..1: the larger of the boil and the nucleation before it. */
   bubbles: number;
   time: number;
-  /** A uniform random number 0..1 for this frame (clicks fall at random, like real bubbles). */
-  rand: number;
   /** A beep to play this frame for an event the page saw (a cube dropped in, new ice). */
   event?: { f: number; ms: number };
 }
@@ -118,8 +116,8 @@ export function meltFeedback(o: MeltBoardIn): BoardFeedback {
   const changed = o.lastPhase !== undefined && o.lastPhase !== phase;
   return {
     lights: meltLights(o.s, o.bubbles, o.time),
-    // A bubble bursting is a click: about one click per frame at a rolling boil, a few while the floor first fizzes.
-    clicks: o.rand < clamp(o.bubbles, 0, 1) ? 1 : 0,
+    // The board's bubbling sound, as strong as the bubbles: a rolling boil, or a few while the floor first fizzes.
+    sounds: o.bubbles > 0 ? [{ effect: 'bubble', level: clamp(o.bubbles, 0, 1) }] : [],
     beep: changed ? { f: PHASE_HZ[phase], ms: BEEP_MS } : o.event,
     ring: heaterRing(o.setpoint),
     buttons: [[60, 60, 60], scale(ICE, 0.5)],

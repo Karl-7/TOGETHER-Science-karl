@@ -1,7 +1,7 @@
 // A lab's feedback on the kit's board: the 3x3 lights, the speaker and the small screen, computed each frame from
 // the lab's scope. A lab may say what to show in its `board` section; every part it leaves out comes from the lab
 // itself (the input's place in its range fills the lights, the title and first readout go on the screen).
-import { colorHex, LIMITS, type LabBoard } from '../spec';
+import { colorHex, LAB_SOUNDS, LIMITS, type LabBoard, type LabSoundEffect } from '../spec';
 import type { BoardFeedback, RGB } from '../../experiences/_handson/board/useBoard';
 import { formatValue, safeExpr, type LabModel } from './model';
 
@@ -16,6 +16,9 @@ const TONE_VOL = 0.5;
 const BEEP = { f: 880, ms: 80 } as const;
 /** Width over height of the beaker the board draws (the Hands-on Lab's hand beaker, engine.js HAND: 50 by 70). */
 const BEAKER_ASPECT = 50 / 70;
+/** A sound's loudness and size when the lab leaves them out (LabSound: full loudness, middle size). */
+const SOUND_LEVEL = 1;
+const SOUND_SIZE = 0.5;
 /** Used only when the scene has no coloured object at all. */
 const FALLBACK_COLOR = 'cyan';
 
@@ -61,6 +64,8 @@ export interface ResolvedBoard {
   readout: number;
   /** The beaker picture, or null for the screen's text. */
   vessel: { level: (s: Scope) => number; color: string; label: string } | null;
+  /** The sound effects: `once` plays when `when` turns true, a level sound while `when` (if any) is true. */
+  sounds: { effect: LabSoundEffect; once: boolean; level: (s: Scope) => number; size: (s: Scope) => number; when: ((s: Scope) => number) | null }[];
 }
 
 /** The lab's board section with every missing part filled from the lab itself. */
@@ -81,18 +86,26 @@ export function resolveBoard(model: LabModel): ResolvedBoard {
     vessel: b.vessel
       ? { level: safeExpr(b.vessel.level, 0, names), color: b.vessel.color ?? 'water', label: cut(b.vessel.label || b.screen?.title || spec.title, LIMITS.boardTextChars) }
       : null,
+    sounds: (b.sounds ?? []).map((x) => ({
+      effect: x.effect,
+      once: LAB_SOUNDS[x.effect] === 'once',
+      level: safeExpr(x.level, SOUND_LEVEL, names),
+      size: safeExpr(x.size, SOUND_SIZE, names),
+      when: x.when !== undefined ? safeExpr(x.when, 0, names) : null,
+    })),
   };
 }
 
 /**
- * The board feedback of one lab, frame by frame. The returned function keeps one piece of state: whether beepWhen
- * was true on the previous frame, so a beep sounds once each time it turns true (not on the first frame, not
- * while it stays true).
+ * The board feedback of one lab, frame by frame. The returned function keeps one piece of state: whether beepWhen,
+ * and each `once` sound's `when`, was true on the previous frame, so a beep or the sound plays once each time it turns
+ * true (not on the first frame, not while it stays true).
  */
 export function labBoardFeedback(model: LabModel): (scope: Scope) => BoardFeedback {
   const r = resolveBoard(model);
   const rgb = rgbOf(r.color);
   let was: boolean | undefined;
+  const soundWas: (boolean | undefined)[] = [];
   return (scope) => {
     const level = clamp01(r.level(scope));
     const fb: BoardFeedback = { lights: fillLights(level, rgb) };
@@ -103,6 +116,15 @@ export function labBoardFeedback(model: LabModel): (scope: Scope) => BoardFeedba
       if (now && was === false) fb.beep = { ...BEEP };
       was = now;
     }
+    const sounds: NonNullable<BoardFeedback['sounds']> = [];
+    r.sounds.forEach((x, i) => {
+      const on = x.when ? x.when(scope) !== 0 : true;
+      const play = x.once ? on && soundWas[i] === false : on;
+      soundWas[i] = on;
+      const level = clamp01(x.level(scope));
+      if (play && level > 0) sounds.push({ effect: x.effect, level, size: clamp01(x.size(scope)) });
+    });
+    if (sounds.length) fb.sounds = sounds;
     const lines = readoutLines(model.readouts[r.readout], scope);
     fb.screen = { title: r.title, ...lines, color: rgb, level };
     if (r.vessel) fb.picture = vesselPicture(r.vessel, scope, lines);

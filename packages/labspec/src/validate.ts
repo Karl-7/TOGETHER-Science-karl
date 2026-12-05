@@ -12,6 +12,7 @@ import {
   MATERIALS,
   PARTICLE_STYLES,
   INPUT_KINDS,
+  LAB_SOUNDS,
   LIMITS,
   PALETTE,
   SCENE_OBJECT_TYPES,
@@ -22,6 +23,8 @@ import {
   type LabFact,
   type LabInput,
   type LabReadout,
+  type LabSound,
+  type LabSoundEffect,
   type LabSpec,
   type LabVariable,
   type SceneObject,
@@ -352,6 +355,8 @@ function parseBoard(v: unknown, c: Ctx, names: ReadonlySet<string>, readouts: nu
   }
   if (v.tone !== undefined) out.tone = c.expr(v.tone, 'board.tone', names);
   if (v.beepWhen !== undefined) out.beepWhen = c.expr(v.beepWhen, 'board.beepWhen', names);
+  const sounds = parseSounds(v.sounds, c, names);
+  if (sounds.length) out.sounds = sounds;
   if (isObj(v.screen)) {
     const screen: NonNullable<LabBoard['screen']> = {};
     const title = cleanText(v.screen.title, LIMITS.boardTitleChars);
@@ -361,6 +366,27 @@ function parseBoard(v: unknown, c: Ctx, names: ReadonlySet<string>, readouts: nu
     if (Object.keys(screen).length) out.screen = screen;
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+/**
+ * The board's sound effects: an unknown effect, a `once` sound without its `when` (it would never play) and a `level`
+ * sound without its `level` are dropped quietly, like any other wrong shape in the board section.
+ */
+function parseSounds(v: unknown, c: Ctx, names: ReadonlySet<string>): LabSound[] {
+  if (!Array.isArray(v)) return [];
+  const out: LabSound[] = [];
+  for (const x of v.slice(0, LIMITS.boardSounds)) {
+    if (!isObj(x) || typeof x.effect !== 'string' || !Object.prototype.hasOwnProperty.call(LAB_SOUNDS, x.effect)) continue;
+    const effect = x.effect as LabSoundEffect;
+    if (LAB_SOUNDS[effect] === 'once' ? x.when === undefined : x.level === undefined) continue;
+    const path = `board.sounds[${out.length}]`;
+    const s: LabSound = { effect };
+    if (x.level !== undefined) s.level = c.expr(x.level, `${path}.level`, names);
+    if (x.when !== undefined) s.when = c.expr(x.when, `${path}.when`, names);
+    if (x.size !== undefined) s.size = c.expr(x.size, `${path}.size`, names);
+    out.push(s);
+  }
+  return out;
 }
 
 /** Validate and sanitize an untrusted LabSpec. */

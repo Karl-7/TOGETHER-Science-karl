@@ -5,6 +5,7 @@
 // the frame is drawn, played on the laptop and sent to the board. The small screen is drawn by the board's own
 // drawer (boardscreen.js) from the same strings the board is sent, so the page and the board show one picture.
 import { useEffect, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
+import { BOARD_SOUNDS, type BoardSound } from '@together/protocol';
 import { kitHub } from '../../props/kitHub';
 import { acquireKit, kitLinkState, sendFx } from '../../props/kitLink';
 import { useKitStatus } from '../../props/useKitStatus';
@@ -15,6 +16,7 @@ import { BoardLink, SENDS_NOTHING, ingestSamples } from './host/board';
 import { FrameWriter, SCREEN_TEXT, quietFrame, screenColor, screenTokens, type ScreenTokens } from './host/frame';
 import { FALL_TIME, SHAKE_TAP, SLIDERS, newSim, press, rawInputs, release, type SliderId } from './host/inputs';
 import { LaptopAudio } from './host/audio';
+import { sfxIndex } from './host/sfx';
 import { Chart, type LegendItem } from './host/chart';
 
 /** The lab page's frame interval, ms (app.js `setInterval(frame, 33)`). */
@@ -521,9 +523,61 @@ export function Bench({ plan, running, reads }: BenchProps) {
               <input type="checkbox" checked={soundOn} onChange={(e) => setSoundOn(e.currentTarget.checked)} /> Laptop sound
             </label>
           </div>
+          {soundOn && <SoundPreview audio={h.audio} />}
         </div>
       </details>
     </section>
+  );
+}
+
+/** Every sound the board's speaker can make, played on the laptop by the board's own synthesizer (host/sfx.ts). */
+function SoundPreview({ audio }: { audio: LaptopAudio }) {
+  const [on, setOn] = useState<Partial<Record<BoardSound, boolean>>>({});
+  const [size, setSize] = useState(50);
+  const play = (name: BoardSound, l: number, s = size) => audio.preview({ op: 'play', fx: sfxIndex(name), l, s });
+  useEffect(() => () => audio.preview({ op: 'quiet' }), [audio]);
+  const names = Object.keys(BOARD_SOUNDS) as BoardSound[];
+  return (
+    <details>
+      <summary>Board sounds</summary>
+      <div className="ho-row ho-wrap">
+        {names.map((name) =>
+          BOARD_SOUNDS[name] === 'once' ? (
+            <button key={name} type="button" className="ho-small" onClick={() => play(name, 100)}>
+              {name}
+            </button>
+          ) : (
+            <label key={name} className="ho-check">
+              <input
+                type="checkbox"
+                checked={!!on[name]}
+                onChange={(e) => {
+                  const v = e.currentTarget.checked;
+                  setOn((o) => ({ ...o, [name]: v }));
+                  play(name, v ? 100 : 0);
+                }}
+              />{' '}
+              {name}
+            </label>
+          ),
+        )}
+        <label className="ho-check">
+          size{' '}
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={size}
+            aria-label="Sound size"
+            onChange={(e) => {
+              const s = Number(e.currentTarget.value);
+              setSize(s);
+              for (const name of names) if (on[name]) play(name, 100, s);
+            }}
+          />
+        </label>
+      </div>
+    </details>
   );
 }
 

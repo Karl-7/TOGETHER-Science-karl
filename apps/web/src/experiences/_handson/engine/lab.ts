@@ -45,6 +45,11 @@ export interface LabOut {
   clicks: number;
   noise: number;
   beeps: { f: number; ms: number }[];
+  /**
+   * Sound effects of the board's speaker (engine.js `sound`; names and kinds: @together/protocol BOARD_SOUNDS), level
+   * and size 0..1. One that plays once is listed each time it plays; one at a level each frame it sounds.
+   */
+  sfx: LabSound[];
   reads: LabRead[];
   plots: Record<string, number>;
   ring: RGB | null;
@@ -58,6 +63,12 @@ export interface LabOut {
   /** One-shot events the board's picture animates, in order (engine.js `event`). */
   events: LabEvent[];
   inputs?: LabInputs;
+}
+
+export interface LabSound {
+  name: string;
+  level: number;
+  size: number;
 }
 
 /** A value of a picture or an event: a number, a word (a-z), a flag or a colour; null = left out. */

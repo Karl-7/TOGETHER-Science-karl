@@ -4,7 +4,7 @@ import { PHASE_HZ, fill, heaterRing, meltFeedback, meltLights, meltScreen, therm
 
 const water = (T: number, mass = 200): Sample => ({ ...newSample(), h: enthalpyOf(T), mass });
 const lit = (c: number[]) => c.some((x) => x > 0);
-const base = { state: 'water' as const, lastPhase: 'liquid' as const, setpoint: T_ROOM, stir: 0, bubbles: 0, time: 0, rand: 0.5 };
+const base = { state: 'water' as const, lastPhase: 'liquid' as const, setpoint: T_ROOM, stir: 0, bubbles: 0, time: 0 };
 
 describe('melt and boil on the board', () => {
   it('the thermometer fills from the coldest ice to boiling and turns from blue to red', () => {
@@ -50,9 +50,10 @@ describe('melt and boil on the board', () => {
     expect(PHASE_HZ.solid).toBeLessThan(PHASE_HZ.melting);
     expect(PHASE_HZ.liquid).toBeLessThan(PHASE_HZ.boiling);
   });
-  it('clicks like bursting bubbles only while it bubbles', () => {
-    expect(meltFeedback({ ...base, s: water(T_BOIL), bubbles: 1, rand: 0.99 }).clicks).toBe(1);
-    expect(meltFeedback({ ...base, s: water(40), bubbles: 0, rand: 0 }).clicks).toBe(0);
+  it('bubbles on the speaker as strongly as it bubbles, and only then', () => {
+    expect(meltFeedback({ ...base, s: water(T_BOIL), bubbles: 1 }).sounds).toEqual([{ effect: 'bubble', level: 1 }]);
+    expect(meltFeedback({ ...base, s: water(T_BOIL), bubbles: 0.3 }).sounds).toEqual([{ effect: 'bubble', level: 0.3 }]);
+    expect(meltFeedback({ ...base, s: water(40), bubbles: 0 }).sounds).toEqual([]);
   });
   it('the screen shows the state, the temperature and the plate, within the board line lengths', () => {
     const sc = meltScreen(water(37.25), 'water', PLATE_MIN, 1);

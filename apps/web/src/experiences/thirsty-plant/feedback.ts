@@ -1,7 +1,7 @@
 // Thirsty plant on the board: the kit has no soil sensor, so the board is the watering can (tip it to pour, button 2
 // fills it again), the knob is the sun and a hand near the distance sensor shades the leaves. The board answers with
 // the plant: its lights stand up green when the leaves are full of water and droop as they wilt, every drop on the
-// soil clicks, a beep marks the soil turning dry, good or waterlogged and the can running dry, and the screen shows
+// soil drips, a beep marks the soil turning dry, good or waterlogged and the can running dry, and the screen shows
 // the soil's moisture, or, while pouring, the can itself, tipped by the board's own motion sensor. Pure mappings.
 import type { BoardFeedback, RGB } from '../_handson/board/useBoard';
 import { clamp, lerp } from '../_air/util';
@@ -108,7 +108,7 @@ export function plantFeedback(o: PlantBoardIn): BoardFeedback {
   const empty = o.canLevel <= 0;
   return {
     lights: plantLights(o.turgor, o.parched, o.yellow),
-    clicks: o.landed,
+    sounds: Array.from({ length: o.landed }, () => ({ effect: 'drip' as const })),
     beep: ranDry ? EMPTY_BEEP : changed ? { f: BAND_HZ[band], ms: BEEP_MS } : o.event,
     ring: sunRing(o.sun),
     // Button 2 fills the can: blue as full as the can, bright white-blue when it is empty and waiting.
