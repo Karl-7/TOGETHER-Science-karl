@@ -3,8 +3,8 @@
 // when it changes, its text (d) at most four times a second, the one-shot events (e) in order.
 import { BOARD_SOUNDS, FX_MAX_CHARS, type BoardSound } from '@together/protocol';
 import { LabBoardScreen, type LabOut, type RGB } from '../engine/lab';
+import { clamp } from '../../_shared/colour';
 
-const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 function hex2(v: number) {
   const n = Math.round(clamp(v, 0, 255));
   return (n < 16 ? '0' : '') + n.toString(16);

@@ -6,6 +6,7 @@ import { slugify, validateLabSpec, type LabSpec } from '@together/labspec';
 import { isFeaturedId, isSharedKey, parseSharedKey, sharedKeys } from './catalog';
 import { cleanAuthor, cleanSpec, parseDenylist, publicText, textAllowed, type ContentFilter } from './moderation';
 import { storeFromEnv, type CommunityStore, type SortOrder, type StoredLab, type StoreEnv } from './store';
+import { flag } from '@together/labgen/request';
 
 export const MAX_BODY_BYTES = 60 * 1024;
 export const PAGE_SIZE = 24;
@@ -28,8 +29,6 @@ const num = (v: string | undefined, fallback: number) => {
   const n = v === undefined || v.trim() === '' ? NaN : Number(v);
   return Number.isFinite(n) ? n : fallback;
 };
-const flag = (v: string | undefined) => ['1', 'true', 'yes', 'on'].includes((v ?? '').trim().toLowerCase());
-
 export interface CommunityConfig {
   off: boolean;
   publishPerHour: number;

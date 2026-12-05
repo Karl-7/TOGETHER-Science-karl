@@ -2,15 +2,14 @@
 // shows; the speaker pours, drips and bubbles the way the stream does (bubbles only when the stream drags air in:
 // that air is what turns the dye); the knob's ring shows the colour to aim for. Pure mapping, no DOM.
 import type { BoardFeedback, RGB } from '../_handson/board/useBoard';
-import { clamp01, scaleRgb } from '../_forces/boardfx';
-import { DYE, dyeMix, type Linear } from './dye';
+import { clamp01, scaleRgb, toSrgb } from '../_shared/colour';
+import { DYE, dyeMix } from './dye';
 import { BAND, CHEM, MAX_TILT, PourWorld, Q_DRIP, type Target } from './pourPhysics';
 import type { PourTelemetry } from './pourScene';
 import type { StripItem } from '../_shared/reagentPick';
 
 /** A linear-light colour as the 0..255 sRGB the board's lights take (the sRGB transfer function). */
-export const toSrgb = (c: Linear): RGB =>
-  c.map((v) => Math.round(255 * clamp01(v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055))) as RGB;
+export { toSrgb };
 
 /** The 3x3 grid as the flask: rows light from the bottom up as high as the liquid stands, the top one in part. */
 export function flaskLights(col: RGB, fill: number): RGB[] {

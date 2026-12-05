@@ -5,7 +5,7 @@ import { Button, ButtonLink, prefersReducedMotion } from '../design';
 import { useT } from '../i18n';
 import { shellMessages } from '../shell/messages';
 import { Safe } from '../course/Safe';
-import { courseById, findPlanned, findPlayable } from '../course/catalog';
+import { courseById, findPlayable } from '../course/catalog';
 import { courseMessages } from '../course/messages';
 import { SourcePill, useKitStatus } from '../props';
 import { usePhoneTap } from '../props/phoneNeeds';
@@ -27,16 +27,13 @@ export default function PlayerPage() {
   const tc = useT(courseMessages);
   const { experimentId } = useParams();
   const entry = findPlayable(experimentId);
-  const planned = findPlanned(experimentId);
 
   if (!entry) {
-    const course = courseById(planned?.course);
     return (
-      <main className="player player--missing" data-course={course?.id}>
-        <p className="ts-eyebrow">{course ? t(`course.${course.id}` as 'course.forces-fields') : tc('eyebrow')}</p>
-        <h1 className="start__title">{planned ? planned.title : t('play.missing')}</h1>
-        {planned && <p className="start__line">{t('play.soonTitle')}</p>}
-        <ButtonLink to={course ? `/course/${course.id}` : '/'} variant="secondary" icon={<ArrowLeft size={16} />}>
+      <main className="player player--missing">
+        <p className="ts-eyebrow">{tc('eyebrow')}</p>
+        <h1 className="start__title">{t('play.missing')}</h1>
+        <ButtonLink to="/" variant="secondary" icon={<ArrowLeft size={16} />}>
           {t('play.back')}
         </ButtonLink>
       </main>

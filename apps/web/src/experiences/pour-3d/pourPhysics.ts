@@ -14,6 +14,7 @@
 // Pouring is how oxygen gets in: the stream drags air under the surface, and a faster stream drags in far more.
 // So a trickle leaves the flask yellow, a steady pour turns it red, a fast pour turns it green,
 // and afterwards it runs back green, red, yellow by itself. Time is compressed: a real flask takes minutes.
+import { clamp } from '../_shared/colour';
 
 export const G = 981
 export const VIAL = { R: 1.4, H: 9, lipR: 1.7, start: 34 }
@@ -39,7 +40,6 @@ export const MAX_TILT = (140 * Math.PI) / 180
 export const MAX_NODES = 320
 export const MAX_DROPS = 48
 
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const flowAt = (head: number) => (head > 0 ? WEIR * Math.pow(head, 1.5) : 0)
 export const streamRadius = (q: number, speed: number) => Math.sqrt(q / (Math.PI * Math.max(speed, 8)))
 

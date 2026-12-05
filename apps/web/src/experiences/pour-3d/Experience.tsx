@@ -17,9 +17,9 @@ import { PLOT_S, drawPlot, type Sample } from './plot';
 import { MAX_TILT, VIAL, type Shade, type Target } from './pourPhysics';
 import { PourScene, type PourTelemetry } from './pourScene';
 import { Sound } from './sound';
+import { clamp } from '../_shared/colour';
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 // The sensor trembles in the hand. The vial follows it like a weight on a soft spring: quick enough to feel
 // like your hand, too heavy to shake. Raise SMOOTH for a snappier vial, lower it for a calmer one.

@@ -90,19 +90,14 @@ a.xrow:hover .xrow__media, a.xrow:focus-visible .xrow__media {
 }
 .xrow__media > :first-child { width: 100%; height: 100%; }
 .xrow__media canvas, .xrow__media svg { display: block; width: 100%; height: 100%; }
-.xrow__soon { background: var(--bg-subtle); }
 .xrow__text { display: grid; gap: 6px; min-width: 0; }
 .xrow__title {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
   margin: 0; font-family: var(--font-display); font-size: var(--text-lg); font-weight: 600; line-height: 1.25; letter-spacing: var(--tracking-tight);
 }
 .xrow__prompt { margin: 0; font-size: var(--text-md); line-height: 1.45; color: var(--ink-2); }
-.xrow__badge {
-  font-family: var(--font-sans); font-size: var(--text-sm); font-weight: 500; letter-spacing: 0; color: var(--ink-3);
-}
 .xrow__go { color: var(--ink-3); transition: transform var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
 a.xrow:hover .xrow__go { color: var(--ink); transform: translateX(3px); }
-.xrow--soon .xrow__media, .xrow--soon .xrow__prompt, .xrow--soon .needs { opacity: 0.6; }
 
 /* ---------- What it uses ---------- */
 .needs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }

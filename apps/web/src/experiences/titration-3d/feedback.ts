@@ -2,7 +2,7 @@
 // cloud in the middle where the drops land; the speaker drips for every drop that lands and sloshes while a swirl
 // mixes; the screen is the burette reading. Pure mapping, no DOM.
 import type { BoardFeedback, RGB } from '../_handson/board/useBoard';
-import { clamp01 } from '../_forces/boardfx';
+import { clamp01, toSrgb } from '../_shared/colour';
 import { BURETTE_ML, MIX, phenolphthaleinColour, type Linear, type Stage } from './titrationModel';
 
 /**
@@ -31,8 +31,7 @@ export interface TitrationFrame {
 }
 
 /** A linear-light colour as the 0..255 sRGB the board's lights take (the sRGB transfer function, IEC 61966-2-1). */
-export const toSrgb = (c: Linear): RGB =>
-  c.map((v) => Math.round(255 * clamp01(v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055))) as RGB;
+export { toSrgb };
 
 const mixRgb = (a: RGB, b: RGB, k: number): RGB => a.map((v, i) => Math.round(v + (b[i]! - v) * k)) as RGB;
 

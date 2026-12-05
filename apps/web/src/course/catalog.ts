@@ -1,35 +1,9 @@
-// The bundle as visitors see it: every planned experiment, whether or not its stage has landed yet.
-// Registered experiments win; the rest show as "Coming soon" cards so a course never looks empty.
+// The courses and their experiments as visitors see them.
 import { COURSES, EXPERIENCES, experienceById, type Course, type CourseId, type ExperienceEntry } from '../experiences/registry';
 
-export interface PlannedExperiment {
-  id: string;
-  course: CourseId;
-  title: string;
-  prompt?: string;
-  needs: string[];
-  order: number;
-}
-
-export const PLANNED: PlannedExperiment[] = [
-];
-
-export interface CatalogItem {
-  id: string;
-  course: CourseId;
-  title: string;
-  prompt?: string;
-  needs: string[];
-  order: number;
-  /** Present when the experiment is ready to play. */
-  entry?: ExperienceEntry;
-}
-
-export function catalogFor(course: CourseId): CatalogItem[] {
-  const real = EXPERIENCES.filter((e) => e.course === course).map<CatalogItem>((e) => ({ ...e, entry: e }));
-  const have = new Set(real.map((r) => r.id));
-  const soon = PLANNED.filter((p) => p.course === course && !have.has(p.id));
-  return [...real, ...soon].sort((a, b) => a.order - b.order);
+/** A course's experiments, in their order. */
+export function catalogFor(course: CourseId): ExperienceEntry[] {
+  return EXPERIENCES.filter((e) => e.course === course).sort((a, b) => a.order - b.order);
 }
 
 export const courseCount = (course: CourseId) => catalogFor(course).length;
@@ -40,7 +14,3 @@ export function courseById(id: string | undefined): Course | undefined {
 
 /** Finds a ready experiment by id. */
 export const findPlayable = (id: string | undefined) => (id ? experienceById(id) : undefined);
-
-/** Planned details for an id with no stage yet. */
-export const findPlanned = (id: string | undefined) => PLANNED.find((p) => p.id === id);
-

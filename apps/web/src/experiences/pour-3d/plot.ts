@@ -1,9 +1,9 @@
 // The flow chart of the pour experiment, from the TOGETHER-Science teammates' PourLab page
 // (branch `pitch-video`, commit 6edd4a8); only `export` and the constants it needs added.
+import { clamp } from '../_shared/colour';
 import { BAND, type Target } from './pourPhysics'
 import type { PourTelemetry } from './pourScene'
 
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 export const PLOT_S = 20 // seconds of flow the chart keeps
 const PLOT_MAX = 12
 export type Sample = { t: number; q: number; shade: PourTelemetry['shade'] }

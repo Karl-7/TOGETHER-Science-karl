@@ -1,5 +1,6 @@
 // Request helpers shared by the serverless handlers (lab assistant, community): the slice of the Node/Vercel
-// request and response they use, the client IP for rate limits, and the same-origin check. No dependencies.
+// request and response they use, the client IP for rate limits, the same-origin check, and on/off environment
+// switches. No dependencies.
 
 export type Headers = Record<string, string | string[] | undefined>;
 
@@ -17,6 +18,9 @@ export interface HttpResponse {
   setHeader(name: string, value: string): unknown;
   json(value: unknown): unknown;
 }
+
+/** An environment switch: 1, true, yes or on (any case) is on; anything else, or unset, is off. */
+export const flag = (v: string | undefined) => ['1', 'true', 'yes', 'on'].includes((v ?? '').trim().toLowerCase());
 
 export const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim() || undefined;
 

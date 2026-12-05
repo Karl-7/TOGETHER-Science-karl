@@ -1,5 +1,5 @@
 import { detectPitch } from './pitch';
-import { pourFromTilt } from './smoothing';
+import { SHAKE_DECAY_MS, loudness, pourFromTilt } from './smoothing';
 
 export const PHONE_FRESH_MS = 2000;
 
@@ -180,8 +180,8 @@ export function readPhone(
   switch (kind) {
     case 'tilt': return ok(s.tiltAt) ? s.tiltDeg : undefined;
     case 'pourRate': return ok(s.tiltAt) && s.tiltDeg !== undefined ? pourFromTilt(s.tiltDeg, c.threshold, c.full) : undefined;
-    case 'shake': return ok(s.tiltAt) || ok(s.shakeAt) ? s.shake * Math.exp(-Math.max(0, now - s.shakeAt) / 400) : undefined;
-    case 'sound': return ok(s.rmsAt) ? Math.min(1, Math.sqrt(s.rms / 0.25)) : undefined;
+    case 'shake': return ok(s.tiltAt) || ok(s.shakeAt) ? s.shake * Math.exp(-Math.max(0, now - s.shakeAt) / SHAKE_DECAY_MS) : undefined;
+    case 'sound': return ok(s.rmsAt) ? loudness(s.rms) : undefined;
     case 'pitch':
       if (!ok(s.rmsAt)) return undefined;
       return s.pitchHz !== null && now - s.pitchAt < 300 ? s.pitchHz : c.min; // unvoiced: rests at the bottom

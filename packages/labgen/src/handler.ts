@@ -12,6 +12,7 @@ import { DailyCounter, RateLimiter } from './limits';
 import { SEARCH_TIMEOUT_MS, searchSources, type FetchFn } from './search';
 import { applyPatch, readOps, readPatchReply } from './patch';
 import { BudgetError, CostBudget } from './cost';
+import { flag } from './request';
 import { ChatLineSchema, checkPlan, checkPlanTurn, plannedInputKinds, planBoard, PLAN_OUTPUT_SCHEMA, type ChatLine, type Plan } from './plan/plan';
 import { assignPorts, type PortsResult } from './plan/ports';
 import { PLAN_SYSTEM_PROMPT, buildPlanMessage, buildPlanRepairMessage } from './plan/prompt';
@@ -52,8 +53,6 @@ const num = (v: string | undefined, fallback: number) => {
   return Number.isFinite(n) ? n : fallback;
 };
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
-const flag = (v: string | undefined) => ['1', 'true', 'yes', 'on'].includes((v ?? '').trim().toLowerCase());
-
 export interface LabgenConfig {
   available: boolean;
   reason?: 'off' | 'no-key';

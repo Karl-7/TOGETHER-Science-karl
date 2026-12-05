@@ -1,7 +1,7 @@
 import type { PropKind } from './types';
 import type { ResolvedConfig } from './config';
 import { KitHub } from './kitHub';
-import { loudness, pourFromTilt, tiltFromPitchRoll } from './smoothing';
+import { SHAKE_DECAY_MS, loudness, pourFromTilt, tiltFromPitchRoll } from './smoothing';
 
 /** Which registry channels feed each kind. */
 export const KIT_CHANNELS: Record<PropKind, string[]> = {
@@ -19,7 +19,6 @@ export const KIT_CHANNELS: Record<PropKind, string[]> = {
   button2: ['button2.pressed'],
 };
 
-const SHAKE_DECAY_MS = 500;
 
 function kitTilt(hub: KitHub, now: number): number | undefined {
   if (hub.fresh('imu.tilt', now)) {
@@ -60,7 +59,7 @@ export function readKit(kind: PropKind, hub: KitHub, now: number, c: ResolvedCon
       return loudness(hub.get('mic.level')!.value / 32767);
     }
     case 'temperature': {
-      const cands = ['climate.temperature', 'co2.temperature'].filter((id) => hub.fresh(id, now) && hub.get(id)!.valid);
+      const cands = KIT_CHANNELS.temperature.filter((id) => hub.fresh(id, now) && hub.get(id)!.valid);
       if (!cands.length) return undefined;
       cands.sort((a, b) => hub.get(b)!.at - hub.get(a)!.at);
       return hub.get(cands[0]!)!.value;

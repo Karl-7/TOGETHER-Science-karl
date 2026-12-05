@@ -67,6 +67,9 @@ export function tiltFromPitchRoll(pitchDeg: number, rollDeg: number): number {
   return Math.acos(Math.max(-1, Math.min(1, c))) / r;
 }
 
+/** How long a shake fades on the `shake` prop, ms (board and phone alike). */
+export const SHAKE_DECAY_MS = 500;
+
 /** Perceptual loudness 0..1 from an RMS fraction of full scale (speech is around 0.05..0.2). */
 export function loudness(rmsFraction: number): number {
   return Math.min(1, Math.sqrt(Math.max(0, rmsFraction) / 0.25));

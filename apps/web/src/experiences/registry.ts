@@ -14,8 +14,6 @@ export interface Course {
 export interface ExperienceProps {
   /** False before Start and while paused. */
   running: boolean;
-  /** @deprecated Experiences are free play; the player ignores this. Remove calls to it. */
-  onGoal?(): void;
 }
 
 export interface ExperienceMeta {
@@ -25,8 +23,6 @@ export interface ExperienceMeta {
   title: string;
   /** One open invitation shown on the intro and course card, e.g. "Try: bring the magnets close". Optional. */
   prompt?: string;
-  /** @deprecated Free play has no goal; use `prompt`. Kept optional so older meta files compile. */
-  goal?: string;
   /** Kit module ids from registry/modules that drive it, e.g. ['distance_sensor']. */
   needs: string[];
   /** Optional reveal after playing: one sentence, optionally one picture. */

@@ -7,7 +7,7 @@ import { useT } from '../i18n';
 import { shellMessages } from '../shell/messages';
 import { courseMessages } from './messages';
 import { Safe, useOnScreen } from './Safe';
-import type { CatalogItem } from './catalog';
+import type { ExperienceEntry } from '../experiences/registry';
 
 /** The kit module an id refers to, also for variants such as `scd40_air_quality`. */
 export function kitModule(id: string): KitModuleId | undefined {
@@ -49,57 +49,46 @@ export function NeedsRow({ needs }: { needs: string[] }) {
  * One full-width list row: live preview, name, prompt, what it uses, and a chevron. With a mouse the preview
  * plays while the row is hovered or focused; on touch screens it plays while on screen.
  */
-export function ExperimentRow({ item, index = 0 }: { item: CatalogItem; index?: number }) {
+export function ExperimentRow({ item, index = 0 }: { item: ExperienceEntry; index?: number }) {
   const t = useT(shellMessages);
   const [ref, seen] = useOnScreen<HTMLDivElement>();
   const [hover, setHover] = useState(false);
   const [mouse] = useState(canHover);
-  const Card = item.entry?.Card;
+  const Card = item.Card;
   const playing = seen && (!mouse || hover);
   const on = () => setHover(true);
   const off = () => setHover(false);
   const body = (
     <>
       <div className="xrow__media" ref={ref}>
-        {Card ? (
-          <Safe>
-            <Card playing={playing} />
-          </Safe>
-        ) : (
-          <div className="xrow__soon" aria-hidden="true" />
-        )}
+        <Safe>
+          <Card playing={playing} />
+        </Safe>
       </div>
       <div className="xrow__text">
         <h2 className="xrow__title">
           {item.title}
-          {!Card && <span className="xrow__badge">{t('course.soon')}</span>}
         </h2>
         {item.prompt && <p className="xrow__prompt">{item.prompt}</p>}
         <NeedsRow needs={item.needs} />
       </div>
-      {Card && <ChevronRight className="xrow__go" size={18} strokeWidth={1.5} aria-hidden="true" />}
+      <ChevronRight className="xrow__go" size={18} strokeWidth={1.5} aria-hidden="true" />
     </>
   );
   // `xcard` stays on the link as a stable hook for end-to-end tests.
   return (
     <li className="xlist__item reveal" style={revealStyle(index)}>
-      {Card ? (
-        <Link
-          to={`/play/${item.id}`}
-          className="xrow xcard spot"
-          aria-label={t('course.play', { name: item.title })}
-          onPointerEnter={on}
-          onPointerLeave={off}
-          onFocus={on}
-          onBlur={off}
-        >
-          {body}
-        </Link>
-      ) : (
-        <div className="xrow xrow--soon" role="group" aria-label={`${item.title}. ${t('course.soon')}`}>
-          {body}
-        </div>
-      )}
+      <Link
+        to={`/play/${item.id}`}
+        className="xrow xcard spot"
+        aria-label={t('course.play', { name: item.title })}
+        onPointerEnter={on}
+        onPointerLeave={off}
+        onFocus={on}
+        onBlur={off}
+      >
+        {body}
+      </Link>
     </li>
   );
 }
