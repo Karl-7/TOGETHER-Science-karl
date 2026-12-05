@@ -1,0 +1,23 @@
+.props-pill-wrap { position: relative; display: inline-block; }
+.props-pill {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px;
+  border: 1px solid var(--border, rgba(0,0,0,.14)); border-radius: 999px;
+  background: var(--bg, #fff); color: var(--ink, #1c2430);
+  font: 600 14px/1 var(--font-body, system-ui, sans-serif); cursor: pointer;
+}
+.props-pill:disabled { cursor: default; opacity: 1; }
+.props-pill:focus-visible, .props-pill-opt:focus-visible { outline: 3px solid var(--focus, #2563eb); outline-offset: 2px; }
+.props-pill-dot { width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; }
+.props-pill--kit .props-pill-dot { background: #16a34a; }
+.props-pill--phone .props-pill-dot { background: #2563eb; }
+.props-pill-menu {
+  position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; min-width: 100%;
+  display: grid; gap: 2px; padding: 6px; border-radius: 16px;
+  background: var(--bg, #fff); border: 1px solid var(--border, rgba(0,0,0,.14)); box-shadow: 0 10px 28px rgba(0,0,0,.14);
+}
+.props-pill-opt {
+  min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; text-align: left; white-space: nowrap;
+  background: transparent; color: inherit; font: 600 15px/1 var(--font-body, system-ui, sans-serif); cursor: pointer;
+}
+.props-pill-opt[aria-pressed='true'] { background: var(--bg-subtle, #eef2f7); }
+@media (prefers-reduced-motion: no-preference) { .props-pill { transition: background .15s; } }
