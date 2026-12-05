@@ -4,7 +4,8 @@ import { Cpu } from 'lucide-react';
 import { Button, Sheet } from '../design';
 import { useT } from '../i18n';
 import { releaseSerial } from '../props/kitLink';
-import { FIRMWARES, flashSupported, installFirmware, saveBoard, savedFirmware, type FlashProgress } from './flash';
+import { useBoardChoice, portCount } from './board';
+import { firmwareFor, flashSupported, installFirmware, type FlashProgress } from './flash';
 import { firmwareMessages } from './messages';
 import './firmware.css';
 
@@ -13,7 +14,8 @@ export function FirmwareInstall({ className, iconOnly }: { className?: string; i
   const [open, setOpen] = useState(false);
   const [progress, setProgress] = useState<FlashProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [firmware, setFirmware] = useState(() => savedFirmware());
+  const board = useBoardChoice((s) => s.board);
+  const firmware = firmwareFor(board);
   const busy = !!progress && progress.stage !== 'done';
   const start = async () => {
     setError(null);
@@ -50,24 +52,7 @@ export function FirmwareInstall({ className, iconOnly }: { className?: string; i
       >
         <div className="fw">
           <p>{t('fw.about')}</p>
-          <fieldset className="fw-boards" disabled={busy}>
-            <legend>{t('fw.board')}</legend>
-            {FIRMWARES.map((f) => (
-              <label key={f.board}>
-                <input
-                  type="radio"
-                  name="fw-board"
-                  checked={f === firmware}
-                  onChange={() => {
-                    setFirmware(f);
-                    saveBoard(f.board);
-                    setProgress(null);
-                  }}
-                />
-                {t('fw.ports', { n: f.board.replace(/\D/g, '') })}
-              </label>
-            ))}
-          </fieldset>
+          <p>{t('fw.board', { n: portCount(board) })}</p>
           <p>{flashSupported() ? t('fw.steps') : t('fw.unsupported')}</p>
           <p className="fw-meta">{t('fw.version', { chip: firmware.manifest.chip.toUpperCase(), kb: String(Math.round(firmware.manifest.bytes / 1024)), sdk: firmware.manifest.sdk })}</p>
           {progress && (

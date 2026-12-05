@@ -4,6 +4,7 @@ import { FlaskConical, PackageOpen, PlusCircle, Search, Settings2 } from 'lucide
 import { IconButton, Kbd, Segmented, Sheet } from '../design';
 import { LOCALE_NAME, LOCALES, useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import { THEMES, usePresentation, useTheme, type Theme } from '../state';
+import { BOARDS, portCount, useBoardChoice, type BoardId } from '../firmware/board';
 import { shellMessages } from './messages';
 import { openPalette, searchMessages } from './palette';
 
@@ -98,13 +99,14 @@ function SearchButton() {
 
 const THEME_KEY: Record<Theme, Key> = { light: 'theme.light', dark: 'theme.dark', contrast: 'theme.contrast' };
 
-/** Language and theme, as visible choices in one place (a bottom sheet on phones, a dialog above). */
+/** Language, theme and the Atech board, as visible choices in one place (a bottom sheet on phones, a dialog above). */
 function SettingsButton() {
   const t = useT(shellMessages);
   const [open, setOpen] = useState(false);
   const { locale, setLocale } = useLocale();
   const theme = useTheme((s) => s.theme);
   const setTheme = useTheme((s) => s.setTheme);
+  const { board, setBoard } = useBoardChoice();
   return (
     <>
       <IconButton label={t('tools.settings')} icon={<Settings2 size={18} strokeWidth={1.75} />} onClick={() => setOpen(true)} aria-haspopup="dialog" className="topbar__settings" />
@@ -126,6 +128,15 @@ function SettingsButton() {
               value={theme}
               onChange={setTheme}
               options={THEMES.map((th) => ({ value: th, label: t(THEME_KEY[th]) }))}
+            />
+          </div>
+          <div className="shell-settings__row">
+            <span className="shell-settings__label">{t('tools.board')}</span>
+            <Segmented<BoardId>
+              label={t('tools.board')}
+              value={board}
+              onChange={setBoard}
+              options={BOARDS.map((b) => ({ value: b, label: t('tools.ports', { n: portCount(b) }) }))}
             />
           </div>
           <div className="shell-settings__row">

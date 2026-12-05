@@ -29,7 +29,7 @@ That image is built from this `project.yaml` by `node scripts/firmware-image.mjs
 partition table, boot_app0 and app merged at the offsets the build reports), which also writes `labbase.json`
 (size, MD5, source hash). Rebuild both whenever `project.yaml` changes; a test fails if they no longer match.
 
-**10-port board:** the installer asks which board it is (14 or 10 ports) and remembers the answer. The 10-port image
+**10-port board:** pick the board in Settings (top right: Atech board, 14 or 10 ports); the installer writes its image. The 10-port image
 comes from `firmware/labbase-10port`: the same code on speaker [1,2], motor 3, button 4, motion 5, light grid 6, with
 stand-ins for the knob, screen, distance sensor and second button (distance reads 0, "no reading"). After changing this
 `project.yaml`, run `node scripts/labbase-variant.mjs firmware/labbase-10port` and then

@@ -30,7 +30,8 @@ vi.mock('esptool-js', () => ({
   },
 }));
 
-const { FIRMWARES, installFirmware, sameChip, savedFirmware } = await import('./flash');
+const { FIRMWARES, firmwareFor, installFirmware, sameChip } = await import('./flash');
+const { BOARDS, asBoard, useBoardChoice } = await import('./board');
 
 describe('firmware installer', () => {
   beforeEach(() => {
@@ -84,10 +85,19 @@ describe('firmware installer', () => {
     expect(new Set(FIRMWARES.map((f) => f.manifest.bytes)).size).toBe(FIRMWARES.length);
   });
 
-  it('remembers the board picked, and falls back to the first image for an unknown one', () => {
-    for (const f of FIRMWARES) expect(savedFirmware(f.board)).toBe(f);
-    expect(savedFirmware(null)).toBe(FIRMWARES[0]);
-    expect(savedFirmware('no-such-board')).toBe(FIRMWARES[0]);
+  it('has one image for every board in Settings, and installs the one picked there', () => {
+    expect(BOARDS.map((b) => firmwareFor(b).board)).toEqual([...BOARDS]);
+    expect(new Set(BOARDS.map((b) => firmwareFor(b))).size).toBe(BOARDS.length);
+    for (const b of BOARDS) {
+      useBoardChoice.getState().setBoard(b);
+      expect(firmwareFor(useBoardChoice.getState().board).board).toBe(b);
+    }
+  });
+
+  it('reads a stored board, and anything unknown as the default', () => {
+    for (const b of BOARDS) expect(asBoard(b)).toBe(b);
+    expect(asBoard(null)).toBe(BOARDS[0]);
+    expect(asBoard('no-such-board')).toBe(BOARDS[0]);
   });
 
   const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)));

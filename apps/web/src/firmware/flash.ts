@@ -7,10 +7,11 @@ import url14 from './labbase.bin?url';
 import manifest14 from './labbase.json';
 import url10 from './labbase-10port.bin?url';
 import manifest10 from './labbase-10port.json';
+import type { BoardId } from './board';
 
 export interface Firmware {
   /** The Atech board it is built for (project.yaml `board`). */
-  board: string;
+  board: BoardId;
   url: string;
   manifest: typeof manifest14;
 }
@@ -23,28 +24,8 @@ export const FIRMWARES: Firmware[] = [
 
 type Port = ConstructorParameters<typeof EspTransport>[0];
 
-const BOARD_KEY = 'together.board';
-
-/** The image for the board picked last time on this computer (the first image when none was, or it is gone). */
-export function savedFirmware(stored: string | null = readBoard()): Firmware {
-  return FIRMWARES.find((f) => f.board === stored) ?? FIRMWARES[0]!;
-}
-
-function readBoard(): string | null {
-  try {
-    return localStorage.getItem(BOARD_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function saveBoard(board: string) {
-  try {
-    localStorage.setItem(BOARD_KEY, board);
-  } catch {
-    /* private mode: the pick lasts this visit */
-  }
-}
+/** The image for a board. */
+export const firmwareFor = (board: BoardId): Firmware => FIRMWARES.find((f) => f.board === board) ?? FIRMWARES[0]!;
 
 export type FlashStage = 'connect' | 'write' | 'restart' | 'done';
 export interface FlashProgress {
