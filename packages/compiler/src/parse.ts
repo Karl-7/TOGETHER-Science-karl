@@ -59,7 +59,7 @@ const article = (t: string) => (/^[aeiou]/.test(t) ? `an ${t}` : `a ${t}`);
 function valueAt(input: unknown, path: (string | number)[]): unknown {
   let cur: unknown = input;
   for (const p of path) {
-    if (cur && typeof cur === 'object') cur = (cur as Record<string | number, unknown>)[p];
+    if (cur && typeof cur === 'object' && Object.prototype.hasOwnProperty.call(cur, p)) cur = (cur as Record<string | number, unknown>)[p];
     else return undefined;
   }
   return cur;
@@ -75,7 +75,7 @@ function unknownKeys(input: unknown, parsed: unknown, path: (string | number)[],
   }
   if (!isPlainObject(input) || !isPlainObject(parsed)) return;
   for (const k of Object.keys(input)) {
-    if (!(k in parsed)) {
+    if (!Object.prototype.hasOwnProperty.call(parsed, k)) {
       out.push(diag('warning', 'UNKNOWN_FIELD', pointer([...path, k]), `"${k}" is not a manifest field and will be ignored. Check the spelling.`));
     } else unknownKeys(input[k], parsed[k], [...path, k], out);
   }

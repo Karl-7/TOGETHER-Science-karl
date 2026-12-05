@@ -136,7 +136,7 @@ export function evaluateQuantity(
   symbols: Record<string, { value: number; unit: string }>,
   outputUnit: string,
 ): number {
-  const si: Record<string, number> = {};
+  const si: Record<string, number> = Object.create(null) as Record<string, number>;
   for (const [k, q] of Object.entries(symbols)) {
     const u = parseUnitLocal(q.unit);
     si[k] = q.value * u.scale + u.offset;

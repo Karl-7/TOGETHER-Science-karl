@@ -50,7 +50,7 @@ describe('capability resolution', () => {
     expect(r.readiness).toBe('missing-module');
     const d = find(r, 'CAPABILITY_MISSING')!;
     expect(d.path).toBe('/apparatus/requires/0');
-    expect(d.message).toBe('This station has nothing that provides "range" (tof.min_distance).');
+    expect(d.message).toBe('The connected instrument cannot provide "range": it has no Nearest distance (tof.min_distance) channel.');
     const labels = d.remedies.map((x) => x.label);
     expect(labels).toContain('Connect the Distance sensor (VL53L5CX) module, which provides tof.min_distance');
     expect(d.remedies).toContainEqual({ label: 'Measure "Distance to cart" by hand with a ruler instead', patch: [{ op: 'replace', path: '/variables/0/source', value: { kind: 'manual', instrument: 'ruler' } }] });
@@ -88,7 +88,7 @@ describe('sampling and calibration', () => {
     const m = manifest((raw) => { raw.apparatus.requires[0].minRateHz = 20; });
     const r = compile(m, { station: station(), registry: REGISTRY });
     const d = find(r, 'SAMPLING_RATE_LOW')!;
-    expect(d.message).toBe('Nearest distance (tof.min_distance) gives 9.5 Hz on this station, but "range" needs at least 20 Hz.');
+    expect(d.message).toBe('Too slow: Nearest distance (tof.min_distance) gives 9.5 Hz (readings per second) on this station, but "range" needs at least 20 Hz.');
     expect(d.remedies.at(-1)!.patch).toEqual([{ op: 'replace', path: '/apparatus/requires/0/minRateHz', value: 9.5 }]);
     expect(r.readiness).toBe('invalid');
   });

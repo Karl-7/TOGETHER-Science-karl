@@ -74,6 +74,11 @@ function availableComponents(ctx: CompileContext, variableId: string, nodes: Ana
   return { n, channels };
 }
 
+/** What "along the sensor axis" means for each quantity, in teacher words. */
+const RADIAL_WORD: Partial<Record<string, string>> = {
+  speed: 'radial speed', length: 'radial distance', acceleration: 'radial acceleration', 'acceleration-g': 'radial acceleration',
+};
+
 const unobservableDimensions: RepairRule = {
   id: 'unobservable-dimensions',
   code: 'UNOBSERVABLE_DIMENSIONS',
@@ -91,15 +96,20 @@ const unobservableDimensions: RepairRule = {
       const names = have.channels.map((c) => c.id).join(', ');
       const remedies: Remedy[] = [];
       const label = v.label.replace(RE_3D, '').replace(RE_2D, '').replace(/\s+/g, ' ').trim();
+      // A single scalar range channel sees one direction: how far the target is along the sensor axis.
+      const rangeOnly = have.n === 1 && have.channels.length === 1 && have.channels[0]!.shape === 'scalar' && have.channels[0]!.quantity.kind === 'length';
+      const radial = (Object.prototype.hasOwnProperty.call(RADIAL_WORD, v.quantity) ? RADIAL_WORD[v.quantity] : undefined) ?? 'the radial component';
+      const assumption = 'Radial component only: assumes the target moves on a straight line along the sensor axis.';
       const patch: NonNullable<Remedy['patch']> = [
         { op: 'replace', path: `/variables/${i}/label`, value: `${label.charAt(0).toUpperCase()}${label.slice(1)} along the sensor axis` },
+        { op: 'add', path: `/variables/${i}/description`, value: v.description?.trim() ? `${v.description.trim()} ${assumption}` : assumption },
         { op: 'add', path: '/apparatus/setup/-', value: { id: uniqueId('one_axis', ctx.manifest.apparatus.setup.map((s) => s.id)), text: 'Keep the motion on one straight line pointing at the sensor, for example on a track.' } },
       ];
       for (const node of nodes) {
         const ni = ctx.nodes.get(node.id)!.i;
-        for (const k of ['components', 'axes', 'dims', 'dimensions']) if (k in node.params) patch.push({ op: 'remove', path: `/analysis/${ni}/params/${k}` });
+        for (const k of ['components', 'axes', 'dims', 'dimensions']) if (Object.prototype.hasOwnProperty.call(node.params, k)) patch.push({ op: 'remove', path: `/analysis/${ni}/params/${k}` });
       }
-      remedies.push({ label: 'Measure along the sensor axis only: keep the motion on a straight line towards or away from the sensor', patch });
+      remedies.push({ label: `Measure ${radial} along the sensor axis (assumes straight-line motion towards or away from the sensor)`, patch });
       const used = new Set(have.channels.map((c) => c.id));
       for (const { channel } of ctx.allChannels()) {
         if (used.has(channel.id)) continue;
@@ -112,8 +122,17 @@ const unobservableDimensions: RepairRule = {
           patch: [{ op: 'add', path: '/apparatus/requires/-', value: { id: reqId, accepts: [channel.id], why: `Observes ${want} directions of motion.` } }],
         });
       }
+      const what = rangeOnly
+        ? `the distance sensor (${names}) only measures how far the target is along its axis: ${have.n} of ${want}`
+        : `${names} only observes ${have.n} of them`;
+      const lost = want - have.n === 1 ? 'The remaining direction cannot' : `The other ${want - have.n} directions cannot`;
+      const lostText = rangeOnly ? (want === 3 ? 'The sideways and vertical parts cannot' : 'The sideways part cannot') : lost;
       out.push(diag('error', 'UNOBSERVABLE_DIMENSIONS', `/variables/${i}`,
-        `"${v.label}" needs ${want} independent directions, but it traces only to ${names}, which observes ${have.n}. The other ${want - have.n} cannot be recovered from this data.`, remedies));
+        `"${v.label}" asks for motion in ${want} independent directions, but ${what}. ${lostText} be recovered from this data. ` +
+        (rangeOnly
+          ? `Feasible instead: ${radial} (towards or away from the sensor), assuming the target moves on a straight line along the sensor axis, or add measurements that observe the other directions.`
+          : `Feasible instead: keep the motion to the ${have.n === 1 ? 'direction' : 'directions'} these channels observe, or add measurements that observe the other directions.`),
+        remedies));
     });
     return out;
   },

@@ -50,7 +50,7 @@ export class CompileContext {
   readonly nodes = new Map<string, { n: AnalysisNode; i: number }>();
   readonly models = new Map<string, { m: ModelSpec; i: number }>();
   /** requirement id -> chosen channel id */
-  readonly resolved: Record<string, string> = {};
+  readonly resolved: Record<string, string> = Object.create(null) as Record<string, string>;
   readonly nodeInfo = new Map<string, ValueInfo>();
   readonly diagnostics: CompilerDiagnostic[] = [];
   private readonly undeclaredReported = new Set<string>();
@@ -134,7 +134,7 @@ export class CompileContext {
     const reg = st ?? this.registryChannel(cap)?.channel;
     if (reg && path && !this.undeclaredReported.has(cap)) {
       this.undeclaredReported.add(cap);
-      this.add('warning', 'REQUIREMENT_UNDECLARED', path, `"${cap}" is used but not listed under apparatus.requires, so stations cannot be checked for it.`, [
+      this.add('warning', 'REQUIREMENT_UNDECLARED', path, `"${cap}" is used but not listed as required hardware, so a station cannot be checked for it before the lesson.`, [
         {
           label: `List ${reg.label} (${cap}) as a required capability`,
           patch: [{ op: 'add', path: '/apparatus/requires/-', value: { id: cap.replace(/[^a-z0-9_]/gi, '_'), accepts: [cap], why: `Provides ${reg.label}.` } }],

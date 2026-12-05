@@ -2472,18 +2472,18 @@ function setCreatedIDAttribute(call, data) {
   }
 }
 function requestAttributes(client, name, request) {
-  const table = SPAN_ATTRIBUTES[name];
-  if (!table) {
+  const table2 = SPAN_ATTRIBUTES[name];
+  if (!table2) {
     return {};
   }
-  const attributes = { ...table.constants };
-  for (const [attribute, path4, type] of table.request ?? []) {
+  const attributes = { ...table2.constants };
+  for (const [attribute, path4, type] of table2.request ?? []) {
     const value = guardTracing(client, () => attributeValue(dig(request?.body, path4), type));
     if (value !== void 0) {
       attributes[attribute] = value;
     }
   }
-  const { requestHeaders } = table;
+  const { requestHeaders } = table2;
   if (requestHeaders) {
     guardTracing(client, () => {
       const headers = buildHeaders([client["_options"].defaultHeaders, request?.headers]).values;
@@ -2495,8 +2495,8 @@ function requestAttributes(client, name, request) {
       }
     });
   }
-  if (table.stream !== void 0 && request?.stream) {
-    attributes[table.stream] = true;
+  if (table2.stream !== void 0 && request?.stream) {
+    attributes[table2.stream] = true;
   }
   return attributes;
 }
@@ -45661,6 +45661,8 @@ var LibraryEntry = external_exports.object({
   license: external_exports.string(),
   parent: external_exports.string().optional(),
   packageHash: external_exports.string(),
+  /** Canonical manifest hash (status excluded), so a client can tell the manifest it fetched is the one indexed. */
+  manifestHash: external_exports.string().regex(/^[0-9a-f]{64}$/).optional(),
   /** Relative URL of the packed archive / manifest in the hosted catalog. */
   href: external_exports.string(),
   sharing: external_exports.enum(["public", "school", "private"]).default("public")
@@ -45726,7 +45728,7 @@ var article = (t) => /^[aeiou]/.test(t) ? `an ${t}` : `a ${t}`;
 function valueAt(input, path4) {
   let cur = input;
   for (const p of path4) {
-    if (cur && typeof cur === "object") cur = cur[p];
+    if (cur && typeof cur === "object" && Object.prototype.hasOwnProperty.call(cur, p)) cur = cur[p];
     else return void 0;
   }
   return cur;
@@ -45739,7 +45741,7 @@ function unknownKeys(input, parsed, path4, out) {
   }
   if (!isPlainObject(input) || !isPlainObject(parsed)) return;
   for (const k of Object.keys(input)) {
-    if (!(k in parsed)) {
+    if (!Object.prototype.hasOwnProperty.call(parsed, k)) {
       out.push(diag2("warning", "UNKNOWN_FIELD", pointer([...path4, k]), `"${k}" is not a manifest field and will be ignored. Check the spelling.`));
     } else unknownKeys(input[k], parsed[k], [...path4, k], out);
   }
@@ -45803,7 +45805,7 @@ var CompileContext = class {
   nodes = /* @__PURE__ */ new Map();
   models = /* @__PURE__ */ new Map();
   /** requirement id -> chosen channel id */
-  resolved = {};
+  resolved = /* @__PURE__ */ Object.create(null);
   nodeInfo = /* @__PURE__ */ new Map();
   diagnostics = [];
   undeclaredReported = /* @__PURE__ */ new Set();
@@ -45875,7 +45877,7 @@ var CompileContext = class {
     const reg = st ?? this.registryChannel(cap2)?.channel;
     if (reg && path4 && !this.undeclaredReported.has(cap2)) {
       this.undeclaredReported.add(cap2);
-      this.add("warning", "REQUIREMENT_UNDECLARED", path4, `"${cap2}" is used but not listed under apparatus.requires, so stations cannot be checked for it.`, [
+      this.add("warning", "REQUIREMENT_UNDECLARED", path4, `"${cap2}" is used but not listed as required hardware, so a station cannot be checked for it before the lesson.`, [
         {
           label: `List ${reg.label} (${cap2}) as a required capability`,
           patch: [{ op: "add", path: "/apparatus/requires/-", value: { id: cap2.replace(/[^a-z0-9_]/gi, "_"), accepts: [cap2], why: `Provides ${reg.label}.` } }]
@@ -46435,13 +46437,16 @@ var PREFIX = {
 };
 var UnitError2 = class extends Error {
 };
+function ownGet(rec, key) {
+  return Object.prototype.hasOwnProperty.call(rec, key) ? rec[key] : void 0;
+}
 function parseAtom(sym) {
-  const name = ALIASES2[sym] ?? sym;
-  const b = BASE[name];
+  const name = ownGet(ALIASES2, sym) ?? sym;
+  const b = ownGet(BASE, name);
   if (b) return { dim: b.dim, scale: b.scale, offset: b.offset ?? 0 };
   for (const [p, f] of Object.entries(PREFIX)) {
     if (name.startsWith(p) && name.length > p.length) {
-      const rest = BASE[name.slice(p.length)];
+      const rest = ownGet(BASE, name.slice(p.length));
       if (rest?.prefixable) return { dim: rest.dim, scale: rest.scale * f, offset: 0 };
     }
   }
@@ -46452,9 +46457,9 @@ function parseUnitLocal(input) {
   const key = input.trim();
   const hit = cache2.get(key);
   if (hit) return hit;
-  const aliased = ALIASES2[key];
+  const aliased = ownGet(ALIASES2, key);
   const src = aliased ?? key;
-  const whole = BASE[src];
+  const whole = ownGet(BASE, src);
   let out;
   if (whole) out = { dim: whole.dim, scale: whole.scale, offset: whole.offset ?? 0 };
   else out = parseCompound(src);
@@ -46553,7 +46558,7 @@ var KIND_DIM = {
   mass: d(0, 0, 1)
 };
 function kindDim(kind) {
-  return KIND_DIM[kind];
+  return ownGet(KIND_DIM, kind);
 }
 var ext = src_exports;
 function extParses(u) {
@@ -47055,6 +47060,27 @@ var robust_summary = defineOp({
     return ok(out, warnings);
   }
 });
+var SummaryStat = external_exports.enum(["mean", "median", "sd", "mad", "n", "min", "max"]);
+var summary_stat = defineOp({
+  id: "summary_stat",
+  version: "1.0.0",
+  label: "Summary statistic",
+  description: "One named statistic of a robust summary as a single value, so it can be collected per trial (for example the mean error of each trial for trial_aggregate). The mean carries its standard error sd/sqrt(n); the other statistics carry no uncertainty. n is a count (unit 1).",
+  inputs: [{ name: "summary", shapes: ["summary"], dimension: "any", description: "Output of robust_summary" }],
+  outputShape: "scalar",
+  params: external_exports.object({ stat: SummaryStat }),
+  outputUnit: (u, p) => p.stat === "n" ? "1" : u.summary ?? "1",
+  run(inputs, p) {
+    const s2 = inputs.summary;
+    const value = s2[p.stat];
+    if (!Number.isFinite(value)) {
+      return refuse("INSUFFICIENT_DATA", `The ${p.stat} is undefined for this summary (${s2.n} usable sample${s2.n === 1 ? "" : "s"}).`);
+    }
+    const out = { value, unit: p.stat === "n" ? "1" : s2.unit };
+    if (p.stat === "mean" && s2.n >= 2 && Number.isFinite(s2.sd)) out.uncertainty = s2.sd / Math.sqrt(s2.n);
+    return ok(out);
+  }
+});
 function crossings(s2, level, hysteresis, direction) {
   const hi = level + hysteresis / 2;
   const lo = level - hysteresis / 2;
@@ -47223,7 +47249,13 @@ var period_estimate = defineOp({
 });
 
 // packages/operators/src/expression.ts
-var FUNCTIONS = {
+function table(entries) {
+  const out = /* @__PURE__ */ Object.create(null);
+  for (const [k, v] of Object.entries(entries)) out[k] = v;
+  return Object.freeze(out);
+}
+var hasOwn2 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+var FUNCTIONS = table({
   sqrt: Math.sqrt,
   sin: Math.sin,
   cos: Math.cos,
@@ -47233,8 +47265,15 @@ var FUNCTIONS = {
   ln: Math.log,
   log10: Math.log10,
   abs: Math.abs
-};
-var CONSTANTS = { pi: Math.PI, e: Math.E };
+});
+var CONSTANTS = table({ pi: Math.PI, e: Math.E });
+var RESERVED_NAMES = Object.freeze(["__proto__"]);
+function isFunctionName(name) {
+  return hasOwn2(FUNCTIONS, name);
+}
+function isConstantName(name) {
+  return hasOwn2(CONSTANTS, name);
+}
 var ExpressionError = class extends Error {
 };
 var MAX_LENGTH = 2e3;
@@ -47329,12 +47368,13 @@ function parseExpression(src) {
     if (t.k === "name") {
       p++;
       if (isOp("(")) {
-        if (!(t.v in FUNCTIONS)) throw new ExpressionError(`Unknown function "${t.v}".`);
+        if (!isFunctionName(t.v)) throw new ExpressionError(`Unknown function "${t.v}".`);
         p++;
         const arg = expr();
         expect(")");
         return { type: "call", fn: t.v, arg };
       }
+      if (RESERVED_NAMES.includes(t.v)) throw new ExpressionError(`"${t.v}" is a reserved name and cannot be a symbol.`);
       return { type: "sym", name: t.v };
     }
     if (t.v === "(") {
@@ -47354,7 +47394,7 @@ function expressionSymbols(ast) {
   const out = /* @__PURE__ */ new Set();
   const walk3 = (a) => {
     if (a.type === "sym") {
-      if (!(a.name in CONSTANTS)) out.add(a.name);
+      if (!isConstantName(a.name)) out.add(a.name);
     } else if (a.type === "neg" || a.type === "call") walk3(a.arg);
     else if (a.type === "bin") {
       walk3(a.left);
@@ -47369,14 +47409,21 @@ function evaluateAst(ast, symbols) {
     case "num":
       return ast.value;
     case "sym": {
-      if (Object.prototype.hasOwnProperty.call(symbols, ast.name)) return symbols[ast.name];
-      if (ast.name in CONSTANTS) return CONSTANTS[ast.name];
+      if (RESERVED_NAMES.includes(ast.name)) throw new ExpressionError(`"${ast.name}" is a reserved name and cannot be a symbol.`);
+      if (hasOwn2(symbols, ast.name)) {
+        const v = symbols[ast.name];
+        if (typeof v !== "number") throw new ExpressionError(`The value for symbol "${ast.name}" is not a number.`);
+        return v;
+      }
+      if (isConstantName(ast.name)) return CONSTANTS[ast.name];
       throw new ExpressionError(`No value for symbol "${ast.name}".`);
     }
     case "neg":
       return -evaluateAst(ast.arg, symbols);
-    case "call":
+    case "call": {
+      if (!isFunctionName(ast.fn)) throw new ExpressionError(`Unknown function "${ast.fn}".`);
       return FUNCTIONS[ast.fn](evaluateAst(ast.arg, symbols));
+    }
     case "bin": {
       const l = evaluateAst(ast.left, symbols);
       const r = evaluateAst(ast.right, symbols);
@@ -47394,6 +47441,7 @@ function evaluateAst(ast, symbols) {
       }
     }
   }
+  throw new ExpressionError("Unknown expression node.");
 }
 
 // packages/operators/src/ops/fits.ts
@@ -47538,13 +47586,14 @@ var model_eval = defineOp({
       return refuse("EXPRESSION_ERROR", `Model "${model.id}": ${e.message}`);
     }
     const warnings = [];
-    const scalars = {};
-    const arrays = {};
+    const scalars = /* @__PURE__ */ Object.create(null);
+    const arrays = /* @__PURE__ */ Object.create(null);
+    const ownSpec = (sym) => Object.prototype.hasOwnProperty.call(model.symbols, sym) ? model.symbols[sym] : void 0;
     let timeBase = null;
     for (const sym of expressionSymbols(ast)) {
-      const spec = model.symbols[sym];
+      const spec = ownSpec(sym);
       if (p.sweep?.symbol === sym) continue;
-      const input = inputs[sym];
+      const input = Object.prototype.hasOwnProperty.call(inputs, sym) ? inputs[sym] : void 0;
       if (input) {
         const from = input.unit;
         const to = spec?.unit ?? from;
@@ -47567,7 +47616,7 @@ var model_eval = defineOp({
     if (model.assumptions.length) warnings.push(`Model assumes: ${model.assumptions.join("; ")}.`);
     const unit = model.output.unit;
     const evalAt = (extra) => {
-      const v = evaluateAst(ast, { ...scalars, ...extra });
+      const v = evaluateAst(ast, Object.assign(/* @__PURE__ */ Object.create(null), scalars, extra));
       return Number.isFinite(v) ? v : NaN;
     };
     try {
@@ -47575,13 +47624,13 @@ var model_eval = defineOp({
         const { symbol, from, to, n } = p.sweep;
         if (Object.keys(arrays).length) return refuse("BAD_PARAMS", "A sweep cannot be combined with series inputs.");
         const x = Array.from({ length: n }, (_, i) => from + (to - from) * i / (n - 1));
-        const xy = { kind: "xy", x, y: x.map((xv) => evalAt({ [symbol]: xv })), xUnit: model.symbols[symbol]?.unit ?? "1", yUnit: unit };
+        const xy = { kind: "xy", x, y: x.map((xv) => evalAt({ [symbol]: xv })), xUnit: ownSpec(symbol)?.unit ?? "1", yUnit: unit };
         return ok(xy, warnings);
       }
       if (timeBase) {
         const tb = timeBase;
         const v = tb.t.map((_, i) => {
-          const extra = {};
+          const extra = /* @__PURE__ */ Object.create(null);
           for (const [k, arr] of Object.entries(arrays)) extra[k] = arr[i];
           return evalAt(extra);
         });
@@ -48014,9 +48063,12 @@ var ALL = [
   quality_classify,
   grid_select_zone,
   grid_min,
-  grid_to_points
+  grid_to_points,
+  summary_stat
 ];
-var OPERATORS = Object.freeze(Object.fromEntries(ALL.map((op) => [op.id, op])));
+var OPERATORS = Object.freeze(
+  Object.assign(/* @__PURE__ */ Object.create(null), Object.fromEntries(ALL.map((op) => [op.id, op])))
+);
 var OPERATOR_IDS = ALL.map((op) => op.id);
 function describeOperators() {
   return ALL.map((op) => ({
@@ -48135,7 +48187,7 @@ function evaluateExpression(expr, symbols) {
   return evalTree(typeof expr === "string" ? parseExpression2(expr) : expr, symbols);
 }
 function evaluateQuantity(expr, symbols, outputUnit) {
-  const si = {};
+  const si = /* @__PURE__ */ Object.create(null);
   for (const [k, q] of Object.entries(symbols)) {
     const u = parseUnitLocal(q.unit);
     si[k] = q.value * u.scale + u.offset;
@@ -48395,7 +48447,8 @@ function operatorIds() {
   return [.../* @__PURE__ */ new Set([...Object.keys(external()), ...Object.keys(LOCAL)])].sort();
 }
 function getOperator(id) {
-  const def = external()[id];
+  const ext2 = external();
+  const def = Object.prototype.hasOwnProperty.call(ext2, id) ? ext2[id] : void 0;
   if (def && Array.isArray(def.inputs)) {
     return {
       id,
@@ -48487,6 +48540,12 @@ function availableComponents(ctx, variableId, nodes3) {
   for (const c of channels) n += c.shape === "vector3" ? 3 : c.shape === "grid" ? toPoints ? 3 : 1 : c.shape === "event" ? 0 : 1;
   return { n, channels };
 }
+var RADIAL_WORD = {
+  speed: "radial speed",
+  length: "radial distance",
+  acceleration: "radial acceleration",
+  "acceleration-g": "radial acceleration"
+};
 var unobservableDimensions = {
   id: "unobservable-dimensions",
   code: "UNOBSERVABLE_DIMENSIONS",
@@ -48504,15 +48563,19 @@ var unobservableDimensions = {
       const names = have.channels.map((c) => c.id).join(", ");
       const remedies = [];
       const label = v.label.replace(RE_3D, "").replace(RE_2D, "").replace(/\s+/g, " ").trim();
+      const rangeOnly = have.n === 1 && have.channels.length === 1 && have.channels[0].shape === "scalar" && have.channels[0].quantity.kind === "length";
+      const radial = (Object.prototype.hasOwnProperty.call(RADIAL_WORD, v.quantity) ? RADIAL_WORD[v.quantity] : void 0) ?? "the radial component";
+      const assumption = "Radial component only: assumes the target moves on a straight line along the sensor axis.";
       const patch = [
         { op: "replace", path: `/variables/${i}/label`, value: `${label.charAt(0).toUpperCase()}${label.slice(1)} along the sensor axis` },
+        { op: "add", path: `/variables/${i}/description`, value: v.description?.trim() ? `${v.description.trim()} ${assumption}` : assumption },
         { op: "add", path: "/apparatus/setup/-", value: { id: uniqueId("one_axis", ctx.manifest.apparatus.setup.map((s2) => s2.id)), text: "Keep the motion on one straight line pointing at the sensor, for example on a track." } }
       ];
       for (const node2 of nodes3) {
         const ni = ctx.nodes.get(node2.id).i;
-        for (const k of ["components", "axes", "dims", "dimensions"]) if (k in node2.params) patch.push({ op: "remove", path: `/analysis/${ni}/params/${k}` });
+        for (const k of ["components", "axes", "dims", "dimensions"]) if (Object.prototype.hasOwnProperty.call(node2.params, k)) patch.push({ op: "remove", path: `/analysis/${ni}/params/${k}` });
       }
-      remedies.push({ label: "Measure along the sensor axis only: keep the motion on a straight line towards or away from the sensor", patch });
+      remedies.push({ label: `Measure ${radial} along the sensor axis (assumes straight-line motion towards or away from the sensor)`, patch });
       const used = new Set(have.channels.map((c) => c.id));
       for (const { channel } of ctx.allChannels()) {
         if (used.has(channel.id)) continue;
@@ -48525,11 +48588,14 @@ var unobservableDimensions = {
           patch: [{ op: "add", path: "/apparatus/requires/-", value: { id: reqId, accepts: [channel.id], why: `Observes ${want} directions of motion.` } }]
         });
       }
+      const what = rangeOnly ? `the distance sensor (${names}) only measures how far the target is along its axis: ${have.n} of ${want}` : `${names} only observes ${have.n} of them`;
+      const lost = want - have.n === 1 ? "The remaining direction cannot" : `The other ${want - have.n} directions cannot`;
+      const lostText = rangeOnly ? want === 3 ? "The sideways and vertical parts cannot" : "The sideways part cannot" : lost;
       out.push(diag3(
         "error",
         "UNOBSERVABLE_DIMENSIONS",
         `/variables/${i}`,
-        `"${v.label}" needs ${want} independent directions, but it traces only to ${names}, which observes ${have.n}. The other ${want - have.n} cannot be recovered from this data.`,
+        `"${v.label}" asks for motion in ${want} independent directions, but ${what}. ${lostText} be recovered from this data. ` + (rangeOnly ? `Feasible instead: ${radial} (towards or away from the sensor), assuming the target moves on a straight line along the sensor axis, or add measurements that observe the other directions.` : `Feasible instead: keep the motion to the ${have.n === 1 ? "direction" : "directions"} these channels observe, or add measurements that observe the other directions.`),
         remedies
       ));
     });
@@ -48894,7 +48960,9 @@ var REPAIRS = [unobservableDimensions, uncalibratedAbsolute, aliasing, measureme
 // packages/scene/src/index.ts
 var src_exports3 = {};
 __export(src_exports3, {
+  BENCH_GEOMETRY: () => BENCH_GEOMETRY,
   DEFAULT_RESOLVE_OPTIONS: () => DEFAULT_RESOLVE_OPTIONS,
+  DETECTION_HALF_WIDTH_M: () => DETECTION_HALF_WIDTH_M,
   IDENTITY_QUAT: () => IDENTITY_QUAT,
   LINEAR_TRACK: () => LINEAR_TRACK,
   PENDULUM: () => PENDULUM,
@@ -48907,10 +48975,10 @@ __export(src_exports3, {
   SOURCE_EVIDENCE: () => SOURCE_EVIDENCE,
   TOF_LATTICE: () => TOF_LATTICE,
   TRACK_GEOMETRY: () => TRACK_GEOMETRY,
+  VIRTUAL_DEMO_SETUP: () => VIRTUAL_DEMO_SETUP,
   VL53L5CX_FOV: () => VL53L5CX_FOV,
   add: () => add,
   allowedEvidenceForSource: () => allowedEvidenceForSource,
-  angleFromRange: () => angleFromRange,
   applyPose: () => applyPose,
   combineEvidence: () => combineEvidence,
   cross: () => cross,
@@ -48926,13 +48994,15 @@ __export(src_exports3, {
   quatFromYTo: () => quatFromYTo,
   resolveFrame: () => resolveFrame,
   rotate: () => rotate,
+  sampleStats: () => sampleStats,
   sampleTarget: () => sampleTarget,
   scale: () => scale,
   smallAnglePendulum: () => smallAnglePendulum,
   sub: () => sub,
   transform: () => transform,
   validateBinding: () => validateBinding,
-  validateBindings: () => validateBindings
+  validateBindings: () => validateBindings,
+  virtualZoneDemo: () => virtualZoneDemo
 });
 
 // packages/scene/src/math.ts
@@ -49231,13 +49301,13 @@ function sampleTarget(target, binding, track, t, options) {
       const s3 = samples[i2];
       if (s3.t < t - options.traceWindowS) continue;
       if (prev && (s3.t - prev.t > stale || (s3.quality ?? []).includes("gap-before"))) {
-        series.push({ t: (prev.t + s3.t) / 2, v: null });
+        series.push({ t: (prev.t + s3.t) / 2, v: null, gap: true });
       }
       const v = usable(s3) && typeof s3.value === "number" ? tryConvert(s3.value, track.unit, target.unit) : null;
       series.push({ t: s3.t, v });
       prev = s3;
     }
-    if (prev && t - prev.t > stale) series.push({ t, v: null });
+    if (prev && t - prev.t > stale) series.push({ t, v: null, gap: true });
     if (!series.some((p) => p.v !== null)) return gapTarget(base, end < 0 ? "missing" : "stale", { series });
     return { ...base, series, ...prev ? { sampleT: prev.t, ageS: t - prev.t } : {} };
   }
@@ -49381,21 +49451,22 @@ function node(id, kind, label, rest, opts) {
     description: opts.description
   };
 }
-function benchNodes(benchDepth = 1.4) {
+function benchNodes(benchDepth = 1.4, sensorPose = SENSOR_POSE) {
+  const h = sensorPose.position[1];
   return [
     node("bench", "bench", "Bench", transform([0, 0, benchDepth / 2 - 0.1]), {
       params: { widthM: 0.8, depthM: benchDepth },
       description: "Bench surface (y = 0)."
     }),
-    node("board", "board", "Atech board", transform([0, SENSOR_HEIGHT, -BOARD_SIZE[2] / 2 - 2e-3]), {
+    node("board", "board", "Atech board", transform([0, h, -BOARD_SIZE[2] / 2 - 2e-3]), {
       params: { widthM: BOARD_SIZE[0], heightM: BOARD_SIZE[1], depthM: BOARD_SIZE[2] },
       description: "Board standing upright with the distance sensor facing +z. Parametric drawing, not to scale."
     }),
-    node("sensor", "sensor", "Distance sensor (VL53L5CX)", transform(SENSOR_POSE.position, SENSOR_POSE.rotation), {
+    node("sensor", "sensor", "Distance sensor (VL53L5CX)", transform(sensorPose.position, sensorPose.rotation), {
       params: { windowM: 6e-3 },
       description: "Sensor window; origin of the sensor frame."
     }),
-    node("frustum", "frustum", "Field of view", transform(SENSOR_POSE.position, SENSOR_POSE.rotation), {
+    node("frustum", "frustum", "Field of view", transform(sensorPose.position, sensorPose.rotation), {
       params: {
         horizontalRad: VL53L5CX_FOV.horizontalRad,
         verticalRad: VL53L5CX_FOV.verticalRad,
@@ -49527,23 +49598,30 @@ var TOF_LATTICE = {
 
 // packages/scene/src/templates/pendulum.ts
 var PENDULUM_GEOMETRY = {
-  restDistanceM: 0.3,
-  bobRadiusM: 0.02,
-  /** Used only when no string length is bound; shown as illustrative. */
-  defaultLengthM: 0.5
+  sensorHeightM: 0.22,
+  restDistanceM: 0.08,
+  backstopGapM: 0.35,
+  bobRadiusM: 0.015,
+  /** Used only when no string length is bound; drawn as illustrative. */
+  defaultLengthM: 0.4,
+  /** A range below this level means the bob is in view (the analysis threshold in the package). */
+  detectionLevelMm: 200,
+  /** Upright of the stand, beside the swing and outside the view. */
+  standX: -0.3
 };
+var G = PENDULUM_GEOMETRY;
+var SENSOR = { position: [0, G.sensorHeightM, 0], rotation: [...IDENTITY_QUAT] };
+var REST_Z = G.restDistanceM;
+var BACKSTOP_Z = G.restDistanceM + G.backstopGapM;
 var SWING_FRAME = {
   id: "swing-plane",
-  description: "Plane x = 0 of the apparatus frame. Angles from the downward vertical through the pivot, positive towards +z (away from the sensor).",
-  pose: { position: [0, 0, PENDULUM_GEOMETRY.restDistanceM], rotation: [...IDENTITY_QUAT] }
+  description: "Plane z = 0.08 m of the apparatus frame, parallel to the sensor face. Angles from the downward vertical through the pivot, positive towards +x.",
+  pose: { position: [0, 0, REST_Z], rotation: [...IDENTITY_QUAT] }
 };
-var pivotFor = (L) => [0, SENSOR_HEIGHT + L, PENDULUM_GEOMETRY.restDistanceM];
-var bobAt = (pivot, L, theta) => add(pivot, [0, -L * Math.cos(theta), L * Math.sin(theta)]);
-function angleFromRange(rangeM, L) {
-  const dz = rangeM + PENDULUM_GEOMETRY.bobRadiusM - PENDULUM_GEOMETRY.restDistanceM;
-  if (!Number.isFinite(dz) || Math.abs(dz) > L) return null;
-  return Math.asin(dz / L);
-}
+var pivotFor = (L) => [0, G.sensorHeightM + L, REST_Z];
+var bobAt = (pivot, L, theta) => add(pivot, [L * Math.sin(theta), -L * Math.cos(theta), 0]);
+var onBeam = (m) => add(SENSOR.position, [0, 0, m]);
+var DETECTION_HALF_WIDTH_M = REST_Z * Math.tan(VL53L5CX_FOV.horizontalRad / 2);
 function smallAnglePendulum(p) {
   const omega = Math.sqrt((p.g ?? 9.81) / p.lengthM);
   return {
@@ -49552,60 +49630,68 @@ function smallAnglePendulum(p) {
     evaluate: (t) => p.amplitudeRad * Math.cos(omega * (t - (p.t0 ?? 0)) + (p.phaseRad ?? 0))
   };
 }
-var L0 = PENDULUM_GEOMETRY.defaultLengthM;
+var L0 = G.defaultLengthM;
 var nodes2 = [
-  ...benchNodes(),
-  node("stand", "stand", "Stand", transform([0, 0, PENDULUM_GEOMETRY.restDistanceM + 0.15]), {
+  ...benchNodes(1, SENSOR),
+  node("backstop", "backstop", "Backstop", transform([0, G.sensorHeightM, BACKSTOP_Z]), {
+    params: { widthM: 0.42, heightM: 0.36, depthM: 0.014, distanceM: BACKSTOP_Z },
+    description: "Flat board behind the swing, so the sensor reads it whenever the bob is out of view. Drawn at the set-up distance."
+  }),
+  node("detection", "detection", "Detection region", transform([0, G.sensorHeightM, REST_Z]), {
+    params: { halfWidthM: DETECTION_HALF_WIDTH_M, halfHeightM: REST_Z * Math.tan(VL53L5CX_FOV.verticalRad / 2), levelMm: G.detectionLevelMm },
+    description: "Where the documented field of view crosses the swing plane. The bob can only be seen inside it."
+  }),
+  node("stand", "stand", "Stand", transform([G.standX, 0, REST_Z]), {
     dynamic: true,
     drivenBy: ["string.length"],
-    description: "Upright and cross-arm holding the pivot. Drawn, not measured."
+    description: "Upright and arm holding the pivot, beside the view. Drawn, not measured."
   }),
   node("pivot", "pivot", "Pivot", transform(pivotFor(L0)), { dynamic: true, drivenBy: ["string.length"], description: "Suspension point." }),
-  node("string", "string", "String", transform(pivotFor(L0)), {
+  node("string", "string", "Pendulum at rest", transform(pivotFor(L0)), {
+    dynamic: true,
+    drivenBy: ["string.length"],
+    params: { radiusM: G.bobRadiusM },
+    description: "The pendulum hanging at rest, for scale. The sensor does not measure its angle, so it is drawn, not tracked."
+  }),
+  node("bob", "bob", "Bob in view", transform([0, G.sensorHeightM, REST_Z]), {
     evidence: "derived",
     dynamic: true,
-    drivenBy: ["string.length", "bob.rangeFromSensor"],
-    description: "From pivot to bob; scale.y is the string length."
+    drivenBy: ["bob.rangeFromSensor"],
+    params: { radiusM: G.bobRadiusM, levelMm: G.detectionLevelMm },
+    description: `Derived from the range: the bob is in the detection region when the range is below ${G.detectionLevelMm} mm. Its position inside the region is not measured.`
   }),
-  node("bob", "bob", "Bob", transform(bobAt(pivotFor(L0), L0, 0)), {
-    evidence: "derived",
-    dynamic: true,
-    drivenBy: ["bob.rangeFromSensor", "string.length"],
-    params: { radiusM: PENDULUM_GEOMETRY.bobRadiusM },
-    description: "Placed from the measured range and the string length."
-  }),
-  node("range-ray", "range-ray", "Measured range", transform(SENSOR_POSE.position), {
+  node("range-ray", "range-ray", "Measured range", transform(SENSOR.position), {
     evidence: "measured",
     dynamic: true,
     drivenBy: ["bob.rangeFromSensor"],
-    description: "From the sensor window to the measured surface point."
+    description: "From the sensor window to the nearest surface in view: the bob or the backstop."
   }),
   node("ghost-string", "ghost-string", "Model string", transform(pivotFor(L0)), {
     evidence: "predicted",
     dynamic: true,
-    drivenBy: ["model.angle", "string.length"],
+    drivenBy: ["model.angle", "model.period", "string.length"],
     description: "String of the model pendulum."
   }),
   node("ghost-bob", "ghost-bob", "Model bob", transform(bobAt(pivotFor(L0), L0, 0)), {
     evidence: "predicted",
     dynamic: true,
-    drivenBy: ["model.angle", "string.length"],
-    params: { radiusM: PENDULUM_GEOMETRY.bobRadiusM },
+    drivenBy: ["model.angle", "model.period", "string.length"],
+    params: { radiusM: G.bobRadiusM },
     description: "Where the model says the bob is. A prediction, drawn as a ghost."
   }),
-  node("trace", "trace", "Bob trace", transform([0, 0, 0]), {
-    evidence: "derived",
+  node("trace", "samples", "Recent ranges", transform(SENSOR.position), {
+    evidence: "measured",
     dynamic: true,
-    drivenBy: ["trace", "string.length"],
-    description: "Recent bob positions; breaks wherever data is missing."
+    drivenBy: ["trace"],
+    description: "Recent range readings as discrete marks along the beam: near marks are the bob, far marks the backstop."
   })
 ];
 var PENDULUM = {
   id: "pendulum",
   title: "Pendulum",
-  description: "A pendulum swinging towards and away from the distance sensor, with the model pendulum as a ghost.",
+  description: "A pendulum swinging across the distance sensor's view, the readings it produces, and the model pendulum as a ghost.",
   frames: [APPARATUS_FRAME, SENSOR_FRAME, SWING_FRAME],
-  sensorPose: SENSOR_POSE,
+  sensorPose: SENSOR,
   fov: VL53L5CX_FOV,
   nodes: nodes2,
   targets: [
@@ -49618,21 +49704,21 @@ var PENDULUM = {
       shape: "scalar",
       frame: null,
       allowedEvidence: ["measured"],
-      nodes: ["pivot", "stand", "string", "bob", "ghost-string", "ghost-bob", "trace"],
+      nodes: ["pivot", "stand", "string", "ghost-string", "ghost-bob"],
       persistent: true,
       description: "Pivot to bob centre, measured with a ruler (manual entry) or set as a condition."
     },
     {
       id: "bob.rangeFromSensor",
-      aliases: ["bob.range", "bob.position.z"],
-      label: "Range to bob",
+      aliases: ["bob.range", "range"],
+      label: "Range across the swing",
       quantity: "length",
       unit: "mm",
       shape: "scalar",
       frame: "sensor",
       allowedEvidence: ["measured"],
-      nodes: ["bob", "string", "range-ray"],
-      description: "Distance from the sensor window to the near surface of the bob, with the sensor in the swing plane."
+      nodes: ["bob", "range-ray"],
+      description: "Distance from the sensor window to the nearest surface in view: the bob while it passes, otherwise the backstop."
     },
     {
       id: "model.angle",
@@ -49647,6 +49733,32 @@ var PENDULUM = {
       description: "Angle predicted by a model; never a measurement."
     },
     {
+      id: "model.period",
+      aliases: ["model_period", "predicted.period"],
+      label: "Model period",
+      quantity: "time",
+      unit: "s",
+      shape: "scalar",
+      frame: null,
+      allowedEvidence: ["predicted", "illustrative"],
+      nodes: ["ghost-bob", "ghost-string"],
+      persistent: true,
+      description: "Period predicted by a model. Swings the ghost when no model angle is bound; its phase is not measured."
+    },
+    {
+      id: "release.displacement",
+      aliases: ["release", "amplitude.displacement"],
+      label: "Release displacement",
+      quantity: "length",
+      unit: "mm",
+      shape: "scalar",
+      frame: null,
+      allowedEvidence: ["measured"],
+      nodes: ["ghost-bob", "ghost-string"],
+      persistent: true,
+      description: "Horizontal release distance from rest, measured with a ruler. Sets the ghost's amplitude."
+    },
+    {
       id: "trace",
       aliases: ["bob.trace"],
       label: "Range history",
@@ -49656,18 +49768,18 @@ var PENDULUM = {
       frame: "sensor",
       allowedEvidence: ["measured", "derived"],
       nodes: ["trace"],
-      description: "Recent range readings drawn as the bob's path."
+      description: "Recent range readings, each drawn as a mark at its distance along the beam."
     }
   ],
   anchors: [
     FOV_ANCHOR,
     { id: "pivot-label", node: "pivot", offset: [0, 0.04, 0], label: "Pivot" },
-    { id: "bob-label", node: "bob", offset: [0, 0.06, 0], label: "Bob (from measured range)" },
+    { id: "detection-label", node: "detection", offset: [0, 0.06, 0], label: "Detection region" },
     { id: "ghost-label", node: "ghost-bob", offset: [0, -0.06, 0], label: "Model prediction" },
     { id: "range-label", node: "range-ray", offset: [0, 0.03, 0.15], label: "Measured range" }
   ],
-  camera: { position: [1.1, 0.55, 0.3], target: [0, 0.3, 0.3], up: [0, 1, 0], fovDeg: 45 },
-  resolve: ({ template, targets }) => {
+  camera: { position: [0.9, 0.62, -0.55], target: [0, 0.35, 0.15], up: [0, 1, 0], fovDeg: 40 },
+  resolve: ({ template, t, targets }) => {
     const out = {};
     const def = (id) => template.nodes.find((n) => n.id === id);
     const lt = targets["string.length"];
@@ -49677,81 +49789,72 @@ var PENDULUM = {
     const pivot = pivotFor(L);
     const lengthParams = { lengthM: L, lengthSource: lOk ? "bound" : "default" };
     out.pivot = placedNode(def("pivot"), transform(pivot), lEv, { params: lengthParams });
-    out.stand = placedNode(def("stand"), transform([0, 0, PENDULUM_GEOMETRY.restDistanceM + 0.15]), "illustrative", {
-      params: { heightM: pivot[1] + 0.03, armM: 0.15 }
+    out.stand = placedNode(def("stand"), transform([G.standX, 0, REST_Z]), "illustrative", {
+      params: { heightM: pivot[1] + 0.03, armM: Math.abs(G.standX) }
     });
-    const placeString = (id, bob, ev, interpolated) => {
+    const segment = (bob) => {
       const d2 = sub(bob, pivot);
-      out[id] = placedNode(def(id), transform(scale(add(pivot, bob), 0.5), quatFromYTo(scale(d2, -1)), [1, length(d2), 1]), ev, {
-        interpolated,
-        params: lengthParams,
-        data: { type: "segment", from: pivot, to: bob }
-      });
+      return { tr: transform(scale(add(pivot, bob), 0.5), quatFromYTo(scale(d2, -1)), [1, length(d2), 1]), data: { type: "segment", from: pivot, to: bob } };
     };
+    const rest = segment(bobAt(pivot, L, 0));
+    out.string = placedNode(def("string"), rest.tr, "illustrative", { params: { ...lengthParams, lengthEvidence: lEv }, data: rest.data });
     const range = targets["bob.rangeFromSensor"];
     const rr = blockingReason(range);
     if (rr === "unbound") {
       out.bob = unboundNode(def("bob"));
-      out.string = unboundNode(def("string"));
       out["range-ray"] = unboundNode(def("range-ray"));
-    } else if (rr) {
-      for (const id of ["bob", "string", "range-ray"]) out[id] = gapNode(def(id), rr, range?.evidence);
-    } else if (range) {
-      const rM = range.value / 1e3;
+    } else if (rr || !range) {
+      out.bob = gapNode(def("bob"), rr ?? "missing", "derived");
+      out["range-ray"] = gapNode(def("range-ray"), rr ?? "missing", range?.evidence);
+    } else {
+      const mm = range.value;
       const rEv = range.evidence ?? "measured";
       const q = range.quality.filter((x) => x !== "ok");
-      const hit = add(SENSOR_POSE.position, [0, 0, rM]);
-      out["range-ray"] = placedNode(def("range-ray"), transform(SENSOR_POSE.position), rEv, {
+      out["range-ray"] = placedNode(def("range-ray"), transform(SENSOR.position), rEv, {
         interpolated: range.interpolated,
         quality: q,
-        params: { rangeM: rM },
-        data: { type: "segment", from: SENSOR_POSE.position, to: hit }
+        params: { rangeM: mm / 1e3 },
+        data: { type: "segment", from: SENSOR.position, to: onBeam(mm / 1e3) }
       });
-      const theta = angleFromRange(rM, L);
-      if (theta === null) {
-        out.bob = gapNode(def("bob"), "out-of-geometry", rEv, "invalid");
-        out.string = gapNode(def("string"), "out-of-geometry", rEv, "invalid");
-      } else {
-        const ev = combineEvidence([rEv, lEv]);
-        const bob = bobAt(pivot, L, theta);
-        out.bob = placedNode(def("bob"), transform(bob), ev, { interpolated: range.interpolated, quality: q, params: { angleRad: theta, ...lengthParams } });
-        placeString("string", bob, ev, range.interpolated);
-      }
+      out.bob = placedNode(def("bob"), transform([0, G.sensorHeightM, REST_Z]), combineEvidence([rEv]), {
+        interpolated: range.interpolated,
+        quality: q,
+        params: { inView: mm < G.detectionLevelMm, rangeMm: mm }
+      });
     }
     const model = targets["model.angle"];
+    const period = targets["model.period"];
+    const release = targets["release.displacement"];
     const mr = blockingReason(model);
-    if (mr === "unbound") {
+    const placeGhost = (theta, ev, extra) => {
+      const bob = bobAt(pivot, L, theta);
+      const s2 = segment(bob);
+      out["ghost-bob"] = placedNode(def("ghost-bob"), transform(bob), ev, { params: { angleRad: theta, ...lengthParams, ...extra } });
+      out["ghost-string"] = placedNode(def("ghost-string"), s2.tr, ev, { params: { ...lengthParams, ...extra }, data: s2.data });
+    };
+    if (mr !== "unbound") {
+      if (mr || !model) {
+        out["ghost-bob"] = gapNode(def("ghost-bob"), mr ?? "missing", model?.evidence);
+        out["ghost-string"] = gapNode(def("ghost-string"), mr ?? "missing", model?.evidence);
+      } else {
+        placeGhost(model.value, combineEvidence([model.evidence ?? "predicted", lEv]), { phase: "model" });
+      }
+    } else if (period?.status === "ok" && typeof period.value === "number" && period.value > 0) {
+      const relOk = release?.status === "ok" && typeof release.value === "number" && release.value > 0 && release.value / 1e3 < L;
+      const amp = relOk ? Math.asin(release.value / 1e3 / L) : Math.asin(Math.min(0.075, L * 0.5) / L);
+      const ev = combineEvidence([period.evidence ?? "predicted", lEv, relOk ? "predicted" : "illustrative"]);
+      placeGhost(amp * Math.cos(2 * Math.PI * t / period.value), ev, { periodS: period.value, amplitudeRad: amp, phase: "not-measured" });
+    } else {
       out["ghost-bob"] = unboundNode(def("ghost-bob"));
       out["ghost-string"] = unboundNode(def("ghost-string"));
-    } else if (mr) {
-      out["ghost-bob"] = gapNode(def("ghost-bob"), mr, model?.evidence);
-      out["ghost-string"] = gapNode(def("ghost-string"), mr, model?.evidence);
-    } else if (model) {
-      const theta = model.value;
-      const ev = combineEvidence([model.evidence ?? "predicted", lEv]);
-      const bob = bobAt(pivot, L, theta);
-      out["ghost-bob"] = placedNode(def("ghost-bob"), transform(bob), ev, { interpolated: model.interpolated, params: { angleRad: theta, ...lengthParams } });
-      placeString("ghost-string", bob, ev, model.interpolated);
     }
     const tr = targets.trace;
     const tb = blockingReason(tr);
     if (tb === "unbound") out.trace = unboundNode(def("trace"));
-    else if (tb) out.trace = gapNode(def("trace"), tb, tr?.evidence);
-    else if (tr?.series) {
-      const segments = [];
-      let cur = [];
-      for (const p of tr.series) {
-        const theta = p.v === null ? null : angleFromRange(p.v / 1e3, L);
-        if (theta === null) {
-          if (cur.length) segments.push(cur);
-          cur = [];
-        } else cur.push({ t: p.t, position: bobAt(pivot, L, theta) });
-      }
-      if (cur.length) segments.push(cur);
-      out.trace = placedNode(def("trace"), transform([0, 0, 0]), combineEvidence([tr.evidence ?? "measured", lEv]), {
-        params: lengthParams,
-        data: { type: "polyline", segments }
-      });
+    else if (tb || !tr?.series) out.trace = gapNode(def("trace"), tb ?? "missing", tr?.evidence);
+    else {
+      const samples = tr.series.map((p) => ({ t: p.t, v: p.v, point: p.v === null ? null : onBeam(p.v / 1e3) }));
+      out.trace = placedNode(def("trace"), transform(SENSOR.position), tr.evidence ?? "measured", { data: { type: "samples", samples } });
     }
     return out;
   }
@@ -49855,9 +49958,9 @@ var LINEAR_TRACK = {
     const s2 = pos.value;
     const ev = pos.evidence ?? "derived";
     const q = pos.quality.filter((x) => x !== "ok");
-    const face = facePoint(s2);
+    const face2 = facePoint(s2);
     const onTrack = s2 >= 0 && s2 <= TRACK_GEOMETRY.lengthM;
-    out.target = placedNode(def("target"), transform(add(face, [0, 0, TRACK_GEOMETRY.blockSize[2] / 2])), ev, {
+    out.target = placedNode(def("target"), transform(add(face2, [0, 0, TRACK_GEOMETRY.blockSize[2] / 2])), ev, {
       interpolated: pos.interpolated,
       quality: q,
       params: { positionM: s2, onTrack }
@@ -49865,14 +49968,14 @@ var LINEAR_TRACK = {
     out["range-ray"] = placedNode(def("range-ray"), transform(SENSOR_POSE.position), ev, {
       interpolated: pos.interpolated,
       quality: q,
-      data: { type: "segment", from: SENSOR_POSE.position, to: face }
+      data: { type: "segment", from: SENSOR_POSE.position, to: face2 }
     });
     const vr = blockingReason(vel);
     if (vr === "unbound") out["velocity-arrow"] = unboundNode(def("velocity-arrow"));
     else if (vr || !vel) out["velocity-arrow"] = gapNode(def("velocity-arrow"), vr ?? "missing", vel?.evidence);
     else {
       const v = vel.value;
-      const origin = add(face, [0, TRACK_GEOMETRY.blockSize[1] / 2 + 0.02, 0]);
+      const origin = add(face2, [0, TRACK_GEOMETRY.blockSize[1] / 2 + 0.02, 0]);
       out["velocity-arrow"] = placedNode(def("velocity-arrow"), transform(origin), vel.evidence ?? "derived", {
         interpolated: vel.interpolated || pos.interpolated,
         quality: vel.quality.filter((x) => x !== "ok"),
@@ -49884,36 +49987,94 @@ var LINEAR_TRACK = {
   }
 };
 
+// packages/scene/src/stats.ts
+var median2 = (xs) => {
+  if (xs.length === 0) return null;
+  const s2 = [...xs].sort((a, b) => a - b);
+  const m = s2.length >> 1;
+  return s2.length % 2 ? s2[m] : (s2[m - 1] + s2[m]) / 2;
+};
+function sampleStats(values, windowS) {
+  const valid = values.filter((v) => v !== null && Number.isFinite(v));
+  const med = median2(valid);
+  const mad2 = med === null ? null : median2(valid.map((v) => Math.abs(v - med)));
+  return {
+    n: valid.length,
+    invalid: values.length - valid.length,
+    median: med,
+    mad: mad2,
+    min: valid.length ? Math.min(...valid) : null,
+    max: valid.length ? Math.max(...valid) : null,
+    windowS
+  };
+}
+
 // packages/scene/src/templates/sensorBench.ts
 var CARD = { widthM: 0.1, heightM: 0.1, depthM: 5e-3 };
+var BENCH_GEOMETRY = {
+  rulerLengthM: 1.2,
+  /** Ruler centre line, apparatus x (to the sensor's left, so it never sits in the beam). */
+  rulerX: 0.075,
+  rulerWidthM: 0.03,
+  card: CARD
+};
+var face = (m) => add(SENSOR_POSE.position, [0, 0, m]);
 var SENSOR_BENCH = {
   id: "sensor-bench",
-  title: "Sensor bench",
-  description: "The board on the bench and a target card at the measured distance.",
+  title: "Repeatability bench",
+  description: "The board on the bench, a target card on a ruler, the independent ruler distance and the sensor's recent readings on one axis.",
   frames: [APPARATUS_FRAME, SENSOR_FRAME],
   sensorPose: SENSOR_POSE,
   fov: VL53L5CX_FOV,
   nodes: [
     ...benchNodes(),
-    node("target", "target", "Target card", transform(add(SENSOR_POSE.position, [0, 0, 0.3])), {
-      evidence: "measured",
-      dynamic: true,
-      drivenBy: ["target.distance"],
-      params: CARD,
-      description: "Card facing the sensor; its front face is at the measured distance."
+    node("rail", "rail", "Ruler", transform([BENCH_GEOMETRY.rulerX, 1e-3, BENCH_GEOMETRY.rulerLengthM / 2]), {
+      params: { lengthM: BENCH_GEOMETRY.rulerLengthM, widthM: BENCH_GEOMETRY.rulerWidthM, x: BENCH_GEOMETRY.rulerX },
+      description: "Ruler along the boresight, zero under the sensor window. Drawn; the reference reading comes from the real ruler."
     }),
-    node("range-ray", "range-ray", "Measured range", transform(SENSOR_POSE.position), {
+    node("target", "target", "Target card", transform(face(0.3)), {
+      evidence: "measured",
+      dynamic: true,
+      drivenBy: ["reference.distance", "target.distance"],
+      params: CARD,
+      description: "Card facing the sensor. Placed at the ruler distance when one is entered, otherwise at the latest reading."
+    }),
+    node("reference", "reference", "Ruler distance", transform(face(0.3)), {
+      evidence: "measured",
+      dynamic: true,
+      drivenBy: ["reference.distance"],
+      description: "Independent reference: the card face position read from the ruler."
+    }),
+    node("range-ray", "range-ray", "Latest reading", transform(SENSOR_POSE.position), {
       evidence: "measured",
       dynamic: true,
       drivenBy: ["target.distance"],
-      description: "Sensor window to target face."
+      description: "Sensor window to the latest reading."
+    }),
+    node("readings", "samples", "Recent readings", transform(SENSOR_POSE.position), {
+      evidence: "measured",
+      dynamic: true,
+      drivenBy: ["readings"],
+      description: "Each recent reading as one discrete mark at its distance. Invalid readings are counted, never drawn as values."
+    }),
+    node("spread", "spread", "Spread", transform(SENSOR_POSE.position), {
+      evidence: "derived",
+      dynamic: true,
+      drivenBy: ["readings"],
+      description: "Median and median absolute deviation of the recent readings."
+    }),
+    node("residual", "arrow", "Reading minus ruler", transform(SENSOR_POSE.position), {
+      evidence: "derived",
+      dynamic: true,
+      drivenBy: ["readings", "reference.distance"],
+      description: "From the ruler distance to the median reading: the offset (bias) of the sensor at this distance."
     })
   ],
   targets: [
     {
       id: "target.distance",
       aliases: ["minDistance", "distance", "target.position.z"],
-      label: "Distance",
+      label: "Latest reading",
       quantity: "length",
       unit: "mm",
       shape: "scalar",
@@ -49921,40 +50082,129 @@ var SENSOR_BENCH = {
       allowedEvidence: ["measured", "derived"],
       nodes: ["target", "range-ray"],
       description: "Distance from the sensor window to the target along the boresight."
+    },
+    {
+      id: "reference.distance",
+      aliases: ["true_distance", "reference", "ruler.distance"],
+      label: "Ruler distance",
+      quantity: "length",
+      unit: "mm",
+      shape: "scalar",
+      frame: "sensor",
+      allowedEvidence: ["measured"],
+      nodes: ["reference", "target", "residual"],
+      persistent: true,
+      description: "Independent reference distance from the sensor window to the card face, read from a ruler or tape."
+    },
+    {
+      id: "readings",
+      aliases: ["range.history", "distance.history"],
+      label: "Recent readings",
+      quantity: "length",
+      unit: "mm",
+      shape: "series",
+      frame: "sensor",
+      allowedEvidence: ["measured", "derived"],
+      nodes: ["readings", "spread", "residual"],
+      description: "Readings over the recent window, for spread and offset. Gaps stay gaps."
     }
   ],
   anchors: [FOV_ANCHOR, { id: "target-label", node: "target", offset: [0, 0.08, 0], label: "Target" }],
   camera: { position: [0.6, 0.4, -0.3], target: [0, 0.05, 0.3], up: [0, 1, 0], fovDeg: 45 },
-  resolve: ({ template, targets }) => {
+  resolve: ({ template, targets, options }) => {
     const out = {};
     const def = (id) => template.nodes.find((n) => n.id === id);
+    const origin = template.sensorPose.position;
+    const ref = targets["reference.distance"];
+    const rr = blockingReason(ref);
+    const refMm = !rr && ref && typeof ref.value === "number" ? ref.value : null;
+    if (rr === "unbound") out.reference = unboundNode(def("reference"));
+    else if (refMm === null) out.reference = gapNode(def("reference"), rr ?? "missing", ref?.evidence);
+    else out.reference = placedNode(def("reference"), transform(face(refMm / 1e3)), ref?.evidence ?? "measured", { params: { distanceMm: refMm } });
     const d2 = targets["target.distance"];
     const r = blockingReason(d2);
-    if (r === "unbound") {
-      out.target = unboundNode(def("target"));
-      out["range-ray"] = unboundNode(def("range-ray"));
-    } else if (r || !d2) {
-      out.target = gapNode(def("target"), r ?? "missing", d2?.evidence);
-      out["range-ray"] = gapNode(def("range-ray"), r ?? "missing", d2?.evidence);
-    } else {
-      const m = d2.value / 1e3;
-      const ev = d2.evidence ?? "measured";
-      const q = d2.quality.filter((x) => x !== "ok");
-      const face = add(SENSOR_POSE.position, [0, 0, m]);
-      out.target = placedNode(def("target"), transform(add(face, [0, 0, CARD.depthM / 2])), ev, {
-        interpolated: d2.interpolated,
-        quality: q,
-        params: { distanceM: m }
+    const readMm = !r && d2 && typeof d2.value === "number" ? d2.value : null;
+    if (r === "unbound") out["range-ray"] = unboundNode(def("range-ray"));
+    else if (readMm === null) out["range-ray"] = gapNode(def("range-ray"), r ?? "missing", d2?.evidence);
+    else {
+      out["range-ray"] = placedNode(def("range-ray"), transform(origin), d2?.evidence ?? "measured", {
+        interpolated: d2?.interpolated,
+        quality: d2?.quality.filter((x) => x !== "ok"),
+        params: { distanceMm: readMm },
+        data: { type: "segment", from: origin, to: face(readMm / 1e3) }
       });
-      out["range-ray"] = placedNode(def("range-ray"), transform(SENSOR_POSE.position), ev, {
-        interpolated: d2.interpolated,
-        quality: q,
-        data: { type: "segment", from: SENSOR_POSE.position, to: face }
+    }
+    const cardAt = refMm ?? readMm;
+    const cardEv = refMm !== null ? ref?.evidence ?? "measured" : d2?.evidence ?? "measured";
+    if (cardAt === null) {
+      out.target = r === "unbound" && rr === "unbound" ? unboundNode(def("target")) : gapNode(def("target"), r && r !== "unbound" ? r : "missing", d2?.evidence);
+    } else {
+      out.target = placedNode(def("target"), transform(add(face(cardAt / 1e3), [0, 0, CARD.depthM / 2])), cardEv, {
+        interpolated: refMm === null && !!d2?.interpolated,
+        quality: refMm === null ? d2?.quality.filter((x) => x !== "ok") : [],
+        params: { distanceM: cardAt / 1e3, placedBy: refMm !== null ? "reference" : "reading" }
+      });
+    }
+    const hist = targets.readings;
+    const hr = blockingReason(hist);
+    if (hr === "unbound") {
+      for (const id of ["readings", "spread", "residual"]) out[id] = unboundNode(def(id));
+      return out;
+    }
+    if (hr || !hist?.series) {
+      for (const id of ["readings", "spread", "residual"]) out[id] = gapNode(def(id), hr ?? "missing", hist?.evidence);
+      return out;
+    }
+    const real = hist.series.filter((p) => !p.gap);
+    const samples = hist.series.map((p) => ({ t: p.t, v: p.v, point: p.v === null ? null : face(p.v / 1e3) }));
+    const ev = hist.evidence ?? "measured";
+    out.readings = placedNode(def("readings"), transform(origin), ev, { data: { type: "samples", samples } });
+    const stats = sampleStats(real.map((p) => p.v), options.traceWindowS);
+    if (stats.median === null) {
+      out.spread = gapNode(def("spread"), "invalid", "derived");
+      out.residual = gapNode(def("residual"), "depends-on-gap", "derived");
+      return out;
+    }
+    out.spread = placedNode(def("spread"), transform(face(stats.median / 1e3)), "derived", {
+      params: { medianMm: stats.median, madMm: stats.mad ?? 0 },
+      data: { type: "stats", stats, unit: hist.unit }
+    });
+    if (refMm === null) out.residual = rr === "unbound" ? unboundNode(def("residual")) : gapNode(def("residual"), "depends-on-gap", "derived");
+    else {
+      const from = face(refMm / 1e3);
+      out.residual = placedNode(def("residual"), transform(from), "derived", {
+        params: { residualMm: stats.median - refMm, medianMm: stats.median, referenceMm: refMm },
+        data: { type: "arrow", origin: from, vector: [0, 0, (stats.median - refMm) / 1e3] }
       });
     }
     return out;
   }
 };
+
+// packages/scene/src/virtualDemo.ts
+var VIRTUAL_DEMO_SETUP = {
+  wallMm: 900,
+  boxMm: 450,
+  /** Box extent in the sensor frame (metres): x is to the sensor's left. */
+  box: { xMin: 0, xMax: 0.4, yMin: -0.25, yMax: 0.12 },
+  description: "Virtual set-up: wall at 900 mm, box at 450 mm covering the left of the view. Not measured."
+};
+function virtualZoneDemo(rows = VL53L5CX_FOV.rows, cols = VL53L5CX_FOV.cols) {
+  const s2 = VIRTUAL_DEMO_SETUP;
+  const values = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const d2 = nominalZoneDirection(r, c, rows, cols, VL53L5CX_FOV);
+      const tb = s2.boxMm / 1e3 / d2[2];
+      const x = d2[0] * tb;
+      const y = d2[1] * tb;
+      const hitBox = x >= s2.box.xMin && x <= s2.box.xMax && y >= s2.box.yMin && y <= s2.box.yMax;
+      const dist = hitBox ? tb : s2.wallMm / 1e3 / d2[2];
+      values.push(Math.round(dist * 1e3));
+    }
+  }
+  return { rows, cols, values };
+}
 
 // packages/scene/src/index.ts
 var SCENE_TEMPLATES = {
@@ -49982,6 +50232,8 @@ var SCENE_IDS = ["tof-lattice", "pendulum", "linear-track", "sensor-bench"];
 var KNOWN_VALUES = {
   acceleration: { value: 9.82, unit: "m/s^2", note: "g in Sweden, 9.82 m/s^2" }
 };
+var own2 = (rec, key) => Object.prototype.hasOwnProperty.call(rec, key) ? rec[key] : void 0;
+var dict = () => /* @__PURE__ */ Object.create(null);
 var MANUAL_INSTRUMENT = {
   length: "ruler",
   time: "stopwatch",
@@ -50089,7 +50341,11 @@ function resolveCapabilities(ctx, flags) {
         return;
       }
     }
-    ctx.add("error", "CAPABILITY_MISSING", path4, station ? `This station has nothing that provides "${req.id}" (${req.accepts.join(" or ")}).` : `No known module provides "${req.id}" (${req.accepts.join(" or ")}).`, capabilityRemedies(ctx, i));
+    const wanted = req.accepts.map((a) => {
+      const c = ctx.registryChannel(a)?.channel;
+      return c ? describeChannel(c) : a;
+    }).join(" or ");
+    ctx.add("error", "CAPABILITY_MISSING", path4, station ? `The connected instrument cannot provide "${req.id}": it has no ${wanted} channel.` : `No known module can provide "${req.id}": none has a ${wanted} channel.`, capabilityRemedies(ctx, i));
   });
 }
 function capabilityRemedies(ctx, reqIndex) {
@@ -50111,7 +50367,7 @@ function capabilityRemedies(ctx, reqIndex) {
     if (v.source.kind !== "channel") return;
     const cap2 = v.source.capability;
     if (cap2 !== req.id && !req.accepts.includes(cap2)) return;
-    const instrument = MANUAL_INSTRUMENT[v.quantity] ?? "measuring instrument";
+    const instrument = own2(MANUAL_INSTRUMENT, v.quantity) ?? "measuring instrument";
     remedies.push({
       label: `Measure "${v.label}" by hand with a ${instrument} instead`,
       patch: [{ op: "replace", path: `/variables/${vi}/source`, value: { kind: "manual", instrument } }]
@@ -50153,7 +50409,7 @@ function checkStationChannels(ctx) {
       }
       const ptr = req.minRateHz !== void 0 && req.minRateHz >= need ? `/apparatus/requires/${i}/minRateHz` : "/acquisition/minRateHz";
       remedies.push({ label: `Slow the experiment down so ${ch.rateHz} Hz is enough, then lower the required rate`, patch: [{ op: "replace", path: ptr, value: ch.rateHz }] });
-      ctx.add("error", "SAMPLING_RATE_LOW", path4, `${describeChannel(ch)} gives ${ch.rateHz} Hz ${where}, but "${req.id}" needs at least ${need} Hz.`, remedies);
+      ctx.add("error", "SAMPLING_RATE_LOW", path4, `Too slow: ${describeChannel(ch)} gives ${ch.rateHz} Hz (readings per second) ${where}, but "${req.id}" needs at least ${need} Hz.`, remedies);
     }
     if (ch.calibrationRequired && !ctx.isCalibrated(ch.id)) {
       ctx.add(
@@ -50170,7 +50426,7 @@ function checkStationChannels(ctx) {
 function checkConditions(ctx) {
   ctx.manifest.acquisition.trials.conditions.forEach((c, i) => {
     if (!ctx.vars.has(c.variable)) {
-      ctx.add("error", "REF_UNRESOLVED", ["acquisition", "trials", "conditions", i, "variable"], `Trial condition "${c.variable}" is not a variable.`, closest(c.variable, [...ctx.vars.keys()], (s2) => [
+      ctx.add("error", "REF_UNRESOLVED", ["acquisition", "trials", "conditions", i, "variable"], `A trial condition changes "${c.variable}", but the experiment has no variable with that id.`, closest(c.variable, [...ctx.vars.keys()], (s2) => [
         { op: "replace", path: `/acquisition/trials/conditions/${i}/variable`, value: s2 }
       ]));
     }
@@ -50232,24 +50488,24 @@ function typeNodes(ctx, plan) {
         "error",
         "OPERATOR_UNKNOWN",
         [...base, "op"],
-        `"${n.op}" is not an analysis operator.`,
+        `"${n.op}" is not one of the vetted analysis steps, so it cannot run.`,
         s2 ? [{ label: `Use "${s2}"`, patch: [{ op: "replace", path: `/analysis/${i}/op`, value: s2 }] }] : []
       );
     }
-    const infos = {};
+    const infos = dict();
     let refsOk = true;
     for (const [name, refStr] of Object.entries(n.inputs)) {
       const p = [...base, "inputs", name];
       const ref = parseRef(refStr);
       if (!ref) {
         refsOk = false;
-        ctx.add("error", "REF_INVALID", p, `"${refStr}" is not a reference. Write channel:<id>, var:<id>, node:<id> or model:<id>.`);
+        ctx.add("error", "REF_INVALID", p, `Step "${n.label ?? n.id}" takes "${name}" from "${refStr}", which does not name a variable, step, model or channel. Write it as var:<id>, node:<id>, model:<id> or channel:<id>.`);
         continue;
       }
       if (!ctx.refExists(ref)) {
         refsOk = false;
         const pool = ref.kind === "var" ? [...ctx.vars.keys()] : ref.kind === "node" ? [...ctx.nodes.keys()] : ref.kind === "model" ? [...ctx.models.keys()] : ctx.allChannels().map((c) => c.channel.id);
-        ctx.add("error", "REF_UNRESOLVED", p, `Input "${name}" points to ${refStr}, which does not exist.`, closest(ref.id, pool, (s2) => [
+        ctx.add("error", "REF_UNRESOLVED", p, `Step "${n.label ?? n.id}" takes "${name}" from ${refStr}, which does not exist in this experiment.`, closest(ref.id, pool, (s2) => [
           { op: "replace", path: `/analysis/${i}/inputs/${name}`, value: `${ref.kind}:${s2}` }
         ]));
         continue;
@@ -50260,7 +50516,7 @@ function typeNodes(ctx, plan) {
       ctx.nodeInfo.set(id, {});
       continue;
     }
-    const inputs = { ...n.inputs };
+    const inputs = Object.assign(dict(), n.inputs);
     let rawParams = n.params;
     if (n.op === "model_eval") {
       let modelId = typeof n.params.model === "string" ? n.params.model : void 0;
@@ -50281,7 +50537,7 @@ function typeNodes(ctx, plan) {
       }
       rawParams = { ...n.params, model };
       for (const name of Object.keys(inputs)) {
-        const sym = model.symbols[name];
+        const sym = own2(model.symbols, name);
         const u = infos[name]?.unit;
         if (!sym) {
           ctx.add("warning", "OPERATOR_INPUT_UNEXPECTED", [...base, "inputs", name], `Model "${model.id}" has no symbol called "${name}"; this input will be ignored.`);
@@ -50326,7 +50582,7 @@ function typeNodes(ctx, plan) {
       const from = Object.values(infos)[0]?.unit;
       if (to && from && !convertible(from, to)) ctx.add("error", "UNIT_INCONVERTIBLE", [...base, "params", "to"], `Cannot convert ${from} to ${to}: they measure different things.`);
     }
-    const units = {};
+    const units = dict();
     for (const [name, info] of Object.entries(infos)) {
       if (info.unit) units[name] = info.unit;
       if (info.xUnit) units[`${name}.x`] = info.xUnit;
@@ -50364,7 +50620,7 @@ function checkInputSpec(ctx, path4, op, spec, info, all) {
 }
 function checkUnitForKind(ctx, path4, kind, unit, what) {
   if (!knownUnit(unit)) {
-    ctx.add("error", "UNIT_UNKNOWN", path4, `${what}: "${unit}" is not a unit the compiler knows. Use forms like mm, m/s, m/s^2, degC, Hz.`);
+    ctx.add("error", "UNIT_UNKNOWN", path4, `${what}: "${unit}" is not a recognised unit. Use forms like mm, m/s, m/s^2, degC or Hz.`);
     return;
   }
   if (kind === "temperature-difference" && isAffineUnit(unit)) {
@@ -50378,7 +50634,7 @@ function checkUnitForKind(ctx, path4, kind, unit, what) {
     return;
   }
   if (kindAccepts(kind, unit) === false) {
-    const suggested = KIND_UNIT[kind];
+    const suggested = own2(KIND_UNIT, kind);
     ctx.add(
       "error",
       "UNIT_KIND_MISMATCH",
@@ -50402,7 +50658,7 @@ function checkVariables(ctx) {
           "error",
           "REF_UNRESOLVED",
           [...base, "source", "capability"],
-          `"${s2.capability}" is not a required capability or a known channel.`,
+          `"${v.label}" reads "${s2.capability}", but no required hardware or known instrument channel has that name.`,
           closest(s2.capability, [...ctx.manifest.apparatus.requires.map((r) => r.id), ...ctx.allChannels().map((c) => c.channel.id)], (x) => [
             { op: "replace", path: `/variables/${i}/source/capability`, value: x }
           ])
@@ -50455,23 +50711,23 @@ function checkModels(ctx) {
         [{ label: `Write it with numbers, symbols, + - * / ^, brackets, pi, e and ${FUNCTIONS2.join(", ")}, e.g. 2*pi*sqrt(L/g)` }]
       );
     }
-    const symbolUnits = {};
+    const symbolUnits = dict();
     for (const [name, sym] of Object.entries(m.symbols)) {
       const sp = [...base, "symbols", name];
       checkUnitForKind(ctx, [...sp, "unit"], sym.quantity, sym.unit, `Symbol ${name}`);
       symbolUnits[name] = sym.unit;
       if (sym.from === void 0 && sym.value === void 0) {
         const remedies = ctx.manifest.variables.filter((v) => v.quantity === sym.quantity).map((v) => ({ label: `Take ${name} from "${v.label}"`, patch: [{ op: "add", path: `/models/${i}/symbols/${name}/from`, value: `var:${v.id}` }] }));
-        const known = KNOWN_VALUES[sym.quantity];
+        const known = own2(KNOWN_VALUES, sym.quantity);
         if (known && convertible(known.unit, sym.unit)) {
           remedies.push({ label: `Give ${name} a stated value (${known.note})`, patch: [{ op: "add", path: `/models/${i}/symbols/${name}/value`, value: Number(convertValue(known.value, known.unit, sym.unit).toPrecision(4)) }] });
         }
         remedies.push({ label: `To let students find ${name}, fit the data (power_fit or linear_fit) instead of evaluating the model` });
-        ctx.add("error", "MODEL_SYMBOL_UNBOUND", sp, `Symbol ${name} has no value and no source. Give it a value, or "from: var:<variable>".`, remedies);
+        ctx.add("error", "MODEL_SYMBOL_UNBOUND", sp, `Symbol ${name} in "${m.label}" has no value and nothing it is measured from. Give it a fixed value, or take it from a variable.`, remedies);
       }
       if (sym.from !== void 0) {
         const ref = parseRef(sym.from);
-        if (!ref) ctx.add("error", "REF_INVALID", [...sp, "from"], `"${sym.from}" is not a reference. Write var:<id>, node:<id> or channel:<id>.`);
+        if (!ref) ctx.add("error", "REF_INVALID", [...sp, "from"], `Symbol ${name} takes its value from "${sym.from}", which does not name a variable, step or channel. Write it as var:<id>, node:<id> or channel:<id>.`);
         else if (!ctx.refExists(ref)) ctx.add("error", "REF_UNRESOLVED", [...sp, "from"], `Symbol ${name} comes from ${sym.from}, which does not exist.`);
         else {
           const u = ctx.infoOf(ref, [...sp, "from"]).unit;
@@ -50533,7 +50789,7 @@ function checkObservability(ctx) {
     if (t.roots.length === 0) {
       ctx.add("error", "UNOBSERVABLE_VARIABLE", ["variables", i, "source"], `"${v.label}" does not trace back to any sensor channel, manual reading or trial condition, so it cannot be measured.`, [
         { label: "Read it from a sensor channel", patch: [{ op: "replace", path: `/variables/${i}/source`, value: { kind: "channel", capability: ctx.manifest.apparatus.requires[0]?.id ?? "channel-id" } }] },
-        { label: `Measure it by hand with a ${MANUAL_INSTRUMENT[v.quantity] ?? "measuring instrument"}`, patch: [{ op: "replace", path: `/variables/${i}/source`, value: { kind: "manual", instrument: MANUAL_INSTRUMENT[v.quantity] ?? "measuring instrument" } }] }
+        { label: `Measure it by hand with a ${own2(MANUAL_INSTRUMENT, v.quantity) ?? "measuring instrument"}`, patch: [{ op: "replace", path: `/variables/${i}/source`, value: { kind: "manual", instrument: own2(MANUAL_INSTRUMENT, v.quantity) ?? "measuring instrument" } }] }
       ]);
     }
   });
@@ -50573,7 +50829,7 @@ function checkVisualization(ctx) {
     const has2 = (code) => issues.some((x) => x.code === code && x.severity === "error");
     const ref = parseRef(b.source);
     if (!ref) {
-      ctx.add("error", "REF_INVALID", [...base, "source"], `"${b.source}" is not a reference. Write channel:<id>, var:<id>, node:<id> or model:<id>.`);
+      ctx.add("error", "REF_INVALID", [...base, "source"], `Scene binding "${b.target}" shows "${b.source}", which does not name a variable, step, model or channel. Write it as var:<id>, node:<id>, model:<id> or channel:<id>.`);
       return;
     }
     if (!ctx.refExists(ref)) {
@@ -52014,9 +52270,9 @@ function mergeUnion(s2, tag, enumMax) {
   const owners = [];
   for (const b of branches) {
     const kind = String(b.properties[tag].const);
-    const own2 = Object.keys(b.properties ?? {}).filter((k) => k !== tag);
-    owners.push(`"${kind}": ${own2.length ? own2.join(", ") : "no other fields"}`);
-    for (const k of own2) properties[k] ??= { ...b.properties[k] };
+    const own3 = Object.keys(b.properties ?? {}).filter((k) => k !== tag);
+    owners.push(`"${kind}": ${own3.length ? own3.join(", ") : "no other fields"}`);
+    for (const k of own3) properties[k] ??= { ...b.properties[k] };
   }
   const merged = {
     type: "object",
@@ -52375,615 +52631,600 @@ var RateLimiter = class {
   }
 };
 
-// registry/modules/aht20.json
-var aht20_default = {
-  id: "aht20",
-  vendor: "Atech",
-  name: "AHT20 Temperature & Humidity Sensor",
-  ports: 1,
-  channels: [
-    {
-      id: "climate.temperature",
-      label: "Air temperature",
-      quantity: {
-        kind: "temperature",
-        unit: "degC"
+// packages/authoring/src/modules.generated.json
+var modules_generated_default = [
+  {
+    id: "aht20",
+    vendor: "Atech",
+    name: "AHT20 Temperature & Humidity Sensor",
+    ports: 1,
+    channels: [
+      {
+        id: "climate.temperature",
+        label: "Air temperature",
+        quantity: {
+          kind: "temperature",
+          unit: "degC"
+        },
+        shape: "scalar",
+        range: [
+          -40,
+          125
+        ],
+        rateHz: 0.5,
+        cautions: [
+          'Wire unit is "C"; normalized to degC.',
+          "Reads the air at the module: a warm board, a hand or sunlight nearby shifts it; let it settle before recording.",
+          "Stock firmware sends a cached reading every 2 s."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
       },
-      shape: "scalar",
-      range: [
-        -40,
-        125
-      ],
-      rateHz: 0.5,
-      cautions: [
-        'Wire unit is "C"; normalized to degC.',
-        "Reads the air at the module: a warm board, a hand or sunlight nearby shifts it; let it settle before recording.",
-        "Stock firmware sends a cached reading every 2 s."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
+      {
+        id: "climate.humidity",
+        label: "Relative humidity",
+        quantity: {
+          kind: "relative-humidity",
+          unit: "%RH"
+        },
+        shape: "scalar",
+        range: [
+          0,
+          100
+        ],
+        rateHz: 0.5,
+        cautions: [
+          'Wire unit is "%"; normalized to %RH.',
+          "Relative humidity depends on temperature: compare readings at the same temperature."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
+      }
+    ],
+    eventKeys: {
+      "climate.temperature": "<instance>_temperature",
+      "climate.humidity": "<instance>_humidity"
     },
-    {
-      id: "climate.humidity",
-      label: "Relative humidity",
-      quantity: {
-        kind: "relative-humidity",
-        unit: "%RH"
-      },
-      shape: "scalar",
-      range: [
-        0,
-        100
-      ],
-      rateHz: 0.5,
-      cautions: [
-        'Wire unit is "%"; normalized to %RH.',
-        "Relative humidity depends on temperature: compare readings at the same temperature."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
-    }
-  ],
-  eventKeys: {
-    "climate.temperature": "<instance>_temperature",
-    "climate.humidity": "<instance>_humidity"
+    status: "documented-untested",
+    notes: [
+      "I2C 0x38; each measurement takes ~75 ms in a background task.",
+      "Source: atech info aht20 --json (atech 1.0.0a16), raw copy in registry/raw/info-aht20.json"
+    ]
   },
-  status: "documented-untested",
-  notes: [
-    "I2C 0x38; each measurement takes ~75 ms in a background task.",
-    "Source: atech info aht20 --json (atech 1.0.0a16), raw copy in registry/raw/info-aht20.json"
-  ]
-};
-
-// registry/modules/button.json
-var button_default = {
-  id: "button",
-  vendor: "Atech",
-  name: "Button",
-  ports: 1,
-  channels: [
-    {
-      id: "button.pressed",
-      label: "Button state change",
-      quantity: {
-        kind: "dimensionless",
-        unit: "1",
-        semantics: "1 on press edge, 0 on release edge"
-      },
-      shape: "event",
-      cautions: [
-        "Event timestamps are host receive times unless the firmware adds device time; allow tens of ms of USB latency when timing by hand."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
-    }
-  ],
-  eventKeys: {
-    "button.pressed": "<instance>"
+  {
+    id: "button",
+    vendor: "Atech",
+    name: "Button",
+    ports: 1,
+    channels: [
+      {
+        id: "button.pressed",
+        label: "Button state change",
+        quantity: {
+          kind: "dimensionless",
+          unit: "1",
+          semantics: "1 on press edge, 0 on release edge"
+        },
+        shape: "event",
+        cautions: [
+          "Event timestamps are host receive times unless the firmware adds device time; allow tens of ms of USB latency when timing by hand."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
+      }
+    ],
+    eventKeys: {
+      "button.pressed": "<instance>"
+    },
+    status: "documented-untested",
+    notes: [
+      'Event key is the bare instance name with event_type "button".',
+      "Source: atech info button --json (atech 1.0.0a16), raw copy in registry/raw/info-button.json"
+    ]
   },
-  status: "documented-untested",
-  notes: [
-    'Event key is the bare instance name with event_type "button".',
-    "Source: atech info button --json (atech 1.0.0a16), raw copy in registry/raw/info-button.json"
-  ]
-};
-
-// registry/modules/distance_sensor.json
-var distance_sensor_default = {
-  id: "distance_sensor",
-  vendor: "Atech",
-  name: "Distance Sensor (VL53L5CX 8x8 ToF)",
-  ports: 1,
-  channels: [
-    {
-      id: "tof.min_distance",
-      label: "Nearest distance",
-      quantity: {
-        kind: "length",
-        unit: "mm",
-        frame: "sensor",
-        semantics: "distance from the sensor window to the closest target in any of the zones"
+  {
+    id: "distance_sensor",
+    vendor: "Atech",
+    name: "Distance Sensor (VL53L5CX 8x8 ToF)",
+    ports: 1,
+    channels: [
+      {
+        id: "tof.min_distance",
+        label: "Nearest distance",
+        quantity: {
+          kind: "length",
+          unit: "mm",
+          frame: "sensor",
+          semantics: "distance from the sensor window to the closest target in any of the zones"
+        },
+        shape: "scalar",
+        range: [
+          0,
+          4e3
+        ],
+        resolution: 1,
+        rateHz: 2,
+        cautions: [
+          "32767 is the out-of-range sentinel (nothing in range), not a distance; it is flagged out-of-range and never plotted as 32.8 m.",
+          "Closest object anywhere in the field of view: a hand, the table edge or a wall can win over the intended target.",
+          "rateHz 2 is the stock firmware 500 ms event (SDK: emitted every 500 ms), measured in two recorded sessions: 2.0009 Hz (95 % CI 1.9915-2.0103, 39 samples) and 2.0011 Hz (95 % CI 1.9961-2.0061, 30 samples); evidence/conformance/2026-12-05-stock-captures-analysis.md. Host arrival jitter (sd 41-84 ms) belongs to the recording path.",
+          "With the stream-tof firmware profile this channel is sent once per 8x8 frame, 15 Hz documented (driver setting), not yet measured on hardware.",
+          "Stock and tester firmware take the minimum over every zone with a positive distance, low-confidence zones included; the stream-tof profile uses only zones with target status 5 or 9.",
+          "Accuracy depends on target reflectance, size and ambient light; the SDK documents range (~4000 mm) but not accuracy."
+        ],
+        calibrationRequired: false,
+        evidence: "measured-on-configuration"
       },
-      shape: "scalar",
-      range: [
-        0,
-        4e3
-      ],
-      resolution: 1,
-      rateHz: 2,
-      cautions: [
-        "32767 is the out-of-range sentinel (nothing in range), not a distance; it is flagged out-of-range and never plotted as 32.8 m.",
-        "Closest object anywhere in the field of view: a hand, the table edge or a wall can win over the intended target.",
-        "rateHz 2 is the stock firmware 500 ms event, measured on a recorded development board session: 2.00 Hz (95 % CI 1.995-2.013, 39 samples), evidence/conformance/2026-12-04-distance-min-static.json.",
-        "With the stream-tof firmware profile this channel is sent once per 8x8 frame, 15 Hz documented (driver setting), not yet measured on hardware.",
-        "Stock and tester firmware take the minimum over every zone with a positive distance, low-confidence zones included; the stream-tof profile uses only zones with target status 5 or 9.",
-        "Accuracy depends on target reflectance, size and ambient light; the SDK documents range (~4000 mm) but not accuracy."
-      ],
-      calibrationRequired: false,
-      evidence: "measured-on-configuration"
+      {
+        id: "tof.zones",
+        label: "Zone distances (8x8)",
+        quantity: {
+          kind: "length",
+          unit: "mm",
+          frame: "sensor",
+          semantics: "distance from the sensor window to the target in each zone, row-major, zone = row*8 + col"
+        },
+        shape: "grid",
+        gridShape: [
+          8,
+          8
+        ],
+        range: [
+          0,
+          4e3
+        ],
+        resolution: 1,
+        rateHz: 15,
+        cautions: [
+          "Needs the stream-tof firmware profile (firmware/stream-tof); stock firmware never sends zones.",
+          "Zones whose target status is not 5 or 9 (no target, low confidence) arrive as null; they are never filled in.",
+          "15 Hz is the sensor's maximum at 8x8 (driver setting); a 4x4 grid runs at 30 Hz with coarser zones.",
+          "Zone row/column orientation relative to the module case is not documented; check with a hand before using left/right or up/down."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
+      }
+    ],
+    eventKeys: {
+      "tof.min_distance": "<instance>_min_distance",
+      "tof.zones": "<instance>_zones"
     },
-    {
-      id: "tof.zones",
-      label: "Zone distances (8x8)",
-      quantity: {
-        kind: "length",
-        unit: "mm",
-        frame: "sensor",
-        semantics: "distance from the sensor window to the target in each zone, row-major, zone = row*8 + col"
-      },
-      shape: "grid",
-      gridShape: [
-        8,
-        8
-      ],
-      range: [
-        0,
-        4e3
-      ],
-      resolution: 1,
-      rateHz: 15,
-      cautions: [
-        "Needs the stream-tof firmware profile (firmware/stream-tof); stock firmware never sends zones.",
-        "Zones whose target status is not 5 or 9 (no target, low confidence) arrive as null; they are never filled in.",
-        "15 Hz is the sensor's maximum at 8x8 (driver setting); a 4x4 grid runs at 30 Hz with coarser zones.",
-        "Zone row/column orientation relative to the module case is not documented; check with a hand before using left/right or up/down."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
-    }
-  ],
-  eventKeys: {
-    "tof.min_distance": "<instance>_min_distance",
-    "tof.zones": "<instance>_zones"
+    status: "tested",
+    notes: [
+      'Wire packet: {"type":"event","payload":{"event_type":"sensor","key":"<instance>_min_distance","value":18,"unit":"mm","source":"distance_sensor"}}.',
+      'stream-tof adds "frame" (device frame counter) and "t_ms" (device millis at capture) to both events, and "status", "rows", "cols" to <instance>_zones.',
+      "Two station configurations: (1) stock firmware: tof.min_distance only, 2.00 Hz measured-on-configuration; (2) stream-tof profile (firmware/stream-tof): tof.min_distance and tof.zones once per 8x8 frame, 15 Hz documented, unmeasured until it runs on hardware.",
+      "Background task ranges at 15 Hz (8x8) or 30 Hz (4x4 and coarser); getters return cached values.",
+      "Hardware I2C (Wire/Wire1), at most two per project.",
+      "Source: atech info distance_sensor --json (atech 1.0.0a16), raw copy in registry/raw/info-distance_sensor.json"
+    ]
   },
-  status: "tested",
-  notes: [
-    'Wire packet: {"type":"event","payload":{"event_type":"sensor","key":"<instance>_min_distance","value":18,"unit":"mm","source":"distance_sensor"}}.',
-    'stream-tof adds "frame" (device frame counter) and "t_ms" (device millis at capture) to both events, and "status", "rows", "cols" to <instance>_zones.',
-    "Two station configurations: (1) stock firmware: tof.min_distance only, 2.00 Hz measured-on-configuration; (2) stream-tof profile (firmware/stream-tof): tof.min_distance and tof.zones once per 8x8 frame, 15 Hz documented, unmeasured until it runs on hardware.",
-    "Background task ranges at 15 Hz (8x8) or 30 Hz (4x4 and coarser); getters return cached values.",
-    "Hardware I2C (Wire/Wire1), at most two per project.",
-    "Source: atech info distance_sensor --json (atech 1.0.0a16), raw copy in registry/raw/info-distance_sensor.json"
-  ]
-};
-
-// registry/modules/icm40608.json
-var icm40608_default = {
-  id: "icm40608",
-  vendor: "Atech",
-  name: "6-Axis IMU (ICM-40608 / LSM6DSOX)",
-  ports: 1,
-  channels: [
-    {
-      id: "imu.tilt",
-      label: "Tilt from upright",
-      quantity: {
-        kind: "angle",
-        unit: "deg",
-        frame: "module",
-        semantics: "total tilt from flat face-up (0) to face-down (180)"
+  {
+    id: "icm40608",
+    vendor: "Atech",
+    name: "6-Axis IMU (ICM-40608 / LSM6DSOX)",
+    ports: 1,
+    channels: [
+      {
+        id: "imu.tilt",
+        label: "Tilt from upright",
+        quantity: {
+          kind: "angle",
+          unit: "deg",
+          frame: "module",
+          semantics: "total tilt from flat face-up (0) to face-down (180)"
+        },
+        shape: "scalar",
+        range: [
+          0,
+          180
+        ],
+        rateHz: 1,
+        cautions: [
+          "Computed from the accelerometer: only valid while the module is still or moving slowly.",
+          "Stock firmware sends it once per second."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
       },
-      shape: "scalar",
-      range: [
-        0,
-        180
-      ],
-      rateHz: 1,
-      cautions: [
-        "Computed from the accelerometer: only valid while the module is still or moving slowly.",
-        "Stock firmware sends it once per second."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
+      {
+        id: "imu.orientation",
+        label: "Coarse pose",
+        quantity: {
+          kind: "dimensionless",
+          unit: "1",
+          semantics: "face_up / face_down / edge_right / edge_left / edge_front / edge_back / unknown"
+        },
+        shape: "event",
+        rateHz: 1,
+        cautions: [
+          "A label, not a measurement: use it for setup checks, not for analysis."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
+      },
+      {
+        id: "imu.shake",
+        label: "Shake / tap",
+        quantity: {
+          kind: "count",
+          unit: "1",
+          semantics: "value 1 when total acceleration departs more than 0.8 g from 1 g, at most every 300 ms"
+        },
+        shape: "event",
+        cautions: [
+          "Fixed 0.8 g threshold in stock firmware; setShakeThreshold() does not change this event."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
+      },
+      {
+        id: "imu.accel",
+        label: "Acceleration (x, y, z)",
+        quantity: {
+          kind: "acceleration-g",
+          unit: "g0",
+          frame: "module",
+          semantics: "specific force per axis in standard gravities; Z is about +1 at rest, flat"
+        },
+        shape: "vector3",
+        range: [
+          -2,
+          2
+        ],
+        rateHz: 100,
+        cautions: [
+          "In g and includes gravity: a module at rest reads about 1 g, not 0.",
+          "Saturates at +/-2 g: impacts and fast swings clip.",
+          "Available from the C++ API (readAccelX/Y/Z) only; stock firmware sends no axis event, so it needs a streaming profile.",
+          "100 Hz is the driver's internal poll rate, not a measured USB rate."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
+      },
+      {
+        id: "imu.gyro",
+        label: "Angular rate (x, y, z)",
+        quantity: {
+          kind: "angular-rate",
+          unit: "deg/s",
+          frame: "module"
+        },
+        shape: "vector3",
+        range: [
+          -250,
+          250
+        ],
+        rateHz: 100,
+        cautions: [
+          "Bias drifts: call calibrateGyro() with the module still before recording.",
+          "Saturates at +/-250 deg/s.",
+          "C++ API only (readGyroX/Y/Z); needs a streaming profile."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
+      },
+      {
+        id: "imu.pitch",
+        label: "Pitch",
+        quantity: {
+          kind: "angle",
+          unit: "deg",
+          frame: "module"
+        },
+        shape: "scalar",
+        range: [
+          -90,
+          90
+        ],
+        rateHz: 100,
+        cautions: [
+          "Derived from gravity direction (atan2 of accelerometer axes): invalid under dynamic motion such as a swinging pendulum.",
+          "C++ API only (getPitch); needs a streaming profile."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
+      },
+      {
+        id: "imu.roll",
+        label: "Roll",
+        quantity: {
+          kind: "angle",
+          unit: "deg",
+          frame: "module"
+        },
+        shape: "scalar",
+        range: [
+          -180,
+          180
+        ],
+        rateHz: 100,
+        cautions: [
+          "Derived from gravity direction: invalid under dynamic motion.",
+          "C++ API only (getRoll); needs a streaming profile."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
+      },
+      {
+        id: "imu.die_temperature",
+        label: "IMU die temperature",
+        quantity: {
+          kind: "temperature",
+          unit: "degC",
+          semantics: "temperature of the IMU chip itself"
+        },
+        shape: "scalar",
+        cautions: [
+          "Die temperature is not room temperature: the chip and board warm it.",
+          "C++ API only (readTemperature); needs a streaming profile."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
+      }
+    ],
+    eventKeys: {
+      "imu.tilt": "<instance>_tilt",
+      "imu.orientation": "<instance>_orientation",
+      "imu.shake": "<instance>_shake"
     },
-    {
-      id: "imu.orientation",
-      label: "Coarse pose",
-      quantity: {
-        kind: "dimensionless",
-        unit: "1",
-        semantics: "face_up / face_down / edge_right / edge_left / edge_front / edge_back / unknown"
-      },
-      shape: "event",
-      rateHz: 1,
-      cautions: [
-        "A label, not a measurement: use it for setup checks, not for analysis."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
-    },
-    {
-      id: "imu.shake",
-      label: "Shake / tap",
-      quantity: {
-        kind: "count",
-        unit: "1",
-        semantics: "value 1 when total acceleration departs more than 0.8 g from 1 g, at most every 300 ms"
-      },
-      shape: "event",
-      cautions: [
-        "Fixed 0.8 g threshold in stock firmware; setShakeThreshold() does not change this event."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
-    },
-    {
-      id: "imu.accel",
-      label: "Acceleration (x, y, z)",
-      quantity: {
-        kind: "acceleration-g",
-        unit: "g0",
-        frame: "module",
-        semantics: "specific force per axis in standard gravities; Z is about +1 at rest, flat"
-      },
-      shape: "vector3",
-      range: [
-        -2,
-        2
-      ],
-      rateHz: 100,
-      cautions: [
-        "In g and includes gravity: a module at rest reads about 1 g, not 0.",
-        "Saturates at +/-2 g: impacts and fast swings clip.",
-        "Available from the C++ API (readAccelX/Y/Z) only; stock firmware sends no axis event, so it needs a streaming profile.",
-        "100 Hz is the driver's internal poll rate, not a measured USB rate."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
-    },
-    {
-      id: "imu.gyro",
-      label: "Angular rate (x, y, z)",
-      quantity: {
-        kind: "angular-rate",
-        unit: "deg/s",
-        frame: "module"
-      },
-      shape: "vector3",
-      range: [
-        -250,
-        250
-      ],
-      rateHz: 100,
-      cautions: [
-        "Bias drifts: call calibrateGyro() with the module still before recording.",
-        "Saturates at +/-250 deg/s.",
-        "C++ API only (readGyroX/Y/Z); needs a streaming profile."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
-    },
-    {
-      id: "imu.pitch",
-      label: "Pitch",
-      quantity: {
-        kind: "angle",
-        unit: "deg",
-        frame: "module"
-      },
-      shape: "scalar",
-      range: [
-        -90,
-        90
-      ],
-      rateHz: 100,
-      cautions: [
-        "Derived from gravity direction (atan2 of accelerometer axes): invalid under dynamic motion such as a swinging pendulum.",
-        "C++ API only (getPitch); needs a streaming profile."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
-    },
-    {
-      id: "imu.roll",
-      label: "Roll",
-      quantity: {
-        kind: "angle",
-        unit: "deg",
-        frame: "module"
-      },
-      shape: "scalar",
-      range: [
-        -180,
-        180
-      ],
-      rateHz: 100,
-      cautions: [
-        "Derived from gravity direction: invalid under dynamic motion.",
-        "C++ API only (getRoll); needs a streaming profile."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
-    },
-    {
-      id: "imu.die_temperature",
-      label: "IMU die temperature",
-      quantity: {
-        kind: "temperature",
-        unit: "degC",
-        semantics: "temperature of the IMU chip itself"
-      },
-      shape: "scalar",
-      cautions: [
-        "Die temperature is not room temperature: the chip and board warm it.",
-        "C++ API only (readTemperature); needs a streaming profile."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
-    }
-  ],
-  eventKeys: {
-    "imu.tilt": "<instance>_tilt",
-    "imu.orientation": "<instance>_orientation",
-    "imu.shake": "<instance>_shake"
+    status: "documented-untested",
+    notes: [
+      "Driver auto-detects ICM-40608 (0x68) or LSM6DSOX (0x6A); background task polls at 100 Hz.",
+      "accel, gyro, pitch, roll and die temperature have no stock event key; a streaming profile must emit them before a station can offer them.",
+      "Source: atech info icm40608 --json (atech 1.0.0a16), raw copy in registry/raw/info-icm40608.json"
+    ]
   },
-  status: "documented-untested",
-  notes: [
-    "Driver auto-detects ICM-40608 (0x68) or LSM6DSOX (0x6A); background task polls at 100 Hz.",
-    "accel, gyro, pitch, roll and die temperature have no stock event key; a streaming profile must emit them before a station can offer them.",
-    "Source: atech info icm40608 --json (atech 1.0.0a16), raw copy in registry/raw/info-icm40608.json"
-  ]
-};
-
-// registry/modules/microphone.json
-var microphone_default = {
-  id: "microphone",
-  vendor: "Atech",
-  name: "I2S MEMS Microphone (ICS-43434)",
-  ports: 2,
-  channels: [
-    {
-      id: "mic.level",
-      label: "Sound level (RMS)",
-      quantity: {
-        kind: "signal-level",
-        unit: "counts",
-        semantics: "RMS of the latest audio chunk on a 0-32767 scale"
+  {
+    id: "microphone",
+    vendor: "Atech",
+    name: "I2S MEMS Microphone (ICS-43434)",
+    ports: 2,
+    channels: [
+      {
+        id: "mic.level",
+        label: "Sound level (RMS)",
+        quantity: {
+          kind: "signal-level",
+          unit: "counts",
+          semantics: "RMS of the latest audio chunk on a 0-32767 scale"
+        },
+        shape: "scalar",
+        range: [
+          0,
+          32767
+        ],
+        rateHz: 4,
+        cautions: [
+          "Uncalibrated RMS count, not dB SPL: compare levels on one station, never across stations.",
+          "Stock firmware sends it every 250 ms: far too slow to see a waveform or pitch."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
       },
-      shape: "scalar",
-      range: [
-        0,
-        32767
-      ],
-      rateHz: 4,
-      cautions: [
-        "Uncalibrated RMS count, not dB SPL: compare levels on one station, never across stations.",
-        "Stock firmware sends it every 250 ms: far too slow to see a waveform or pitch."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
+      {
+        id: "mic.samples",
+        label: "Audio samples",
+        quantity: {
+          kind: "signal-level",
+          unit: "counts",
+          semantics: "raw audio samples at 16 kHz"
+        },
+        shape: "waveform",
+        rateHz: 16e3,
+        cautions: [
+          "C++ API only (getSamples / onAudio); stock firmware sends no samples, so it needs a streaming profile.",
+          "16 kHz of text samples is a heavy USB stream; send short bursts or on-device features instead.",
+          "Uncalibrated amplitude."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
+      }
+    ],
+    eventKeys: {
+      "mic.level": "<instance>_level"
     },
-    {
-      id: "mic.samples",
-      label: "Audio samples",
-      quantity: {
-        kind: "signal-level",
-        unit: "counts",
-        semantics: "raw audio samples at 16 kHz"
-      },
-      shape: "waveform",
-      rateHz: 16e3,
-      cautions: [
-        "C++ API only (getSamples / onAudio); stock firmware sends no samples, so it needs a streaming profile.",
-        "16 kHz of text samples is a heavy USB stream; send short bursts or on-device features instead.",
-        "Uncalibrated amplitude."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
-    }
-  ],
-  eventKeys: {
-    "mic.level": "<instance>_level"
+    status: "documented-untested",
+    notes: [
+      "Spans two adjacent ports, e.g. [1, 2] or [3, 4].",
+      "24-bit samples at 16 kHz on I2S_NUM_1.",
+      "Source: atech info microphone --json (atech 1.0.0a16), raw copy in registry/raw/info-microphone.json"
+    ]
   },
-  status: "documented-untested",
-  notes: [
-    "Spans two adjacent ports, e.g. [1, 2] or [3, 4].",
-    "24-bit samples at 16 kHz on I2S_NUM_1.",
-    "Source: atech info microphone --json (atech 1.0.0a16), raw copy in registry/raw/info-microphone.json"
-  ]
-};
-
-// registry/modules/neopixel.json
-var neopixel_default = {
-  id: "neopixel",
-  vendor: "Atech",
-  name: "NeoPixel 3x3 Grid",
-  ports: 1,
-  channels: [],
-  eventKeys: {},
-  status: "documented-untested",
-  notes: [
-    "Output only. Actions: <instance>_fill {r,g,b}, <instance>_pixel {index,r,g,b}, <instance>_clear.",
-    "The bridge maps the allowlisted indicate states (ready, recording, done, off) onto <instance>_fill / <instance>_clear only when this module is on the station.",
-    "An ack does not prove the LEDs lit: output modules acknowledge even when unplugged.",
-    "Source: atech info neopixel --json (atech 1.0.0a16), raw copy in registry/raw/info-neopixel.json"
-  ]
-};
-
-// registry/modules/rotary_encoder.json
-var rotary_encoder_default = {
-  id: "rotary_encoder",
-  vendor: "Atech",
-  name: "Rotary Encoder Knob",
-  ports: 2,
-  channels: [
-    {
-      id: "knob.position",
-      label: "Knob position",
-      quantity: {
-        kind: "count",
-        unit: "1",
-        semantics: "cumulative detent count with acceleration applied"
-      },
-      shape: "event",
-      cautions: [
-        "Acceleration is on by default: fast turns add more than one count per detent, so counts are not angles."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
-    },
-    {
-      id: "knob.pressed",
-      label: "Knob press",
-      quantity: {
-        kind: "count",
-        unit: "1",
-        semantics: "value 1 on each push"
-      },
-      shape: "event",
-      calibrationRequired: false,
-      evidence: "documented",
-      cautions: []
-    }
-  ],
-  eventKeys: {
-    "knob.position": "rotary_encoder",
-    "knob.pressed": "<instance>_btn"
+  {
+    id: "neopixel",
+    vendor: "Atech",
+    name: "NeoPixel 3x3 Grid",
+    ports: 1,
+    channels: [],
+    eventKeys: {},
+    status: "documented-untested",
+    notes: [
+      "Output only. Actions: <instance>_fill {r,g,b}, <instance>_pixel {index,r,g,b}, <instance>_clear.",
+      "The bridge maps the allowlisted indicate states (ready, recording, done, off) onto <instance>_fill / <instance>_clear only when this module is on the station.",
+      "An ack does not prove the LEDs lit: output modules acknowledge even when unplugged.",
+      "Source: atech info neopixel --json (atech 1.0.0a16), raw copy in registry/raw/info-neopixel.json"
+    ]
   },
-  status: "documented-untested",
-  notes: [
-    "The firmware sends the position under the bare instance name, which no pattern can tell apart from other keys; the event key is therefore the SDK default instance name rotary_encoder. A project that renames the instance needs a matching key here (or a firmware profile that sends <instance>_position).",
-    "Spans two adjacent ports.",
-    "18 steps per turn; 12-LED ring.",
-    "Source: atech info rotary_encoder --json (atech 1.0.0a16), raw copy in registry/raw/info-rotary_encoder.json"
-  ]
-};
-
-// registry/modules/scd40_air_quality.json
-var scd40_air_quality_default = {
-  id: "scd40_air_quality",
-  vendor: "Atech",
-  name: "SCD40 Air Quality Sensor (CO2)",
-  ports: 1,
-  channels: [
-    {
-      id: "co2.ppm",
-      label: "CO2 concentration",
-      quantity: {
-        kind: "concentration",
-        unit: "ppm",
-        semantics: "carbon dioxide mole fraction measured by NDIR"
+  {
+    id: "rotary_encoder",
+    vendor: "Atech",
+    name: "Rotary Encoder Knob",
+    ports: 2,
+    channels: [
+      {
+        id: "knob.position",
+        label: "Knob position",
+        quantity: {
+          kind: "count",
+          unit: "1",
+          semantics: "cumulative detent count with acceleration applied"
+        },
+        shape: "event",
+        cautions: [
+          "Acceleration is on by default: fast turns add more than one count per detent, so counts are not angles."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
       },
-      shape: "scalar",
-      range: [
-        400,
-        2e3
-      ],
-      rateHz: 0.2,
-      cautions: [
-        "Updates every 5 s; events come on change and after 10 s without a change, so the event rate is not the measurement rate.",
-        "First reading lands ~5 s after boot; there is no 0 placeholder before it.",
-        "400-2000 ppm is the documented typical range, not a guaranteed accuracy band."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
+      {
+        id: "knob.pressed",
+        label: "Knob press",
+        quantity: {
+          kind: "count",
+          unit: "1",
+          semantics: "value 1 on each push"
+        },
+        shape: "event",
+        calibrationRequired: false,
+        evidence: "documented",
+        cautions: []
+      }
+    ],
+    eventKeys: {
+      "knob.position": "rotary_encoder",
+      "knob.pressed": "<instance>_btn"
     },
-    {
-      id: "co2.temperature",
-      label: "SCD40 temperature",
-      quantity: {
-        kind: "temperature",
-        unit: "degC"
-      },
-      shape: "scalar",
-      rateHz: 0.2,
-      cautions: [
-        "Calibration byproduct of the CO2 sensor and warmed by it: not a substitute for an air thermometer."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
-    },
-    {
-      id: "co2.humidity",
-      label: "SCD40 relative humidity",
-      quantity: {
-        kind: "relative-humidity",
-        unit: "%RH"
-      },
-      shape: "scalar",
-      range: [
-        0,
-        100
-      ],
-      rateHz: 0.2,
-      cautions: [
-        "Calibration byproduct of the CO2 sensor."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
-    }
-  ],
-  eventKeys: {
-    "co2.ppm": "<instance>_co2",
-    "co2.temperature": "<instance>_temperature",
-    "co2.humidity": "<instance>_humidity"
+    status: "documented-untested",
+    notes: [
+      "The firmware sends the position under the bare instance name, which no pattern can tell apart from other keys; the event key is therefore the SDK default instance name rotary_encoder. A project that renames the instance needs a matching key here (or a firmware profile that sends <instance>_position).",
+      "Spans two adjacent ports.",
+      "18 steps per turn; 12-LED ring.",
+      "Source: atech info rotary_encoder --json (atech 1.0.0a16), raw copy in registry/raw/info-rotary_encoder.json"
+    ]
   },
-  status: "documented-untested",
-  notes: [
-    "I2C 0x62; background task polls at the sensor's 5 s cadence.",
-    "Source: atech info scd40_air_quality --json (atech 1.0.0a16), raw copy in registry/raw/info-scd40_air_quality.json"
-  ]
-};
-
-// registry/modules/soil_sensor.json
-var soil_sensor_default = {
-  id: "soil_sensor",
-  vendor: "Atech",
-  name: "Soil Moisture Sensor (two-prong probe, I2C)",
-  ports: 1,
-  channels: [
-    {
-      id: "soil.moisture",
-      label: "Soil moisture",
-      quantity: {
-        kind: "dimensionless",
-        unit: "%",
-        semantics: "0 % at the recorded dry point to 100 % at the recorded wet point"
+  {
+    id: "scd40_air_quality",
+    vendor: "Atech",
+    name: "SCD40 Air Quality Sensor (CO2)",
+    ports: 1,
+    channels: [
+      {
+        id: "co2.ppm",
+        label: "CO2 concentration",
+        quantity: {
+          kind: "concentration",
+          unit: "ppm",
+          semantics: "carbon dioxide mole fraction measured by NDIR"
+        },
+        shape: "scalar",
+        range: [
+          400,
+          2e3
+        ],
+        rateHz: 0.2,
+        cautions: [
+          "Updates every 5 s; events come on change and after 10 s without a change, so the event rate is not the measurement rate.",
+          "First reading lands ~5 s after boot; there is no 0 placeholder before it.",
+          "400-2000 ppm is the documented typical range, not a guaranteed accuracy band."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
       },
-      shape: "scalar",
-      range: [
-        0,
-        100
-      ],
-      rateHz: 0.5,
-      calibrationRequired: true,
-      cautions: [
-        "Only meaningful after dry/wet calibration, and calibration is lost at power-off.",
-        "Not volumetric water content: a relative scale between two recorded points.",
-        "The SDK says this driver has not yet been tried on a board."
-      ],
-      evidence: "documented"
+      {
+        id: "co2.temperature",
+        label: "SCD40 temperature",
+        quantity: {
+          kind: "temperature",
+          unit: "degC"
+        },
+        shape: "scalar",
+        rateHz: 0.2,
+        cautions: [
+          "Calibration byproduct of the CO2 sensor and warmed by it: not a substitute for an air thermometer."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
+      },
+      {
+        id: "co2.humidity",
+        label: "SCD40 relative humidity",
+        quantity: {
+          kind: "relative-humidity",
+          unit: "%RH"
+        },
+        shape: "scalar",
+        range: [
+          0,
+          100
+        ],
+        rateHz: 0.2,
+        cautions: [
+          "Calibration byproduct of the CO2 sensor."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
+      }
+    ],
+    eventKeys: {
+      "co2.ppm": "<instance>_co2",
+      "co2.temperature": "<instance>_temperature",
+      "co2.humidity": "<instance>_humidity"
     },
-    {
-      id: "soil.raw",
-      label: "Soil probe raw reading",
-      quantity: {
-        kind: "count",
-        unit: "1"
-      },
-      shape: "scalar",
-      rateHz: 0.5,
-      cautions: [
-        "Inverted: higher means drier."
-      ],
-      calibrationRequired: false,
-      evidence: "documented"
-    }
-  ],
-  eventKeys: {
-    "soil.moisture": "<instance>_moisture",
-    "soil.raw": "<instance>_raw"
+    status: "documented-untested",
+    notes: [
+      "I2C 0x62; background task polls at the sensor's 5 s cadence.",
+      "Source: atech info scd40_air_quality --json (atech 1.0.0a16), raw copy in registry/raw/info-scd40_air_quality.json"
+    ]
   },
-  status: "documented-untested",
-  notes: [
-    "Actions <instance>_calibrate_dry / <instance>_calibrate_wet.",
-    "Source: atech info soil_sensor --json (atech 1.0.0a16), raw copy in registry/raw/info-soil_sensor.json"
-  ]
-};
+  {
+    id: "soil_sensor",
+    vendor: "Atech",
+    name: "Soil Moisture Sensor (two-prong probe, I2C)",
+    ports: 1,
+    channels: [
+      {
+        id: "soil.moisture",
+        label: "Soil moisture",
+        quantity: {
+          kind: "dimensionless",
+          unit: "%",
+          semantics: "0 % at the recorded dry point to 100 % at the recorded wet point"
+        },
+        shape: "scalar",
+        range: [
+          0,
+          100
+        ],
+        rateHz: 0.5,
+        calibrationRequired: true,
+        cautions: [
+          "Only meaningful after dry/wet calibration, and calibration is lost at power-off.",
+          "Not volumetric water content: a relative scale between two recorded points.",
+          "The SDK says this driver has not yet been tried on a board."
+        ],
+        evidence: "documented"
+      },
+      {
+        id: "soil.raw",
+        label: "Soil probe raw reading",
+        quantity: {
+          kind: "count",
+          unit: "1"
+        },
+        shape: "scalar",
+        rateHz: 0.5,
+        cautions: [
+          "Inverted: higher means drier."
+        ],
+        calibrationRequired: false,
+        evidence: "documented"
+      }
+    ],
+    eventKeys: {
+      "soil.moisture": "<instance>_moisture",
+      "soil.raw": "<instance>_raw"
+    },
+    status: "documented-untested",
+    notes: [
+      "Actions <instance>_calibrate_dry / <instance>_calibrate_wet.",
+      "Source: atech info soil_sensor --json (atech 1.0.0a16), raw copy in registry/raw/info-soil_sensor.json"
+    ]
+  }
+];
 
 // packages/authoring/src/registry.ts
-var RAW = [aht20_default, button_default, distance_sensor_default, icm40608_default, microphone_default, neopixel_default, rotary_encoder_default, scd40_air_quality_default, soil_sensor_default];
-var MODULE_REGISTRY = RAW.flatMap((raw) => {
+var MODULE_REGISTRY = modules_generated_default.flatMap((raw) => {
   const r = ModuleDescriptor.safeParse(raw);
   return r.success ? [r.data] : [];
 });

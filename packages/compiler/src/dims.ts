@@ -101,13 +101,18 @@ const PREFIX: Record<string, number> = {
 
 export class UnitError extends Error {}
 
+/** Own-property lookup: unit names such as "constructor" or "__proto__" never resolve through Object.prototype. */
+function ownGet<T>(rec: Record<string, T>, key: string): T | undefined {
+  return Object.prototype.hasOwnProperty.call(rec, key) ? rec[key] : undefined;
+}
+
 function parseAtom(sym: string): ParsedUnit {
-  const name = ALIASES[sym] ?? sym;
-  const b = BASE[name];
+  const name = ownGet(ALIASES, sym) ?? sym;
+  const b = ownGet(BASE, name);
   if (b) return { dim: b.dim, scale: b.scale, offset: b.offset ?? 0 };
   for (const [p, f] of Object.entries(PREFIX)) {
     if (name.startsWith(p) && name.length > p.length) {
-      const rest = BASE[name.slice(p.length)];
+      const rest = ownGet(BASE, name.slice(p.length));
       if (rest?.prefixable) return { dim: rest.dim, scale: rest.scale * f, offset: 0 };
     }
   }
@@ -121,9 +126,9 @@ export function parseUnitLocal(input: string): ParsedUnit {
   const key = input.trim();
   const hit = cache.get(key);
   if (hit) return hit;
-  const aliased = ALIASES[key];
+  const aliased = ownGet(ALIASES, key);
   const src = aliased ?? key;
-  const whole = BASE[src];
+  const whole = ownGet(BASE, src);
   let out: ParsedUnit;
   if (whole) out = { dim: whole.dim, scale: whole.scale, offset: whole.offset ?? 0 };
   else out = parseCompound(src);
@@ -207,7 +212,7 @@ const KIND_DIM: Partial<Record<QuantityKind, Dim>> = {
 
 /** Expected dimension of a quantity kind; undefined for "other" (anything goes). */
 export function kindDim(kind: QuantityKind): Dim | undefined {
-  return KIND_DIM[kind];
+  return ownGet(KIND_DIM as Record<string, Dim>, kind);
 }
 
 // ---------------------------------------------------------------------------------------------

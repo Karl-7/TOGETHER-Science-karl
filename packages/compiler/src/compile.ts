@@ -47,6 +47,11 @@ const KNOWN_VALUES: Partial<Record<QuantityKind, { value: number; unit: string; 
   acceleration: { value: 9.82, unit: 'm/s^2', note: 'g in Sweden, 9.82 m/s^2' },
 };
 
+/** Own-property lookup for records keyed by manifest strings (never Object.prototype names). */
+const own = <T>(rec: Record<string, T>, key: string): T | undefined => (Object.prototype.hasOwnProperty.call(rec, key) ? rec[key] : undefined);
+/** A record that cannot inherit: "constructor" or "__proto__" keys behave like any other name. */
+const dict = <T>(): Record<string, T> => Object.create(null) as Record<string, T>;
+
 const MANUAL_INSTRUMENT: Record<string, string> = {
   length: 'ruler', time: 'stopwatch', temperature: 'thermometer', mass: 'balance', angle: 'protractor',
 };
@@ -159,9 +164,10 @@ function resolveCapabilities(ctx: CompileContext, flags: { alternative: boolean 
       const found = req.accepts.find((a) => ctx.registryChannel(a));
       if (found) { ctx.resolved[req.id] = found; return; }
     }
+    const wanted = req.accepts.map((a) => { const c = ctx.registryChannel(a)?.channel; return c ? describeChannel(c) : a; }).join(' or ');
     ctx.add('error', 'CAPABILITY_MISSING', path, station
-      ? `This station has nothing that provides "${req.id}" (${req.accepts.join(' or ')}).`
-      : `No known module provides "${req.id}" (${req.accepts.join(' or ')}).`, capabilityRemedies(ctx, i));
+      ? `The connected instrument cannot provide "${req.id}": it has no ${wanted} channel.`
+      : `No known module can provide "${req.id}": none has a ${wanted} channel.`, capabilityRemedies(ctx, i));
   });
 }
 
@@ -185,7 +191,7 @@ function capabilityRemedies(ctx: CompileContext, reqIndex: number): Remedy[] {
     if (v.source.kind !== 'channel') return;
     const cap = v.source.capability;
     if (cap !== req.id && !req.accepts.includes(cap)) return;
-    const instrument = MANUAL_INSTRUMENT[v.quantity] ?? 'measuring instrument';
+    const instrument = own(MANUAL_INSTRUMENT, v.quantity) ?? 'measuring instrument';
     remedies.push({
       label: `Measure "${v.label}" by hand with a ${instrument} instead`,
       patch: [{ op: 'replace', path: `/variables/${vi}/source`, value: { kind: 'manual', instrument } }],
@@ -221,7 +227,7 @@ function checkStationChannels(ctx: CompileContext) {
       }
       const ptr = req.minRateHz !== undefined && req.minRateHz >= need ? `/apparatus/requires/${i}/minRateHz` : '/acquisition/minRateHz';
       remedies.push({ label: `Slow the experiment down so ${ch.rateHz} Hz is enough, then lower the required rate`, patch: [{ op: 'replace', path: ptr, value: ch.rateHz }] });
-      ctx.add('error', 'SAMPLING_RATE_LOW', path, `${describeChannel(ch)} gives ${ch.rateHz} Hz ${where}, but "${req.id}" needs at least ${need} Hz.`, remedies);
+      ctx.add('error', 'SAMPLING_RATE_LOW', path, `Too slow: ${describeChannel(ch)} gives ${ch.rateHz} Hz (readings per second) ${where}, but "${req.id}" needs at least ${need} Hz.`, remedies);
     }
     if (ch.calibrationRequired && !ctx.isCalibrated(ch.id)) {
       ctx.add('pending-test', 'CALIBRATION_REQUIRED', path, `${describeChannel(ch)} must be calibrated on this station before its values can be trusted.`,
@@ -234,7 +240,7 @@ function checkStationChannels(ctx: CompileContext) {
 function checkConditions(ctx: CompileContext) {
   ctx.manifest.acquisition.trials.conditions.forEach((c, i) => {
     if (!ctx.vars.has(c.variable)) {
-      ctx.add('error', 'REF_UNRESOLVED', ['acquisition', 'trials', 'conditions', i, 'variable'], `Trial condition "${c.variable}" is not a variable.`, closest(c.variable, [...ctx.vars.keys()], (s) => [
+      ctx.add('error', 'REF_UNRESOLVED', ['acquisition', 'trials', 'conditions', i, 'variable'], `A trial condition changes "${c.variable}", but the experiment has no variable with that id.`, closest(c.variable, [...ctx.vars.keys()], (s) => [
         { op: 'replace', path: `/acquisition/trials/conditions/${i}/variable`, value: s },
       ]));
     }
@@ -290,23 +296,23 @@ function typeNodes(ctx: CompileContext, plan: string[]) {
     const sig = getOperator(n.op);
     if (!sig) {
       const s = closestOperator(n.op);
-      ctx.add('error', 'OPERATOR_UNKNOWN', [...base, 'op'], `"${n.op}" is not an analysis operator.`,
+      ctx.add('error', 'OPERATOR_UNKNOWN', [...base, 'op'], `"${n.op}" is not one of the vetted analysis steps, so it cannot run.`,
         s ? [{ label: `Use "${s}"`, patch: [{ op: 'replace', path: `/analysis/${i}/op`, value: s }] }] : []);
     }
-    const infos: Record<string, ValueInfo> = {};
+    const infos = dict<ValueInfo>();
     let refsOk = true;
     for (const [name, refStr] of Object.entries(n.inputs)) {
       const p = [...base, 'inputs', name];
       const ref = parseRef(refStr);
       if (!ref) {
         refsOk = false;
-        ctx.add('error', 'REF_INVALID', p, `"${refStr}" is not a reference. Write channel:<id>, var:<id>, node:<id> or model:<id>.`);
+        ctx.add('error', 'REF_INVALID', p, `Step "${n.label ?? n.id}" takes "${name}" from "${refStr}", which does not name a variable, step, model or channel. Write it as var:<id>, node:<id>, model:<id> or channel:<id>.`);
         continue;
       }
       if (!ctx.refExists(ref)) {
         refsOk = false;
         const pool = ref.kind === 'var' ? [...ctx.vars.keys()] : ref.kind === 'node' ? [...ctx.nodes.keys()] : ref.kind === 'model' ? [...ctx.models.keys()] : ctx.allChannels().map((c) => c.channel.id);
-        ctx.add('error', 'REF_UNRESOLVED', p, `Input "${name}" points to ${refStr}, which does not exist.`, closest(ref.id, pool, (s) => [
+        ctx.add('error', 'REF_UNRESOLVED', p, `Step "${n.label ?? n.id}" takes "${name}" from ${refStr}, which does not exist in this experiment.`, closest(ref.id, pool, (s) => [
           { op: 'replace', path: `/analysis/${i}/inputs/${name}`, value: `${ref.kind}:${s}` },
         ]));
         continue;
@@ -317,7 +323,7 @@ function typeNodes(ctx: CompileContext, plan: string[]) {
 
     // model_eval names its model by reference (an input "model:<id>" or params.model "<id>"); the runtime
     // passes the full model spec to the operator, so the compiler does the same before checking.
-    const inputs: Record<string, string> = { ...n.inputs };
+    const inputs = Object.assign(dict<string>(), n.inputs);
     let rawParams: Record<string, unknown> = n.params;
     if (n.op === 'model_eval') {
       let modelId = typeof n.params.model === 'string' ? n.params.model : undefined;
@@ -334,7 +340,7 @@ function typeNodes(ctx: CompileContext, plan: string[]) {
       }
       rawParams = { ...n.params, model };
       for (const name of Object.keys(inputs)) {
-        const sym = model.symbols[name];
+        const sym = own(model.symbols, name);
         const u = infos[name]?.unit;
         if (!sym) {
           ctx.add('warning', 'OPERATOR_INPUT_UNEXPECTED', [...base, 'inputs', name], `Model "${model.id}" has no symbol called "${name}"; this input will be ignored.`);
@@ -378,7 +384,7 @@ function typeNodes(ctx: CompileContext, plan: string[]) {
       if (to && from && !convertible(from, to)) ctx.add('error', 'UNIT_INCONVERTIBLE', [...base, 'params', 'to'], `Cannot convert ${from} to ${to}: they measure different things.`);
     }
 
-    const units: Record<string, string> = {};
+    const units = dict<string>();
     for (const [name, info] of Object.entries(infos)) {
       if (info.unit) units[name] = info.unit;
       if (info.xUnit) units[`${name}.x`] = info.xUnit;
@@ -422,7 +428,7 @@ function checkInputSpec(
 
 function checkUnitForKind(ctx: CompileContext, path: (string | number)[], kind: Parameters<typeof kindAccepts>[0], unit: string, what: string) {
   if (!knownUnit(unit)) {
-    ctx.add('error', 'UNIT_UNKNOWN', path, `${what}: "${unit}" is not a unit the compiler knows. Use forms like mm, m/s, m/s^2, degC, Hz.`);
+    ctx.add('error', 'UNIT_UNKNOWN', path, `${what}: "${unit}" is not a recognised unit. Use forms like mm, m/s, m/s^2, degC or Hz.`);
     return;
   }
   if (kind === 'temperature-difference' && isAffineUnit(unit)) {
@@ -431,7 +437,7 @@ function checkUnitForKind(ctx: CompileContext, path: (string | number)[], kind: 
     return;
   }
   if (kindAccepts(kind, unit) === false) {
-    const suggested = KIND_UNIT[kind];
+    const suggested = own(KIND_UNIT as Record<string, string>, kind);
     ctx.add('error', 'UNIT_KIND_MISMATCH', path, `${what} is a ${kind}, but ${unit} is not a unit of ${kind}.`,
       suggested ? [{ label: `Use ${suggested}`, patch: [{ op: 'replace', path: '/' + path.join('/'), value: suggested }] }] : []);
   }
@@ -447,7 +453,7 @@ function checkVariables(ctx: CompileContext) {
     if (s.kind === 'channel') {
       const hit = ctx.resolveCapability(s.capability, [...base, 'source', 'capability']);
       if (!hit) {
-        ctx.add('error', 'REF_UNRESOLVED', [...base, 'source', 'capability'], `"${s.capability}" is not a required capability or a known channel.`,
+        ctx.add('error', 'REF_UNRESOLVED', [...base, 'source', 'capability'], `"${v.label}" reads "${s.capability}", but no required hardware or known instrument channel has that name.`,
           closest(s.capability, [...ctx.manifest.apparatus.requires.map((r) => r.id), ...ctx.allChannels().map((c) => c.channel.id)], (x) => [
             { op: 'replace', path: `/variables/${i}/source/capability`, value: x },
           ]));
@@ -481,7 +487,7 @@ function checkModels(ctx: CompileContext) {
       ctx.add('error', 'MODEL_EXPRESSION_INVALID', [...base, 'expression'], `The model "${m.label}" cannot be read: ${e instanceof Error ? e.message : String(e)}.`,
         [{ label: `Write it with numbers, symbols, + - * / ^, brackets, pi, e and ${FUNCTIONS.join(', ')}, e.g. 2*pi*sqrt(L/g)` }]);
     }
-    const symbolUnits: Record<string, string> = {};
+    const symbolUnits = dict<string>();
     for (const [name, sym] of Object.entries(m.symbols)) {
       const sp = [...base, 'symbols', name];
       checkUnitForKind(ctx, [...sp, 'unit'], sym.quantity, sym.unit, `Symbol ${name}`);
@@ -490,16 +496,16 @@ function checkModels(ctx: CompileContext) {
         const remedies: Remedy[] = ctx.manifest.variables
           .filter((v) => v.quantity === sym.quantity)
           .map((v) => ({ label: `Take ${name} from "${v.label}"`, patch: [{ op: 'add' as const, path: `/models/${i}/symbols/${name}/from`, value: `var:${v.id}` }] }));
-        const known = KNOWN_VALUES[sym.quantity];
+        const known = own(KNOWN_VALUES as Record<string, { value: number; unit: string; note: string }>, sym.quantity);
         if (known && convertible(known.unit, sym.unit)) {
           remedies.push({ label: `Give ${name} a stated value (${known.note})`, patch: [{ op: 'add', path: `/models/${i}/symbols/${name}/value`, value: Number(convertValue(known.value, known.unit, sym.unit).toPrecision(4)) }] });
         }
         remedies.push({ label: `To let students find ${name}, fit the data (power_fit or linear_fit) instead of evaluating the model` });
-        ctx.add('error', 'MODEL_SYMBOL_UNBOUND', sp, `Symbol ${name} has no value and no source. Give it a value, or "from: var:<variable>".`, remedies);
+        ctx.add('error', 'MODEL_SYMBOL_UNBOUND', sp, `Symbol ${name} in "${m.label}" has no value and nothing it is measured from. Give it a fixed value, or take it from a variable.`, remedies);
       }
       if (sym.from !== undefined) {
         const ref = parseRef(sym.from);
-        if (!ref) ctx.add('error', 'REF_INVALID', [...sp, 'from'], `"${sym.from}" is not a reference. Write var:<id>, node:<id> or channel:<id>.`);
+        if (!ref) ctx.add('error', 'REF_INVALID', [...sp, 'from'], `Symbol ${name} takes its value from "${sym.from}", which does not name a variable, step or channel. Write it as var:<id>, node:<id> or channel:<id>.`);
         else if (!ctx.refExists(ref)) ctx.add('error', 'REF_UNRESOLVED', [...sp, 'from'], `Symbol ${name} comes from ${sym.from}, which does not exist.`);
         else {
           const u = ctx.infoOf(ref, [...sp, 'from']).unit;
@@ -558,7 +564,7 @@ function checkObservability(ctx: CompileContext) {
     if (t.roots.length === 0) {
       ctx.add('error', 'UNOBSERVABLE_VARIABLE', ['variables', i, 'source'], `"${v.label}" does not trace back to any sensor channel, manual reading or trial condition, so it cannot be measured.`, [
         { label: 'Read it from a sensor channel', patch: [{ op: 'replace', path: `/variables/${i}/source`, value: { kind: 'channel', capability: ctx.manifest.apparatus.requires[0]?.id ?? 'channel-id' } }] },
-        { label: `Measure it by hand with a ${MANUAL_INSTRUMENT[v.quantity] ?? 'measuring instrument'}`, patch: [{ op: 'replace', path: `/variables/${i}/source`, value: { kind: 'manual', instrument: MANUAL_INSTRUMENT[v.quantity] ?? 'measuring instrument' } }] },
+        { label: `Measure it by hand with a ${own(MANUAL_INSTRUMENT, v.quantity) ?? 'measuring instrument'}`, patch: [{ op: 'replace', path: `/variables/${i}/source`, value: { kind: 'manual', instrument: own(MANUAL_INSTRUMENT, v.quantity) ?? 'measuring instrument' } }] },
       ]);
     }
   });
@@ -600,7 +606,7 @@ function checkVisualization(ctx: CompileContext) {
     const issues = sceneChecks[i]?.issues ?? [];
     const has = (code: string) => issues.some((x) => x.code === code && x.severity === 'error');
     const ref = parseRef(b.source);
-    if (!ref) { ctx.add('error', 'REF_INVALID', [...base, 'source'], `"${b.source}" is not a reference. Write channel:<id>, var:<id>, node:<id> or model:<id>.`); return; }
+    if (!ref) { ctx.add('error', 'REF_INVALID', [...base, 'source'], `Scene binding "${b.target}" shows "${b.source}", which does not name a variable, step, model or channel. Write it as var:<id>, node:<id>, model:<id> or channel:<id>.`); return; }
     if (!ctx.refExists(ref)) { ctx.add('error', 'REF_UNRESOLVED', [...base, 'source'], `Scene binding "${b.target}" uses ${b.source}, which does not exist.`); return; }
     const u = ctx.infoOf(ref).unit;
     const target = sceneTarget(vis.scene, b.target);

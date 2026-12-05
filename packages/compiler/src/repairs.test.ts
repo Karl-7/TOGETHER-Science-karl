@@ -44,7 +44,11 @@ describe('(a) 3D velocity from a single range channel', () => {
   it('is an error that explains what cannot be recovered', () => {
     expect(d.severity).toBe('error');
     expect(d.path).toBe('/variables/1');
-    expect(d.message).toBe('"3D velocity of the cart" needs 3 independent directions, but it traces only to tof.min_distance, which observes 1. The other 2 cannot be recovered from this data.');
+    expect(d.message).toBe(
+      '"3D velocity of the cart" asks for motion in 3 independent directions, but the distance sensor (tof.min_distance) only measures how far the target is along its axis: 1 of 3. ' +
+      'The sideways and vertical parts cannot be recovered from this data. ' +
+      'Feasible instead: radial speed (towards or away from the sensor), assuming the target moves on a straight line along the sensor axis, or add measurements that observe the other directions.',
+    );
     expect(r.readiness).toBe('invalid');
   });
 
@@ -52,7 +56,10 @@ describe('(a) 3D velocity from a single range channel', () => {
     const fix = d.remedies[0]!;
     expect(fix.label).toMatch(/along the sensor axis/);
     const fixed = applyPatch(m, fix.patch!);
+    expect(fix.label).toBe('Measure radial speed along the sensor axis (assumes straight-line motion towards or away from the sensor)');
     expect(fixed.variables[1]!.label).toBe('Velocity of the cart along the sensor axis');
+    // The assumption that makes the radial reading valid travels with the experiment.
+    expect(fixed.variables[1]!.description).toBe('Radial component only: assumes the target moves on a straight line along the sensor axis.');
     expect(fixed.apparatus.setup.at(-1)!.text).toMatch(/one straight line/);
     const again = compile(fixed, { station: st, registry: REGISTRY });
     expect(find(again, 'UNOBSERVABLE_DIMENSIONS')).toBeUndefined();

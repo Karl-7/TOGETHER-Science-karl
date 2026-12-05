@@ -74,7 +74,9 @@ export function operatorIds(): string[] {
 }
 
 export function getOperator(id: string): OpSig | undefined {
-  const def = external()[id] as Partial<OpSig> & { inputs?: unknown } | undefined;
+  const ext = external();
+  // Own properties only: "constructor" or "toString" must not resolve through Object.prototype.
+  const def = (Object.prototype.hasOwnProperty.call(ext, id) ? ext[id] : undefined) as Partial<OpSig> & { inputs?: unknown } | undefined;
   if (def && Array.isArray(def.inputs)) {
     return {
       id,

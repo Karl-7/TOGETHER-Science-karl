@@ -5,8 +5,12 @@
 // Usage: node api/_build.mjs   (run before deploying; the underscore keeps these files out of the routes)
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
+import { syncRegistry } from '../packages/authoring/scripts/sync-registry.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+
+// The module registry the handler compiles against is a generated copy of registry/modules; refresh it first.
+if (syncRegistry()) console.log('packages/authoring/src/modules.generated.json updated');
 
 await build({
   entryPoints: [`${root}packages/authoring/src/http.ts`],

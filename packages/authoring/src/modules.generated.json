@@ -1,0 +1,590 @@
+[
+  {
+    "id": "aht20",
+    "vendor": "Atech",
+    "name": "AHT20 Temperature & Humidity Sensor",
+    "ports": 1,
+    "channels": [
+      {
+        "id": "climate.temperature",
+        "label": "Air temperature",
+        "quantity": {
+          "kind": "temperature",
+          "unit": "degC"
+        },
+        "shape": "scalar",
+        "range": [
+          -40,
+          125
+        ],
+        "rateHz": 0.5,
+        "cautions": [
+          "Wire unit is \"C\"; normalized to degC.",
+          "Reads the air at the module: a warm board, a hand or sunlight nearby shifts it; let it settle before recording.",
+          "Stock firmware sends a cached reading every 2 s."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      },
+      {
+        "id": "climate.humidity",
+        "label": "Relative humidity",
+        "quantity": {
+          "kind": "relative-humidity",
+          "unit": "%RH"
+        },
+        "shape": "scalar",
+        "range": [
+          0,
+          100
+        ],
+        "rateHz": 0.5,
+        "cautions": [
+          "Wire unit is \"%\"; normalized to %RH.",
+          "Relative humidity depends on temperature: compare readings at the same temperature."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      }
+    ],
+    "eventKeys": {
+      "climate.temperature": "<instance>_temperature",
+      "climate.humidity": "<instance>_humidity"
+    },
+    "status": "documented-untested",
+    "notes": [
+      "I2C 0x38; each measurement takes ~75 ms in a background task.",
+      "Source: atech info aht20 --json (atech 1.0.0a16), raw copy in registry/raw/info-aht20.json"
+    ]
+  },
+  {
+    "id": "button",
+    "vendor": "Atech",
+    "name": "Button",
+    "ports": 1,
+    "channels": [
+      {
+        "id": "button.pressed",
+        "label": "Button state change",
+        "quantity": {
+          "kind": "dimensionless",
+          "unit": "1",
+          "semantics": "1 on press edge, 0 on release edge"
+        },
+        "shape": "event",
+        "cautions": [
+          "Event timestamps are host receive times unless the firmware adds device time; allow tens of ms of USB latency when timing by hand."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      }
+    ],
+    "eventKeys": {
+      "button.pressed": "<instance>"
+    },
+    "status": "documented-untested",
+    "notes": [
+      "Event key is the bare instance name with event_type \"button\".",
+      "Source: atech info button --json (atech 1.0.0a16), raw copy in registry/raw/info-button.json"
+    ]
+  },
+  {
+    "id": "distance_sensor",
+    "vendor": "Atech",
+    "name": "Distance Sensor (VL53L5CX 8x8 ToF)",
+    "ports": 1,
+    "channels": [
+      {
+        "id": "tof.min_distance",
+        "label": "Nearest distance",
+        "quantity": {
+          "kind": "length",
+          "unit": "mm",
+          "frame": "sensor",
+          "semantics": "distance from the sensor window to the closest target in any of the zones"
+        },
+        "shape": "scalar",
+        "range": [
+          0,
+          4000
+        ],
+        "resolution": 1,
+        "rateHz": 2,
+        "cautions": [
+          "32767 is the out-of-range sentinel (nothing in range), not a distance; it is flagged out-of-range and never plotted as 32.8 m.",
+          "Closest object anywhere in the field of view: a hand, the table edge or a wall can win over the intended target.",
+          "rateHz 2 is the stock firmware 500 ms event (SDK: emitted every 500 ms), measured in two recorded sessions: 2.0009 Hz (95 % CI 1.9915-2.0103, 39 samples) and 2.0011 Hz (95 % CI 1.9961-2.0061, 30 samples); evidence/conformance/2026-12-05-stock-captures-analysis.md. Host arrival jitter (sd 41-84 ms) belongs to the recording path.",
+          "With the stream-tof firmware profile this channel is sent once per 8x8 frame, 15 Hz documented (driver setting), not yet measured on hardware.",
+          "Stock and tester firmware take the minimum over every zone with a positive distance, low-confidence zones included; the stream-tof profile uses only zones with target status 5 or 9.",
+          "Accuracy depends on target reflectance, size and ambient light; the SDK documents range (~4000 mm) but not accuracy."
+        ],
+        "calibrationRequired": false,
+        "evidence": "measured-on-configuration"
+      },
+      {
+        "id": "tof.zones",
+        "label": "Zone distances (8x8)",
+        "quantity": {
+          "kind": "length",
+          "unit": "mm",
+          "frame": "sensor",
+          "semantics": "distance from the sensor window to the target in each zone, row-major, zone = row*8 + col"
+        },
+        "shape": "grid",
+        "gridShape": [
+          8,
+          8
+        ],
+        "range": [
+          0,
+          4000
+        ],
+        "resolution": 1,
+        "rateHz": 15,
+        "cautions": [
+          "Needs the stream-tof firmware profile (firmware/stream-tof); stock firmware never sends zones.",
+          "Zones whose target status is not 5 or 9 (no target, low confidence) arrive as null; they are never filled in.",
+          "15 Hz is the sensor's maximum at 8x8 (driver setting); a 4x4 grid runs at 30 Hz with coarser zones.",
+          "Zone row/column orientation relative to the module case is not documented; check with a hand before using left/right or up/down."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      }
+    ],
+    "eventKeys": {
+      "tof.min_distance": "<instance>_min_distance",
+      "tof.zones": "<instance>_zones"
+    },
+    "status": "tested",
+    "notes": [
+      "Wire packet: {\"type\":\"event\",\"payload\":{\"event_type\":\"sensor\",\"key\":\"<instance>_min_distance\",\"value\":18,\"unit\":\"mm\",\"source\":\"distance_sensor\"}}.",
+      "stream-tof adds \"frame\" (device frame counter) and \"t_ms\" (device millis at capture) to both events, and \"status\", \"rows\", \"cols\" to <instance>_zones.",
+      "Two station configurations: (1) stock firmware: tof.min_distance only, 2.00 Hz measured-on-configuration; (2) stream-tof profile (firmware/stream-tof): tof.min_distance and tof.zones once per 8x8 frame, 15 Hz documented, unmeasured until it runs on hardware.",
+      "Background task ranges at 15 Hz (8x8) or 30 Hz (4x4 and coarser); getters return cached values.",
+      "Hardware I2C (Wire/Wire1), at most two per project.",
+      "Source: atech info distance_sensor --json (atech 1.0.0a16), raw copy in registry/raw/info-distance_sensor.json"
+    ]
+  },
+  {
+    "id": "icm40608",
+    "vendor": "Atech",
+    "name": "6-Axis IMU (ICM-40608 / LSM6DSOX)",
+    "ports": 1,
+    "channels": [
+      {
+        "id": "imu.tilt",
+        "label": "Tilt from upright",
+        "quantity": {
+          "kind": "angle",
+          "unit": "deg",
+          "frame": "module",
+          "semantics": "total tilt from flat face-up (0) to face-down (180)"
+        },
+        "shape": "scalar",
+        "range": [
+          0,
+          180
+        ],
+        "rateHz": 1,
+        "cautions": [
+          "Computed from the accelerometer: only valid while the module is still or moving slowly.",
+          "Stock firmware sends it once per second."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      },
+      {
+        "id": "imu.orientation",
+        "label": "Coarse pose",
+        "quantity": {
+          "kind": "dimensionless",
+          "unit": "1",
+          "semantics": "face_up / face_down / edge_right / edge_left / edge_front / edge_back / unknown"
+        },
+        "shape": "event",
+        "rateHz": 1,
+        "cautions": [
+          "A label, not a measurement: use it for setup checks, not for analysis."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      },
+      {
+        "id": "imu.shake",
+        "label": "Shake / tap",
+        "quantity": {
+          "kind": "count",
+          "unit": "1",
+          "semantics": "value 1 when total acceleration departs more than 0.8 g from 1 g, at most every 300 ms"
+        },
+        "shape": "event",
+        "cautions": [
+          "Fixed 0.8 g threshold in stock firmware; setShakeThreshold() does not change this event."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      },
+      {
+        "id": "imu.accel",
+        "label": "Acceleration (x, y, z)",
+        "quantity": {
+          "kind": "acceleration-g",
+          "unit": "g0",
+          "frame": "module",
+          "semantics": "specific force per axis in standard gravities; Z is about +1 at rest, flat"
+        },
+        "shape": "vector3",
+        "range": [
+          -2,
+          2
+        ],
+        "rateHz": 100,
+        "cautions": [
+          "In g and includes gravity: a module at rest reads about 1 g, not 0.",
+          "Saturates at +/-2 g: impacts and fast swings clip.",
+          "Available from the C++ API (readAccelX/Y/Z) only; stock firmware sends no axis event, so it needs a streaming profile.",
+          "100 Hz is the driver's internal poll rate, not a measured USB rate."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      },
+      {
+        "id": "imu.gyro",
+        "label": "Angular rate (x, y, z)",
+        "quantity": {
+          "kind": "angular-rate",
+          "unit": "deg/s",
+          "frame": "module"
+        },
+        "shape": "vector3",
+        "range": [
+          -250,
+          250
+        ],
+        "rateHz": 100,
+        "cautions": [
+          "Bias drifts: call calibrateGyro() with the module still before recording.",
+          "Saturates at +/-250 deg/s.",
+          "C++ API only (readGyroX/Y/Z); needs a streaming profile."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      },
+      {
+        "id": "imu.pitch",
+        "label": "Pitch",
+        "quantity": {
+          "kind": "angle",
+          "unit": "deg",
+          "frame": "module"
+        },
+        "shape": "scalar",
+        "range": [
+          -90,
+          90
+        ],
+        "rateHz": 100,
+        "cautions": [
+          "Derived from gravity direction (atan2 of accelerometer axes): invalid under dynamic motion such as a swinging pendulum.",
+          "C++ API only (getPitch); needs a streaming profile."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      },
+      {
+        "id": "imu.roll",
+        "label": "Roll",
+        "quantity": {
+          "kind": "angle",
+          "unit": "deg",
+          "frame": "module"
+        },
+        "shape": "scalar",
+        "range": [
+          -180,
+          180
+        ],
+        "rateHz": 100,
+        "cautions": [
+          "Derived from gravity direction: invalid under dynamic motion.",
+          "C++ API only (getRoll); needs a streaming profile."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      },
+      {
+        "id": "imu.die_temperature",
+        "label": "IMU die temperature",
+        "quantity": {
+          "kind": "temperature",
+          "unit": "degC",
+          "semantics": "temperature of the IMU chip itself"
+        },
+        "shape": "scalar",
+        "cautions": [
+          "Die temperature is not room temperature: the chip and board warm it.",
+          "C++ API only (readTemperature); needs a streaming profile."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      }
+    ],
+    "eventKeys": {
+      "imu.tilt": "<instance>_tilt",
+      "imu.orientation": "<instance>_orientation",
+      "imu.shake": "<instance>_shake"
+    },
+    "status": "documented-untested",
+    "notes": [
+      "Driver auto-detects ICM-40608 (0x68) or LSM6DSOX (0x6A); background task polls at 100 Hz.",
+      "accel, gyro, pitch, roll and die temperature have no stock event key; a streaming profile must emit them before a station can offer them.",
+      "Source: atech info icm40608 --json (atech 1.0.0a16), raw copy in registry/raw/info-icm40608.json"
+    ]
+  },
+  {
+    "id": "microphone",
+    "vendor": "Atech",
+    "name": "I2S MEMS Microphone (ICS-43434)",
+    "ports": 2,
+    "channels": [
+      {
+        "id": "mic.level",
+        "label": "Sound level (RMS)",
+        "quantity": {
+          "kind": "signal-level",
+          "unit": "counts",
+          "semantics": "RMS of the latest audio chunk on a 0-32767 scale"
+        },
+        "shape": "scalar",
+        "range": [
+          0,
+          32767
+        ],
+        "rateHz": 4,
+        "cautions": [
+          "Uncalibrated RMS count, not dB SPL: compare levels on one station, never across stations.",
+          "Stock firmware sends it every 250 ms: far too slow to see a waveform or pitch."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      },
+      {
+        "id": "mic.samples",
+        "label": "Audio samples",
+        "quantity": {
+          "kind": "signal-level",
+          "unit": "counts",
+          "semantics": "raw audio samples at 16 kHz"
+        },
+        "shape": "waveform",
+        "rateHz": 16000,
+        "cautions": [
+          "C++ API only (getSamples / onAudio); stock firmware sends no samples, so it needs a streaming profile.",
+          "16 kHz of text samples is a heavy USB stream; send short bursts or on-device features instead.",
+          "Uncalibrated amplitude."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      }
+    ],
+    "eventKeys": {
+      "mic.level": "<instance>_level"
+    },
+    "status": "documented-untested",
+    "notes": [
+      "Spans two adjacent ports, e.g. [1, 2] or [3, 4].",
+      "24-bit samples at 16 kHz on I2S_NUM_1.",
+      "Source: atech info microphone --json (atech 1.0.0a16), raw copy in registry/raw/info-microphone.json"
+    ]
+  },
+  {
+    "id": "neopixel",
+    "vendor": "Atech",
+    "name": "NeoPixel 3x3 Grid",
+    "ports": 1,
+    "channels": [],
+    "eventKeys": {},
+    "status": "documented-untested",
+    "notes": [
+      "Output only. Actions: <instance>_fill {r,g,b}, <instance>_pixel {index,r,g,b}, <instance>_clear.",
+      "The bridge maps the allowlisted indicate states (ready, recording, done, off) onto <instance>_fill / <instance>_clear only when this module is on the station.",
+      "An ack does not prove the LEDs lit: output modules acknowledge even when unplugged.",
+      "Source: atech info neopixel --json (atech 1.0.0a16), raw copy in registry/raw/info-neopixel.json"
+    ]
+  },
+  {
+    "id": "rotary_encoder",
+    "vendor": "Atech",
+    "name": "Rotary Encoder Knob",
+    "ports": 2,
+    "channels": [
+      {
+        "id": "knob.position",
+        "label": "Knob position",
+        "quantity": {
+          "kind": "count",
+          "unit": "1",
+          "semantics": "cumulative detent count with acceleration applied"
+        },
+        "shape": "event",
+        "cautions": [
+          "Acceleration is on by default: fast turns add more than one count per detent, so counts are not angles."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      },
+      {
+        "id": "knob.pressed",
+        "label": "Knob press",
+        "quantity": {
+          "kind": "count",
+          "unit": "1",
+          "semantics": "value 1 on each push"
+        },
+        "shape": "event",
+        "calibrationRequired": false,
+        "evidence": "documented",
+        "cautions": []
+      }
+    ],
+    "eventKeys": {
+      "knob.position": "rotary_encoder",
+      "knob.pressed": "<instance>_btn"
+    },
+    "status": "documented-untested",
+    "notes": [
+      "The firmware sends the position under the bare instance name, which no pattern can tell apart from other keys; the event key is therefore the SDK default instance name rotary_encoder. A project that renames the instance needs a matching key here (or a firmware profile that sends <instance>_position).",
+      "Spans two adjacent ports.",
+      "18 steps per turn; 12-LED ring.",
+      "Source: atech info rotary_encoder --json (atech 1.0.0a16), raw copy in registry/raw/info-rotary_encoder.json"
+    ]
+  },
+  {
+    "id": "scd40_air_quality",
+    "vendor": "Atech",
+    "name": "SCD40 Air Quality Sensor (CO2)",
+    "ports": 1,
+    "channels": [
+      {
+        "id": "co2.ppm",
+        "label": "CO2 concentration",
+        "quantity": {
+          "kind": "concentration",
+          "unit": "ppm",
+          "semantics": "carbon dioxide mole fraction measured by NDIR"
+        },
+        "shape": "scalar",
+        "range": [
+          400,
+          2000
+        ],
+        "rateHz": 0.2,
+        "cautions": [
+          "Updates every 5 s; events come on change and after 10 s without a change, so the event rate is not the measurement rate.",
+          "First reading lands ~5 s after boot; there is no 0 placeholder before it.",
+          "400-2000 ppm is the documented typical range, not a guaranteed accuracy band."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      },
+      {
+        "id": "co2.temperature",
+        "label": "SCD40 temperature",
+        "quantity": {
+          "kind": "temperature",
+          "unit": "degC"
+        },
+        "shape": "scalar",
+        "rateHz": 0.2,
+        "cautions": [
+          "Calibration byproduct of the CO2 sensor and warmed by it: not a substitute for an air thermometer."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      },
+      {
+        "id": "co2.humidity",
+        "label": "SCD40 relative humidity",
+        "quantity": {
+          "kind": "relative-humidity",
+          "unit": "%RH"
+        },
+        "shape": "scalar",
+        "range": [
+          0,
+          100
+        ],
+        "rateHz": 0.2,
+        "cautions": [
+          "Calibration byproduct of the CO2 sensor."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      }
+    ],
+    "eventKeys": {
+      "co2.ppm": "<instance>_co2",
+      "co2.temperature": "<instance>_temperature",
+      "co2.humidity": "<instance>_humidity"
+    },
+    "status": "documented-untested",
+    "notes": [
+      "I2C 0x62; background task polls at the sensor's 5 s cadence.",
+      "Source: atech info scd40_air_quality --json (atech 1.0.0a16), raw copy in registry/raw/info-scd40_air_quality.json"
+    ]
+  },
+  {
+    "id": "soil_sensor",
+    "vendor": "Atech",
+    "name": "Soil Moisture Sensor (two-prong probe, I2C)",
+    "ports": 1,
+    "channels": [
+      {
+        "id": "soil.moisture",
+        "label": "Soil moisture",
+        "quantity": {
+          "kind": "dimensionless",
+          "unit": "%",
+          "semantics": "0 % at the recorded dry point to 100 % at the recorded wet point"
+        },
+        "shape": "scalar",
+        "range": [
+          0,
+          100
+        ],
+        "rateHz": 0.5,
+        "calibrationRequired": true,
+        "cautions": [
+          "Only meaningful after dry/wet calibration, and calibration is lost at power-off.",
+          "Not volumetric water content: a relative scale between two recorded points.",
+          "The SDK says this driver has not yet been tried on a board."
+        ],
+        "evidence": "documented"
+      },
+      {
+        "id": "soil.raw",
+        "label": "Soil probe raw reading",
+        "quantity": {
+          "kind": "count",
+          "unit": "1"
+        },
+        "shape": "scalar",
+        "rateHz": 0.5,
+        "cautions": [
+          "Inverted: higher means drier."
+        ],
+        "calibrationRequired": false,
+        "evidence": "documented"
+      }
+    ],
+    "eventKeys": {
+      "soil.moisture": "<instance>_moisture",
+      "soil.raw": "<instance>_raw"
+    },
+    "status": "documented-untested",
+    "notes": [
+      "Actions <instance>_calibrate_dry / <instance>_calibrate_wet.",
+      "Source: atech info soil_sensor --json (atech 1.0.0a16), raw copy in registry/raw/info-soil_sensor.json"
+    ]
+  }
+]
