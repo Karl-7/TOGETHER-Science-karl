@@ -1,16 +1,17 @@
 // The lab's bench, hosted in the app: the whole experiment drawn by the lab's own scene code, and under it what the
 // board in your hand shows (light grid, small screen, motor, speaker, buttons, knob), the readouts, the chart and
-// the simulator. A port of the running part of the lab page (app.js `frame`, `render`, the simulator panel): the
-// raw frame comes from the board while it is live and from the simulator otherwise; the engine ticks; the frame
-// is drawn, played on the laptop and sent to the board.
+// the simulator. A port of the running part of the lab page (app.js `frame`, `render`, `drawScreen`, the simulator
+// panel): the raw frame comes from the board while it is live and from the simulator otherwise; the engine ticks;
+// the frame is drawn, played on the laptop and sent to the board. The small screen is drawn by the board's own
+// drawer (boardscreen.js) from the same strings the board is sent, so the page and the board show one picture.
 import { useEffect, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import { kitHub } from '../../props/kitHub';
 import { acquireKit, kitLinkState, sendFx } from '../../props/kitLink';
 import { useKitStatus } from '../../props/useKitStatus';
-import { LabEngine, LabScenes, SCENE_H, SCENE_W, type LabOut, type LabRead } from './engine/lab';
+import { LabBoardScreen, LabEngine, LabScenes, SCENE_H, SCENE_W, type LabOut, type LabRaw, type LabRead } from './engine/lab';
 import { CATALOG, planUsesMic, planWantsZones, type LabPlan } from './presets';
 import { BoardLink, SENDS_NOTHING, ingestSamples } from './host/board';
-import { FrameWriter, plain, quietFrame, screenColor } from './host/frame';
+import { FrameWriter, SCREEN_TEXT, quietFrame, screenColor, screenTokens, type ScreenTokens } from './host/frame';
 import { FALL_TIME, SHAKE_TAP, SLIDERS, newSim, press, rawInputs, release, type SliderId } from './host/inputs';
 import { LaptopAudio } from './host/audio';
 import { Chart, type LegendItem } from './host/chart';
@@ -80,8 +81,7 @@ export function Bench({ plan, running, reads }: BenchProps) {
     chart: useRef<HTMLCanvasElement>(null),
     grid: useRef<HTMLDivElement>(null),
     banner: useRef<HTMLDivElement>(null),
-    lcdFill: useRef<HTMLElement>(null),
-    lcd: [useRef<HTMLSpanElement>(null), useRef<HTMLElement>(null), useRef<HTMLSpanElement>(null)],
+    lcd: useRef<HTMLCanvasElement>(null),
     motorBar: useRef<HTMLElement>(null),
     motorTxt: useRef<HTMLElement>(null),
     toneBar: useRef<HTMLElement>(null),
@@ -102,7 +102,7 @@ export function Bench({ plan, running, reads }: BenchProps) {
   const h = host.current;
 
   useEffect(() => {
-    const { eng, sim, board, writer, audio, chart, wantZones } = h;
+    const { eng, sim, board, writer, audio, chart, screen, wantZones } = h;
     let alive = true;
     let frameNo = 0;
     let linkOpenedAt = 0;
@@ -111,6 +111,7 @@ export function Bench({ plan, running, reads }: BenchProps) {
     let readKey = '';
     let readNodes: [HTMLElement, HTMLElement][] = [];
     let legendKey = '';
+    let screenTrouble = '';
 
     h.hooks.notice = (t) => alive && setNotice(t);
     h.hooks.changed = () => alive && setLink(board.live() ? 'connected' : board.connected ? (board.link.silent ? 'silent' : 'waiting') : 'simulator');
@@ -118,11 +119,31 @@ export function Bench({ plan, running, reads }: BenchProps) {
     const releaseKit = acquireKit();
     const offSamples = kitHub.subscribeSamples((samples) => ingestSamples(board, samples, performance.now() / 1000));
 
-    const send = (O: LabOut, now: number) => {
+    const send = (O: LabOut, now: number, scr: ScreenTokens) => {
       if (!kitLinkState().bridgeOpen) return;
-      const line = writer.build(O, now, runningRef.current && wantZones, () => (board.zones = null));
+      const line = writer.build(O, now, scr, runningRef.current && wantZones, () => (board.zones = null));
       if (line) sendFx(line);
     };
+
+    // A picture or an event that cannot be written: the board screen falls back to the text, and a notice says so
+    // (once, until it is fixed) (app.js screenTokens).
+    function screenWords(O: LabOut): ScreenTokens {
+      const scr = screenTokens(O);
+      if (scr.trouble !== screenTrouble) {
+        if (scr.trouble) setNotice(`${SCREEN_TEXT} (${scr.trouble}).`);
+        else setNotice((n) => (n.startsWith(SCREEN_TEXT) ? '' : n));
+        screenTrouble = scr.trouble;
+      }
+      return scr;
+    }
+
+    // The page's copy of the board's small screen, with the inputs the board would use itself: its accelerometer
+    // and clock from the board, or from the simulator with no board (app.js drawScreen).
+    function drawScreen(scr: ScreenTokens, raw: LabRaw, now: number) {
+      screen.update(scr.g, scr.d, scr.e, raw, (raw.dev ?? now) * 1000);
+      const g = domRef.current.lcd.current?.getContext('2d');
+      if (g) screen.blit(g);
+    }
 
     function render(O: LabOut, now: number) {
       const d = domRef.current;
@@ -149,16 +170,6 @@ export function Bench({ plan, running, reads }: BenchProps) {
         const k = cv.width / SCENE_W;
         g.setTransform(k, 0, 0, k, 0, 0);
         LabScenes.draw(g, SCENE_W, SCENE_H, O, now);
-      }
-      if (O.lcd) {
-        if (d.lcdFill.current) {
-          d.lcdFill.current.style.height = Math.round(O.lcd.level * 100) + '%';
-          d.lcdFill.current.style.background = screenColor(O.lcd.color);
-        }
-        const [l1, l2, l3] = d.lcd;
-        if (l1!.current) l1!.current.textContent = plain(O.lcd.title, 20);
-        if (l2!.current) l2!.current.textContent = plain(O.lcd.big, 10);
-        if (l3!.current) l3!.current.textContent = plain(O.lcd.note, 20);
       }
 
       const spinning = Math.abs(O.spin) > 0.02;
@@ -271,7 +282,8 @@ export function Bench({ plan, running, reads }: BenchProps) {
         if (wasRunning) {
           // Paused: the board stops buzzing and glowing, the laptop goes quiet.
           wasRunning = false;
-          send(quietFrame(), now);
+          const quiet = quietFrame();
+          send(quiet, now, screenTokens(quiet));
           audio.suspend();
         }
         return;
@@ -284,9 +296,11 @@ export function Bench({ plan, running, reads }: BenchProps) {
       board.watch(now);
       const raw = rawInputs(board, sim, now, wantZones, audio.micOn ? audio.micLevel : null);
       const O = eng.tick(raw, now);
+      const scr = screenWords(O);
       render(O, now);
+      drawScreen(scr, raw, now);
       audio.frame(O, soundRef.current);
-      send(O, now);
+      send(O, now, scr);
     }
 
     const timer = setInterval(frame, FRAME_MS);
@@ -344,7 +358,10 @@ export function Bench({ plan, running, reads }: BenchProps) {
       window.removeEventListener('keydown', onDown);
       window.removeEventListener('keyup', onUp);
       ro?.disconnect();
-      if (wasRunning) send(quietFrame(), performance.now() / 1000);
+      if (wasRunning) {
+        const quiet = quietFrame();
+        send(quiet, performance.now() / 1000, screenTokens(quiet));
+      }
       offSamples();
       releaseKit();
       audio.close();
@@ -401,16 +418,7 @@ export function Bench({ plan, running, reads }: BenchProps) {
 
       <h3 className="ho-h">The board in your hand</h3>
       <div className="ho-stage">
-        <div className="ho-lcd" aria-label="The board's small screen">
-          <div className="ho-vessel">
-            <i ref={dom.lcdFill} />
-          </div>
-          <div className="ho-lcdText">
-            <span ref={dom.lcd[0]} />
-            <b ref={dom.lcd[1]} />
-            <span ref={dom.lcd[2]} />
-          </div>
-        </div>
+        <canvas ref={dom.lcd} className="ho-lcd" width={LabBoardScreen.W} height={LabBoardScreen.H} aria-label="The board's small screen" />
         <div ref={dom.grid} className="ho-grid" aria-label="Light grid">
           {Array.from({ length: 9 }, (_, i) => (
             <i key={i} />
@@ -534,6 +542,8 @@ function makeHost(plan: LabPlan) {
     writer,
     hooks,
     board: new BoardLink(hooks),
+    /** The page's copy of the board's small screen (app.js `mock`). */
+    screen: new LabBoardScreen.Mock(),
     sim: newSim(),
     audio: new LaptopAudio(),
     chart: new Chart(),

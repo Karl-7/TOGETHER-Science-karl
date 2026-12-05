@@ -1,7 +1,10 @@
 // Every lab experiment ticks on the simulator and draws its whole scene without an error: the lab's own check
-// (tests/test_lab.py, every scene draws cleanly while everything moves) run on the engine as this app loads it.
+// (tests/test_lab.py, every scene draws cleanly while everything moves) run on the engine as this app loads it. Every
+// line the page would send the board passes the firmware grammar, and the board screen's copy draws it.
 import { describe, expect, it } from 'vitest';
-import { LabEngine, LabScenes, SCENE_H, SCENE_W, type LabOut } from './lab';
+import { fxError } from '@together/runtime';
+import { LabBoardScreen, LabEngine, LabScenes, SCENE_H, SCENE_W, type LabOut } from './lab';
+import { FrameWriter, screenTokens } from '../host/frame';
 import { CATALOG, PRESETS, planWantsZones } from '../presets';
 import { BoardLink } from '../host/board';
 import { SLIDERS, newSim, press, rawInputs, release, type SliderId } from '../host/inputs';
@@ -51,6 +54,9 @@ describe('the lab engine as the app loads it', () => {
     const errors = new Set<string>();
     const texts: string[] = [];
     const bad: string[] = [];
+    const writer = new FrameWriter();
+    const screen = new LabBoardScreen.Mock();
+    const lines: string[] = [];
     for (let k = 0; k < SECONDS * FPS; k++) {
       const now = k / FPS;
       // The simulator's hands: each slider sweeps its whole range, the knob climbs and falls, the buttons are pressed
@@ -65,14 +71,21 @@ describe('the lab engine as the app loads it', () => {
       if (k % 120 === 60) sim.fallUntil = now + 0.3;
       sim.swing = k % 200 < 100;
       sim.pouring = k % 150 > 120;
-      const O: LabOut = eng.tick(rawInputs(board, sim, now, wantZones, null), now);
+      const raw = rawInputs(board, sim, now, wantZones, null);
+      const O: LabOut = eng.tick(raw, now);
       O.errors.forEach((e) => errors.add(e));
+      const scr = screenTokens(O);
+      if (scr.trouble) bad.push(`board screen at ${now}: ${scr.trouble}`);
+      screen.update(scr.g, scr.d, scr.e, raw, now * 1000);
+      const line = writer.build(O, now, scr, wantZones, () => {});
+      if (line) lines.push(line);
       if (O.px.some((c) => c.some((v) => !(v >= 0 && v <= 255) || v !== Math.round(v)))) bad.push(`pixel at ${now}`);
       if (O.reads.some((r) => typeof r.value === 'number' && !Number.isFinite(r.value))) bad.push(`readout at ${now}`);
       if (k % 10 === 0) LabScenes.draw(fakeContext(texts), SCENE_W, SCENE_H, O, now);
     }
     expect([...errors]).toEqual([]);
     expect(bad).toEqual([]);
+    expect(lines.map((l) => fxError(l)).filter(Boolean)).toEqual([]);
     expect(texts.length).toBeGreaterThan(0);
     expect(texts.filter((t) => /NaN|undefined|Infinity/.test(t))).toEqual([]);
   });

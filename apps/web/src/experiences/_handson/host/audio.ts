@@ -2,6 +2,7 @@
 // `micStop`, `micRead`). The board has a buzzer but no microphone; the laptop plays the experiment's sound and
 // listens for it.
 import type { LabOut } from '../engine/lab';
+import { LAPTOP_BEEP_GAIN, LAPTOP_TONE_GAIN } from './frame';
 
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 
@@ -84,14 +85,14 @@ export class LaptopAudio {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const set = (v: Voice, tone: LabOut['tone']) => {
-      v.g.gain.setTargetAtTime(on && tone ? tone.vol * 0.5 : 0, t, 0.02);
+      v.g.gain.setTargetAtTime(on && tone ? tone.vol * LAPTOP_TONE_GAIN : 0, t, 0.02);
       if (tone) v.o.frequency.setTargetAtTime(clamp(tone.f, 30, 8000), t, 0.015);
     };
     set(this.v1, O.tone);
     set(this.v2, O.tone2);
     this.ng.gain.setTargetAtTime(on ? O.noise * 0.9 : 0, t, 0.03);
     if (!on) return;
-    for (const b of O.beeps) this.blip(b.f, b.ms, 0.3);
+    for (const b of O.beeps) this.blip(b.f, b.ms, LAPTOP_BEEP_GAIN);
     for (let i = 0; i < Math.min(O.clicks, 3); i++) this.blip(1700 + Math.random() * 500, 14, 0.25, 'square');
   }
 

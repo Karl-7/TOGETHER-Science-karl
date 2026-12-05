@@ -190,6 +190,20 @@
       "max": 10,
       "desc": "mL a second with the board tipped right over; 0 = knob only"
      },
+     "tip_inner_mm": {
+      "type": "num",
+      "def": 1,
+      "min": 0.3,
+      "max": 4,
+      "desc": "inner diameter of the burette's tip, mm (typical, not checked)"
+     },
+     "tip_outer_mm": {
+      "type": "num",
+      "def": 3,
+      "min": 0.5,
+      "max": 8,
+      "desc": "outer diameter of the burette's tip, mm (typical, not checked)"
+     },
      "indicator": {
       "type": "enum",
       "options": [
@@ -426,7 +440,7 @@
     "id": "state_of_matter",
     "cat": "chemistry",
     "name": "States of matter",
-    "desc": "Particles on the grid: fixed lattice (solid), slow flow (liquid), fast random jumps (gas). The knob is the burner.",
+    "desc": "The grid is a thermometer over what the knob can reach: the bottom light is always on, more lights as it warms, and each light looks like the state at its temperature: steady (solid), flowing (liquid), flickering (gas). The knob is the burner.",
     "real": "simulated",
     "params": {
      "start_c": {
@@ -609,12 +623,19 @@
       "def": 500,
       "min": 50,
       "max": 4000,
-      "desc": "distance where the force is gone"
+      "desc": "distance where a linear force is gone; the far end of the board's picture"
+     },
+     "magnet_mm": {
+      "type": "num",
+      "def": 75,
+      "min": 10,
+      "max": 300,
+      "desc": "length of each bar magnet, pole to pole (the board's picture uses the pole model)"
      },
      "color": {
       "type": "color",
       "def": "#ff1744",
-      "desc": "light colour"
+      "desc": "light colour (not for magnets: they glow in the north pole's red)"
      },
      "vibrate": {
       "type": "bool",
@@ -693,7 +714,7 @@
     "id": "geiger",
     "cat": "physics",
     "name": "Geiger counter / radiation",
-    "desc": "Random clicks whose rate follows the inverse-square law with distance from the 'source'. Holding button 1 / 2 / 3 (3 = knob press) puts paper / aluminium / lead in the way.",
+    "desc": "Random clicks (each lights one random pixel) whose rate follows the inverse-square law with distance from the 'source'. Holding button 1 / 2 / 3 (3 = knob press) puts paper / aluminium / lead in the way.",
     "real": "distance is real, the radiation is simulated",
     "params": {
      "strength": {
@@ -763,7 +784,7 @@
     "id": "motion_graph",
     "cat": "physics",
     "name": "Motion graphs (distance, speed)",
-    "desc": "Plots distance and speed against time: walk in front of the sensor, or let a cart roll.",
+    "desc": "Plots distance and speed against time: walk in front of the sensor, or let a cart roll. The bar of lights is the distance out of the sensor's 4 m, blue coming nearer, red going away.",
     "real": "real measurement",
     "params": {
      "show": {
@@ -792,7 +813,7 @@
     "id": "tilt_ball",
     "cat": "physics",
     "name": "Ball on a slope",
-    "desc": "A ball of light rolls over the grid as the board is tilted (a = g sin θ) and clicks off the walls.",
+    "desc": "A ball of light rolls over the grid as the board is tilted (a = g sin θ) and clicks and buzzes off the walls (harder hits buzz harder).",
     "real": "tilt is real, the ball is simulated",
     "params": {
      "friction": {
@@ -814,7 +835,7 @@
     "id": "inclinometer",
     "cat": "physics",
     "name": "Slope angle / friction coefficient",
-    "desc": "Shows the slope angle, g sin θ and tan θ. Press the record button when an object starts to slide: μ = tan θ.",
+    "desc": "Shows the slope angle, g sin θ and tan θ. Press the record button when an object starts to slide: μ = tan θ. The bar of lights is the angle out of 90°, and after a record the angle out of the recorded one; the record button lights once an angle is recorded.",
     "real": "real measurement",
     "params": {
      "record_button": {
@@ -831,7 +852,7 @@
     "id": "free_fall",
     "cat": "physics",
     "name": "Free fall / weightlessness",
-    "desc": "Detects weightlessness when the board is dropped or tossed (onto something soft), times it and computes h = ½ g t².",
+    "desc": "Detects weightlessness when the board is dropped or tossed (onto something soft), times it and computes h = ½ g t². The bar of lights is the last drop's height out of 4 m.",
     "real": "real measurement",
     "params": {
      "min_ms": {
@@ -848,7 +869,7 @@
     "id": "impact",
     "cat": "physics",
     "name": "Collision / impact",
-    "desc": "A knock or a collision flashes the grid in proportion to the peak acceleration and reports F = m a.",
+    "desc": "A knock or a collision lights a bar on the grid in proportion to the peak acceleration (out of the sensor's 2 g; red if it ran out of range) and holds it, and reports F = m a.",
     "real": "real measurement",
     "params": {
      "mass_kg": {
@@ -861,7 +882,7 @@
      "color": {
       "type": "color",
       "def": "#ffffff",
-      "desc": "flash colour"
+      "desc": "bar colour"
      }
     },
     "needs_zones": false
@@ -887,7 +908,7 @@
     "id": "centripetal",
     "cat": "physics",
     "name": "Circular motion / centripetal acceleration",
-    "desc": "On a turntable or a salad spinner: a = ω² r from the measured rotation.",
+    "desc": "On a turntable or a salad spinner: a = ω² r from the measured rotation. The centre light is a over the most the gyroscope can show at this radius, and turns red when the gyroscope is at its limit.",
     "real": "real measurement",
     "params": {
      "radius_cm": {
@@ -904,7 +925,7 @@
     "id": "seismograph",
     "cat": "physics",
     "name": "Seismograph / vibration",
-    "desc": "Plots vibration of the table; beeps over the threshold.",
+    "desc": "Plots vibration of the table; beeps over the threshold. The bar of lights is logarithmic, from 0.001 g to 2 g.",
     "real": "real measurement",
     "params": {
      "threshold_g": {
@@ -962,7 +983,7 @@
     "id": "tone_generator",
     "cat": "physics",
     "name": "Pitch and frequency",
-    "desc": "Knob changes the frequency of a tone; shows f, period and wavelength (v = f λ).",
+    "desc": "Knob changes the frequency of a tone; shows f, period and wavelength (v = f λ). The knob's ring shows the note's colour.",
     "real": "real sound",
     "params": {
      "base_hz": {
@@ -989,7 +1010,7 @@
     "id": "resonance",
     "cat": "physics",
     "name": "Resonance",
-    "desc": "Knob sets a driving frequency; amplitude (vibration, brightness) peaks at the natural frequency.",
+    "desc": "Knob sets a driving frequency; amplitude (vibration, the bar of lights, the loudness) peaks at the natural frequency.",
     "real": "simulated",
     "params": {
      "natural_hz": {
@@ -1143,7 +1164,7 @@
     "id": "reaction_time",
     "cat": "physics",
     "name": "Reaction time",
-    "desc": "Button 1 arms it; after a random wait the grid turns green; press again. Shows the time and how far a ruler would have fallen.",
+    "desc": "Button 1 arms it; after a random wait the grid turns green; press again. The button light is red while you wait and green at go. Shows the time and how far a ruler would have fallen.",
     "real": "real measurement",
     "params": {},
     "needs_zones": false
@@ -1176,7 +1197,7 @@
     "id": "lever",
     "cat": "physics",
     "name": "Lever balance (moments)",
-    "desc": "A beam on a pivot. Button 1 hangs one more weight on the left at a fixed arm, button 2 one more on the right, the knob slides the right-hand weights along the beam, button 3 (knob press) clears the beam. The grid tips to the side with the larger moment and turns green with a beep when F1 L1 = F2 L2.",
+    "desc": "A beam on a pivot. Button 1 hangs one more weight on the left at a fixed arm, button 2 one more on the right, the knob slides the right-hand weights along the beam, button 3 (knob press) clears the beam. The grid tips to the side with the larger moment and turns green with a beep when F1 L1 = F2 L2; the knob's ring is green then and amber otherwise.",
     "real": "simulated",
     "params": {
      "left_arm_cm": {
@@ -1214,7 +1235,7 @@
     "id": "buoyancy",
     "cat": "physics",
     "name": "Buoyancy (Archimedes' principle)",
-    "desc": "Point the sensor down at the desk: lowering the board lowers a block into a tank of liquid. The spring-balance reading falls as more of the block goes under and stays the same once it is fully under (F = ρ g V). If the liquid can carry the block, it floats. Blue pixels = how much of the block is under.",
+    "desc": "Point the sensor down at the desk: lowering the board lowers a block into a tank of liquid. The spring-balance reading falls as more of the block goes under and stays the same once it is fully under (F = ρ g V). If the liquid can carry the block, it floats. Blue pixels = how much of the block is under; the knob's ring is green while it floats.",
     "real": "the depth is real, the liquid is simulated",
     "params": {
      "depth_source": {
@@ -1325,7 +1346,7 @@
     "id": "lens",
     "cat": "physics",
     "name": "Convex lens (image formation)",
-    "desc": "The wall is a candle and the board is a convex lens, so the measured distance is the object distance u. Shows the image distance v from 1/u + 1/v = 1/f, the magnification, and whether the image is real or virtual, inverted or upright, enlarged or reduced; the page draws the rays. With a screen (screen_cm > 0, measured from the candle) the student slides the lens to focus: the image on the screen is blurred unless v = screen - u, and the board beeps and buzzes when it is sharp. There are two sharp places (one enlarged, one reduced) if the screen is farther than 4f, one (u = v = 2f, the same size) at 4f, none if it is nearer; the beep sounds once for each visit to a sharp place. Without a screen the grid draws the image: more pixels = larger, warm = real and inverted, blue = virtual and upright; it beeps at u = 2f.",
+    "desc": "The wall is a candle and the board is a convex lens, so the measured distance is the object distance u. Shows the image distance v from 1/u + 1/v = 1/f, the magnification, and whether the image is real or virtual, inverted or upright, enlarged or reduced; the page draws the rays. With a screen (screen_cm > 0, measured from the candle) the student slides the lens to focus: the image on the screen is blurred unless v = screen - u, and the board beeps and buzzes when it is sharp. There are two sharp places (one enlarged, one reduced) if the screen is farther than 4f, one (u = v = 2f, the same size) at 4f, none if it is nearer; the beep sounds once for each visit to a sharp place. Without a screen the grid draws the image: more pixels = larger, warm = real and inverted, blue = virtual and upright; it beeps at u = 2f. The knob's ring is green while the image is sharp.",
     "real": "the object distance is real, the image is computed",
     "params": {
      "u_source": {
@@ -1411,7 +1432,7 @@
     "id": "projectile",
     "cat": "physics",
     "name": "Projectile motion",
-    "desc": "Tilting the board aims a launcher, the knob sets the launch speed, a button fires. A ball of light crosses the grid for the real time of flight and lands with a click. Shows the angle, the speed, the range, the greatest height and the time of flight.",
+    "desc": "Tilting the board aims a launcher, the knob sets the launch speed, a button fires. A ball of light crosses the grid for the real time of flight and lands with a click (the knob's ring brightens with the speed). Shows the angle, the speed, the range, the greatest height and the time of flight.",
     "real": "the angle is real, the flight is computed",
     "params": {
      "angle_source": {
@@ -1465,7 +1486,7 @@
     "id": "newton2",
     "cat": "physics",
     "name": "Newton's second law (F = m a)",
-    "desc": "A cart on a track. The knob sets the pulling force, button 1 adds a mass to the cart, button 2 takes one off, button 3 (knob press) lets the cart go: its light crosses the grid with a = F / m and the page shows F, m, a and the time to cover the track.",
+    "desc": "A cart on a track. The knob sets the pulling force, button 1 adds a mass to the cart, button 2 takes one off, button 3 (knob press) lets the cart go: its light crosses the grid with a = F / m (the knob's ring brightens with the force) and the page shows F, m, a and the time to cover the track.",
     "real": "simulated",
     "params": {
      "start_force_n": {
@@ -1510,7 +1531,7 @@
     "id": "oscillation",
     "cat": "physics",
     "name": "Mass on a spring (simple harmonic motion)",
-    "desc": "Hang the board on a rubber band or a spring and let it bounce: times the bounces from the acceleration and shows the period T, the frequency and the spring constant k = 4π² m / T².",
+    "desc": "Hang the board on a rubber band or a spring and let it bounce: times the bounces from the acceleration and shows the period T, the frequency and the spring constant k = 4π² m / T². Button 1 blinks once per bounce.",
     "real": "real measurement",
     "params": {
      "mass_kg": {
@@ -1527,7 +1548,7 @@
     "id": "electromagnet",
     "cat": "physics",
     "name": "Electromagnet",
-    "desc": "The knob sets the current, button 1 winds 10 more turns on the coil, button 2 takes 10 off, button 3 (knob press) puts the iron core in or out. Strength follows turns × current, and is many times larger with the core: one pixel per paper clip picked up, and the board buzzes with the pull.",
+    "desc": "The knob sets the current, button 1 winds 10 more turns on the coil, button 2 takes 10 off, button 3 (knob press) puts the iron core in or out. Strength follows turns × current, and is many times larger with the core: one pixel per paper clip picked up, and the board buzzes with the pull. Button 2 is lit while there are turns to take off.",
     "real": "simulated",
     "params": {
      "start_turns": {
@@ -1558,7 +1579,7 @@
     "id": "specific_heat",
     "cat": "physics",
     "name": "Heating two substances (specific heat capacity)",
-    "desc": "Two beakers on identical heaters, heating while the gate is on (use toggle). Left column of the grid = substance A, right column = substance B, blue (cold) to red (hot). The chart shows both temperatures: the one with the smaller specific heat capacity warms faster; water stops at 100 °C and boils.",
+    "desc": "Two beakers on identical heaters, heating while the gate is on (use toggle); the button that switches them lights while they are on. Left column of the grid = substance A, right column = substance B, each a bar on one shared temperature scale (the starting temperature up to the hotter of the two limits), blue (cold) to red (hot). The chart shows both temperatures: the one with the smaller specific heat capacity warms faster; water stops at 100 °C and boils.",
     "real": "simulated",
     "params": {
      "substance_a": {

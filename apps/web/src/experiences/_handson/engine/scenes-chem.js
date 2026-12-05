@@ -783,7 +783,7 @@
 
   // ------------------------------------------------------------ gas_pressure
   K.gas_pressure = function (g, W, H, s, t, O) {
-    var p = s.p || {}, v = clamp(num(rd(O, 'Volume'), 100) / 100, 0.2, 1), P = num(rd(O, 'Pressure'), 1 / v), i;
+    var p = s.p || {}, v = clamp(num(rd(O, 'Volume'), 100) / 100, 0, 1), P = num(rd(O, 'Pressure'), 1 / v), i;
     var cx0 = 70, cy = 150, ch = 110, cl = 360, col = hx(p.color);
     var px = cx0 + cl * v;                               // the piston
     text(g, 'CYLINDER AND PISTON', cx0 + cl / 2, 30, 12, DIM, 'center', true);
