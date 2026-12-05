@@ -1,43 +1,38 @@
-// Looping mini scene: an ice lattice warms, flows, then turns to steam, and repeats.
+// Looping mini version for course cards: the same beaker on a hot plate, ice melting into water that comes to the boil.
 import { useRef } from 'react';
-import { useCanvas2D } from '../../sims/kit';
-import { BOX_H, BOX_W, H_ICE, createParticles, rng, stepParticles, warm, type Particle } from './model';
+import { useCanvas2D, type CanvasFrame } from '../../sims/kit/useCanvas2D';
+import { newSample, step } from './model';
+import { Effects, buildLayers, drawFrame, layout, type Layers, type Layout } from './scene';
 
 export default function Card({ playing }: { playing: boolean }) {
-  const st = useRef({ ps: createParticles(2), H: H_ICE, t: 0, r: rng(5) });
+  const st = useRef<{ s: ReturnType<typeof newSample>; fx: Effects; hold: number; L: Layout | null; layers: Layers | null }>({
+    s: newSample(),
+    fx: new Effects(40, 18),
+    hold: 0,
+    L: null,
+    layers: null,
+  });
   const { ref } = useCanvas2D(
-    (f) => {
-      const { ctx, width: w, height: h, dt, reduced } = f;
+    ({ ctx, width: w, height: h, dt, time, dpr, reduced }: CanvasFrame) => {
       const c = st.current;
-      if (reduced && c.H === H_ICE) c.H = 150;
-      if (dt > 0 && !reduced) {
-        c.t += dt;
-        c.H = warm(c.H, 120, dt * 2.2);
-        if (c.H >= 276) {
-          c.ps = createParticles(2);
-          c.H = H_ICE;
+      if (reduced) {
+        if (c.s.clock < 60) step(c.s, 280, 4.5);
+      } else if (dt > 0) {
+        step(c.s, 300, dt * 2.6);
+        c.fx.step(c.s, dt, time, false);
+        if (c.s.steam > 0) c.hold += dt;
+        if (c.hold > 4) {
+          c.s = newSample();
+          c.fx.reset();
+          c.hold = 0;
         }
       }
-      stepParticles(c.ps, c.H, Math.max(dt, 1 / 60), c.t, c.r);
-      const g = ctx.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, '#dff1ff');
-      g.addColorStop(1, '#fff3df');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, w, h);
-      const s = Math.min(w / BOX_W, h / BOX_H) * 0.92;
-      const ox = (w - BOX_W * s) / 2;
-      const oy = (h - BOX_H * s) / 2;
-      ctx.fillStyle = 'rgba(255,255,255,.6)';
-      ctx.strokeStyle = 'rgba(80,150,190,.7)';
-      ctx.lineWidth = 3;
-      ctx.fillRect(ox, oy, BOX_W * s, BOX_H * s);
-      ctx.strokeRect(ox, oy, BOX_W * s, BOX_H * s);
-      c.ps.forEach((p: Particle) => {
-        ctx.fillStyle = p.phase === 0 ? '#9ad8ff' : p.phase === 1 ? '#3d9bff' : '#ffb06a';
-        ctx.beginPath();
-        ctx.arc(ox + p.x * s, oy + p.y * s, s * 0.42, 0, Math.PI * 2);
-        ctx.fill();
-      });
+      const key = `${w}x${h}@${dpr}`;
+      if (!c.layers || c.layers.key !== key) {
+        c.L = layout(w, h, { chart: false });
+        c.layers = buildLayers(c.L, dpr, key);
+      }
+      drawFrame(ctx, c.L!, c.layers, { s: c.s, fx: c.fx, trace: null, setpoint: 300, time, reduced });
     },
     { running: playing, maxDpr: 1.5 },
   );

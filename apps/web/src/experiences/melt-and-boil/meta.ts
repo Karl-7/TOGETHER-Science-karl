@@ -5,8 +5,8 @@ export const meta: ExperienceMeta = {
   id: 'melt-and-boil',
   course: 'mixing-matter',
   order: 2,
-  title: 'Melt the ice',
-  goal: 'Melt it, then boil it',
+  title: 'Melt and boil',
+  prompt: 'Try: heat it up, then let it cool',
   needs: ['aht20'],
-  why: { sentence: 'Heat makes particles move faster.', Picture },
+  why: { sentence: 'While ice melts or water boils, heat goes into changing state, so the temperature holds.', Picture },
 };

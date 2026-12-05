@@ -1,15 +1,19 @@
-/** The "why" picture: still particles, flowing particles, fast particles. */
+/** The "why" picture: a heating curve with flat steps where the ice melts and where the water boils. */
 export function Picture() {
-  const dots = (cx: number, cy: number, pts: [number, number][], fill: string) =>
-    pts.map(([x, y], i) => <circle key={`${cx}${i}`} cx={cx + x} cy={cy + y} r="7" fill={fill} />);
-  const grid: [number, number][] = [[-14, -14], [14, -14], [-14, 14], [14, 14], [0, 0]];
+  const axis = '#5b6573';
   return (
-    <svg viewBox="0 0 330 130" role="img" aria-label="Cold particles sit still, warm ones flow, hot ones fly" width="100%" style={{ maxHeight: 200 }}>
-      {dots(55, 65, grid, '#9ad8ff')}
-      {dots(165, 65, [[-18, 18], [4, 22], [24, 10], [-6, 0], [14, -6]], '#3d9bff')}
-      {dots(275, 65, [[-26, -30], [20, -14], [-10, 26], [30, 24], [-30, 8]], '#ff9a4a')}
-      <g stroke="#ff9a4a" strokeWidth="3" strokeLinecap="round">
-        <path d="M247 20 l-8 -8 M295 36 l10 -6 M262 98 l-6 10" />
+    <svg viewBox="0 0 330 170" role="img" aria-label="Heating curve: temperature rises, holds flat at 0 degrees while melting, rises again, and holds flat at 100 degrees while boiling" width="100%" style={{ maxHeight: 220 }}>
+      <g stroke={axis} strokeWidth="1.5" fill="none">
+        <path d="M40 14 V146 H318" />
+        <path d="M40 112 H318 M40 40 H318" strokeDasharray="4 4" opacity="0.45" />
+      </g>
+      <path d="M40 132 L70 112 L140 112 L200 40 L300 40" fill="none" stroke="#d6332a" strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round" />
+      <g fill={axis} fontSize="12" fontFamily="system-ui, sans-serif">
+        <text x="34" y="116" textAnchor="end">0°</text>
+        <text x="34" y="44" textAnchor="end">100°</text>
+        <text x="105" y="104" textAnchor="middle">melting</text>
+        <text x="250" y="32" textAnchor="middle">boiling</text>
+        <text x="318" y="162" textAnchor="end">heat added</text>
       </g>
     </svg>
   );

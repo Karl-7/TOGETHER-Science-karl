@@ -1,110 +1,149 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BOX_H,
-  BOX_W,
-  H_ICE,
-  boilOf,
-  createParticles,
-  gasSpeed,
-  heatFromNormalized,
-  heatFromSensor,
-  isBoiling,
-  isMelted,
-  liquidSpeed,
-  meltOf,
-  rng,
-  stepParticles,
+  BEAKER_H,
+  H_BOIL,
+  MASS0,
+  MASS_MIN,
+  PLATE_MAX,
+  PLATE_MIN,
+  T_ROOM,
+  T_START,
+  Trace,
+  contents,
+  enthalpyOf,
+  iceOf,
+  newSample,
+  nucleation,
+  plateFromNormalized,
+  plateFromSensor,
+  stateOf,
+  step,
   tempOf,
-  warm,
+  type Sample,
 } from './model';
 
-function heatFor(heat: number, seconds: number, H = H_ICE) {
-  for (let t = 0; t < seconds; t += 0.05) H = warm(H, heat, 0.05);
-  return H;
+/** Run for `seconds` of wall-clock time at `setpoint`, recording temperature every 0.05 s. */
+function run(setpoint: number, seconds: number, s: Sample = newSample(), log?: number[]) {
+  for (let t = 0; t < seconds; t += 0.05) {
+    step(s, setpoint, 0.05);
+    log?.push(tempOf(s.h));
+  }
+  return s;
 }
 
-describe('heat and phase change', () => {
-  it('maps a warm hand onto the whole range', () => {
-    expect(heatFromSensor(22)).toBe(0);
-    expect(heatFromSensor(27.5)).toBeCloseTo(60, 0);
-    expect(heatFromSensor(36)).toBe(120);
-    expect(heatFromNormalized(0.5)).toBe(60);
+describe('heating curve', () => {
+  it('starts as solid ice below freezing', () => {
+    const s = newSample();
+    expect(tempOf(s.h)).toBeCloseTo(T_START, 5);
+    expect(iceOf(s.h)).toBe(1);
+    expect(stateOf(s)).toBe('ice');
   });
-  it('holds at 0 while melting and at 100 while boiling', () => {
-    const mid = heatFor(60, 4);
-    expect(meltOf(mid)).toBeGreaterThan(0);
-    expect(meltOf(mid)).toBeLessThan(1);
-    expect(tempOf(mid)).toBe(0);
-    let H = heatFor(120, 30);
-    for (let i = 0; i < 20; i++) {
-      H = warm(H, 120, 0.05);
-      if (boilOf(H) > 0.1 && boilOf(H) < 0.9) expect(tempOf(H)).toBe(100);
+  it('round-trips temperature and enthalpy', () => {
+    for (const T of [-20, -1, 5, 50, 99]) expect(tempOf(enthalpyOf(T))).toBeCloseTo(T, 6);
+    expect(tempOf(H_BOIL)).toBe(100);
+  });
+  it('holds at 0 °C while melting and at 100 °C while boiling', () => {
+    const log: number[] = [];
+    const s = run(PLATE_MAX, 60, newSample(), log);
+    expect(log.filter((T) => T === 0).length).toBeGreaterThan(20);
+    expect(log.filter((T) => T === 100).length).toBeGreaterThan(20);
+    expect(stateOf(s)).toBe('boiling');
+  });
+  it('the temperature never rises while ice is left', () => {
+    const s = newSample();
+    for (let i = 0; i < 400; i++) {
+      step(s, PLATE_MAX, 0.05);
+      if (iceOf(s.h) > 0) expect(tempOf(s.h)).toBeLessThanOrEqual(0);
     }
   });
-  it('does not melt without heat', () => {
-    expect(meltOf(heatFor(0, 60))).toBe(0);
+  it('melts within seconds on full heat and boils within a minute', () => {
+    const s = newSample();
+    let melted = -1;
+    let boiled = -1;
+    for (let t = 0; t < 60 && boiled < 0; t += 0.05) {
+      step(s, PLATE_MAX, 0.05);
+      if (melted < 0 && iceOf(s.h) === 0) melted = t;
+      if (stateOf(s) === 'boiling') boiled = t;
+    }
+    expect(melted).toBeGreaterThan(2);
+    expect(melted).toBeLessThan(20);
+    expect(boiled).toBeGreaterThan(melted);
+    expect(boiled).toBeLessThan(45);
   });
-  it('melts faster with more heat', () => {
-    expect(meltOf(heatFor(90, 2))).toBeGreaterThan(meltOf(heatFor(30, 2)));
+  it('boiling sends water off as steam, down to a floor', () => {
+    const s = run(PLATE_MAX, 200);
+    expect(s.mass).toBeLessThan(MASS0);
+    expect(s.mass).toBeGreaterThanOrEqual(MASS_MIN);
+    expect(s.steam).toBeGreaterThan(0);
   });
-  it('a hand-warm heat melts the ice in a few seconds, but does not boil it', () => {
-    const H = heatFor(70, 8);
-    expect(isMelted(H)).toBe(true);
-    expect(isBoiling(H)).toBe(false);
+  it('cools back towards the room when the plate is turned down', () => {
+    const s = run(PLATE_MAX, 40);
+    run(T_ROOM, 120, s);
+    expect(tempOf(s.h)).toBeLessThan(40);
+    expect(tempOf(s.h)).toBeGreaterThan(T_ROOM - 0.5);
+    expect(s.flow).toBeLessThanOrEqual(0.5);
   });
-  it('full heat boils it', () => {
-    expect(isBoiling(heatFor(120, 25))).toBe(true);
+  it('freezes again on a cold plate, holding at 0 °C on the way', () => {
+    const s = run(60, 45);
+    expect(iceOf(s.h)).toBe(0);
+    const log: number[] = [];
+    run(PLATE_MIN, 180, s, log);
+    expect(log.some((T) => T === 0)).toBe(true);
+    expect(iceOf(s.h)).toBeGreaterThan(0);
+  });
+  it('labels melting and freezing by the direction of heat flow', () => {
+    const s = newSample();
+    s.h = 100;
+    s.flow = 50;
+    expect(stateOf(s)).toBe('melting');
+    s.flow = -50;
+    expect(stateOf(s)).toBe('freezing');
+  });
+  it('bubbles nucleate on a hot floor before the boil, not in cold water', () => {
+    const s = newSample();
+    s.h = enthalpyOf(85);
+    s.plate = 250;
+    expect(nucleation(s)).toBeGreaterThan(0);
+    s.h = enthalpyOf(30);
+    expect(nucleation(s)).toBe(0);
   });
 });
 
-describe('particles', () => {
-  const sim = (H: number, seconds: number, seed = 3) => {
-    const ps = createParticles(1);
-    const r = rng(seed);
-    let counts = { solid: 0, liquid: 0, gas: 0 };
-    for (let t = 0; t < seconds; t += 1 / 60) counts = stepParticles(ps, H, 1 / 60, t, r);
-    return { ps, counts };
-  };
-  it('ice is a lattice that stays put', () => {
-    const { ps, counts } = sim(H_ICE, 2);
-    expect(counts.solid).toBe(ps.length);
-    for (const p of ps) expect(Math.hypot(p.x - p.hx, p.y - p.hy)).toBeLessThan(0.15);
+describe('inputs', () => {
+  it('maps a warm hand on the sensor from room temperature to full heat', () => {
+    expect(plateFromSensor(20)).toBe(T_ROOM);
+    expect(plateFromSensor(36)).toBe(PLATE_MAX);
+    expect(plateFromSensor(27.5)).toBeGreaterThan(T_ROOM);
+    expect(plateFromNormalized(0)).toBe(PLATE_MIN);
+    expect(plateFromNormalized(1)).toBe(PLATE_MAX);
   });
-  it('warmer ice shakes harder', () => {
-    const spread = (H: number) => {
-      const { ps } = sim(H, 1);
-      return Math.max(...ps.map((p) => Math.hypot(p.x - p.hx, p.y - p.hy)));
-    };
-    expect(spread(60)).toBeGreaterThan(spread(H_ICE));
+});
+
+describe('beaker contents', () => {
+  it('a fresh block sits on the floor in an empty beaker', () => {
+    const c = contents(newSample());
+    expect(c.level).toBe(0);
+    expect(c.floating).toBe(false);
+    expect(c.side).toBeGreaterThan(5);
   });
-  it('melted water has no solids and pools at the bottom', () => {
-    const { ps, counts } = sim(130, 5);
-    expect(counts.solid).toBe(0);
-    expect(counts.gas).toBe(0);
-    const meanY = ps.reduce((a, p) => a + p.y, 0) / ps.length;
-    expect(meanY).toBeGreaterThan(BOX_H * 0.6);
+  it('ice floats once there is enough melt water, and the water fits in the glass', () => {
+    const s = newSample();
+    s.h = 250;
+    const c = contents(s);
+    expect(c.floating).toBe(true);
+    expect(c.level).toBeLessThan(BEAKER_H);
+    s.h = 400;
+    expect(contents(s).side).toBe(0);
+    expect(contents(s).level).toBeGreaterThan(3);
   });
-  it('steam is fast and fills the box', () => {
-    const { ps, counts } = sim(270, 3);
-    expect(counts.gas).toBe(ps.length);
-    const meanY = ps.reduce((a, p) => a + p.y, 0) / ps.length;
-    expect(meanY).toBeLessThan(BOX_H * 0.75);
-    expect(gasSpeed(100)).toBeGreaterThan(liquidSpeed(100) * 2);
-  });
-  it('particles stay inside the glass', () => {
-    for (const H of [H_ICE, 60, 150, 270]) {
-      const { ps } = sim(H, 3);
-      for (const p of ps) {
-        expect(p.x).toBeGreaterThanOrEqual(0);
-        expect(p.x).toBeLessThanOrEqual(BOX_W);
-        expect(p.y).toBeGreaterThanOrEqual(0);
-        expect(p.y).toBeLessThanOrEqual(BOX_H);
-      }
-    }
-  });
-  it('melts progressively, not all at once', () => {
-    const { counts } = sim(60, 0.5);
-    expect(counts.solid).toBeGreaterThan(0);
-    expect(counts.liquid).toBeGreaterThan(0);
+});
+
+describe('trace', () => {
+  it('keeps the newest points in order', () => {
+    const t = new Trace(4);
+    for (let i = 0; i < 6; i++) t.push(i, i * 10);
+    expect(t.n).toBe(4);
+    expect(t.at(0)).toEqual([2, 20]);
+    expect(t.at(3)).toEqual([5, 50]);
   });
 });
