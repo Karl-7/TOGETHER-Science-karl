@@ -130,7 +130,8 @@ export function layoutFor(w: number, h: number, top = 64): Layout {
   // Side by side on wide stages, and on any phone turned sideways, where stacking would crush the reeds.
   const wide = (w >= 700 && w / h > 1.05) || (w >= 520 && w / h > 1.5);
   if (wide) {
-    const scopeH = Math.round(avail * 0.6);
+    // The lower row keeps at least 90 px so the spectrum labels and the reeds stay legible on short stages.
+    const scopeH = Math.max(60, Math.min(Math.round(avail * 0.6), avail - gap - 90));
     const lowH = avail - scopeH - gap;
     const specW = Math.round((w - pad * 2 - gap) * 0.5);
     return {

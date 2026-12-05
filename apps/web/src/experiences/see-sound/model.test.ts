@@ -114,6 +114,8 @@ describe('layout', () => {
       [800, 500],
       [667, 330],
       [568, 300],
+      [667, 272],
+      [740, 252],
     ] as const) {
       const L = layoutFor(w, h, 64);
       for (const r of [L.scope, L.spec, L.reeds]) {

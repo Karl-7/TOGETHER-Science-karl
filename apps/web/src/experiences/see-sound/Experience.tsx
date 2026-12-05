@@ -196,7 +196,9 @@ function paintStatic(ctx: Ctx, w: number, h: number, L: Layout) {
   }
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
-  for (let db = 0; db >= DB_FLOOR; db -= 20) ctx.fillText(String(db), plot.x - 6, plot.y + (db / DB_FLOOR) * plot.h);
+  // A short plot keeps only its end labels so they never pile up.
+  const dbStep = plot.h < 48 ? DB_FLOOR : -20;
+  for (let db = 0; db >= DB_FLOOR; db += dbStep) ctx.fillText(String(db), plot.x - 6, plot.y + (db / DB_FLOOR) * plot.h);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.fillText('dB', s.x + 8, s.y + 6);
