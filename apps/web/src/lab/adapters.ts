@@ -44,8 +44,17 @@ export function probeBridgeSource(url: string, timeoutMs = 2500): Promise<Source
   });
 }
 
-/** Options for the synthetic sources: the pendulum length drives the rehearsal period. */
-export interface ConnectOptions { lengthM?: number; pendulum?: boolean; manifest?: unknown }
+/** Options for the sources: the pendulum length drives the rehearsal period; a static target sits at its ruler distance. */
+export interface ConnectOptions {
+  lengthM?: number;
+  pendulum?: boolean;
+  /** Rehearsal of a still card at this distance (repeatability lessons). */
+  staticTargetMm?: number;
+  manifest?: unknown;
+  /** Contents of a recorded capture the student picked (NDJSON). Without it, the first bundled capture plays. */
+  recordedText?: string;
+  recordedName?: string;
+}
 
 const MIN_DISTANCE = 'tof.min_distance';
 const OUT_OF_RANGE = 32767;
@@ -139,6 +148,33 @@ export class LocalRecordedAdapter extends Emitter implements LabAdapter {
 
 const RECORDED = import.meta.glob('../../../../fixtures/recorded/*.ndjson', { query: '?raw', import: 'default' });
 
+export const SERIAL_UNSUPPORTED = 'USB needs Chrome or Edge on a computer. On this device, use a recorded file or rehearsal.';
+const MAX_RECORDING_BYTES = 20 * 1024 * 1024;
+
+/** Bundled real captures, by file name. */
+export function bundledCaptures(): string[] {
+  return Object.keys(RECORDED).map((k) => k.split('/').at(-1)!);
+}
+export async function bundledCapture(name: string): Promise<string | undefined> {
+  const key = Object.keys(RECORDED).find((k) => k.endsWith(`/${name}`));
+  return key ? ((await RECORDED[key]!()) as string) : undefined;
+}
+
+/**
+ * The synthetic signal for a rehearsal. Pendulum lessons use the runtime's pendulum-pass spec (two dips per
+ * period through the sensor's view). A still card reads its ruler distance plus a small, distance-dependent
+ * scatter and fixed offset: a practice signal, not a description of the real sensor.
+ */
+export function rehearsalSpec(opts: ConnectOptions): Record<string, unknown> {
+  const lengthM = opts.lengthM && opts.lengthM > 0 ? opts.lengthM : 0.4;
+  if (opts.pendulum) return { kind: 'pendulum-pass', lengthM, g: 9.82, noiseMm: 2, rateHz: 10, seed: Math.floor(Math.random() * 1e9) };
+  if (opts.staticTargetMm !== undefined && opts.staticTargetMm > 0) {
+    const d = opts.staticTargetMm;
+    return { kind: 'linear', startMm: d + 6, endMm: d + 6, speedMmPerS: 0, noiseMm: 1 + d * 0.004, rateHz: 2, seed: Math.floor(Math.random() * 1e9) };
+  }
+  return { kind: 'oscillation', centerMm: 300, amplitudeMm: 80, periodS: 2, noiseMm: 2, rateHz: 10 };
+}
+
 export function webSerialAvailable(): boolean {
   return typeof navigator !== 'undefined' && 'serial' in navigator;
 }
@@ -165,12 +201,7 @@ export async function createAdapter(choice: ConnectChoice, opts: ConnectOptions 
     case 'rehearsal': {
       const lengthM = opts.lengthM && opts.lengthM > 0 ? opts.lengthM : 0.4;
       const Synth = ctor('SyntheticAdapter');
-      if (Synth) {
-        const spec = opts.pendulum === false
-          ? { kind: 'oscillation', centerMm: 300, amplitudeMm: 80, periodS: 2, noiseMm: 2, rateHz: 10 }
-          : { kind: 'pendulum-pass', lengthM, g: 9.82, noiseMm: 2, rateHz: 10, seed: Math.floor(Math.random() * 1e9) };
-        return { adapter: new Synth(spec, { label: 'Rehearsal station' }), fromRuntime: true };
-      }
+      if (Synth) return { adapter: new Synth(rehearsalSpec(opts), { label: 'Rehearsal station' }), fromRuntime: true };
       return { adapter: new RehearsalAdapter(lengthM), fromRuntime: false };
     }
     case 'sandbox': {
@@ -187,18 +218,25 @@ export async function createAdapter(choice: ConnectChoice, opts: ConnectOptions 
       return { adapter: new Bridge(BRIDGE_URL, source ? { source } : {}), fromRuntime: true };
     }
     case 'serial': {
-      if (!webSerialAvailable()) throw new Error('This browser cannot open USB serial ports. Use Chrome or Edge, or the local bridge.');
+      if (!webSerialAvailable()) throw new Error(SERIAL_UNSUPPORTED);
       const Serial = ctor('WebSerialAdapter');
       if (!Serial) throw new Error('USB serial is not available in this build yet.');
       return { adapter: new Serial(), fromRuntime: true };
     }
     case 'recorded': {
-      const loader = Object.values(RECORDED)[0];
-      if (!loader) throw new Error('No recorded capture is bundled.');
-      const text = (await loader()) as string;
+      let text = opts.recordedText;
+      if (text === undefined) {
+        const loader = Object.values(RECORDED)[0];
+        if (!loader) throw new Error('No recorded capture is bundled.');
+        text = (await loader()) as string;
+      }
+      if (text.length > MAX_RECORDING_BYTES) throw new Error('This file is too large to replay here (limit 20 MB).');
+      if (!text.trim()) throw new Error('This file is empty.');
       const Rec = ctor('RecordedAdapter');
-      if (Rec) return { adapter: new Rec(text), fromRuntime: true };
-      const lines = text.split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l) as { host_t: number; seq?: number; packet: unknown });
+      if (Rec) return { adapter: new Rec(text, opts.recordedName ? { label: opts.recordedName } : {}), fromRuntime: true };
+      let lines: { host_t: number; seq?: number; packet: unknown }[];
+      try { lines = text.split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l) as { host_t: number; seq?: number; packet: unknown }); }
+      catch { throw new Error('This file is not a recorded capture (one JSON object per line).'); }
       return { adapter: new LocalRecordedAdapter(lines), fromRuntime: false };
     }
   }

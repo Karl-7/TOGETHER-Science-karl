@@ -2,7 +2,7 @@
 // measured-distance drawing stands in while it loads or if WebGL is unavailable.
 import { Component, lazy, Suspense, useMemo, type ReactNode } from 'react';
 import type { ExperimentManifest, Sample, SourceKind } from '@together/protocol';
-import type { SceneExtras, TemplateId } from '../scene/types';
+import type { SceneExtras, SceneFreshness, TemplateId } from '../scene/types';
 import { resolveSceneState, sceneTemplate } from './integrations';
 
 const LazySceneView = lazy(() => import('../scene/SceneView').then((m) => ({ default: m.SceneView })));
@@ -21,8 +21,16 @@ export interface SceneInputs {
   t?: number;
 }
 
-export function SceneStage({ manifest, inputs, extras, source, latest, unit, reducedMotion }: {
+export function SceneStage({ manifest, inputs, extras, source, latest, unit, reducedMotion, chrome = true, freshness, highlight, label, summary }: {
   manifest: ExperimentManifest; inputs: SceneInputs; extras: SceneExtras; source: SourceKind; latest: number | undefined; unit: string; reducedMotion: boolean;
+  /** The scene's own HUD (legend, layers, tools). */
+  chrome?: boolean;
+  /** From the honest source status: live, paused (stale), disconnected (frozen), replay or idle. */
+  freshness?: SceneFreshness;
+  /** Variable whose object the scene emphasises (e.g. a symbol selected in the live equation). */
+  highlight?: string | null;
+  label?: string;
+  summary?: string;
 }) {
   const templateId = manifest.visualization.scene;
   const template = useMemo(() => sceneTemplate(templateId), [templateId]);
@@ -50,7 +58,8 @@ export function SceneStage({ manifest, inputs, extras, source, latest, unit, red
     <div className="lab-scene">
       <SceneBoundary fallback={fallback}>
         <Suspense fallback={fallback}>
-          <LazySceneView template={templateId as TemplateId} state={state as never} source={source} extras={extras} reducedMotion={reducedMotion} />
+          <LazySceneView template={templateId as TemplateId} state={state as never} source={source} extras={extras} reducedMotion={reducedMotion} chrome={chrome}
+            freshness={freshness} highlight={highlight ?? undefined} markTime={inputs.t ?? undefined} label={label} summary={summary} />
         </Suspense>
       </SceneBoundary>
     </div>

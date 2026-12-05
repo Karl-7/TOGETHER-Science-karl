@@ -4,9 +4,7 @@ import * as runtimeNs from '@together/runtime';
 import * as compilerNs from '@together/compiler';
 import * as sceneNs from '@together/scene';
 import * as unitsNs from '@together/units';
-import { parse as parseYaml } from 'yaml';
 import type { CompileReport, ExperimentManifest, Sample, StationProfile } from '@together/protocol';
-import { ExperimentManifest as ManifestSchema } from '@together/protocol';
 import { evalExpression, simpleConvert } from './analysis';
 
 type Bag = Record<string, unknown>;
@@ -16,52 +14,6 @@ const compiler = () => compilerNs as unknown as Bag;
 const scene = () => sceneNs as unknown as Bag;
 const units = () => unitsNs as unknown as Bag;
 const fn = (bag: Bag, name: string) => (typeof bag[name] === 'function' ? (bag[name] as Fn) : undefined);
-
-// --- Manifests ------------------------------------------------------------------------------------
-
-const YAML_FILES = import.meta.glob('../../../../experiments/*/experiment.yaml', { query: '?raw', import: 'default' });
-
-export interface LoadedExperiment { manifest?: ExperimentManifest; problems: string[]; origin: string }
-
-function parse(input: unknown, origin: string): LoadedExperiment {
-  const parseManifest = fn(compiler(), 'parseManifest');
-  if (parseManifest) {
-    const r = parseManifest(input) as { manifest?: ExperimentManifest; diagnostics?: { severity: string; message: string }[] };
-    const problems = (r.diagnostics ?? []).filter((d) => d.severity === 'error').map((d) => d.message);
-    return { manifest: r.manifest, problems, origin };
-  }
-  const obj = typeof input === 'string' ? parseYaml(input) : input;
-  const r = ManifestSchema.safeParse(obj);
-  return r.success ? { manifest: r.data, problems: [], origin } : { problems: r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`), origin };
-}
-
-export async function loadExperiment(id: string): Promise<LoadedExperiment> {
-  try {
-    const res = await fetch(`/library/${id}.json`, { cache: 'no-store' });
-    if (res.ok && (res.headers.get('content-type') ?? '').includes('json')) {
-      const body = (await res.json()) as Bag;
-      return parse(body.manifest ?? body, 'library');
-    }
-  } catch { /* fall through to the source folder */ }
-  const key = Object.keys(YAML_FILES).find((k) => k.endsWith(`/experiments/${id}/experiment.yaml`));
-  if (key) return parse((await YAML_FILES[key]!()) as string, 'source');
-  return { problems: [`No experiment called “${id}” was found.`], origin: 'none' };
-}
-
-/** A Studio draft saved in this browser: localStorage["together.draft.<id>"] = {manifest, savedAt}. */
-export function loadDraft(id: string): LoadedExperiment {
-  let raw: string | null = null;
-  try { raw = localStorage.getItem(`together.draft.${id}`); } catch { /* storage unavailable */ }
-  if (!raw) return { problems: [`No draft of “${id}” is saved in this browser.`], origin: 'draft' };
-  try {
-    const rec = JSON.parse(raw) as { manifest?: unknown };
-    return rec.manifest ? parse(rec.manifest, 'draft') : { problems: ['The saved draft is empty.'], origin: 'draft' };
-  } catch { return { problems: ['The saved draft could not be read.'], origin: 'draft' }; }
-}
-
-export function knownExperimentIds(): string[] {
-  return Object.keys(YAML_FILES).map((k) => k.split('/').at(-2)!).filter((id) => !id.startsWith('_'));
-}
 
 // --- Compile report ------------------------------------------------------------------------------
 

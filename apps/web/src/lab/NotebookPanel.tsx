@@ -3,26 +3,28 @@ import { SOURCE_LABEL, type ExperimentManifest, type StationProfile } from '@tog
 import { toSig } from './analysis';
 import { download, notebookJson, quality, samplesCsv, type LabTrial } from './notebook';
 
-export function NotebookPanel({ manifest, trials, station, explanation, onDeleteNote }: {
+export function NotebookPanel({ manifest, trials, station, explanation, onDeleteNote, actions = true }: {
   manifest: ExperimentManifest; trials: LabTrial[]; station: StationProfile | null; explanation: string; onDeleteNote(trialId: string, noteId: string): void;
+  /** Show the export buttons (off when the saved result already offers them). */
+  actions?: boolean;
 }) {
   const done = trials.filter((t) => t.state !== 'recording');
   const base = `${manifest.id}-${new Date().toISOString().slice(0, 10)}`;
   const variable = (id: string) => manifest.variables.find((v) => v.id === id);
   return (
     <div className="lab-notebook">
-      <div className="lab-notebook-actions">
+      {actions && <div className="lab-notebook-actions">
         <button type="button" className="lab-btn" disabled={!done.length}
           onClick={() => download(`${base}.json`, JSON.stringify(notebookJson(manifest, done, station, explanation), null, 2), 'application/json')}>Export JSON</button>
         <button type="button" className="lab-btn" disabled={!done.length}
           onClick={() => download(`${base}-samples.csv`, samplesCsv(done), 'text/csv')}>Export CSV</button>
-      </div>
+      </div>}
       {!done.length && <p className="lab-empty">Each recording adds an entry here.</p>}
       {done.map((t) => {
         const q = quality(t.samples);
         return (
           <article key={t.id} className="lab-entry" aria-labelledby={`entry-${t.id}`}>
-            <h3 id={`entry-${t.id}`}>Trial {t.index} <span className="lab-entry-time">{new Date(t.startedAt).toLocaleTimeString()}</span></h3>
+            <h3 id={`entry-${t.id}`}>Trial {t.index} <span className="lab-entry-time tnum">{new Date(t.startedAt).toLocaleTimeString()}</span></h3>
             <dl className="lab-entry-grid">
               <dt>Question</dt><dd>{manifest.learning.question}</dd>
               <dt>Prediction</dt><dd>{t.prediction ? `${t.prediction.value}${t.prediction.unit ? ` ${t.prediction.unit}` : ''}` : 'None recorded'}</dd>
