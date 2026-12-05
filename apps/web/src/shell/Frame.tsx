@@ -26,7 +26,7 @@ export function Frame() {
   const startStation = useStation((s) => s.start);
   const { pathname } = useLocation();
   const t = useT(shellMessages);
-  const fullscreen = pathname.startsWith('/play/');
+  const fullscreen = pathname.startsWith('/play/') || pathname.startsWith('/lab/');
 
   useEffect(() => startStation(), [startStation]);
 
