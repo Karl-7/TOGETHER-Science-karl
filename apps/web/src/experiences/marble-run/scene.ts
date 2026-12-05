@@ -1,8 +1,14 @@
-// Drawing for Roll the marble. Everything is painted in board units (x right, y down) inside a transform that
-// may be rotated a quarter turn on wide screens; the tilt passed in is in the board's own frame.
-import { BOARD_H, BOARD_W, MARBLE_R, type Level, type Marble, type Spot, type Tilt, type Wall } from './model';
+// Drawing for Roll the marble. The board is painted in metres (x right, y down) inside a transform that is turned
+// a quarter turn on wide screens. Everything that never moves (table, rails, grain, posts, blocks) is painted once
+// into a layer per size; each frame only adds the tilt light, the marble and its shadow.
+import { BOARD_H, BOARD_W, MARBLE_R, type Board, type Marble, type Tilt } from './model';
 
 type Ctx = CanvasRenderingContext2D;
+
+/** Rail width around the board (m). */
+export const RAIL = 0.024;
+/** Light comes from the top left of the screen. */
+export const LIGHT: [number, number] = [-0.55, -0.83];
 
 export interface Frame {
   s: number;
@@ -12,72 +18,38 @@ export interface Frame {
   rot: number;
 }
 
-export function frameFor(w: number, h: number, bottomPad = 96): Frame {
+export function frameFor(w: number, h: number, padTop = 12, padBottom = 12): Frame {
   const tall = h >= w * 0.95;
+  const span = 2 * RAIL + 0.012;
+  const avail = h - padTop - padBottom;
+  const cy = padTop + avail / 2;
   if (tall) {
-    const s = Math.min((w - 24) / (BOARD_W + 1.1), (h - bottomPad - 24) / (BOARD_H + 1.1));
-    return { s, cx: w / 2, cy: (h - bottomPad) / 2 + 8, rot: 0 };
+    const s = Math.min((w - 20) / (BOARD_W + span), avail / (BOARD_H + span));
+    return { s, cx: w / 2, cy, rot: 0 };
   }
-  const s = Math.min((w - 48) / (BOARD_H + 1.1), (h - bottomPad - 24) / (BOARD_W + 1.1));
-  return { s, cx: w / 2, cy: (h - bottomPad) / 2 + 8, rot: -Math.PI / 2 };
+  const s = Math.min((w - 40) / (BOARD_H + span), avail / (BOARD_W + span));
+  return { s, cx: w / 2, cy, rot: -Math.PI / 2 };
 }
 
 /** A vector on the screen to the board's frame. */
 export const toBoard = (rot: number, sx: number, sy: number): [number, number] => (rot === 0 ? [sx, sy] : [-sy, sx]);
 
-export function beginBoard(ctx: Ctx, f: Frame, pop: number) {
-  ctx.save();
+export function enterBoard(ctx: Ctx, f: Frame) {
   ctx.translate(f.cx, f.cy);
   ctx.rotate(f.rot);
-  const k = f.s * (0.9 + 0.1 * pop);
-  ctx.scale(k, k);
+  ctx.scale(f.s, f.s);
   ctx.translate(-BOARD_W / 2, -BOARD_H / 2);
-  ctx.globalAlpha = Math.min(1, pop * 1.4);
 }
 
-function offscreen(w: number, h: number) {
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(w));
-  c.height = Math.max(1, Math.round(h));
-  return c;
-}
-
-let tableCache: { key: string; canvas: HTMLCanvasElement } | null = null;
-
-/** The table is static: painted once per size, then copied. */
-export function drawTable(ctx: Ctx, w: number, h: number) {
-  const px = ctx.getTransform().a || 1;
-  const key = `${w}x${h}@${px.toFixed(2)}`;
-  if (!tableCache || tableCache.key !== key) {
-    const c = offscreen(w * px, h * px);
-    const cc = c.getContext('2d')!;
-    cc.scale(px, px);
-    paintTable(cc, w, h);
-    tableCache = { key, canvas: c };
-  }
-  ctx.drawImage(tableCache.canvas, 0, 0, w, h);
-}
-
-function paintTable(ctx: Ctx, w: number, h: number) {
-  const g = ctx.createLinearGradient(0, 0, w, h);
-  g.addColorStop(0, '#fbeedb');
-  g.addColorStop(1, '#f4dcc0');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = 'rgba(150,100,60,0.10)';
-  ctx.lineWidth = 2;
-  const plank = Math.max(70, w / 9);
-  for (let x = plank; x < w; x += plank) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, h);
-    ctx.stroke();
-  }
-  const v = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.25, w / 2, h / 2, Math.max(w, h) * 0.7);
-  v.addColorStop(0, 'rgba(255,255,255,0)');
-  v.addColorStop(1, 'rgba(160,110,70,0.22)');
-  ctx.fillStyle = v;
-  ctx.fillRect(0, 0, w, h);
+function rng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 function rr(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
@@ -90,270 +62,424 @@ function rr(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
   ctx.closePath();
 }
 
-let boardCache: { key: number; canvas: HTMLCanvasElement } | null = null;
-const BM = 0.42;
-
-/** The wooden tray: shadow, frame, grain. `light` is the direction light comes from, in board units. */
-export function drawBoard(ctx: Ctx, tilt: Tilt, light: [number, number], s: number) {
-  const m = BM;
-  // Cache resolution follows the frame scale (not the pop animation) so it is rebuilt only on resize.
-  const k = Math.max(1, s * Math.min(2, window.devicePixelRatio || 1));
-  // Drop shadow slides as the board tips: soft edge faked with two stacked fills (no blur filter per frame).
-  const ox = -light[0] * 0.5 + tilt.x * 1.4;
-  const oy = -light[1] * 0.5 + tilt.y * 1.4;
-  ctx.fillStyle = 'rgba(90,50,20,0.12)';
-  rr(ctx, -m + ox - 0.22, -m + oy - 0.22, BOARD_W + 2 * m + 0.44, BOARD_H + 2 * m + 0.44, 0.7);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(90,50,20,0.2)';
-  rr(ctx, -m + ox, -m + oy, BOARD_W + 2 * m, BOARD_H + 2 * m, 0.5);
-  ctx.fill();
-  const key = Math.round(k * 20);
-  if (!boardCache || boardCache.key !== key) {
-    const c = offscreen((BOARD_W + 2 * m) * k, (BOARD_H + 2 * m) * k);
-    const cc = c.getContext('2d')!;
-    cc.scale(k, k);
-    cc.translate(m, m);
-    paintBoard(cc);
-    boardCache = { key, canvas: c };
-  }
-  ctx.drawImage(boardCache.canvas, -m, -m, BOARD_W + 2 * m, BOARD_H + 2 * m);
+function paintTable(ctx: Ctx, w: number, h: number) {
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#eceae6');
+  g.addColorStop(1, '#dedad3');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  const v = ctx.createRadialGradient(w / 2, h * 0.45, Math.min(w, h) * 0.2, w / 2, h / 2, Math.max(w, h) * 0.75);
+  v.addColorStop(0, 'rgba(255,255,255,0.35)');
+  v.addColorStop(1, 'rgba(60,50,40,0.12)');
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, w, h);
 }
 
-function paintBoard(ctx: Ctx) {
-  const m = BM;
-  // frame
-  const fg = ctx.createLinearGradient(-m, -m, BOARD_W + m, BOARD_H + m);
-  fg.addColorStop(0, '#c98a4b');
-  fg.addColorStop(1, '#a8672f');
-  ctx.fillStyle = fg;
-  rr(ctx, -m, -m, BOARD_W + 2 * m, BOARD_H + 2 * m, 0.5);
-  ctx.fill();
-  // play field
-  const bg = ctx.createLinearGradient(0, 0, 0, BOARD_H);
-  bg.addColorStop(0, '#f0c488');
-  bg.addColorStop(1, '#e4ab68');
-  ctx.fillStyle = bg;
-  rr(ctx, 0, 0, BOARD_W, BOARD_H, 0.16);
-  ctx.fill();
-  ctx.save();
-  rr(ctx, 0, 0, BOARD_W, BOARD_H, 0.16);
-  ctx.clip();
-  ctx.strokeStyle = 'rgba(140,85,40,0.16)';
-  ctx.lineWidth = 0.03;
-  for (let i = 0; i < 26; i++) {
-    const y0 = (i / 26) * BOARD_H + 0.1;
+/** Maple planks with wavy grain, a couple of knots and a satin varnish. */
+function paintWood(ctx: Ctx, s: number) {
+  const rand = rng(7);
+  const planks = 3;
+  const pw = BOARD_W / planks;
+  const tones = ['#d8b388', '#cfa77a', '#dbb98f'];
+  const px = 1 / s;
+  for (let p = 0; p < planks; p++) {
+    const x0 = p * pw;
+    ctx.save();
     ctx.beginPath();
-    ctx.moveTo(0, y0);
-    for (let x = 0; x <= BOARD_W; x += 0.5) ctx.lineTo(x, y0 + Math.sin(x * 0.9 + i * 1.7) * 0.07 + Math.sin(i * 12.9898) * 0.05);
+    ctx.rect(x0, 0, pw, BOARD_H);
+    ctx.clip();
+    const base = ctx.createLinearGradient(x0, 0, x0 + pw, 0);
+    base.addColorStop(0, tones[p]!);
+    base.addColorStop(0.5, tones[(p + 1) % 3]!);
+    base.addColorStop(1, tones[p]!);
+    ctx.fillStyle = base;
+    ctx.fillRect(x0, 0, pw, BOARD_H);
+    // Knot centres bend the grain around them.
+    const knots = Array.from({ length: p === 1 ? 1 : 0 }, () => ({ x: x0 + pw * (0.3 + rand() * 0.4), y: BOARD_H * (0.2 + rand() * 0.6) }));
+    const phase = rand() * 10;
+    const lines = Math.round(pw / 0.0032);
+    for (let i = 0; i < lines; i++) {
+      const gx = x0 + (i + rand() * 0.6) * (pw / lines);
+      const amp = 0.002 + rand() * 0.004;
+      const freq = 9 + rand() * 6;
+      const dark = rand();
+      ctx.strokeStyle = dark > 0.82 ? `rgba(120,72,34,${(0.22 + rand() * 0.12).toFixed(3)})` : `rgba(140,90,48,${(0.07 + rand() * 0.1).toFixed(3)})`;
+      ctx.lineWidth = (dark > 0.82 ? 1.6 : 0.8 + rand()) * px;
+      ctx.beginPath();
+      for (let y = -0.01; y <= BOARD_H + 0.01; y += 0.012) {
+        let x = gx + amp * Math.sin(y * freq + phase + i * 0.07) + 0.0015 * Math.sin(y * 41 + i);
+        for (const k of knots) {
+          const dy = y - k.y;
+          const dx = x - k.x;
+          const f = Math.exp(-(dy * dy) / 0.0009) * Math.exp(-(dx * dx) / 0.0012);
+          x += Math.sign(dx || 1) * f * 0.012;
+        }
+        if (y < 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    for (const k of knots) {
+      for (let r = 5; r >= 1; r--) {
+        ctx.strokeStyle = `rgba(110,62,26,${(0.1 + 0.07 * (5 - r)).toFixed(3)})`;
+        ctx.lineWidth = 1.2 * px;
+        ctx.beginPath();
+        ctx.ellipse(k.x, k.y, r * 0.0016, r * 0.0034, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(96,52,20,0.55)';
+      ctx.beginPath();
+      ctx.ellipse(k.x, k.y, 0.0016, 0.0032, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    if (p > 0) {
+      ctx.fillStyle = 'rgba(80,45,20,0.35)';
+      ctx.fillRect(x0 - 0.6 * px, 0, 1.2 * px, BOARD_H);
+      ctx.fillStyle = 'rgba(255,240,220,0.35)';
+      ctx.fillRect(x0 + 0.6 * px, 0, 1 * px, BOARD_H);
+    }
+  }
+  const sheen = ctx.createLinearGradient(0, 0, BOARD_W, BOARD_H);
+  sheen.addColorStop(0, 'rgba(255,250,240,0.16)');
+  sheen.addColorStop(0.45, 'rgba(255,250,240,0.02)');
+  sheen.addColorStop(1, 'rgba(60,30,10,0.08)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, BOARD_W, BOARD_H);
+}
+
+function paintRails(ctx: Ctx, s: number, lb: [number, number]) {
+  const px = 1 / s;
+  // Rails cast a soft shadow onto the board on the side away from the light.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, BOARD_W, BOARD_H);
+  ctx.clip();
+  const sh = 0.012;
+  const edges: Array<[number, number, number, number, number, number, number, number]> = [
+    [0, 0, BOARD_W, sh, 0, 0, 0, sh],
+    [0, 0, sh, BOARD_H, 0, 0, sh, 0],
+    [0, BOARD_H - sh, BOARD_W, sh, 0, BOARD_H, 0, BOARD_H - sh],
+    [BOARD_W - sh, 0, sh, BOARD_H, BOARD_W, 0, BOARD_W - sh, 0],
+  ];
+  const weights = [Math.max(0, -lb[1]), Math.max(0, -lb[0]), Math.max(0, lb[1]), Math.max(0, lb[0])];
+  edges.forEach(([x, y, w, h, gx0, gy0, gx1, gy1], i) => {
+    const a = 0.1 + 0.32 * weights[i]!;
+    const g = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
+    g.addColorStop(0, `rgba(40,22,8,${a.toFixed(3)})`);
+    g.addColorStop(1, 'rgba(40,22,8,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, h);
+  });
+  ctx.restore();
+
+  // Walnut frame with a rounded outer edge and a lit bevel.
+  const o = RAIL;
+  ctx.save();
+  rr(ctx, -o, -o, BOARD_W + 2 * o, BOARD_H + 2 * o, o * 0.6);
+  ctx.rect(BOARD_W, 0, -BOARD_W, BOARD_H);
+  const g = ctx.createLinearGradient(-o + lb[0] * 0.2, -o, BOARD_W + o, BOARD_H + o);
+  g.addColorStop(0, '#8a5a34');
+  g.addColorStop(0.5, '#6c4224');
+  g.addColorStop(1, '#4e2e17');
+  ctx.fillStyle = g;
+  ctx.fill('evenodd');
+  ctx.clip('evenodd');
+  const rand = rng(31);
+  ctx.lineWidth = px;
+  for (let i = 0; i < 70; i++) {
+    const t = rand();
+    ctx.strokeStyle = `rgba(30,14,4,${(0.08 + rand() * 0.14).toFixed(3)})`;
+    ctx.beginPath();
+    const off = -o + rand() * o;
+    if (i % 2) {
+      ctx.moveTo(-o, off + t * 0.002);
+      ctx.bezierCurveTo(BOARD_W * 0.3, off + 0.004 * rand(), BOARD_W * 0.7, off - 0.004 * rand(), BOARD_W + o, off);
+      ctx.moveTo(-o, BOARD_H - off);
+      ctx.bezierCurveTo(BOARD_W * 0.3, BOARD_H - off + 0.004 * rand(), BOARD_W * 0.7, BOARD_H - off, BOARD_W + o, BOARD_H - off);
+    } else {
+      ctx.moveTo(off, -o);
+      ctx.bezierCurveTo(off + 0.004 * rand(), BOARD_H * 0.3, off - 0.004 * rand(), BOARD_H * 0.7, off, BOARD_H + o);
+      ctx.moveTo(BOARD_W - off, -o);
+      ctx.bezierCurveTo(BOARD_W - off + 0.004 * rand(), BOARD_H * 0.3, BOARD_W - off, BOARD_H * 0.7, BOARD_W - off, BOARD_H + o);
+    }
     ctx.stroke();
   }
-  const inner = ctx.createLinearGradient(0, 0, 0.5, 0);
-  inner.addColorStop(0, 'rgba(90,50,20,0.28)');
-  inner.addColorStop(1, 'rgba(90,50,20,0)');
-  ctx.fillStyle = inner;
-  ctx.fillRect(0, 0, 0.5, BOARD_H);
-  ctx.save();
-  ctx.translate(BOARD_W, 0);
-  ctx.scale(-1, 1);
-  ctx.fillRect(0, 0, 0.5, BOARD_H);
   ctx.restore();
-  ctx.restore();
-}
-
-export function drawHole(ctx: Ctx, h: Spot, gulp: number) {
-  const g = ctx.createRadialGradient(h.x, h.y, 0.02, h.x, h.y, h.r * 1.12);
-  g.addColorStop(0, '#120c08');
-  g.addColorStop(0.7, '#2c1a0e');
-  g.addColorStop(1, '#6b4322');
-  ctx.fillStyle = g;
+  // Inner bevel: lit on the edges facing the light, dark on the others.
+  ctx.lineWidth = 2 * px;
+  ctx.strokeStyle = 'rgba(255,225,190,0.5)';
   ctx.beginPath();
-  ctx.arc(h.x, h.y, h.r * (1.05 + gulp * 0.1), 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,225,180,0.55)';
-  ctx.lineWidth = 0.05;
+  ctx.moveTo(BOARD_W + px, -px);
+  ctx.lineTo(BOARD_W + px, BOARD_H + px);
+  ctx.lineTo(-px, BOARD_H + px);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(30,14,4,0.55)';
   ctx.beginPath();
-  ctx.arc(h.x, h.y, h.r * 1.05, Math.PI * 0.15, Math.PI * 0.85);
+  ctx.moveTo(-px, BOARD_H + px);
+  ctx.lineTo(-px, -px);
+  ctx.lineTo(BOARD_W + px, -px);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,230,200,0.28)';
+  ctx.lineWidth = 1.5 * px;
+  rr(ctx, -o + px, -o + px, BOARD_W + 2 * o - 2 * px, BOARD_H + 2 * o - 2 * px, o * 0.55);
   ctx.stroke();
 }
 
-export function drawCup(ctx: Ctx, c: Spot, t: number, glow: number) {
-  const pulse = 0.5 + 0.5 * Math.sin(t * 3);
-  const halo = ctx.createRadialGradient(c.x, c.y, c.r * 0.6, c.x, c.y, c.r * (2.1 + glow));
-  halo.addColorStop(0, `rgba(255,214,80,${0.5 + 0.25 * pulse + glow * 0.3})`);
-  halo.addColorStop(1, 'rgba(255,214,80,0)');
-  ctx.fillStyle = halo;
+function paintPost(ctx: Ctx, x: number, y: number, r: number, lb: [number, number]) {
+  const sx = -lb[0] * r * 0.5;
+  const sy = -lb[1] * r * 0.5;
+  const sh = ctx.createRadialGradient(x + sx, y + sy, r * 0.6, x + sx, y + sy, r * 1.5);
+  sh.addColorStop(0, 'rgba(40,20,5,0.4)');
+  sh.addColorStop(1, 'rgba(40,20,5,0)');
+  ctx.fillStyle = sh;
   ctx.beginPath();
-  ctx.arc(c.x, c.y, c.r * (2.2 + glow), 0, Math.PI * 2);
+  ctx.arc(x + sx, y + sy, r * 1.5, 0, Math.PI * 2);
   ctx.fill();
-  // handles
-  ctx.strokeStyle = '#d99a14';
-  ctx.lineWidth = c.r * 0.22;
-  ctx.lineCap = 'round';
-  for (const sx of [-1, 1]) {
-    ctx.beginPath();
-    ctx.arc(c.x + sx * c.r * 1.08, c.y, c.r * 0.4, sx > 0 ? -Math.PI / 2 : Math.PI / 2, sx > 0 ? Math.PI / 2 : -Math.PI / 2, sx < 0);
-    ctx.stroke();
+  // Black rubber ring.
+  const ring = ctx.createRadialGradient(x + lb[0] * r * 0.4, y + lb[1] * r * 0.4, r * 0.1, x, y, r);
+  ring.addColorStop(0, '#555');
+  ring.addColorStop(0.7, '#222');
+  ring.addColorStop(1, '#0d0d0d');
+  ctx.fillStyle = ring;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  // Brass cap.
+  const c = r * 0.62;
+  const cap = ctx.createRadialGradient(x + lb[0] * c * 0.45, y + lb[1] * c * 0.45, c * 0.05, x, y, c);
+  cap.addColorStop(0, '#fff3c8');
+  cap.addColorStop(0.35, '#e0b55a');
+  cap.addColorStop(0.8, '#9a6c1e');
+  cap.addColorStop(1, '#5e3f0c');
+  ctx.fillStyle = cap;
+  ctx.beginPath();
+  ctx.arc(x, y, c, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function paintBlock(ctx: Ctx, b: { x: number; y: number; w: number; h: number }, s: number, lb: [number, number]) {
+  const px = 1 / s;
+  const d = 0.006;
+  ctx.fillStyle = 'rgba(40,20,5,0.3)';
+  rr(ctx, b.x - lb[0] * d, b.y - lb[1] * d, b.w, b.h, 0.003);
+  ctx.fill();
+  const g = ctx.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h);
+  g.addColorStop(0, '#87562f');
+  g.addColorStop(1, '#55321a');
+  ctx.fillStyle = g;
+  rr(ctx, b.x, b.y, b.w, b.h, 0.003);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,225,190,0.45)';
+  ctx.lineWidth = 1.5 * px;
+  ctx.stroke();
+}
+
+/** The static scene for one size, painted once and copied every frame. */
+export class StaticLayer {
+  private canvas: HTMLCanvasElement | null = null;
+  private key = '';
+
+  /** Copy a rectangle (CSS px) of the cached scene back onto the canvas. Call after `draw` has built it. */
+  blit(ctx: Ctx, x: number, y: number, w: number, h: number, dpr: number) {
+    if (!this.canvas) return;
+    const sx = Math.max(0, Math.floor(x * dpr));
+    const sy = Math.max(0, Math.floor(y * dpr));
+    const sw = Math.min(this.canvas.width - sx, Math.ceil(w * dpr) + 2);
+    const sh = Math.min(this.canvas.height - sy, Math.ceil(h * dpr) + 2);
+    if (sw <= 0 || sh <= 0) return;
+    ctx.drawImage(this.canvas, sx, sy, sw, sh, sx / dpr, sy / dpr, sw / dpr, sh / dpr);
   }
-  const g = ctx.createLinearGradient(c.x - c.r, c.y - c.r, c.x + c.r, c.y + c.r);
-  g.addColorStop(0, '#fff0a8');
-  g.addColorStop(0.5, '#ffc928');
-  g.addColorStop(1, '#c98a0c');
+
+  /** True when the next `draw` would rebuild the layer. */
+  stale(w: number, h: number, dpr: number, f: Frame) {
+    return `${w}x${h}@${dpr}|${f.s.toFixed(3)}|${f.rot}` !== this.key || !this.canvas;
+  }
+
+  draw(ctx: Ctx, w: number, h: number, dpr: number, f: Frame, board: Board) {
+    const key = `${w}x${h}@${dpr}|${f.s.toFixed(3)}|${f.rot}`;
+    if (key !== this.key || !this.canvas) {
+      const c = this.canvas ?? document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w * dpr));
+      c.height = Math.max(1, Math.round(h * dpr));
+      const lc = c.getContext('2d');
+      if (lc) {
+        lc.setTransform(dpr, 0, 0, dpr, 0, 0);
+        paintTable(lc, w, h);
+        const lb = toBoard(f.rot, LIGHT[0], LIGHT[1]);
+        lc.save();
+        enterBoard(lc, f);
+        // Board drop shadow on the table.
+        lc.save();
+        lc.shadowColor = 'rgba(40,28,16,0.32)';
+        lc.shadowBlur = 0.03 * f.s;
+        const off = toScreen(f.rot, -lb[0] * 0.012 * f.s, -lb[1] * 0.012 * f.s);
+        lc.shadowOffsetX = off[0];
+        lc.shadowOffsetY = off[1];
+        lc.fillStyle = '#5a3820';
+        rr(lc, -RAIL, -RAIL, BOARD_W + 2 * RAIL, BOARD_H + 2 * RAIL, RAIL * 0.6);
+        lc.fill();
+        lc.restore();
+        paintWood(lc, f.s);
+        paintRails(lc, f.s, lb);
+        for (const b of board.blocks) paintBlock(lc, b, f.s, lb);
+        for (const p of board.posts) paintPost(lc, p.x, p.y, p.r, lb);
+        lc.restore();
+      }
+      this.canvas = c;
+      this.key = key;
+    }
+    ctx.drawImage(this.canvas, 0, 0, w, h);
+  }
+}
+
+/** A board-frame vector back to the screen (shadow offsets are in screen space). */
+const toScreen = (rot: number, bx: number, by: number): [number, number] => (rot === 0 ? [bx, by] : [by, -bx]);
+
+/** Tilt light: the half of the board turned toward the light brightens, the other half dims. Board frame. */
+/** A coarse key for the tilt light, so the whole board is only repainted when it visibly changes. */
+export function tiltLightKey(tilt: Tilt): string {
+  const sx = Math.sin(tilt.x);
+  const sy = Math.sin(tilt.y);
+  const mag = Math.hypot(sx, sy);
+  if (mag < 0.004) return 'flat';
+  return `${Math.round(Math.atan2(sy, sx) * 30)}|${Math.round(Math.min(0.2, mag * 0.55) * 250)}`;
+}
+
+/** Where the marble and its shadow sit on screen (CSS px), as [x, y, w, h]. */
+export function marbleBox(f: Frame, mx: number, my: number): [number, number, number, number] {
+  const u = f.s * (mx - BOARD_W / 2);
+  const v = f.s * (my - BOARD_H / 2);
+  const x = f.rot === 0 ? f.cx + u : f.cx + v;
+  const y = f.rot === 0 ? f.cy + v : f.cy - u;
+  const r = MARBLE_R * f.s * 2.1 + 3;
+  return [x - r, y - r, 2 * r, 2 * r];
+}
+
+export function drawTiltLight(ctx: Ctx, tilt: Tilt, lb: [number, number]) {
+  const sx = Math.sin(tilt.x);
+  const sy = Math.sin(tilt.y);
+  const mag = Math.hypot(sx, sy);
+  if (mag < 0.004) return;
+  // The low side faces the light when it points away from where the light comes from.
+  const facing = -(sx * lb[0] + sy * lb[1]) / mag;
+  const a = Math.min(0.2, mag * 0.55);
+  const g = ctx.createLinearGradient(BOARD_W / 2 - (sx / mag) * BOARD_H * 0.6, BOARD_H / 2 - (sy / mag) * BOARD_H * 0.6, BOARD_W / 2 + (sx / mag) * BOARD_H * 0.6, BOARD_H / 2 + (sy / mag) * BOARD_H * 0.6);
+  const lit = `rgba(255,248,232,${(a * Math.max(0, facing)).toFixed(3)})`;
+  const dim = `rgba(40,20,6,${(a * 0.8).toFixed(3)})`;
+  g.addColorStop(0, facing > 0 ? dim : lit);
+  g.addColorStop(0.5, 'rgba(0,0,0,0)');
+  g.addColorStop(1, facing > 0 ? lit : dim);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, BOARD_W, BOARD_H);
+}
+
+// The swirl inside the glass: three coloured vanes on a sphere of 0.7 r, in the marble's own frame.
+const VANES: Array<{ pts: Array<[number, number, number]>; col: string }> = (() => {
+  const out: Array<{ pts: Array<[number, number, number]>; col: string }> = [];
+  const cols = ['232,96,40', '40,120,220', '250,250,245'];
+  for (let v = 0; v < 3; v++) {
+    const pts: Array<[number, number, number]> = [];
+    const tw = (v * 2 * Math.PI) / 3;
+    for (let i = 0; i <= 14; i++) {
+      const t = -1 + (2 * i) / 14;
+      const rad = 0.72 * Math.sqrt(1 - 0.35 * t * t);
+      const a = tw + t * 1.3;
+      pts.push([rad * Math.cos(a) * Math.cos(t * 0.6), rad * Math.sin(a) * Math.cos(t * 0.6), t * 0.62]);
+    }
+    out.push({ pts, col: cols[v]! });
+  }
+  return out;
+})();
+
+/** Contact shadow on the board, plus the bright caustic a glass ball focuses inside it. */
+export function drawMarbleShadow(ctx: Ctx, m: Marble, lb: [number, number]) {
+  const R = MARBLE_R;
+  const sx = m.x - lb[0] * R * 0.55;
+  const sy = m.y - lb[1] * R * 0.55;
+  const g = ctx.createRadialGradient(sx, sy, R * 0.15, sx, sy, R * 1.35);
+  g.addColorStop(0, 'rgba(30,16,4,0.55)');
+  g.addColorStop(0.55, 'rgba(30,16,4,0.22)');
+  g.addColorStop(1, 'rgba(30,16,4,0)');
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+  ctx.arc(sx, sy, R * 1.35, 0, Math.PI * 2);
   ctx.fill();
-  const inner = ctx.createRadialGradient(c.x - c.r * 0.2, c.y - c.r * 0.25, 0.02, c.x, c.y, c.r * 0.78);
-  inner.addColorStop(0, '#8a5a06');
-  inner.addColorStop(1, '#4a2e02');
-  ctx.fillStyle = inner;
+  const cx = m.x - lb[0] * R * 0.7;
+  const cy = m.y - lb[1] * R * 0.7;
+  const c = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.42);
+  c.addColorStop(0, 'rgba(255,250,215,0.75)');
+  c.addColorStop(1, 'rgba(255,240,200,0)');
+  ctx.fillStyle = c;
   ctx.beginPath();
-  ctx.arc(c.x, c.y, c.r * 0.74, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#ffe27a';
-  star(ctx, c.x, c.y, c.r * 0.34, c.r * 0.15);
+  ctx.arc(cx, cy, R * 0.42, 0, Math.PI * 2);
   ctx.fill();
 }
 
-function star(ctx: Ctx, x: number, y: number, ro: number, ri: number) {
+/** A clear glass marble with a coloured swirl that turns as it rolls, a Fresnel rim and a specular highlight. */
+export function drawMarble(ctx: Ctx, m: Marble, lb: [number, number], s: number) {
+  const R = MARBLE_R;
+  const { x, y, rot } = m;
+  const body = ctx.createRadialGradient(x + lb[0] * R * 0.25, y + lb[1] * R * 0.25, R * 0.1, x, y, R);
+  body.addColorStop(0, 'rgba(225,245,240,0.35)');
+  body.addColorStop(0.7, 'rgba(120,180,175,0.45)');
+  body.addColorStop(1, 'rgba(25,70,70,0.85)');
+  ctx.fillStyle = body;
   ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    const r = i % 2 ? ri : ro;
-    ctx[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r, y + Math.sin(a) * r);
-  }
-  ctx.closePath();
-}
+  ctx.arc(x, y, R, 0, Math.PI * 2);
+  ctx.fill();
 
-/** Walls with height: layers stacked along the parallax shift so they look like blocks standing on the board. */
-export function drawWalls(ctx: Ctx, walls: Wall[], tilt: Tilt, light: [number, number], _s: number) {
-  const H = 0.5;
-  const dx = -tilt.x * 1.4 * H;
-  const dy = -tilt.y * 1.4 * H;
-  for (const w of walls) {
-    // shadow
-    ctx.fillStyle = 'rgba(90,50,20,0.25)';
-    ctx.fillRect(w.x - light[0] * 0.28 - 0.08, w.y - light[1] * 0.28 - 0.08, w.w + 0.16, w.h + 0.16);
-    const layers = 6;
-    for (let i = 0; i <= layers; i++) {
-      const k = i / layers;
-      ctx.fillStyle = i === layers ? '#f3b36a' : `rgb(${Math.round(120 + 40 * k)},${Math.round(66 + 24 * k)},${Math.round(30 + 12 * k)})`;
-      rr(ctx, w.x + dx * k, w.y + dy * k - 0.0, w.w, w.h, 0.07);
-      ctx.fill();
-    }
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.fillRect(w.x + dx + 0.04, w.y + dy + 0.03, Math.max(0.05, w.w - 0.08), 0.05);
-  }
-}
-
-// ---- marble ------------------------------------------------------------------------------------------------
-export interface Trail {
-  x: number;
-  y: number;
-  v: number;
-}
-
-export function drawTrail(ctx: Ctx, trail: Trail[]) {
+  // Vanes: back halves faint (seen through the glass), front halves bright. z < 0 faces the viewer.
   ctx.lineCap = 'round';
-  for (let i = 1; i < trail.length; i++) {
-    const a = trail[i - 1]!;
-    const b = trail[i]!;
-    const k = i / trail.length;
-    const sp = Math.min(1, b.v / 9);
-    if (sp < 0.04) continue;
-    ctx.strokeStyle = `rgba(80,140,255,${(0.42 * k * sp).toFixed(3)})`;
-    ctx.lineWidth = MARBLE_R * 1.7 * k;
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.stroke();
+  const lw = Math.max(1.2 / s, R * 0.16);
+  for (let pass = 0; pass < 2; pass++) {
+    for (const v of VANES) {
+      let prev: [number, number, number] | null = null;
+      for (const p of v.pts) {
+        const wx = rot[0]! * p[0] + rot[1]! * p[1] + rot[2]! * p[2];
+        const wy = rot[3]! * p[0] + rot[4]! * p[1] + rot[5]! * p[2];
+        const wz = rot[6]! * p[0] + rot[7]! * p[1] + rot[8]! * p[2];
+        const cur: [number, number, number] = [wx, wy, wz];
+        if (prev) {
+          const z = (prev[2] + wz) / 2;
+          const front = z < 0;
+          if (front === (pass === 1)) {
+            ctx.strokeStyle = `rgba(${v.col},${front ? (0.6 + 0.35 * Math.min(1, -z / 0.7)).toFixed(3) : '0.28'})`;
+            ctx.lineWidth = lw * (front ? 1 + 0.3 * Math.min(1, -z / 0.7) : 0.8);
+            ctx.beginPath();
+            ctx.moveTo(x + prev[0] * R, y + prev[1] * R);
+            ctx.lineTo(x + wx * R, y + wy * R);
+            ctx.stroke();
+          }
+        }
+        prev = cur;
+      }
+    }
   }
-}
 
-export function drawMarble(ctx: Ctx, m: Marble, tilt: Tilt, light: [number, number], scale: number, dirAngle: number) {
-  const R = MARBLE_R * scale;
-  if (R <= 0.005) return;
-  const px = m.x - tilt.x * 1.4 * MARBLE_R;
-  const py = m.y - tilt.y * 1.4 * MARBLE_R;
-  // shadow on the board
-  ctx.fillStyle = 'rgba(70,35,10,0.32)';
+  // Fresnel rim and the window reflection.
+  const rim = ctx.createRadialGradient(x, y, R * 0.72, x, y, R);
+  rim.addColorStop(0, 'rgba(255,255,255,0)');
+  rim.addColorStop(1, 'rgba(10,40,40,0.45)');
+  ctx.fillStyle = rim;
   ctx.beginPath();
-  ctx.ellipse(m.x - light[0] * 0.12, m.y - light[1] * 0.12 + 0.03, R * 1.08, R * 1.0, 0, 0, Math.PI * 2);
+  ctx.arc(x, y, R, 0, Math.PI * 2);
   ctx.fill();
-  ctx.save();
-  ctx.translate(px, py);
+  const hx = x + lb[0] * R * 0.42;
+  const hy = y + lb[1] * R * 0.42;
+  const hl = ctx.createRadialGradient(hx, hy, 0, hx, hy, R * 0.42);
+  hl.addColorStop(0, 'rgba(255,255,255,0.98)');
+  hl.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+  hl.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = hl;
   ctx.beginPath();
-  ctx.arc(0, 0, R, 0, Math.PI * 2);
-  ctx.clip();
-  const base = ctx.createRadialGradient(light[0] * R * 0.35, light[1] * R * 0.35, R * 0.05, 0, 0, R);
-  base.addColorStop(0, '#d4e6ff');
-  base.addColorStop(0.35, '#4f8bff');
-  base.addColorStop(1, '#16349a');
-  ctx.fillStyle = base;
-  ctx.fillRect(-R, -R, R * 2, R * 2);
-  // swirl bands that roll with the ball
-  ctx.rotate(dirAngle);
-  for (let k = 0; k < 3; k++) {
-    const ph = m.roll + (k * Math.PI * 2) / 3;
-    const c = Math.cos(ph);
-    if (c <= 0) continue;
-    const u = Math.sin(ph) * R * 0.95;
-    ctx.fillStyle = k === 0 ? `rgba(255,255,255,${0.75 * c})` : `rgba(255,170,60,${0.8 * c})`;
-    ctx.fillRect(u - R * 0.16 * c, -R, R * 0.32 * c, R * 2);
-  }
-  ctx.rotate(-dirAngle);
-  // shading over the pattern
-  const sh = ctx.createRadialGradient(light[0] * R * 0.4, light[1] * R * 0.4, R * 0.1, 0, 0, R * 1.02);
-  sh.addColorStop(0, 'rgba(255,255,255,0.18)');
-  sh.addColorStop(0.6, 'rgba(0,10,60,0)');
-  sh.addColorStop(1, 'rgba(0,10,60,0.5)');
-  ctx.fillStyle = sh;
-  ctx.fillRect(-R, -R, R * 2, R * 2);
-  ctx.restore();
-  // specular highlight
-  ctx.fillStyle = 'rgba(255,255,255,0.92)';
-  ctx.beginPath();
-  ctx.ellipse(px + light[0] * R * 0.42, py + light[1] * R * 0.42, R * 0.2, R * 0.13, Math.atan2(light[1], light[0]), 0, Math.PI * 2);
+  ctx.arc(hx, hy, R * 0.42, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.4)';
+  // Soft bounce light on the far rim.
+  ctx.strokeStyle = 'rgba(255,250,235,0.45)';
+  ctx.lineWidth = R * 0.1;
+  const ang = Math.atan2(-lb[1], -lb[0]);
   ctx.beginPath();
-  ctx.arc(px - light[0] * R * 0.5, py - light[1] * R * 0.5, R * 0.1, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.arc(x, y, R * 0.86, ang - 0.7, ang + 0.7);
+  ctx.stroke();
 }
-
-export interface Spark {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-  hue: number;
-}
-
-export function burst(list: Spark[], x: number, y: number, n = 26) {
-  for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const sp = 1.5 + Math.random() * 3.5;
-    list.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, hue: 38 + Math.random() * 20 });
-  }
-}
-
-export function stepSparks(list: Spark[], dt: number) {
-  for (const p of list) {
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.vx *= 0.94;
-    p.vy *= 0.94;
-    p.life -= dt * 1.4;
-  }
-  for (let i = list.length - 1; i >= 0; i--) if (list[i]!.life <= 0) list.splice(i, 1);
-}
-
-export function drawSparks(ctx: Ctx, list: Spark[]) {
-  for (const p of list) {
-    ctx.fillStyle = `hsla(${p.hue},100%,60%,${Math.max(0, p.life)})`;
-    star(ctx, p.x, p.y, 0.12 * p.life + 0.03, 0.05 * p.life);
-    ctx.fill();
-  }
-}
-
-export const levelSpots = (l: Level) => ({ cup: l.cup, holes: l.holes });

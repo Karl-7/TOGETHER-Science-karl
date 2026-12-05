@@ -1,153 +1,152 @@
 import { describe, expect, it } from 'vitest';
-import { DEMO_PATH, autopilot, BOARD_H, BOARD_W, LEVELS, MARBLE_R, MAX_TILT, ROLL_FRICTION, G, reachable, slopeAccel, spawn, stepMarble, tiltFrom, type Level } from './model';
+import {
+  BOARD,
+  BOARD_H,
+  BOARD_W,
+  G,
+  MARBLE_R,
+  MAX_TILT,
+  POST_E,
+  ROLL_FRICTION,
+  WOOD_E,
+  rollBy,
+  rollingDecel,
+  slopeAccel,
+  spawn,
+  stepMarble,
+  tiltAngle,
+  tiltFrom,
+  type Board,
+  type Marble,
+  type Tilt,
+} from './model';
 
-const empty: Level = { start: { x: 4, y: 1 }, cup: { x: 1, y: 11, r: 0.6 }, walls: [], holes: [] };
+const open: Board = { start: { x: BOARD_W / 2, y: 0.05 }, posts: [], blocks: [] };
 
-function run(l: Level, tilt: { x: number; y: number }, secs: number, setup?: (m: ReturnType<typeof spawn>) => void) {
-  const m = spawn(l);
+function run(b: Board, tilt: Tilt, secs: number, setup?: (m: Marble) => void) {
+  const m = spawn(b);
   setup?.(m);
-  for (let i = 0; i < secs * 120; i++) stepMarble(m, l, tilt, 1 / 120);
+  for (let i = 0; i < secs * 120; i++) stepMarble(m, b, tilt, 1 / 120);
   return m;
 }
 
-describe('slope physics', () => {
-  it('pulls harder on a steeper slope', () => {
-    expect(slopeAccel(0.3)).toBeGreaterThan(slopeAccel(0.1) * 2);
-    expect(slopeAccel(0)).toBe(0);
+describe('rolling on a slope', () => {
+  it('accelerates at (5/7) g sin(angle) minus rolling resistance', () => {
+    const tilt = tiltFrom(0.5, 0, 1);
+    const angle = tiltAngle(tilt);
+    const m = run(open, tilt, 0.25);
+    const expected = slopeAccel(angle) - rollingDecel(angle);
+    expect(m.vy / 0.25).toBeCloseTo(expected, 1);
+    expect(Math.abs(m.vx)).toBeLessThan(1e-9);
   });
 
-  it('a steeper tilt gets the ball further in the same time', () => {
-    const gentle = run(empty, tiltFrom(0.3, 0, 1), 1.2);
-    const steep = run(empty, tiltFrom(1, 0, 1), 1.2);
-    expect(steep.y).toBeGreaterThan(gentle.y + 1);
+  it('a steeper tilt pulls harder and gets further in the same time', () => {
+    expect(slopeAccel(0.3)).toBeGreaterThan(slopeAccel(0.1) * 2);
+    const gentle = run(open, tiltFrom(0.25, 0, 1), 0.3);
+    const steep = run(open, tiltFrom(1, 0, 1), 0.3);
+    expect(steep.y - 0.05).toBeGreaterThan(3 * (gentle.y - 0.05));
   });
 
   it('rolls the way the board is low', () => {
-    const m = run(empty, tiltFrom(0.6, 1, 0), 0.8);
-    expect(m.x).toBeGreaterThan(4.5);
-    expect(Math.abs(m.y - 1)).toBeLessThan(0.01);
+    const m = run({ ...open, start: { x: 0.05, y: 0.3 } }, tiltFrom(0.6, 1, 0), 0.3);
+    expect(m.x).toBeGreaterThan(0.1);
+    expect(m.y).toBeCloseTo(0.3, 6);
   });
 
-  it('stays put on a nearly flat board (friction wins) and rolls to a stop', () => {
-    const slight = Math.asin((ROLL_FRICTION * 0.5 * G) / ((5 / 7) * G));
-    expect(run(empty, { x: 0, y: slight }, 2).y).toBeCloseTo(1, 3);
-    const m = run(empty, { x: 0, y: 0 }, 6, (k) => (k.vy = 5));
-    expect(Math.hypot(m.vx, m.vy)).toBeLessThan(1e-6);
+  it('stays put below the rolling resistance threshold and rolls to a stop on a level board', () => {
+    const slight = Math.atan(ROLL_FRICTION * 0.5);
+    const still = run(open, { x: 0, y: slight }, 2);
+    expect(still.y).toBeCloseTo(0.05, 9);
+    const m = run({ ...open, start: { x: 0.18, y: 0.1 } }, { x: 0, y: 0 }, 8, (k) => (k.vy = 0.3));
+    expect(Math.hypot(m.vx, m.vy)).toBe(0);
+    // v^2 / (2 a): a 0.3 m/s ball stops after about 0.54 m of rolling resistance alone (less with air drag).
+    const stop = (0.3 * 0.3) / (2 * rollingDecel(0));
+    expect(m.y - 0.1).toBeLessThanOrEqual(Math.min(stop, BOARD_H) + 1e-6);
   });
 
-  it('keeps the ball on the board', () => {
-    const m = run(empty, tiltFrom(1, 0.3, 1), 6);
-    expect(m.x).toBeGreaterThanOrEqual(MARBLE_R - 1e-6);
-    expect(m.x).toBeLessThanOrEqual(BOARD_W - MARBLE_R + 1e-6);
-    expect(m.y).toBeLessThanOrEqual(BOARD_H - MARBLE_R + 1e-6);
-  });
-});
-
-describe('walls, holes and the cup', () => {
-  it('a wall stops the ball and never lets it through', () => {
-    const l: Level = { ...empty, walls: [{ x: 0, y: 5, w: 8, h: 0.3 }] };
-    const m = run(l, tiltFrom(1, 0, 1), 4);
-    expect(m.y).toBeLessThanOrEqual(5 - MARBLE_R + 1e-3);
-  });
-
-  it('a hole swallows a ball rolling over its middle', () => {
-    const l: Level = { ...empty, holes: [{ x: 4, y: 5, r: 0.5 }] };
-    const m = run(l, tiltFrom(0.6, 0, 1), 4);
-    expect(m.phase).toBe('fall');
-  });
-
-  it('a ball can roll past a hole beside it', () => {
-    const l: Level = { ...empty, start: { x: 6, y: 1 }, holes: [{ x: 2, y: 5, r: 0.5 }] };
-    const m = run(l, tiltFrom(0.6, 0, 1), 3);
-    expect(m.phase).toBe('roll');
-  });
-
-  it('the cup catches a ball that arrives gently', () => {
-    const l: Level = { ...empty, start: { x: 1, y: 8 }, cup: { x: 1, y: 11, r: 0.6 } };
-    const m = spawn(l);
-    let scored = false;
-    for (let i = 0; i < 360; i++) scored = stepMarble(m, l, tiltFrom(0.25, 0, 1), 1 / 120).scored || scored;
-    expect(scored).toBe(true);
-    expect(m.phase).toBe('cup');
-  });
-
-  it('a ball moving too fast skips over the cup', () => {
-    const l: Level = { ...empty, start: { x: 1, y: 10.9 }, cup: { x: 1, y: 11, r: 0.6 } };
-    const m = spawn(l);
-    m.y = 10;
-    m.vy = 12;
-    let scored = false;
-    for (let i = 0; i < 6; i++) scored = stepMarble(m, l, { x: 0, y: 0 }, 1 / 120).scored || scored;
-    expect(scored).toBe(false);
+  it('the strongest tilt is 20 degrees, in any direction', () => {
+    expect(tiltAngle(tiltFrom(1, 0, 1))).toBeCloseTo(MAX_TILT, 9);
+    expect(tiltAngle(tiltFrom(1, 1, 1))).toBeCloseTo(MAX_TILT, 9);
+    expect(tiltAngle(tiltFrom(0, 1, 1))).toBe(0);
   });
 });
 
-describe('levels', () => {
-  it('has three levels', () => expect(LEVELS).toHaveLength(3));
-
-  it.each(LEVELS.map((l, i) => [i + 1, l] as const))('level %i is inside the board and can be finished', (_n, l) => {
-    expect(l.start.x).toBeGreaterThan(MARBLE_R);
-    expect(l.cup.y).toBeLessThan(BOARD_H);
-    for (const w of l.walls) {
-      expect(w.x).toBeGreaterThanOrEqual(0);
-      expect(w.x + w.w).toBeLessThanOrEqual(BOARD_W);
-      expect(w.y + w.h).toBeLessThanOrEqual(BOARD_H);
-      // The ball starts clear of every wall and hole.
-      expect(Math.hypot(l.start.x - Math.min(Math.max(l.start.x, w.x), w.x + w.w), l.start.y - Math.min(Math.max(l.start.y, w.y), w.y + w.h))).toBeGreaterThan(MARBLE_R);
+describe('bounces', () => {
+  it('a rail returns at most its restitution of the impact speed', () => {
+    const m = spawn({ ...open, start: { x: 0.18, y: 0.27 } });
+    m.vx = 1.2;
+    let before = 0;
+    let after = 0;
+    for (let i = 0; i < 120; i++) {
+      const v = m.vx;
+      stepMarble(m, open, { x: 0, y: 0 }, 1 / 120);
+      if (v > 0 && m.vx < 0) {
+        before = v;
+        after = -m.vx;
+        break;
+      }
     }
-    for (const h of l.holes) expect(Math.hypot(h.x - l.start.x, h.y - l.start.y)).toBeGreaterThan(h.r + MARBLE_R * 2);
-    expect(reachable(l)).toBe(true);
+    expect(before).toBeGreaterThan(1);
+    expect(after).toBeLessThanOrEqual(WOOD_E * before + 1e-6);
+    expect(after).toBeGreaterThan(0.3 * before);
   });
 
-  it('the strongest tilt is about 22 degrees', () => {
-    const t = tiltFrom(1, 0, 1);
-    expect(t.y).toBeCloseTo(MAX_TILT, 5);
-    expect(tiltFrom(0, 1, 1)).toEqual({ x: 0, y: 0 });
+  it('rubber posts are livelier than wood', () => expect(POST_E).toBeGreaterThan(WOOD_E));
+
+  it('never leaves the board or passes through a post or block under random hard tilting', () => {
+    let seed = 42;
+    const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const m = spawn(BOARD);
+    let tilt = tiltFrom(1, 1, 1);
+    for (let i = 0; i < 120 * 40; i++) {
+      if (i % 50 === 0) tilt = tiltFrom(rand(), rand() * 2 - 1, rand() * 2 - 1);
+      stepMarble(m, BOARD, tilt, 1 / 60);
+      expect(m.x).toBeGreaterThanOrEqual(MARBLE_R - 1e-9);
+      expect(m.x).toBeLessThanOrEqual(BOARD_W - MARBLE_R + 1e-9);
+      expect(m.y).toBeGreaterThanOrEqual(MARBLE_R - 1e-9);
+      expect(m.y).toBeLessThanOrEqual(BOARD_H - MARBLE_R + 1e-9);
+      for (const p of BOARD.posts) expect(Math.hypot(m.x - p.x, m.y - p.y)).toBeGreaterThan(p.r + MARBLE_R - 1e-4);
+      for (const b of BOARD.blocks) {
+        const cx = Math.min(b.x + b.w, Math.max(b.x, m.x));
+        const cy = Math.min(b.y + b.h, Math.max(b.y, m.y));
+        expect(Math.hypot(m.x - cx, m.y - cy)).toBeGreaterThan(MARBLE_R - 1e-4);
+      }
+      expect(Math.hypot(m.vx, m.vy)).toBeLessThan(Math.sqrt(2 * G * BOARD_H) + 1);
+    }
+  });
+
+  it('obstacles sit inside the board, clear of the start', () => {
+    for (const p of BOARD.posts) {
+      expect(p.x - p.r).toBeGreaterThan(2 * MARBLE_R);
+      expect(p.x + p.r).toBeLessThan(BOARD_W - 2 * MARBLE_R);
+      expect(Math.hypot(p.x - BOARD.start.x, p.y - BOARD.start.y)).toBeGreaterThan(p.r + 2 * MARBLE_R);
+    }
+    for (const b of BOARD.blocks) expect(b.x >= 0 && b.y >= 0 && b.x + b.w <= BOARD_W && b.y + b.h <= BOARD_H).toBe(true);
   });
 });
 
-describe('demo autopilot', () => {
-  it('steers level 1 into the cup without falling in a hole', () => {
-    const l = LEVELS[0]!;
-    const m = spawn(l);
-    let wp = 0;
-    let scored = false;
-    for (let i = 0; i < 120 * 30 && !scored; i++) {
-      const tgt = DEMO_PATH[wp]!;
-      if (Math.hypot(tgt[0] - m.x, tgt[1] - m.y) < 0.5 && wp < DEMO_PATH.length - 1) wp++;
-      scored = stepMarble(m, l, autopilot(m, tgt), 1 / 120).scored;
-      expect(m.phase).not.toBe('fall');
-    }
-    expect(scored).toBe(true);
+describe('rolling without slipping', () => {
+  it('one circumference of travel turns the marble exactly once', () => {
+    const m = spawn(open);
+    const r0 = m.rot.slice();
+    const steps = 200;
+    for (let i = 0; i < steps; i++) rollBy(m.rot, (2 * Math.PI * MARBLE_R) / steps, 0);
+    m.rot.forEach((v, i) => expect(v).toBeCloseTo(r0[i]!, 6));
   });
-});
 
-/** Waypoints for each level, read from its walls and holes: the route runs through the gaps, keeps at least
- * one ball radius from every wall corner and at least 0.8 from every hole's centre, then brakes into the cup. */
-const ROUTES: Array<Array<[number, number]>> = [
-  // Level 1: right side down, across under the first wall, down the left gap to the cup.
-  [[6.9, 2.6], [6.9, 5.0], [4.2, 5.4], [1.3, 6.4], [1.3, 9.6], [1.6, 10.4]],
-  // Level 2: left along the top, down the gap by the first wall's end, across to the right gap, down to the cup.
-  [[2.1, 2.2], [2.1, 4.6], [6.8, 4.9], [6.8, 7.0], [6.9, 9.0], [6.3, 10.6]],
-  // Level 3: under the first wall, through the right gap, back left above the lower hole, through the left gap,
-  // round the right of the last hole and into the cup.
-  [[1.3, 3.2], [5.0, 3.4], [6.0, 4.1], [6.0, 5.6], [5.0, 5.9], [2.0, 5.9], [2.0, 7.0], [5.6, 7.2], [7.6, 7.2], [7.6, 9.0], [6.5, 10.7]],
-];
+  it('a quarter circumference turns it a quarter turn, the way a rolling ball turns', () => {
+    const rot = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    rollBy(rot, (Math.PI / 2) * MARBLE_R, 0);
+    // The point facing the viewer (z = -1) rolls forward to face +x.
+    const z = [0, 0, -1];
+    const wx = rot[0]! * z[0]! + rot[1]! * z[1]! + rot[2]! * z[2]!;
+    expect(wx).toBeCloseTo(1, 9);
+  });
 
-describe('every level can be won by tilt alone', () => {
-  it.each(LEVELS.map((_, i) => i))('level %i: the autopilot route reaches the cup in time without a fall', (i) => {
-    const l = LEVELS[i]!;
-    const route = ROUTES[i]!;
-    const m = spawn(l);
-    let wp = 0;
-    let secs = 0;
-    while (m.phase === 'roll' && secs < 60) {
-      const tgt = route[wp]!;
-      if (Math.hypot(tgt[0] - m.x, tgt[1] - m.y) < 0.4 && wp < route.length - 1) wp++;
-      stepMarble(m, l, autopilot(m, route[wp]!), 1 / 120);
-      secs += 1 / 120;
-    }
-    expect(m.phase).toBe('cup');
-    expect(secs).toBeLessThan(60);
+  it('the orientation stays a rotation through a long run', () => {
+    const m = run(BOARD, tiltFrom(1, 0.4, 1), 10);
+    const r = m.rot;
+    const det = r[0]! * (r[4]! * r[8]! - r[5]! * r[7]!) - r[1]! * (r[3]! * r[8]! - r[5]! * r[6]!) + r[2]! * (r[3]! * r[7]! - r[4]! * r[6]!);
+    expect(det).toBeCloseTo(1, 9);
   });
 });

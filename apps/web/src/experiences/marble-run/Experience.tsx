@@ -3,89 +3,75 @@ import type { ExperienceProps } from '../registry';
 import { useCanvas2D, usePointerDrag, type CanvasFrame } from '../../sims/kit/useCanvas2D';
 import { useProp } from '../../props';
 import { kitHub } from '../../props/kitHub';
+import '../_forces/forces.css';
 import './marble-run.css';
-import { LEVELS, MAX_TILT, clamp, spawn, stepMarble, tiltFrom, type Marble, type Tilt } from './model';
-import {
-  beginBoard,
-  burst,
-  drawBoard,
-  drawCup,
-  drawHole,
-  drawMarble,
-  drawSparks,
-  drawTable,
-  drawTrail,
-  drawWalls,
-  frameFor,
-  stepSparks,
-  toBoard,
-  type Spark,
-  type Trail,
-} from './scene';
+import { Readouts, writeReadout } from '../_forces/readout';
+import { BOARD, G, MAX_TILT, clamp, spawn, stepMarble, tiltAngle, tiltFrom, type Marble, type Tilt } from './model';
+import { LIGHT, StaticLayer, drawMarble, drawMarbleShadow, drawTiltLight, enterBoard, frameFor, marbleBox, tiltLightKey, toBoard } from './scene';
 
-const LIGHT: [number, number] = [-0.55, -0.83];
 const DEG = Math.PI / 180;
 
+const ROWS = [
+  { id: 'tilt', label: 'Tilt', unit: '°' },
+  { id: 'speed', label: 'Speed', unit: 'm/s' },
+  { id: 'acc', label: 'Accel.', unit: 'g' },
+];
+
+const RESET = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6" />
+    <path d="M4 3.5v5.1h5.1" />
+  </svg>
+);
+
 interface Sim {
-  level: number;
   marble: Marble;
-  trail: Trail[];
-  sparks: Spark[];
   /** Wanted tilt as a screen-frame vector, length 0..1. */
   target: [number, number];
   cur: [number, number];
-  dragging: boolean;
-  pop: number;
-  done: boolean;
-  dirAngle: number;
   lastDir: [number, number];
   phoneZero: [number, number] | null;
   phone: [number, number];
-  cupGlow: number;
-  gulp: number;
-  dots: number;
+  pv: [number, number];
+  acc: number;
+  layer: StaticLayer;
+  lightKey: string;
+  box: [number, number, number, number] | null;
 }
 
 const makeSim = (): Sim => ({
-  level: 0,
-  marble: spawn(LEVELS[0]!),
-  trail: [],
-  sparks: [],
+  marble: spawn(BOARD),
   target: [0, 0],
   cur: [0, 0],
-  dragging: false,
-  pop: 0,
-  done: false,
-  dirAngle: 0,
   lastDir: [0, 1],
   phoneZero: null,
   phone: [0, 0],
-  cupGlow: 0,
-  gulp: 0,
-  dots: 0,
+  pv: [0, 0],
+  acc: 0,
+  layer: new StaticLayer(),
+  lightKey: '',
+  box: null,
 });
 
-export default function Experience({ running, onGoal }: ExperienceProps) {
+export default function Experience({ running }: ExperienceProps) {
   const tilt = useProp('tilt');
   const sim = useRef<Sim>(makeSim()).current;
   const tiltRef = useRef(tilt);
   tiltRef.current = tilt;
-  const onGoalRef = useRef(onGoal);
-  onGoalRef.current = onGoal;
-  const lay = useRef({ cx: 0, cy: 0, s: 50, rot: 0 });
+  const lay = useRef({ cx: 0, cy: 0, s: 500, rot: 0 });
+  const panel = useRef<HTMLDListElement>(null);
   const bubble = useRef<HTMLSpanElement>(null);
-  const [level, setLevel] = useState(0);
   const [idle, setIdle] = useState(true);
   const idleRef = useRef(true);
 
-  // Phone: the board follows how the phone is held, measured from where it was when the game began.
+  // Phone: the board follows how the phone is held, measured from where it was when play began.
   const phone = tilt.source === 'phone';
   useEffect(() => {
     if (!phone) return;
     const on = (e: DeviceOrientationEvent) => {
       if (e.beta === null || e.gamma === null) return;
       if (!sim.phoneZero) sim.phoneZero = [e.gamma, e.beta];
-      sim.phone = [(e.gamma - sim.phoneZero[0]) * DEG / MAX_TILT, (e.beta - sim.phoneZero[1]) * DEG / MAX_TILT];
+      sim.phone = [((e.gamma - sim.phoneZero[0]) * DEG) / MAX_TILT, ((e.beta - sim.phoneZero[1]) * DEG) / MAX_TILT];
     };
     sim.phoneZero = null;
     window.addEventListener('deviceorientation', on);
@@ -94,14 +80,14 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
 
   const { ref, invalidate } = useCanvas2D(
     (f: CanvasFrame) => {
-      const { ctx, width: w, height: h, time, reduced } = f;
+      const { ctx, width: w, height: h, dpr, reduced } = f;
       const d = Math.min(f.dt, 0.033);
-      const fr = frameFor(w, h);
+      const small = w < 560;
+      const fr = frameFor(w, h, small ? 76 : 14, small ? 96 : 14);
       lay.current = fr;
-      const lv = LEVELS[sim.level]!;
       const p = tiltRef.current.read();
 
-      // ---- input to a screen-frame vector ----------------------------------------------------------------
+      // ---- input to a screen-frame vector ------------------------------------------------------------------
       let want: [number, number] = sim.target;
       if (p.source === 'phone') want = sim.phone;
       else if (p.source === 'kit') {
@@ -111,113 +97,85 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
         if (roll !== undefined && pitch !== undefined) want = [(roll * DEG) / MAX_TILT, (pitch * DEG) / MAX_TILT];
         else want = [sim.lastDir[0] * p.normalized, sim.lastDir[1] * p.normalized];
       }
-      let len = Math.hypot(want[0], want[1]);
-      if (len > 1) {
-        want = [want[0] / len, want[1] / len];
-        len = 1;
-      }
-      if (len > 0.02) sim.lastDir = [want[0] / len, want[1] / len];
-      const k = 1 - Math.exp(-d * 11);
+      const len = Math.hypot(want[0], want[1]);
+      if (len > 1) want = [want[0] / len, want[1] / len];
+      if (len > 0.02) sim.lastDir = [want[0] / Math.max(len, 1e-9), want[1] / Math.max(len, 1e-9)];
+      // The board has mass: it eases toward the wanted tilt (instantly with reduced motion).
+      const k = reduced ? 1 : 1 - Math.exp(-d * 11);
       sim.cur = [sim.cur[0] + (want[0] - sim.cur[0]) * k, sim.cur[1] + (want[1] - sim.cur[1]) * k];
       const cl = Math.hypot(sim.cur[0], sim.cur[1]);
       const [bx, by] = toBoard(fr.rot, sim.cur[0], sim.cur[1]);
-      const bt: Tilt = cl > 0.003 ? tiltFrom(cl, bx, by) : { x: 0, y: 0 };
-      const light = toBoard(fr.rot, LIGHT[0], LIGHT[1]);
+      const bt: Tilt = cl > 0.002 ? tiltFrom(cl, bx, by) : { x: 0, y: 0 };
+      const lb = toBoard(fr.rot, LIGHT[0], LIGHT[1]);
 
-      // ---- physics ----------------------------------------------------------------------------------------
+      // ---- physics -----------------------------------------------------------------------------------------
       const m = sim.marble;
       if (d > 0) {
-        sim.pop = Math.min(1, sim.pop + d * 2.8);
-        if (sim.pop >= 1 || m.phase !== 'roll') {
-          const r = stepMarble(m, lv, running ? bt : { x: 0, y: 0 }, d);
-          if (r.fell) {
-            try {
-              navigator.vibrate?.(30);
-            } catch {
-              /* not available */
-            }
-          }
-          if (r.scored) {
-            burst(sim.sparks, lv.cup.x, lv.cup.y);
-            sim.dots = sim.level + 1;
-            setLevel(sim.dots);
-            try {
-              navigator.vibrate?.([20, 40, 20]);
-            } catch {
-              /* not available */
-            }
+        stepMarble(m, BOARD, running ? bt : { x: 0, y: 0 }, d);
+        if (m.bump > 0.35) {
+          try {
+            navigator.vibrate?.(Math.min(30, 8 + m.bump * 12));
+          } catch {
+            /* not available */
           }
         }
-        if (m.phase === 'fall') {
-          sim.gulp = Math.max(sim.gulp, 1);
-          if (m.t > 0.75) {
-            sim.marble = spawn(lv);
-            sim.trail = [];
-            sim.gulp = 0;
-          }
-        } else if (m.phase === 'cup') {
-          sim.cupGlow = Math.min(1, sim.cupGlow + d * 3);
-          if (m.t > 1.3 && !sim.done) {
-            if (sim.level < LEVELS.length - 1) {
-              sim.level += 1;
-              sim.marble = spawn(LEVELS[sim.level]!);
-              sim.trail = [];
-              sim.pop = 0;
-              sim.cupGlow = 0;
-            } else {
-              sim.done = true;
-              onGoalRef.current?.();
-            }
-          }
-        } else {
-          sim.gulp *= Math.exp(-d * 6);
-          sim.cupGlow *= Math.exp(-d * 4);
-        }
+        // Measured acceleration, as an accelerometer riding on the marble would read it (smoothed).
+        const ai = Math.hypot(m.vx - sim.pv[0], m.vy - sim.pv[1]) / d;
+        sim.acc += (ai - sim.acc) * (1 - Math.exp(-d / 0.12));
         const speed = Math.hypot(m.vx, m.vy);
-        if (m.phase === 'roll') {
-          if (speed > 0.15) sim.dirAngle = Math.atan2(m.vy, m.vx);
-          sim.trail.push({ x: m.x, y: m.y, v: speed });
-          if (sim.trail.length > (reduced ? 0 : 26)) sim.trail.shift();
-        } else if (sim.trail.length) sim.trail.shift();
-        stepSparks(sim.sparks, d);
-        const nowIdle = cl < 0.05 && sim.level === 0 && speed < 0.3;
+        const nowIdle = cl < 0.05 && speed < 0.02 && !sim.target[0] && !sim.target[1];
         if (nowIdle !== idleRef.current) {
           idleRef.current = nowIdle;
           setIdle(nowIdle);
         }
       }
-      if (bubble.current) bubble.current.style.transform = `translate(${(sim.cur[0] * 24).toFixed(1)}px, ${(sim.cur[1] * 24).toFixed(1)}px)`;
+      sim.pv = [m.vx, m.vy];
+      if (bubble.current) bubble.current.style.transform = `translate(${(-sim.cur[0] * 24).toFixed(1)}px, ${(-sim.cur[1] * 24).toFixed(1)}px)`;
 
-      // ---- draw -------------------------------------------------------------------------------------------
-      drawTable(ctx, w, h);
-      beginBoard(ctx, fr, sim.pop);
-      drawBoard(ctx, bt, light, fr.s);
-      for (const hole of lv.holes) drawHole(ctx, hole, m.phase === 'fall' && Math.hypot(hole.x - m.into.x, hole.y - m.into.y) < 0.01 ? sim.gulp : 0);
-      drawCup(ctx, lv.cup, reduced ? 0 : time, sim.cupGlow);
-      drawTrail(ctx, sim.trail);
-      // The ball slides toward what swallowed it while it shrinks.
-      let scale = 1;
-      if (m.phase === 'fall' || m.phase === 'cup') {
-        const q = clamp(m.t / (m.phase === 'fall' ? 0.5 : 0.35), 0, 1);
-        const e = q * q * (3 - 2 * q);
-        const shown = { ...m, x: m.x + (m.into.x - m.x) * e, y: m.y + (m.into.y - m.y) * e };
-        scale = m.phase === 'cup' ? 1 - 0.5 * e : 1 - e;
-        if (m.phase === 'cup' && m.t > 0.35) scale = 0.5 - clamp((m.t - 0.35) / 0.4, 0, 1) * 0.5;
-        drawMarble(ctx, shown, bt, light, Math.max(0, scale), sim.dirAngle);
-      } else {
-        drawMarble(ctx, m, bt, light, 1, sim.dirAngle);
+      // ---- draw ---------------------------------------------------------------------------------------------
+      // Full repaint only when the size or the tilt light changes; otherwise just the patch around the marble.
+      const lightKey = tiltLightKey(bt);
+      const box = marbleBox(fr, m.x, m.y);
+      const full = f.dt === 0 || !sim.box || lightKey !== sim.lightKey || sim.layer.stale(w, h, dpr, fr);
+      ctx.save();
+      if (full) sim.layer.draw(ctx, w, h, dpr, fr, BOARD);
+      else {
+        const pb = sim.box!;
+        const x0 = Math.floor(Math.min(pb[0], box[0]));
+        const y0 = Math.floor(Math.min(pb[1], box[1]));
+        const x1 = Math.ceil(Math.max(pb[0] + pb[2], box[0] + box[2]));
+        const y1 = Math.ceil(Math.max(pb[1] + pb[3], box[1] + box[3]));
+        sim.layer.blit(ctx, x0, y0, x1 - x0, y1 - y0, dpr);
+        ctx.beginPath();
+        ctx.rect(x0, y0, x1 - x0, y1 - y0);
+        ctx.clip();
       }
-      drawWalls(ctx, lv.walls, bt, light, fr.s);
-      drawSparks(ctx, sim.sparks);
+      sim.lightKey = lightKey;
+      sim.box = box;
+      enterBoard(ctx, fr);
+      drawTiltLight(ctx, bt, lb);
+      drawMarbleShadow(ctx, m, lb);
+      drawMarble(ctx, m, lb, fr.s);
       ctx.restore();
+
+      const speed = Math.hypot(m.vx, m.vy);
+      const acc = sim.acc / G;
+      writeReadout(
+        panel.current,
+        {
+          tilt: (tiltAngle(bt) / DEG).toFixed(1),
+          speed: speed < 0.005 ? '0.00' : speed.toFixed(2),
+          acc: acc < 0.005 ? '0.00' : acc.toFixed(2),
+        },
+        f.dt === 0,
+      );
     },
-    { running },
+    { running, maxDpr: typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 600 ? 1.5 : 2 },
   );
 
   // Drag: the board tips toward your finger, and the ball rolls that way.
   usePointerDrag(ref, {
     onDown(x, y) {
-      sim.dragging = true;
       aim(x, y);
       return true;
     },
@@ -226,14 +184,13 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
       invalidate();
     },
     onUp() {
-      sim.dragging = false;
       sim.target = [0, 0];
       tiltRef.current.setTouch(0);
     },
   });
   function aim(x: number, y: number) {
     const { cx, cy, s } = lay.current;
-    const R = s * 3.2;
+    const R = s * 0.2;
     const v: [number, number] = [(x - cx) / R, (y - cy) / R];
     const l = Math.hypot(v[0], v[1]);
     const dead = 0.08;
@@ -242,16 +199,20 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
     tiltRef.current.setTouch(mag);
   }
 
+  const reset = () => {
+    sim.marble = spawn(BOARD);
+    sim.pv = [0, 0];
+    sim.acc = 0;
+    sim.box = null;
+    invalidate();
+  };
+
   const hint = tilt.source === 'kit' ? 'Tilt the sensor' : tilt.source === 'phone' ? 'Tilt your phone' : 'Drag to tilt';
 
   return (
     <div className="mr-stage">
-      <canvas ref={ref} role="img" aria-label="A wooden board with a marble, holes and a gold cup. Tilt it to roll the marble." />
-      <ol className="mr-dots" aria-label={`Level ${Math.min(level + 1, 3)} of 3`}>
-        {[0, 1, 2].map((i) => (
-          <li key={i} data-on={level > i} data-now={level === i} />
-        ))}
-      </ol>
+      <canvas ref={ref} role="img" aria-label="A glass marble on a tilting wooden board with rails, posts and blocks" />
+      <Readouts rows={ROWS} panel={panel} tone="light" />
       <div className="mr-hint" data-on={running && idle} aria-hidden="true">
         {hint}
       </div>
@@ -264,12 +225,16 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
       )}
       <div className="mr-level" aria-hidden="true">
         <svg viewBox="0 0 64 64">
-          <circle cx="32" cy="32" r="29" fill="rgba(255,255,255,0.9)" stroke="rgba(90,50,20,0.25)" strokeWidth="2" />
-          <circle cx="32" cy="32" r="12" fill="none" stroke="rgba(90,50,20,0.3)" strokeWidth="2" />
-          <path d="M32 6v10M32 48v10M6 32h10M48 32h10" stroke="rgba(90,50,20,0.3)" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="32" cy="32" r="29" fill="rgba(255,255,255,0.9)" stroke="rgba(40,30,20,0.22)" strokeWidth="2" />
+          <circle cx="32" cy="32" r="12" fill="none" stroke="rgba(40,30,20,0.28)" strokeWidth="2" />
+          <path d="M32 6v10M32 48v10M6 32h10M48 32h10" stroke="rgba(40,30,20,0.28)" strokeWidth="2" strokeLinecap="round" />
         </svg>
         <span ref={bubble} className="mr-level__bubble" />
       </div>
+      <button type="button" className="fx-flip mr-reset" onClick={reset}>
+        {RESET}
+        Reset
+      </button>
     </div>
   );
 }

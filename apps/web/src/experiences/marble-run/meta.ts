@@ -6,7 +6,7 @@ export const meta: ExperienceMeta = {
   course: 'earth-space',
   order: 2,
   title: 'Roll the marble',
-  goal: 'Reach the gold cup',
+  prompt: 'Try: tilt gently, then tilt hard',
   needs: ['icm40608'],
   why: { sentence: 'Steeper slopes make gravity pull harder.', Picture },
 };
