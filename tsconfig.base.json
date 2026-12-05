@@ -55,6 +55,9 @@
       ],
       "@together/labspec": [
         "packages/labspec/src/index.ts"
+      ],
+      "@together/labgen": [
+        "packages/labgen/src/index.ts"
       ]
     }
   }
