@@ -260,7 +260,6 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
             <circle className="bg" cx="13" cy="13" r="10" />
             <circle className="fg" ref={ring} cx="13" cy="13" r="10" transform="rotate(-90 13 13)" strokeDasharray={RING} strokeDashoffset={RING} />
           </svg>
-          Keep it up
         </div>
       </div>
       <div className="eq-hint" data-on={running && idle} aria-hidden="true">
@@ -303,11 +302,11 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
           }}
         >
           <span className="eq-base__sw" aria-hidden="true" />
-          Add a strong base
+          Strong base
         </button>
         {fallen && (
           <button type="button" className="eq-again" onClick={rebuild}>
-            Rebuild city
+            Rebuild
           </button>
         )}
       </div>

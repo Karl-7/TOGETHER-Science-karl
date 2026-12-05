@@ -91,9 +91,11 @@ function Player({ entryId }: { entryId: string }) {
   };
 
   const phoneUseful = usePropsStore((s) => s.active.some((k) => KIND_CONFIG[k].phone !== null));
+  // The picker only shows when there is a real choice; with Touch alone the run is Touch.
+  const sourceCount = (kit.connected ? 1 : 0) + (phoneUseful ? 1 : 0) + 1;
   // The highlighted source is the one the run uses; Touch is selected by default.
   const start = () => {
-    pick(choice);
+    pick(sourceCount >= 2 ? choice : 'touch');
     setPhase('running');
   };
 
@@ -158,11 +160,11 @@ function Player({ entryId }: { entryId: string }) {
                 {entry.goal}
               </p>
               <div className="intro__sources" role="group" aria-label={t('play.driveBy')}>
-                {kit.connected && (
+                {sourceCount >= 2 && kit.connected && (
                   <SourceChoice active={choice === 'kit'} onClick={() => pick('kit')} label={t('play.useKit')} />
                 )}
-                {phoneUseful && <SourceChoice active={choice === 'phone'} onClick={() => pick('phone')} label={t('play.usePhone')} />}
-                <SourceChoice active={choice === 'touch'} onClick={() => pick('touch')} label={t('play.useTouch')} />
+                {sourceCount >= 2 && phoneUseful && <SourceChoice active={choice === 'phone'} onClick={() => pick('phone')} label={t('play.usePhone')} />}
+                {sourceCount >= 2 && <SourceChoice active={choice === 'touch'} onClick={() => pick('touch')} label={t('play.useTouch')} />}
                 {!kit.connected && (
                   <button type="button" className="srcbtn srcbtn--quiet" onClick={() => (kit.canUsb ? void kit.connectUsb() : kit.connect())}>
                     <Plug size={20} aria-hidden="true" />

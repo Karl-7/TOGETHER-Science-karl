@@ -22,7 +22,7 @@ export function NeedsRow({ needs, labels = true }: { needs: string[]; labels?: b
 }
 
 /** A big card: looping mini picture on top, then name, goal and what you need. */
-export function ExperimentCard({ item, number }: { item: CatalogItem; number?: number }) {
+export function ExperimentCard({ item }: { item: CatalogItem }) {
   const t = useT(shellMessages);
   const [ref, seen] = useOnScreen<HTMLDivElement>();
   const Card = item.entry?.Card;
@@ -38,7 +38,6 @@ export function ExperimentCard({ item, number }: { item: CatalogItem; number?: n
             <span className="xcard__dots"><i /><i /><i /></span>
           </div>
         )}
-        {number !== undefined && <span className="xcard__num" aria-hidden="true">{number}</span>}
         {!Card && <span className="xcard__tag">{t('course.soon')}</span>}
       </div>
       <div className="xcard__body">

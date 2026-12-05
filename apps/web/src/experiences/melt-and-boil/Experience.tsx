@@ -34,7 +34,7 @@ type Hint = 'start' | 'warming' | 'melting' | 'melted' | 'boiling';
 const HINTS: Record<Hint, string> = {
   start: 'Warm it up',
   warming: 'Getting warmer',
-  melting: 'It is melting!',
+  melting: 'Melting!',
   melted: 'Now make it boil',
   boiling: 'Boiling!',
 };

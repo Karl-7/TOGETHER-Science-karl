@@ -43,7 +43,7 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
       leafCount.current = pose.leaves.length;
 
       const h = S.bloomed
-        ? 'It is blooming!'
+        ? 'Blooming!'
         : S.m > SOGGY
           ? 'Too much water!'
           : S.m >= HAPPY_LO && S.m <= HAPPY_HI

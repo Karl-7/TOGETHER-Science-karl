@@ -15,7 +15,7 @@ export default function Home() {
     <main className="home">
       <Hero />
       <section aria-labelledby="home-courses" className="home__courses">
-        <h2 id="home-courses" className="home__label">{t('home.courses')}</h2>
+        <h2 id="home-courses" className="sr-only">{t('home.courses')}</h2>
         <ul className="tiles">
           {COURSES.map((c) => {
             const n = courseCount(c.id);

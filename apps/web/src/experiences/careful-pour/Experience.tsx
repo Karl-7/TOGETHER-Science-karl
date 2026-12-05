@@ -75,7 +75,7 @@ const HINTS: Record<Hint, { text: string; tone: 'info' | 'good' | 'warn' | 'bad'
   gentle: { text: 'Lovely and slow', tone: 'good' },
   slower: { text: 'A bit slower', tone: 'warn' },
   fast: { text: 'Too fast!', tone: 'bad' },
-  over: { text: 'It is overflowing!', tone: 'bad' },
+  over: { text: 'Overflowing!', tone: 'bad' },
   perfect: { text: 'A perfect rainbow!', tone: 'good' },
   murky: { text: 'Murky. Pour slower.', tone: 'warn' },
   boom: { text: 'Try slower', tone: 'bad' },

@@ -7,5 +7,5 @@ export const meta: ExperienceMeta = {
   title: 'Shake the city',
   goal: 'Keep every tower standing',
   needs: ['icm40608'],
-  why: { sentence: 'Buildings sway at their own rhythm; strong bases help.' },
+  why: { sentence: 'Strong bases stop the sway.' },
 };

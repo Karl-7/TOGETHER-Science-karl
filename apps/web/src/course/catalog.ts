@@ -15,13 +15,13 @@ export const PLANNED: PlannedExperiment[] = [
   { id: 'magnets', course: 'forces-fields', title: 'Magnet Push and Pull', goal: 'Make them snap together', needs: ['distance_sensor', 'button'], order: 1 },
   { id: 'bat-echo', course: 'forces-fields', title: 'Bat Echo', goal: 'Find the moth', needs: ['distance_sensor'], order: 2 },
   { id: 'careful-pour', course: 'mixing-matter', title: 'Careful Pour', goal: 'Pour a perfect rainbow', needs: ['icm40608'], order: 1 },
-  { id: 'melt-and-boil', course: 'mixing-matter', title: 'Melt and Boil', goal: 'Melt the ice cube', needs: ['aht20'], order: 2 },
+  { id: 'melt-and-boil', course: 'mixing-matter', title: 'Melt and Boil', goal: 'Melt it, then boil it', needs: ['aht20'], order: 2 },
   { id: 'see-sound', course: 'sound-waves', title: 'See Sound', goal: 'Make the wave reach the top', needs: ['microphone'], order: 1 },
   { id: 'colour-mixer', course: 'sound-waves', title: 'Colour Mixer', goal: 'Match the target colour', needs: ['rotary_encoder', 'neopixel'], order: 2 },
   { id: 'breath-cloud', course: 'air-life', title: 'Breath Cloud', goal: 'Keep the room fresh', needs: ['scd40'], order: 1 },
   { id: 'thirsty-plant', course: 'air-life', title: 'Thirsty Plant', goal: 'Keep it happy', needs: ['soil_sensor'], order: 2 },
   { id: 'earthquake', course: 'earth-space', title: 'Shake the City', goal: 'Keep every tower standing', needs: ['icm40608'], order: 1 },
-  { id: 'marble-run', course: 'earth-space', title: 'Roll the Marble', goal: 'Roll it into the gold cup', needs: ['icm40608'], order: 2 },
+  { id: 'marble-run', course: 'earth-space', title: 'Roll the Marble', goal: 'Reach the gold cup', needs: ['icm40608'], order: 2 },
 ];
 
 export interface CatalogItem {

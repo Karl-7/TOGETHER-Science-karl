@@ -6,7 +6,7 @@ export const meta: ExperienceMeta = {
   course: 'mixing-matter',
   order: 2,
   title: 'Melt the ice',
-  goal: 'Melt the ice cube',
+  goal: 'Melt it, then boil it',
   needs: ['aht20'],
   why: { sentence: 'Heat makes particles move faster.', Picture },
 };

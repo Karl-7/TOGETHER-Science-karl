@@ -161,7 +161,8 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
     if (!running) endHold();
   }, [running]);
 
-  const showHold = !kit;
+  // Once the fill phase is over the hint says "Tap the window"; the breathing controls step aside until a refill.
+  const showHold = !kit && hint !== 'Tap the window';
   const showHint = hint !== '' && !(showHold && sim.current.phase === 'fill');
 
   return (

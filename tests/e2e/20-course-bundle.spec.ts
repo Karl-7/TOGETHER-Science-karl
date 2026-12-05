@@ -97,8 +97,7 @@ for (const exp of experiments) {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.screenshot({ path: path.join(SHOTS, view, `${exp.id}-intro.png`) });
 
-    // Drive it with touch, then start.
-    await page.getByRole('button', { name: 'Use touch' }).click();
+    // Touch is selected by default and Start applies it, so no source click is needed.
     await page.getByRole('button', { name: 'Start' }).click();
 
     // The stage draws and keeps moving: two frames a moment apart must differ.

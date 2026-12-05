@@ -31,9 +31,9 @@ export default function CoursePage() {
         <div className="course__art" aria-hidden="true"><CourseArt course={course.id} /></div>
       </header>
       <ul className="course__grid">
-        {items.map((it, i) => (
+        {items.map((it) => (
           <li key={it.id}>
-            <ExperimentCard item={it} number={i + 1} />
+            <ExperimentCard item={it} />
           </li>
         ))}
       </ul>

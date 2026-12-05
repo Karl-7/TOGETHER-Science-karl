@@ -7,5 +7,5 @@ export const meta: ExperienceMeta = {
   title: 'Breath cloud',
   goal: 'Keep the room fresh',
   needs: ['scd40_air_quality'],
-  why: { sentence: 'We breathe out CO2; fresh air and plants clear it.' },
+  why: { sentence: 'Fresh air clears our breath.' },
 };
