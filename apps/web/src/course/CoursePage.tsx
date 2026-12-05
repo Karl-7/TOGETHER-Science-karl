@@ -1,7 +1,6 @@
-import type { PointerEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
-import { ButtonLink } from '../design';
+import { ButtonLink, useReveal } from '../design';
 import { useT } from '../i18n';
 import { shellMessages } from '../shell/messages';
 import { AreaStrip } from './AreaStrip';
@@ -10,21 +9,12 @@ import { catalogFor, courseById } from './catalog';
 import { courseMessages } from './messages';
 import './course.css';
 
-/** Feeds the row under the cursor its pointer position, for the soft highlight that follows it. */
-function trackPointer(e: PointerEvent<HTMLUListElement>) {
-  if (e.pointerType !== 'mouse') return;
-  const row = (e.target as Element).closest<HTMLElement>('.xrow');
-  if (!row) return;
-  const r = row.getBoundingClientRect();
-  row.style.setProperty('--mx', `${e.clientX - r.left}px`);
-  row.style.setProperty('--my', `${e.clientY - r.top}px`);
-}
-
 export default function CoursePage() {
   const t = useT(shellMessages);
   const tc = useT(courseMessages);
   const { courseId } = useParams();
   const course = courseById(courseId);
+  const listRef = useReveal<HTMLUListElement>();
   if (!course) {
     return (
       <main className="page page--center course-missing">
@@ -36,7 +26,6 @@ export default function CoursePage() {
   }
   const items = catalogFor(course.id);
   const name = t(`course.${course.id}` as 'course.forces-fields');
-  const count = items.length === 1 ? t('course.count1') : t('course.count', { n: items.length });
   return (
     <main className="page course" data-course={course.id}>
       <header className="course__head">
@@ -50,8 +39,7 @@ export default function CoursePage() {
       <div className="course__strip">
         <AreaStrip course={course.id} />
       </div>
-      <p className="course__count">{count}</p>
-      <ul className="xlist" onPointerMove={trackPointer}>
+      <ul className="xlist" ref={listRef}>
         {items.map((it, i) => (
           <ExperimentRow key={it.id} item={it} index={i} />
         ))}

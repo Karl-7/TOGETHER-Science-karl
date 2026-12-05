@@ -39,10 +39,6 @@
   mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
 }
 .strip { display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: crosshair; }
-.course__count {
-  margin: 0; padding: var(--space-3) 0;
-  font-size: var(--text-sm); color: var(--ink-3); font-variant-numeric: tabular-nums;
-}
 .course-missing .course__title { font-size: var(--text-2xl); }
 
 /* Entrance: the headline rises in, then the strip and the rows follow. */
@@ -52,11 +48,6 @@
   :root:not([data-reduced-motion]) .course__title { animation-delay: 60ms; }
   :root:not([data-reduced-motion]) .course__desc { animation-delay: 140ms; }
   :root:not([data-reduced-motion]) .course__strip { animation: strip-in 1100ms var(--ease-out) 200ms both; }
-  :root:not([data-reduced-motion]) .xlist__item:not([data-shown]) { opacity: 0; transform: translateY(18px); }
-  :root:not([data-reduced-motion]) .xlist__item {
-    transition: opacity 600ms var(--ease-out), transform 700ms var(--ease-out);
-    transition-delay: calc(var(--i, 0) * 80ms);
-  }
 }
 @keyframes rise { from { opacity: 0; transform: translateY(0.5em); } }
 @keyframes strip-in { from { opacity: 0; transform: scale(0.985); filter: blur(6px); } }
@@ -78,13 +69,6 @@
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--dur-fast) var(--ease-out);
 }
-.xrow::before {
-  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
-  background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 50%), var(--hover, rgb(0 0 0 / 0.04)), transparent 70%);
-  transition: opacity var(--dur) var(--ease-out);
-}
-a.xrow:hover::before { opacity: 1; }
-.xrow > :not(.xrow__media) { position: relative; }
 @media (hover: none) { a.xrow:active { background: var(--hover, var(--bg-subtle)); } }
 .xrow:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: -2px; }
 .xrow__media {
@@ -93,8 +77,8 @@ a.xrow:hover::before { opacity: 1; }
   overflow: hidden;
   border-radius: var(--radius-btn, 10px);
   background: var(--bg-subtle);
-  box-shadow: 0 0 0 1px var(--hairline, transparent), 0 1px 2px rgb(0 0 0 / 0.04);
-  transition: transform 420ms var(--ease-out), box-shadow 420ms var(--ease-out);
+  box-shadow: var(--shadow-media);
+  transition: transform var(--dur-slow) var(--ease-spring), box-shadow var(--dur-slow) var(--ease-out);
 }
 .xrow__media::after {
   content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
@@ -102,11 +86,11 @@ a.xrow:hover::before { opacity: 1; }
 }
 a.xrow:hover .xrow__media, a.xrow:focus-visible .xrow__media {
   transform: translateY(-2px) scale(1.025);
-  box-shadow: 0 0 0 1px var(--hairline, transparent), 0 14px 30px -14px rgb(0 0 0 / 0.35);
+  box-shadow: var(--shadow-float);
 }
 .xrow__media > :first-child { width: 100%; height: 100%; }
 .xrow__media canvas, .xrow__media svg { display: block; width: 100%; height: 100%; }
-.xrow__soon { background: repeating-linear-gradient(135deg, transparent 0 10px, var(--hover, rgb(0 0 0 / 0.04)) 10px 20px); }
+.xrow__soon { background: var(--bg-subtle); }
 .xrow__text { display: grid; gap: 6px; min-width: 0; }
 .xrow__title {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
@@ -114,8 +98,7 @@ a.xrow:hover .xrow__media, a.xrow:focus-visible .xrow__media {
 }
 .xrow__prompt { margin: 0; font-size: var(--text-md); line-height: 1.45; color: var(--ink-2); }
 .xrow__badge {
-  font-family: var(--font-sans); font-size: var(--text-xs); font-weight: 500; letter-spacing: 0; color: var(--ink-3);
-  padding: 2px 8px; border-radius: var(--radius-xs, 4px); border: var(--border-width) solid var(--hairline-strong, var(--line));
+  font-family: var(--font-sans); font-size: var(--text-sm); font-weight: 500; letter-spacing: 0; color: var(--ink-3);
 }
 .xrow__go { color: var(--ink-3); transition: transform var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
 a.xrow:hover .xrow__go { color: var(--ink); transform: translateX(3px); }
@@ -175,5 +158,5 @@ a.xrow:hover .xrow__go { color: var(--ink); transform: translateX(3px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .cart * { animation: none !important; }
-  .xrow, .xrow__go, .xrow__media, .xrow::before, .course__crumb svg { transition: none; }
+  .xrow, .xrow__go, .xrow__media, .course__crumb svg { transition: none; }
 }
