@@ -134,7 +134,9 @@ function StudioBar({
   const published = useCreatorStore((s) => s.published);
   const saved = mine.find((l) => l.spec.id === spec.id);
   const isSaved = useMemo(() => !!saved && JSON.stringify(saved.spec) === JSON.stringify(spec), [saved, spec]);
-  const isPublished = published.some((p) => p.spec.id === spec.id);
+  const sharedId = useCreatorStore((s) => s.remote[spec.id]);
+  // Published means on the shared community; a failed attempt leaves the button ready to try again.
+  const isPublished = !!sharedId && published.some((p) => p.spec.id === spec.id);
   const [publishing, setPublishing] = useState(false);
   const [pubNote, setPubNote] = useState('');
   const check = useMemo(() => validateLabSpec(spec), [spec]);
