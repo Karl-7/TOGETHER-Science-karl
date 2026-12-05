@@ -1,0 +1,131 @@
+/* Home hero scene. Defaults use :where() so the page that mounts the hero can size it with one class. */
+
+:where(.hero-scene),
+:where(.hero-fallback) {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 320px;
+}
+
+.hero-scene {
+  --hero-n: #d63b22;
+  --hero-s: #2457e0;
+  --hero-mid: #7a6f8c;
+  isolation: isolate;
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.hero-scene:active {
+  cursor: grabbing;
+}
+.hero-scene[data-still] {
+  cursor: auto;
+}
+
+/* Edges dissolve into the page: no box, whatever the surface behind. */
+.hero-scene__canvas,
+.hero-fallback {
+  --hero-fade: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent), linear-gradient(to bottom, transparent, #000 8%, #000 90%, transparent);
+  -webkit-mask-image: var(--hero-fade);
+  -webkit-mask-composite: source-in;
+  mask-image: var(--hero-fade);
+  mask-composite: intersect;
+}
+.hero-scene__canvas,
+.hero-scene > .hero-fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.hero-scene__canvas {
+  display: block;
+  opacity: 0;
+  transition: opacity 900ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.hero-scene[data-ready='true'] .hero-scene__canvas {
+  opacity: 1;
+}
+.hero-scene > .hero-fallback {
+  transition: opacity 380ms ease-out;
+}
+.hero-scene[data-ready='true'] > .hero-fallback {
+  opacity: 0;
+}
+
+.hero-fallback {
+  --hero-n: #d63b22;
+  --hero-s: #2457e0;
+  --hero-mid: #7a6f8c;
+  container-type: size;
+}
+.hero-fallback svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* The still that matches the 3D camera for this shape: side on when wide, diagonal when tall. */
+.hero-fallback__tall {
+  display: none;
+}
+@container (max-aspect-ratio: 19 / 20) {
+  .hero-fallback__wide {
+    display: none;
+  }
+  .hero-fallback__tall {
+    display: block;
+  }
+}
+.hero-fallback__shadow polygon {
+  fill: rgb(20 18 12 / 0.28);
+}
+.hero-fallback__lines path {
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+}
+.hero-fallback__magnets polygon {
+  stroke: rgb(0 0 0 / 0.08);
+  stroke-width: 0.6;
+  stroke-linejoin: round;
+}
+.hero-fallback__magnets .n.top { fill: #d8463c; }
+.hero-fallback__magnets .n.front,
+.hero-fallback__magnets .n.back { fill: #b02a22; }
+.hero-fallback__magnets .n.end { fill: #92221b; }
+.hero-fallback__magnets .s.top { fill: #3b62cf; }
+.hero-fallback__magnets .s.front,
+.hero-fallback__magnets .s.back { fill: #1f43a8; }
+.hero-fallback__magnets .s.end { fill: #18378c; }
+.hero-fallback__magnets .steel.top { fill: #e4e6ea; }
+.hero-fallback__magnets .steel.front,
+.hero-fallback__magnets .steel.back { fill: #b9bdc5; }
+.hero-fallback__magnets .steel.end { fill: #9a9ea7; }
+
+:root[data-theme='dark'] .hero-scene,
+:root[data-theme='dark'] .hero-fallback {
+  --hero-n: #ff6a45;
+  --hero-s: #5d8dff;
+  --hero-mid: #b9a7d9;
+}
+:root[data-theme='dark'] .hero-fallback__shadow polygon {
+  fill: rgb(0 0 0 / 0.55);
+}
+:root[data-theme='contrast'] .hero-scene,
+:root[data-theme='contrast'] .hero-fallback {
+  --hero-n: #b3200b;
+  --hero-s: #0b3cc4;
+  --hero-mid: #222222;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-scene__canvas,
+  .hero-scene > .hero-fallback {
+    transition: none;
+  }
+}
