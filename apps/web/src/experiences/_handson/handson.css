@@ -80,11 +80,7 @@
 .ho-sliders .ho-row { grid-column: 1 / -1; }
 .ho-sliders label.ho-live input { opacity: .45; pointer-events: none; }
 
-/* The lesson side: where the lesson panels go. */
-.ho-side { min-width: 0; background: var(--ho-panel); border: 1px solid var(--ho-line); border-radius: 14px; padding: 16px; }
-.ho-side__title { font-size: 20px; margin: 0 0 8px; }
-.ho-side h3 { font-size: 14px; margin: 16px 0 6px; color: var(--ho-accent); }
-.ho-side p { margin: 0 0 8px; }
-.ho-side ol, .ho-side ul { margin: 0 0 8px; padding-left: 20px; }
-.ho-honesty { color: #cfd6df; font-size: 13px; border-left: 3px solid var(--ho-accent); padding-left: 8px; }
-.ho-predict { border: 1px solid #5a4710; background: #1f1b10; border-radius: 10px; padding: 4px 12px 8px; margin: 10px 0; }
+/* The lesson side: prediction, lesson, turns, sharing the boards. */
+.ho-side { display: grid; gap: 16px; align-content: start; min-width: 0; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.ho-side button { background: var(--bg-subtle, var(--bg)); border-color: var(--line); color: var(--ink); }
+.ho-side button:disabled { color: var(--ink-3); cursor: default; }
