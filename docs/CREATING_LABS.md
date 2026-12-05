@@ -97,7 +97,7 @@ Coordinates run **x 0..100 left to right, y 0..62.5 top to bottom** (a 16:10 sta
 
 ### A complete example
 
-A ball that follows your hand along a ramp-free track, with a speed readout. JSON has no comments, so each part is explained after the file.
+A ball on a spring that you stretch with your hand, with force and stretch readouts. JSON has no comments, so each part is explained after the file.
 
 ```json
 {

@@ -1,6 +1,6 @@
 # TOGETHER Science
 
-**Hands-on science for children aged 9 to 15, in classrooms that have no lab.** A child moves a sensor, pours, speaks, turns a knob or touches the screen, and the screen turns that action into a live, animated picture of the science behind it.
+**A lab platform for hands-on science.** Browse community labs, talk to a Creator to make your own, and drive every lab with a real sensor, your phone or your finger.
 
 [![CI](https://github.com/FIXATHON26/TOGETHER-Science/actions/workflows/ci.yml/badge.svg)](https://github.com/FIXATHON26/TOGETHER-Science/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -11,49 +11,35 @@
 
 **Live app: [together-science-seven.vercel.app](https://together-science-seven.vercel.app)**
 
-## What a child does
+## What it is
 
-The course bundle has five courses and ten experiments. Each experiment has a short goal, such as "Make them snap together" or "Pour a perfect rainbow", and a picture that shows the physical action to try. The child acts on a sensor from the kit, and the stage responds at once. Magnets pull and push as the sensors move, liquids settle into layers as they are poured gently, and breath spreads through a room as a cloud.
+- **Community labs.** A gallery of labs you can search, filter by topic or sensor, sort and star. Labs committed to [`labs/`](labs) appear as Featured.
+- **A Creator you talk to.** Describe a lab by voice or text, watch it appear, refine it by talking, then save it and publish it to the community.
+- **A starter pack.** A set of ready-made experiments (magnets, pouring, sound, air, earthquakes and more) for a first session.
+- **Real sensors, phone or touch.** Every lab is driven by a kit sensor when one is connected, by the phone's own motion sensors and microphone otherwise, or by touch. A source pill always shows which one is active.
+- **Runs on a phone.** Labs are built for touch at 390 px wide and run smoothly on ordinary phones.
 
-Without a kit, the same experiments run on the phone's own sensors (tilt the phone, speak into its microphone) or on touch. A small pill on each stage always shows which source is driving the experiment.
+Each lab is a small JSON description (a LabSpec) run by one generic engine, so labs are easy to write, review and share.
 
-## Courses and experiments
+## Make a lab
 
-| Course | Experiment | Goal | What the child does | Kit module |
-|---|---|---|---|---|
-| Forces & Fields | Magnet pull | Make them snap together | Pulls and pushes two sensors apart; a button flips a magnet between attract and repel | `distance_sensor`, `button` |
-| Forces & Fields | Bat echo | Find the hidden moth | Moves a hand toward the distance sensor to make the echo come back faster | `distance_sensor` |
-| Mixing & Matter | Careful pour | Pour a perfect rainbow | Tilts the sensor like a cup; pour too fast and the liquids splash | `icm40608` |
-| Mixing & Matter | Melt the ice | Melt it, then boil it | Warms the temperature sensor with a hand and watches the particles speed up | `aht20` |
-| Sound & Waves | See your voice | Reach the stars | Claps, hums or sings; louder makes taller waves, higher makes closer waves | `microphone` |
-| Sound & Waves | Mix the light | Match the target colour | Turns the knob to mix red, green and blue light, which the kit's light shows | `rotary_encoder`, `button`, `neopixel` |
-| Air & Life | Breath cloud | Keep the room fresh | Breathes on the CO2 sensor and watches the cloud spread | `scd40_air_quality` |
-| Air & Life | Thirsty plant | Make it flower | Waters the pot around the soil sensor so the roots can drink | `soil_sensor` |
-| Earth & Motion | Shake the city | Keep every tower standing | Shakes the sensor to make the ground move; strong bases stop the sway | `icm40608` |
-| Earth & Motion | Roll the marble | Reach the gold cup | Tilts the sensor so the marble rolls down the slope | `icm40608` |
+| Way | How |
+|---|---|
+| In the app | Open `/create`, talk or type, refine, save, publish. |
+| As a developer or coding agent | `npm run lab:new -- <id> "<title>"`, edit `labs/<id>.json`, `npm run lab:validate`, commit. |
+| API | `POST /api/create-lab` (NDJSON stream). |
 
-Each course lists its experiments in order. The order and titles come from each experiment's `meta.ts`.
+Full guide: [docs/CREATING_LABS.md](docs/CREATING_LABS.md). Adding a sensor: [docs/SENSORS.md](docs/SENSORS.md). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Rules for coding agents: [AGENTS.md](AGENTS.md).
 
-## Features
-
-- **A full-screen stage.** Large type, bright colours and short labels. The experiment fills the screen and the controls stay out of the way.
-- **Start with one picture.** Before play, one picture shows what to do, followed by a Start button.
-- **A goal and a celebration.** Each experiment names its goal. When the child reaches it, the stage celebrates.
-- **A "Why?" card.** After play, an optional card gives one picture and one sentence about the science.
-- **A source pill.** It names the source driving the experiment: **Kit sensor**, **Your phone** or **Touch**. The child can tap it to choose another source.
-- **Works on a phone.** Touch drives every experiment, and the phone's own motion sensors and microphone can drive them too.
-- **Offline once loaded.** The app registers a service worker, so a loaded course keeps working without a connection.
-- **English and Swedish** interface text.
-
-## How the app is organised
+## Routes
 
 | Route | Screen |
 |---|---|
-| `/` | Home. A live animated experiment and one tile for each course. |
-| `/course/:courseId` | A course. One card per experiment, each with a looping preview and the kit modules it needs. |
-| `/play/:experimentId` | The Experiment Player: the full-screen stage, the goal, the source pill, pause and restart, and the celebration with the next experiment. |
-
-Teacher tools live behind the **For teachers** link: Library (`/library`), Lab (`/lab`), Studio (`/studio`), Classroom (`/classroom`), Kits (`/kits`), Evidence (`/evidence`), Atlas (`/atlas`), Compare (`/compare`), Sandbox (`/sandbox`), Equations (`/equations`) and setup cards (`/setup/:experimentId`). They work on the lesson packages in `experiments/`, described in [docs/experiments.md](docs/experiments.md).
+| `/` | Home: featured labs and the starter pack. |
+| `/community` | The lab gallery with search, filters and stars. |
+| `/create` | The Creator. |
+| `/lab/:labId` | Run a lab. |
+| `/play/:experimentId` | Run a starter-pack experiment. |
 
 ## Inputs
 
@@ -205,12 +191,12 @@ TOGETHER-Science/
 │   ├── design/         shared buttons, layout and kit icons
 │   ├── offline/        service worker registration
 │   ├── i18n/           English and Swedish text
-│   └── lab/, studio/, library/, classroom/, kits/, atlas/, compare/, evidence/, virtual/, equations/, print/
-│                       teacher tools behind "For teachers"
+│   └── creator/        Creator, community gallery and lab player
 ├── bridge/             bridge.py, the kit bridge, and its tests
 ├── registry/modules/   one JSON descriptor per kit module
 ├── packages/           shared TypeScript packages: protocol, runtime, compiler, library and more
-├── experiments/        lesson packages for the teacher tools
+├── labs/               one LabSpec JSON per file; shown as Featured labs
+├── experiments/        lesson packages and their tooling
 ├── tests/e2e/          Playwright journeys, including the course bundle
 ├── scripts/            lesson CLI, library build and deploy check
 └── docs/               architecture, deployment, and teacher and partner guides
@@ -251,13 +237,9 @@ node scripts/check-deploy.mjs https://together-science-seven.vercel.app
 - Phone motion and microphone access need the child's permission, and some browsers ask for a tap first.
 - Without a kit, the phone and touch sources stand in for the sensors, and the source pill shows which one is active.
 
-## Teachers
-
-The For teachers tools use the lesson packages in `experiments/`. [docs/experiments.md](docs/experiments.md) is the guide to writing one, and [docs/teacher/first-lesson.md](docs/teacher/first-lesson.md) is a first classroom lesson.
-
 ## Contributing
 
-Issues and pull requests are welcome. Before opening a pull request, run `npm run typecheck`, `npm test`, `npm run exp:validate` and `npm run build`. New course experiments go in `apps/web/src/experiences/`, and new lesson packages go in `experiments/` and follow [docs/experiments.md](docs/experiments.md). Changes to `packages/protocol` are additive only; after one, regenerate the schemas with `node --import tsx scripts/gen-schema.mjs`.
+Issues and pull requests are welcome. Before opening a pull request, run `npm run typecheck`, `npm test`, `npm run lab:validate` and `npm run build`. See [CONTRIBUTING.md](CONTRIBUTING.md). New labs go in `labs/`; new starter-pack experiments go in `apps/web/src/experiences/`, and new lesson packages go in `experiments/` and follow [docs/experiments.md](docs/experiments.md). Changes to `packages/protocol` are additive only; after one, regenerate the schemas with `node --import tsx scripts/gen-schema.mjs`.
 
 ## License
 
