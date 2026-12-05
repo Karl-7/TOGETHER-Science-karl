@@ -1,0 +1,183 @@
+{
+  "version": 1,
+  "id": "refraction-and-total-internal-reflection",
+  "title": "Refraction and total internal reflection",
+  "summary": "Bend a laser until the glass traps it.",
+  "topic": "light",
+  "input": {
+    "kind": "tilt",
+    "label": "Incidence angle",
+    "min": 0,
+    "max": 90,
+    "unit": "deg"
+  },
+  "controls": [
+    {
+      "id": "n1",
+      "label": "Index below",
+      "min": 1,
+      "max": 2.42,
+      "step": 0.01,
+      "value": 1.5
+    },
+    {
+      "id": "n2",
+      "label": "Index above",
+      "min": 1,
+      "max": 2.42,
+      "step": 0.01,
+      "value": 1
+    }
+  ],
+  "variables": [
+    {
+      "id": "th1",
+      "label": "Angle of incidence",
+      "expr": "min(input, 89.5) * pi / 180",
+      "unit": "rad"
+    },
+    {
+      "id": "s2",
+      "expr": "n1 * sin(th1) / n2"
+    },
+    {
+      "id": "tir",
+      "label": "Total internal reflection",
+      "expr": "s2 >= 1 ? 1 : 0"
+    },
+    {
+      "id": "th2",
+      "label": "Angle of refraction",
+      "expr": "asin(min(s2, 1))",
+      "unit": "rad"
+    },
+    {
+      "id": "c1",
+      "expr": "cos(th1)"
+    },
+    {
+      "id": "c2",
+      "expr": "cos(th2)"
+    },
+    {
+      "id": "rs",
+      "expr": "(n1 * c1 - n2 * c2) / (n1 * c1 + n2 * c2)"
+    },
+    {
+      "id": "rp",
+      "expr": "(n2 * c1 - n1 * c2) / (n2 * c1 + n1 * c2)"
+    },
+    {
+      "id": "Rf",
+      "label": "Reflectance",
+      "expr": "tir ? 1 : (rs * rs + rp * rp) / 2"
+    },
+    {
+      "id": "crit",
+      "label": "Critical angle",
+      "expr": "asin(min(n2 / n1, 1)) * 180 / pi",
+      "unit": "deg"
+    },
+    {
+      "id": "refl",
+      "expr": "tir ? 0 : 24"
+    }
+  ],
+  "scene": {
+    "background": "dark",
+    "objects": [
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "50",
+        "y": "130",
+        "w": "400",
+        "h": "200",
+        "color": "#1f4256"
+      },
+      {
+        "type": "line",
+        "x1": "50",
+        "y1": "7",
+        "x2": "50",
+        "y2": "56",
+        "color": "#5d6b80",
+        "width": "0.12"
+      },
+      {
+        "type": "line",
+        "x1": "50 - 24 * sin(th1)",
+        "y1": "30 + 24 * cos(th1)",
+        "x2": "50",
+        "y2": "30",
+        "color": "#ff3b30",
+        "width": "1.0",
+        "arrow": true
+      },
+      {
+        "type": "line",
+        "x1": "50",
+        "y1": "30",
+        "x2": "50 + 24 * sin(th1)",
+        "y2": "30 + 24 * cos(th1)",
+        "color": "#ff3b30",
+        "width": "0.12 + 0.88 * Rf",
+        "arrow": true
+      },
+      {
+        "type": "line",
+        "x1": "50",
+        "y1": "30",
+        "x2": "50 + refl * sin(th2)",
+        "y2": "30 - refl * cos(th2)",
+        "color": "#ff3b30",
+        "width": "0.12 + 0.88 * (1 - Rf)",
+        "arrow": true
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "50 - 25.5 * sin(th1)",
+        "y": "30 + 25.5 * cos(th1)",
+        "w": "2.6",
+        "h": "2.6",
+        "color": "#ff6b5e"
+      },
+      {
+        "type": "gauge",
+        "value": "Rf * 100",
+        "min": 0,
+        "max": 100,
+        "label": "Reflected light (%)",
+        "x": "87",
+        "y": "12"
+      }
+    ]
+  },
+  "readouts": [
+    {
+      "label": "Refracted",
+      "expr": "th2 * 180 / pi",
+      "unit": "deg",
+      "digits": 1
+    },
+    {
+      "label": "Critical",
+      "expr": "crit",
+      "unit": "deg",
+      "digits": 1
+    }
+  ],
+  "why": "Light slows down in glass or water by a factor called the refractive index n. When it crosses into another material it changes direction according to Snell's law, n₁ sin θ₁ = n₂ sin θ₂, with angles measured from the normal (the grey line). Going from glass (n ≈ 1.5) into air it bends away from the normal. Some light is always reflected; the Fresnel equations give how much, shown here by the thickness of each ray. Beyond the critical angle, sin θc = n₂/n₁, no refracted ray can exist and all the light reflects: total internal reflection. If the critical angle reads 90°, there is none, because the light is entering a denser material.",
+  "facts": [
+    {
+      "text": "Optical fibres carry internet traffic as light trapped by total internal reflection, guided for many kilometres through glass thinner than a hair."
+    },
+    {
+      "text": "Diamond's refractive index of 2.42 gives it a critical angle of only about 24°, which traps light inside and makes it sparkle."
+    },
+    {
+      "text": "Typical refractive indices: air 1.0003, water 1.33, crown glass 1.52."
+    }
+  ]
+}

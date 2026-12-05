@@ -1,0 +1,466 @@
+{
+  "version": 1,
+  "id": "resistance-of-a-wire",
+  "title": "Ohm's law in a wire",
+  "summary": "Lengthen a wire, raise its resistance.",
+  "topic": "electricity",
+  "input": {
+    "kind": "distance",
+    "label": "Wire length",
+    "min": 10,
+    "max": 100,
+    "unit": "cm"
+  },
+  "controls": [
+    {
+      "id": "V",
+      "label": "Battery voltage",
+      "min": 1.5,
+      "max": 6,
+      "step": 0.5,
+      "value": 3,
+      "unit": "V"
+    },
+    {
+      "id": "dmm",
+      "label": "Wire diameter",
+      "min": 0.2,
+      "max": 0.6,
+      "step": 0.02,
+      "value": 0.3,
+      "unit": "mm"
+    },
+    {
+      "id": "rho",
+      "label": "Resistivity",
+      "min": 0.4,
+      "max": 1.5,
+      "step": 0.05,
+      "value": 1.1,
+      "unit": "µΩ·m"
+    }
+  ],
+  "variables": [
+    {
+      "id": "Lw",
+      "label": "Wire length",
+      "expr": "input / 100",
+      "unit": "m"
+    },
+    {
+      "id": "area",
+      "label": "Cross-section area",
+      "expr": "pi * (dmm * 0.0005) ^ 2",
+      "unit": "m²"
+    },
+    {
+      "id": "R",
+      "label": "Wire resistance",
+      "expr": "rho * 1e-6 * Lw / area",
+      "unit": "Ω"
+    },
+    {
+      "id": "r",
+      "label": "Internal resistance",
+      "expr": "1",
+      "unit": "Ω"
+    },
+    {
+      "id": "I",
+      "label": "Current",
+      "expr": "V / (R + r)",
+      "unit": "A"
+    },
+    {
+      "id": "Vw",
+      "label": "Voltage across the wire",
+      "expr": "I * R",
+      "unit": "V"
+    },
+    {
+      "id": "P",
+      "label": "Power in the wire",
+      "expr": "I * I * R",
+      "unit": "W"
+    },
+    {
+      "id": "xc",
+      "expr": "8 + 64 * Lw"
+    },
+    {
+      "id": "b3",
+      "expr": "146 - xc"
+    },
+    {
+      "id": "b4",
+      "expr": "158 - xc"
+    },
+    {
+      "id": "vd",
+      "expr": "4 + 9 * I"
+    },
+    {
+      "id": "s0",
+      "expr": "(t * vd + 0.00) % 190"
+    },
+    {
+      "id": "s1",
+      "expr": "(t * vd + 23.75) % 190"
+    },
+    {
+      "id": "s2",
+      "expr": "(t * vd + 47.50) % 190"
+    },
+    {
+      "id": "s3",
+      "expr": "(t * vd + 71.25) % 190"
+    },
+    {
+      "id": "s4",
+      "expr": "(t * vd + 95.00) % 190"
+    },
+    {
+      "id": "s5",
+      "expr": "(t * vd + 118.75) % 190"
+    },
+    {
+      "id": "s6",
+      "expr": "(t * vd + 142.50) % 190"
+    },
+    {
+      "id": "s7",
+      "expr": "(t * vd + 166.25) % 190"
+    }
+  ],
+  "scene": {
+    "background": "lab",
+    "objects": [
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "40.0",
+        "y": "33",
+        "w": "68",
+        "h": "2.2",
+        "color": "#d9b77e",
+        "material": "wood"
+      },
+      {
+        "type": "line",
+        "x1": "8.0",
+        "y1": "32",
+        "x2": "8.0",
+        "y2": "34",
+        "color": "#6b5a3a",
+        "width": "0.15"
+      },
+      {
+        "type": "line",
+        "x1": "14.4",
+        "y1": "32",
+        "x2": "14.4",
+        "y2": "33.2",
+        "color": "#6b5a3a",
+        "width": "0.15"
+      },
+      {
+        "type": "line",
+        "x1": "20.8",
+        "y1": "32",
+        "x2": "20.8",
+        "y2": "33.2",
+        "color": "#6b5a3a",
+        "width": "0.15"
+      },
+      {
+        "type": "line",
+        "x1": "27.2",
+        "y1": "32",
+        "x2": "27.2",
+        "y2": "33.2",
+        "color": "#6b5a3a",
+        "width": "0.15"
+      },
+      {
+        "type": "line",
+        "x1": "33.6",
+        "y1": "32",
+        "x2": "33.6",
+        "y2": "33.2",
+        "color": "#6b5a3a",
+        "width": "0.15"
+      },
+      {
+        "type": "line",
+        "x1": "40.0",
+        "y1": "32",
+        "x2": "40.0",
+        "y2": "34",
+        "color": "#6b5a3a",
+        "width": "0.15"
+      },
+      {
+        "type": "line",
+        "x1": "46.4",
+        "y1": "32",
+        "x2": "46.4",
+        "y2": "33.2",
+        "color": "#6b5a3a",
+        "width": "0.15"
+      },
+      {
+        "type": "line",
+        "x1": "52.8",
+        "y1": "32",
+        "x2": "52.8",
+        "y2": "33.2",
+        "color": "#6b5a3a",
+        "width": "0.15"
+      },
+      {
+        "type": "line",
+        "x1": "59.2",
+        "y1": "32",
+        "x2": "59.2",
+        "y2": "33.2",
+        "color": "#6b5a3a",
+        "width": "0.15"
+      },
+      {
+        "type": "line",
+        "x1": "65.6",
+        "y1": "32",
+        "x2": "65.6",
+        "y2": "33.2",
+        "color": "#6b5a3a",
+        "width": "0.15"
+      },
+      {
+        "type": "line",
+        "x1": "72.0",
+        "y1": "32",
+        "x2": "72.0",
+        "y2": "34",
+        "color": "#6b5a3a",
+        "width": "0.15"
+      },
+      {
+        "type": "line",
+        "x1": "8",
+        "y1": "30",
+        "x2": "72",
+        "y2": "30",
+        "color": "#8a94a3",
+        "width": "0.35"
+      },
+      {
+        "type": "field",
+        "kind": "heat",
+        "source": [
+          "(8 + xc) / 2",
+          "P > 1 ? 30 : 400"
+        ],
+        "strength": "clamp((P - 1) / 8, 0, 0.45)",
+        "color": "orange"
+      },
+      {
+        "type": "line",
+        "x1": "8",
+        "y1": "30",
+        "x2": "xc",
+        "y2": "30",
+        "color": "copper",
+        "width": "0.6"
+      },
+      {
+        "type": "line",
+        "x1": "8",
+        "y1": "30",
+        "x2": "8",
+        "y2": "50",
+        "color": "slate",
+        "width": "0.45"
+      },
+      {
+        "type": "line",
+        "x1": "8",
+        "y1": "50",
+        "x2": "28",
+        "y2": "50",
+        "color": "slate",
+        "width": "0.45"
+      },
+      {
+        "type": "line",
+        "x1": "38",
+        "y1": "50",
+        "x2": "76",
+        "y2": "50",
+        "color": "slate",
+        "width": "0.45"
+      },
+      {
+        "type": "line",
+        "x1": "76",
+        "y1": "50",
+        "x2": "76",
+        "y2": "18",
+        "color": "slate",
+        "width": "0.45"
+      },
+      {
+        "type": "line",
+        "x1": "76",
+        "y1": "18",
+        "x2": "xc",
+        "y2": "18",
+        "color": "slate",
+        "width": "0.45"
+      },
+      {
+        "type": "line",
+        "x1": "xc",
+        "y1": "18",
+        "x2": "xc",
+        "y2": "28.5",
+        "color": "slate",
+        "width": "0.45"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "33",
+        "y": "50",
+        "w": "10",
+        "h": "5",
+        "color": "#2d3340",
+        "label": "Battery"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "s0 < 38 ? 38 + s0 : s0 < 70 ? 76 : s0 < b3 ? 76 - (s0 - 70) : s0 < b4 ? xc : s0 < 150 ? xc - (s0 - b4) : s0 < 170 ? 8 : 8 + (s0 - 170)",
+        "y": "s0 < 38 ? 50 : s0 < 70 ? 50 - (s0 - 38) : s0 < b3 ? 18 : s0 < b4 ? 18 + (s0 - b3) : s0 < 150 ? 30 : s0 < 170 ? 30 + (s0 - 150) : 50",
+        "w": "1.1",
+        "h": "1.1",
+        "color": "sky"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "s1 < 38 ? 38 + s1 : s1 < 70 ? 76 : s1 < b3 ? 76 - (s1 - 70) : s1 < b4 ? xc : s1 < 150 ? xc - (s1 - b4) : s1 < 170 ? 8 : 8 + (s1 - 170)",
+        "y": "s1 < 38 ? 50 : s1 < 70 ? 50 - (s1 - 38) : s1 < b3 ? 18 : s1 < b4 ? 18 + (s1 - b3) : s1 < 150 ? 30 : s1 < 170 ? 30 + (s1 - 150) : 50",
+        "w": "1.1",
+        "h": "1.1",
+        "color": "sky"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "s2 < 38 ? 38 + s2 : s2 < 70 ? 76 : s2 < b3 ? 76 - (s2 - 70) : s2 < b4 ? xc : s2 < 150 ? xc - (s2 - b4) : s2 < 170 ? 8 : 8 + (s2 - 170)",
+        "y": "s2 < 38 ? 50 : s2 < 70 ? 50 - (s2 - 38) : s2 < b3 ? 18 : s2 < b4 ? 18 + (s2 - b3) : s2 < 150 ? 30 : s2 < 170 ? 30 + (s2 - 150) : 50",
+        "w": "1.1",
+        "h": "1.1",
+        "color": "sky"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "s3 < 38 ? 38 + s3 : s3 < 70 ? 76 : s3 < b3 ? 76 - (s3 - 70) : s3 < b4 ? xc : s3 < 150 ? xc - (s3 - b4) : s3 < 170 ? 8 : 8 + (s3 - 170)",
+        "y": "s3 < 38 ? 50 : s3 < 70 ? 50 - (s3 - 38) : s3 < b3 ? 18 : s3 < b4 ? 18 + (s3 - b3) : s3 < 150 ? 30 : s3 < 170 ? 30 + (s3 - 150) : 50",
+        "w": "1.1",
+        "h": "1.1",
+        "color": "sky"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "s4 < 38 ? 38 + s4 : s4 < 70 ? 76 : s4 < b3 ? 76 - (s4 - 70) : s4 < b4 ? xc : s4 < 150 ? xc - (s4 - b4) : s4 < 170 ? 8 : 8 + (s4 - 170)",
+        "y": "s4 < 38 ? 50 : s4 < 70 ? 50 - (s4 - 38) : s4 < b3 ? 18 : s4 < b4 ? 18 + (s4 - b3) : s4 < 150 ? 30 : s4 < 170 ? 30 + (s4 - 150) : 50",
+        "w": "1.1",
+        "h": "1.1",
+        "color": "sky"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "s5 < 38 ? 38 + s5 : s5 < 70 ? 76 : s5 < b3 ? 76 - (s5 - 70) : s5 < b4 ? xc : s5 < 150 ? xc - (s5 - b4) : s5 < 170 ? 8 : 8 + (s5 - 170)",
+        "y": "s5 < 38 ? 50 : s5 < 70 ? 50 - (s5 - 38) : s5 < b3 ? 18 : s5 < b4 ? 18 + (s5 - b3) : s5 < 150 ? 30 : s5 < 170 ? 30 + (s5 - 150) : 50",
+        "w": "1.1",
+        "h": "1.1",
+        "color": "sky"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "s6 < 38 ? 38 + s6 : s6 < 70 ? 76 : s6 < b3 ? 76 - (s6 - 70) : s6 < b4 ? xc : s6 < 150 ? xc - (s6 - b4) : s6 < 170 ? 8 : 8 + (s6 - 170)",
+        "y": "s6 < 38 ? 50 : s6 < 70 ? 50 - (s6 - 38) : s6 < b3 ? 18 : s6 < b4 ? 18 + (s6 - b3) : s6 < 150 ? 30 : s6 < 170 ? 30 + (s6 - 150) : 50",
+        "w": "1.1",
+        "h": "1.1",
+        "color": "sky"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "s7 < 38 ? 38 + s7 : s7 < 70 ? 76 : s7 < b3 ? 76 - (s7 - 70) : s7 < b4 ? xc : s7 < 150 ? xc - (s7 - b4) : s7 < 170 ? 8 : 8 + (s7 - 170)",
+        "y": "s7 < 38 ? 50 : s7 < 70 ? 50 - (s7 - 38) : s7 < b3 ? 18 : s7 < b4 ? 18 + (s7 - b3) : s7 < 150 ? 30 : s7 < 170 ? 30 + (s7 - 150) : 50",
+        "w": "1.1",
+        "h": "1.1",
+        "color": "sky"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "xc",
+        "y": "28.6",
+        "w": "1.6",
+        "h": "3.2",
+        "color": "red"
+      },
+      {
+        "type": "gauge",
+        "value": "I",
+        "min": 0,
+        "max": 6,
+        "label": "Ammeter (A)",
+        "x": "89",
+        "y": "16"
+      },
+      {
+        "type": "gauge",
+        "value": "Vw",
+        "min": 0,
+        "max": 6,
+        "label": "Voltmeter (V)",
+        "x": "89",
+        "y": "44"
+      }
+    ]
+  },
+  "readouts": [
+    {
+      "label": "Resistance",
+      "expr": "R",
+      "unit": "Ω",
+      "digits": 2
+    },
+    {
+      "label": "Power",
+      "expr": "P",
+      "unit": "W",
+      "digits": 2
+    }
+  ],
+  "why": "The resistance of a wire is R = ρL/A: proportional to its length L, inversely proportional to its cross-section area A, and set by the material's resistivity ρ (nichrome about 1.1 µΩ·m, constantan about 0.49 µΩ·m). Only the copper-coloured part between the left end and the contact carries current. Ohm's law, V = IR, links the voltmeter and ammeter: divide one by the other and you get the resistance. The battery has an internal resistance of 1 Ω, so a short length of wire draws a large current and the voltage across the wire falls below the battery voltage. The wire heats up by P = I²R.",
+  "facts": [
+    {
+      "text": "Measuring a wire's resistance at several lengths and plotting R against L is a standard school practical: the gradient gives ρ/A."
+    },
+    {
+      "text": "Electrons in a wire drift at well under a millimetre per second, even though the current starts flowing almost instantly everywhere in the circuit."
+    },
+    {
+      "text": "Nichrome is used in toasters and hair dryers because its high resistivity and resistance to oxidation let it glow red-hot for years."
+    }
+  ]
+}

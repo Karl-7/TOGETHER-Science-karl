@@ -1,0 +1,475 @@
+{
+  "version": 1,
+  "id": "resonance-of-a-driven-spring",
+  "title": "Resonance of a driven spring",
+  "summary": "Push in rhythm and build a huge swing.",
+  "topic": "forces",
+  "input": {
+    "kind": "sound",
+    "label": "Sound level",
+    "min": 30,
+    "max": 90,
+    "unit": "dB"
+  },
+  "controls": [
+    {
+      "id": "f",
+      "label": "Driving frequency",
+      "min": 0.1,
+      "max": 3,
+      "step": 0.01,
+      "value": 0.95,
+      "unit": "Hz"
+    },
+    {
+      "id": "m",
+      "label": "Mass",
+      "min": 0.2,
+      "max": 2,
+      "step": 0.05,
+      "value": 0.5,
+      "unit": "kg"
+    },
+    {
+      "id": "k",
+      "label": "Spring constant",
+      "min": 5,
+      "max": 60,
+      "step": 1,
+      "value": 20,
+      "unit": "N/m"
+    },
+    {
+      "id": "b",
+      "label": "Damping",
+      "min": 0.1,
+      "max": 3,
+      "step": 0.05,
+      "value": 0.4,
+      "unit": "1/s"
+    }
+  ],
+  "variables": [
+    {
+      "id": "drive",
+      "expr": "clamp((input - 30) / 60, 0, 1)"
+    },
+    {
+      "id": "d0",
+      "label": "Driver amplitude",
+      "expr": "0.003 + 0.007 * drive",
+      "unit": "m"
+    },
+    {
+      "id": "w0",
+      "label": "Natural angular frequency",
+      "expr": "sqrt(k / m)",
+      "unit": "rad/s"
+    },
+    {
+      "id": "f0",
+      "label": "Natural frequency",
+      "expr": "w0 / (2 * pi)",
+      "unit": "Hz"
+    },
+    {
+      "id": "w",
+      "label": "Driving angular frequency",
+      "expr": "2 * pi * f",
+      "unit": "rad/s"
+    },
+    {
+      "id": "amp",
+      "label": "Amplitude",
+      "expr": "d0 * w0 * w0 / sqrt((w0 * w0 - w * w) ^ 2 + (b * w) ^ 2)",
+      "unit": "m"
+    },
+    {
+      "id": "lag",
+      "label": "Phase lag",
+      "expr": "atan2(b * w, w0 * w0 - w * w)",
+      "unit": "rad"
+    },
+    {
+      "id": "q",
+      "expr": "b / w0"
+    },
+    {
+      "id": "qn",
+      "expr": "q * sqrt(max(1 - q * q / 4, 0.01))"
+    },
+    {
+      "id": "rr",
+      "expr": "f / f0"
+    },
+    {
+      "id": "plateY",
+      "expr": "7 + d0 * 150 * cos(w * t)"
+    },
+    {
+      "id": "massY",
+      "expr": "33 + min(amp * 150, 20) * cos(w * t - lag)"
+    },
+    {
+      "id": "top",
+      "expr": "massY - 4"
+    }
+  ],
+  "scene": {
+    "background": "lab",
+    "objects": [
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "42",
+        "y": "3.2",
+        "w": "20",
+        "h": "2",
+        "color": "slate"
+      },
+      {
+        "type": "line",
+        "x1": "37",
+        "y1": "4.2",
+        "x2": "37",
+        "y2": "plateY",
+        "color": "gray",
+        "width": "0.5"
+      },
+      {
+        "type": "line",
+        "x1": "47",
+        "y1": "4.2",
+        "x2": "47",
+        "y2": "plateY",
+        "color": "gray",
+        "width": "0.5"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "42",
+        "y": "plateY",
+        "w": "14",
+        "h": "1.4",
+        "color": "#3a4250"
+      },
+      {
+        "type": "line",
+        "x1": "42",
+        "y1": "plateY + (top - plateY) * 0.0000",
+        "x2": "39.6",
+        "y2": "plateY + (top - plateY) * 0.1000",
+        "color": "silver",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "39.6",
+        "y1": "plateY + (top - plateY) * 0.1000",
+        "x2": "44.4",
+        "y2": "plateY + (top - plateY) * 0.2000",
+        "color": "silver",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "44.4",
+        "y1": "plateY + (top - plateY) * 0.2000",
+        "x2": "39.6",
+        "y2": "plateY + (top - plateY) * 0.3000",
+        "color": "silver",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "39.6",
+        "y1": "plateY + (top - plateY) * 0.3000",
+        "x2": "44.4",
+        "y2": "plateY + (top - plateY) * 0.4000",
+        "color": "silver",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "44.4",
+        "y1": "plateY + (top - plateY) * 0.4000",
+        "x2": "39.6",
+        "y2": "plateY + (top - plateY) * 0.5000",
+        "color": "silver",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "39.6",
+        "y1": "plateY + (top - plateY) * 0.5000",
+        "x2": "44.4",
+        "y2": "plateY + (top - plateY) * 0.6000",
+        "color": "silver",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "44.4",
+        "y1": "plateY + (top - plateY) * 0.6000",
+        "x2": "39.6",
+        "y2": "plateY + (top - plateY) * 0.7000",
+        "color": "silver",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "39.6",
+        "y1": "plateY + (top - plateY) * 0.7000",
+        "x2": "44.4",
+        "y2": "plateY + (top - plateY) * 0.8000",
+        "color": "silver",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "44.4",
+        "y1": "plateY + (top - plateY) * 0.8000",
+        "x2": "39.6",
+        "y2": "plateY + (top - plateY) * 0.9000",
+        "color": "silver",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "39.6",
+        "y1": "plateY + (top - plateY) * 0.9000",
+        "x2": "42",
+        "y2": "plateY + (top - plateY) * 1.0000",
+        "color": "silver",
+        "width": "0.35"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "42",
+        "y": "massY",
+        "w": "9",
+        "h": "8",
+        "color": "copper"
+      },
+      {
+        "type": "line",
+        "x1": "57",
+        "y1": "54",
+        "x2": "98",
+        "y2": "54",
+        "color": "gray",
+        "width": "0.2",
+        "arrow": true
+      },
+      {
+        "type": "line",
+        "x1": "57",
+        "y1": "54",
+        "x2": "57",
+        "y2": "16",
+        "color": "gray",
+        "width": "0.2",
+        "arrow": true
+      },
+      {
+        "type": "line",
+        "x1": "57 + min(f0, 3.1) * 13",
+        "y1": "54",
+        "x2": "57 + min(f0, 3.1) * 13",
+        "y2": "19",
+        "color": "amber",
+        "width": "0.15"
+      },
+      {
+        "type": "line",
+        "x1": "57 + min(f0 * 0.2, 3.1) * 13",
+        "y1": "54 - 34 * min(1, qn / sqrt(0.921600 + q * q * 0.040000))",
+        "x2": "57 + min(f0 * 0.42, 3.1) * 13",
+        "y2": "54 - 34 * min(1, qn / sqrt(0.678317 + q * q * 0.176400))",
+        "color": "sky",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "57 + min(f0 * 0.42, 3.1) * 13",
+        "y1": "54 - 34 * min(1, qn / sqrt(0.678317 + q * q * 0.176400))",
+        "x2": "57 + min(f0 * 0.6, 3.1) * 13",
+        "y2": "54 - 34 * min(1, qn / sqrt(0.409600 + q * q * 0.360000))",
+        "color": "sky",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "57 + min(f0 * 0.6, 3.1) * 13",
+        "y1": "54 - 34 * min(1, qn / sqrt(0.409600 + q * q * 0.360000))",
+        "x2": "57 + min(f0 * 0.72, 3.1) * 13",
+        "y2": "54 - 34 * min(1, qn / sqrt(0.231939 + q * q * 0.518400))",
+        "color": "sky",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "57 + min(f0 * 0.72, 3.1) * 13",
+        "y1": "54 - 34 * min(1, qn / sqrt(0.231939 + q * q * 0.518400))",
+        "x2": "57 + min(f0 * 0.82, 3.1) * 13",
+        "y2": "54 - 34 * min(1, qn / sqrt(0.107322 + q * q * 0.672400))",
+        "color": "sky",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "57 + min(f0 * 0.82, 3.1) * 13",
+        "y1": "54 - 34 * min(1, qn / sqrt(0.107322 + q * q * 0.672400))",
+        "x2": "57 + min(f0 * 0.89, 3.1) * 13",
+        "y2": "54 - 34 * min(1, qn / sqrt(0.043222 + q * q * 0.792100))",
+        "color": "sky",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "57 + min(f0 * 0.89, 3.1) * 13",
+        "y1": "54 - 34 * min(1, qn / sqrt(0.043222 + q * q * 0.792100))",
+        "x2": "57 + min(f0 * 0.94, 3.1) * 13",
+        "y2": "54 - 34 * min(1, qn / sqrt(0.013549 + q * q * 0.883600))",
+        "color": "sky",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "57 + min(f0 * 0.94, 3.1) * 13",
+        "y1": "54 - 34 * min(1, qn / sqrt(0.013549 + q * q * 0.883600))",
+        "x2": "57 + min(f0 * 0.975, 3.1) * 13",
+        "y2": "54 - 34 * min(1, qn / sqrt(0.002438 + q * q * 0.950625))",
+        "color": "sky",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "57 + min(f0 * 0.975, 3.1) * 13",
+        "y1": "54 - 34 * min(1, qn / sqrt(0.002438 + q * q * 0.950625))",
+        "x2": "57 + min(f0 * 1.0, 3.1) * 13",
+        "y2": "54 - 34 * min(1, qn / sqrt(0.000000 + q * q * 1.000000))",
+        "color": "sky",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "57 + min(f0 * 1.0, 3.1) * 13",
+        "y1": "54 - 34 * min(1, qn / sqrt(0.000000 + q * q * 1.000000))",
+        "x2": "57 + min(f0 * 1.025, 3.1) * 13",
+        "y2": "54 - 34 * min(1, qn / sqrt(0.002563 + q * q * 1.050625))",
+        "color": "sky",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "57 + min(f0 * 1.025, 3.1) * 13",
+        "y1": "54 - 34 * min(1, qn / sqrt(0.002563 + q * q * 1.050625))",
+        "x2": "57 + min(f0 * 1.06, 3.1) * 13",
+        "y2": "54 - 34 * min(1, qn / sqrt(0.015277 + q * q * 1.123600))",
+        "color": "sky",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "57 + min(f0 * 1.06, 3.1) * 13",
+        "y1": "54 - 34 * min(1, qn / sqrt(0.015277 + q * q * 1.123600))",
+        "x2": "57 + min(f0 * 1.11, 3.1) * 13",
+        "y2": "54 - 34 * min(1, qn / sqrt(0.053870 + q * q * 1.232100))",
+        "color": "sky",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "57 + min(f0 * 1.11, 3.1) * 13",
+        "y1": "54 - 34 * min(1, qn / sqrt(0.053870 + q * q * 1.232100))",
+        "x2": "57 + min(f0 * 1.2, 3.1) * 13",
+        "y2": "54 - 34 * min(1, qn / sqrt(0.193600 + q * q * 1.440000))",
+        "color": "sky",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "57 + min(f0 * 1.2, 3.1) * 13",
+        "y1": "54 - 34 * min(1, qn / sqrt(0.193600 + q * q * 1.440000))",
+        "x2": "57 + min(f0 * 1.35, 3.1) * 13",
+        "y2": "54 - 34 * min(1, qn / sqrt(0.676506 + q * q * 1.822500))",
+        "color": "sky",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "57 + min(f0 * 1.35, 3.1) * 13",
+        "y1": "54 - 34 * min(1, qn / sqrt(0.676506 + q * q * 1.822500))",
+        "x2": "57 + min(f0 * 1.55, 3.1) * 13",
+        "y2": "54 - 34 * min(1, qn / sqrt(1.967006 + q * q * 2.402500))",
+        "color": "sky",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "57 + min(f0 * 1.55, 3.1) * 13",
+        "y1": "54 - 34 * min(1, qn / sqrt(1.967006 + q * q * 2.402500))",
+        "x2": "57 + min(f0 * 1.85, 3.1) * 13",
+        "y2": "54 - 34 * min(1, qn / sqrt(5.868506 + q * q * 3.422500))",
+        "color": "sky",
+        "width": "0.35"
+      },
+      {
+        "type": "line",
+        "x1": "57 + min(f0 * 1.85, 3.1) * 13",
+        "y1": "54 - 34 * min(1, qn / sqrt(5.868506 + q * q * 3.422500))",
+        "x2": "57 + min(f0 * 2.3, 3.1) * 13",
+        "y2": "54 - 34 * min(1, qn / sqrt(18.404100 + q * q * 5.290000))",
+        "color": "sky",
+        "width": "0.35"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "57 + f * 13",
+        "y": "54 - 34 * min(1, qn / sqrt((1 - rr * rr) ^ 2 + q * q * rr * rr))",
+        "w": "2.2",
+        "h": "2.2",
+        "color": "red"
+      },
+      {
+        "type": "gauge",
+        "value": "amp * 100",
+        "min": 0,
+        "max": 30,
+        "label": "Amplitude (cm)",
+        "x": "14",
+        "y": "47"
+      }
+    ]
+  },
+  "readouts": [
+    {
+      "label": "Natural freq.",
+      "expr": "f0",
+      "unit": "Hz",
+      "digits": 2
+    },
+    {
+      "label": "Phase lag",
+      "expr": "lag * 180 / pi",
+      "unit": "deg",
+      "digits": 0
+    }
+  ],
+  "why": "A mass on a spring has a natural frequency f₀ = (1/2π)√(k/m). Here the top of the spring is shaken up and down by a few millimetres. After the start-up wobble dies away, the mass moves at the driving frequency with amplitude A = d₀ω₀² / √((ω₀² − ω²)² + (γω)²), where γ = b/m is the damping rate. Far below f₀ the mass simply follows the driver; far above it hardly moves and swings in opposition. Near f₀ each push arrives in step with the motion, energy builds up and the amplitude peaks, limited only by damping. The blue curve shows the response at every frequency relative to its peak, the amber line marks f₀ and the red dot is where you are now.",
+  "facts": [
+    {
+      "text": "At resonance the mass lags the driver by exactly a quarter cycle (90°); far above resonance the lag approaches 180°."
+    },
+    {
+      "text": "Lower damping makes the resonance peak taller and narrower. The quality factor Q = ω₀/γ measures how sharp it is."
+    },
+    {
+      "text": "Engineers fit tuned mass dampers to tall buildings and bridges so that wind or footsteps cannot drive them at their natural frequency."
+    }
+  ]
+}

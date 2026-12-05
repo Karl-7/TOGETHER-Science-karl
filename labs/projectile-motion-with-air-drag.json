@@ -1,0 +1,313 @@
+{
+  "version": 1,
+  "id": "projectile-motion-with-air-drag",
+  "title": "Projectile motion with drag",
+  "summary": "See how air drag cuts a ball's range.",
+  "topic": "forces",
+  "input": {
+    "kind": "touch",
+    "label": "Launch angle",
+    "min": 10,
+    "max": 80,
+    "unit": "deg"
+  },
+  "controls": [
+    {
+      "id": "v0",
+      "label": "Launch speed",
+      "min": 5,
+      "max": 30,
+      "step": 0.5,
+      "value": 22,
+      "unit": "m/s"
+    },
+    {
+      "id": "k",
+      "label": "Air drag",
+      "min": 0,
+      "max": 0.6,
+      "step": 0.01,
+      "value": 0.15,
+      "unit": "1/s"
+    }
+  ],
+  "variables": [
+    {
+      "id": "g",
+      "label": "Gravity",
+      "expr": "9.81",
+      "unit": "m/s²"
+    },
+    {
+      "id": "angle",
+      "label": "Launch angle",
+      "expr": "input",
+      "unit": "deg"
+    },
+    {
+      "id": "vx0",
+      "label": "Horizontal launch speed",
+      "expr": "v0 * cos(angle * pi / 180)",
+      "unit": "m/s"
+    },
+    {
+      "id": "vy0",
+      "label": "Vertical launch speed",
+      "expr": "v0 * sin(angle * pi / 180)",
+      "unit": "m/s"
+    },
+    {
+      "id": "tk",
+      "label": "Drag time constant",
+      "expr": "1 / max(k, 0.0001)",
+      "unit": "s"
+    },
+    {
+      "id": "A",
+      "expr": "vy0 + g * tk"
+    },
+    {
+      "id": "gt",
+      "label": "Terminal speed",
+      "expr": "g * tk",
+      "unit": "m/s"
+    },
+    {
+      "id": "T0",
+      "label": "Flight time in vacuum",
+      "expr": "2 * vy0 / g",
+      "unit": "s"
+    },
+    {
+      "id": "T1",
+      "expr": "T0 - (A * tk * (1 - exp(-T0 / tk)) - gt * T0) / (A * exp(-T0 / tk) - gt)"
+    },
+    {
+      "id": "T2",
+      "expr": "T1 - (A * tk * (1 - exp(-T1 / tk)) - gt * T1) / (A * exp(-T1 / tk) - gt)"
+    },
+    {
+      "id": "T3",
+      "expr": "T2 - (A * tk * (1 - exp(-T2 / tk)) - gt * T2) / (A * exp(-T2 / tk) - gt)"
+    },
+    {
+      "id": "T4",
+      "expr": "T3 - (A * tk * (1 - exp(-T3 / tk)) - gt * T3) / (A * exp(-T3 / tk) - gt)"
+    },
+    {
+      "id": "cyc",
+      "expr": "t % (T0 + 1.5)"
+    },
+    {
+      "id": "td",
+      "expr": "min(cyc, T4)"
+    },
+    {
+      "id": "tv",
+      "expr": "min(cyc, T0)"
+    },
+    {
+      "id": "flying",
+      "expr": "cyc < T4 ? 1 : 0"
+    },
+    {
+      "id": "range",
+      "label": "Range with air",
+      "expr": "vx0 * tk * (1 - exp(-T4 / tk))",
+      "unit": "m"
+    },
+    {
+      "id": "rangeV",
+      "label": "Range in vacuum",
+      "expr": "2 * vx0 * vy0 / g",
+      "unit": "m"
+    },
+    {
+      "id": "bx",
+      "expr": "10 + vx0 * tk * (1 - exp(-td / tk)) * 0.88"
+    },
+    {
+      "id": "by",
+      "expr": "50 - (A * tk * (1 - exp(-td / tk)) - gt * td) * 0.88"
+    },
+    {
+      "id": "gx",
+      "expr": "10 + vx0 * tv * 0.88"
+    },
+    {
+      "id": "gy",
+      "expr": "50 - (vy0 * tv - 0.5 * g * tv * tv) * 0.88"
+    },
+    {
+      "id": "vxn",
+      "expr": "vx0 * exp(-td / tk) * flying"
+    },
+    {
+      "id": "vyn",
+      "expr": "(A * exp(-td / tk) - gt) * flying"
+    }
+  ],
+  "scene": {
+    "background": "sky",
+    "backdrop": "none",
+    "objects": [
+      {
+        "type": "trail",
+        "x": "gx",
+        "y": "gy + (cyc < 0.04 || cyc > T0 + 0.04 ? 6 : 0)",
+        "color": "white"
+      },
+      {
+        "type": "trail",
+        "x": "bx",
+        "y": "by + (cyc < 0.04 || cyc > T4 + 0.04 ? 6 : 0)",
+        "color": "amber"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "50",
+        "y": "125",
+        "w": "400",
+        "h": "150",
+        "color": "#4f7a3a"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "27.6",
+        "y": "51.2",
+        "w": "0.35",
+        "h": "2.4",
+        "color": "#e9f2df",
+        "label": "20 m"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "45.2",
+        "y": "51.2",
+        "w": "0.35",
+        "h": "2.4",
+        "color": "#e9f2df",
+        "label": "40 m"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "62.8",
+        "y": "51.2",
+        "w": "0.35",
+        "h": "2.4",
+        "color": "#e9f2df",
+        "label": "60 m"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "80.4",
+        "y": "51.2",
+        "w": "0.35",
+        "h": "2.4",
+        "color": "#e9f2df",
+        "label": "80 m"
+      },
+      {
+        "type": "line",
+        "x1": "10",
+        "y1": "50",
+        "x2": "10 + 5 * vx0 / v0",
+        "y2": "50 - 5 * vy0 / v0",
+        "color": "slate",
+        "width": "1.5"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "10",
+        "y": "50",
+        "w": "3.6",
+        "h": "3.6",
+        "color": "#4a5568"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "10 + rangeV * 0.88",
+        "y": "50.4",
+        "w": "0.6",
+        "h": "2.2",
+        "color": "white"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "10 + range * 0.88",
+        "y": "50.4",
+        "w": "0.6",
+        "h": "2.2",
+        "color": "amber"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "gx",
+        "y": "gy",
+        "w": "1.8",
+        "h": "1.8",
+        "color": "silver"
+      },
+      {
+        "type": "line",
+        "x1": "bx",
+        "y1": "by",
+        "x2": "bx + vxn * 0.32",
+        "y2": "by - vyn * 0.32",
+        "color": "red",
+        "width": "0.3",
+        "arrow": true
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "bx",
+        "y": "by",
+        "w": "2.6",
+        "h": "2.6",
+        "color": "orange"
+      },
+      {
+        "type": "gauge",
+        "value": "range",
+        "min": 0,
+        "max": 100,
+        "label": "Range (m)",
+        "x": "87",
+        "y": "14"
+      }
+    ]
+  },
+  "readouts": [
+    {
+      "label": "Vacuum range",
+      "expr": "rangeV",
+      "unit": "m",
+      "digits": 1
+    },
+    {
+      "label": "Flight time",
+      "expr": "T4",
+      "unit": "s",
+      "digits": 2
+    }
+  ],
+  "why": "Without air, a projectile's horizontal speed never changes and gravity bends its path into a parabola, so the range is v₀² sin 2θ / g and 45° goes farthest. In this model the drag force is proportional to speed, F = b v, so each velocity component decays as e^(-kt) with k = b/m while gravity still pulls down. The ball climbs less, falls more steeply and lands short, and the best launch angle drops below 45°. Its falling speed approaches the terminal speed g/k. Turn drag to zero and the orange ball follows the white one.",
+  "facts": [
+    {
+      "text": "In this linear drag model the terminal speed is g/k: with k = 0.15 per second it is about 65 m/s."
+    },
+    {
+      "text": "Real balls feel drag closer to the square of their speed, which is why a well-hit baseball lands far short of its vacuum range."
+    }
+  ]
+}
