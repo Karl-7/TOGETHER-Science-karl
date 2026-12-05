@@ -924,7 +924,9 @@ export function drawParticles(e: Env, co: CompiledObject, st: ObjState) {
   const speed = Math.max(0, co.f.speed!(scope));
   const spread = clamp(co.f.spread!(scope), 0, 1);
   const c = colorOf(o);
-  const style: PStyle = o.style ?? (inLiquid(e, rx + rw / 2, ry + rh / 2) ? 'bubble' : e.dark ? 'glow' : 'ball');
+  // Left to the engine: bubbles under a liquid, a few glowing motes on a dark stage, otherwise shaded balls
+  // (a dense crowd of glows would wash out into one bright cloud).
+  const style: PStyle = o.style ?? (inLiquid(e, rx + rw / 2, ry + rh / 2) ? 'bubble' : e.dark && n <= 120 ? 'glow' : 'ball');
   if (!st.parts || st.parts.length !== n * 4) {
     const rnd = seeded(n * 31 + 7);
     st.parts = new Float32Array(n * 4);
@@ -941,7 +943,9 @@ export function drawParticles(e: Env, co: CompiledObject, st: ObjState) {
   const sprite = particleSprite(c, style, e.dark);
   const prev = ctx.globalCompositeOperation;
   if (style === 'glow' && e.dark) ctx.globalCompositeOperation = 'lighter';
-  const size = style === 'glow' ? rad * (e.look.lite ? 4.5 : 6) : (rad * 2 * 64) / 56;
+  // Glow halos shrink as the crowd grows so they never merge into a cloud.
+  const halo = clamp(6.5 - n / 40, 3, 6) * (e.look.lite ? 0.8 : 1);
+  const size = style === 'glow' ? rad * halo : (rad * 2 * 64) / 56;
   for (let i = 0; i < n; i++) {
     const j = i * 4;
     let a = P[j + 2]!;
@@ -1627,8 +1631,6 @@ export function drawTrail(e: Env, co: CompiledObject, st: ObjState) {
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'round';
   // Smooth (midpoint quadratic) curve in chunks, each a little wider and brighter toward the head.
-  const chunks = Math.min(n - 1, e.look.lite ? 12 : 40);
-  const per = Math.ceil((n - 1) / chunks);
   const strokeChunk = (a: number, b: number) => {
     ctx.beginPath();
     ctx.moveTo(a === 0 ? PX(0) : (PX(a - 1) + PX(a)) / 2, a === 0 ? PY(0) : (PY(a - 1) + PY(a)) / 2);
@@ -1636,26 +1638,30 @@ export function drawTrail(e: Env, co: CompiledObject, st: ObjState) {
     if (b >= n - 2) ctx.lineTo(PX(n - 1), PY(n - 1));
     ctx.stroke();
   };
+  /** Stroke the curve in `chunks` consecutive pieces that share endpoints but never overlap. */
+  const pass = (chunks: number, style: (k: number) => void) => {
+    const per = Math.max(1, Math.ceil((n - 1) / chunks));
+    for (let a = 0; a < n - 1; a += per) {
+      style(Math.min(1, (a + per) / (n - 1)));
+      strokeChunk(a, Math.min(n - 2, a + per - 1));
+    }
+  };
   const prevOp = ctx.globalCompositeOperation;
   const pa = ctx.globalAlpha;
-  for (let ci = 0; ci < chunks; ci++) {
-    const a = ci * per;
-    if (a >= n - 1) break;
-    const b = Math.min(n - 2, a + per);
-    const k = (ci + 1) / chunks;
-    if (e.dark && !e.look.lite) {
-      ctx.globalCompositeOperation = 'lighter';
+  if (e.dark && !e.look.lite) {
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = c;
+    pass(12, (k) => {
       ctx.globalAlpha = pa * 0.12 * k;
-      ctx.strokeStyle = c;
       ctx.lineWidth = u * (0.3 + 0.9 * k);
-      strokeChunk(a, b);
-      ctx.globalCompositeOperation = prevOp;
-    }
-    ctx.globalAlpha = pa * Math.pow(k, 1.5) * 0.92;
-    ctx.strokeStyle = e.dark ? c : mix(c, -0.1);
-    ctx.lineWidth = Math.max(1, u * (0.07 + 0.28 * k));
-    strokeChunk(a, b);
+    });
+    ctx.globalCompositeOperation = prevOp;
   }
+  ctx.strokeStyle = e.dark ? c : mix(c, -0.1);
+  pass(e.look.lite ? 24 : 90, (k) => {
+    ctx.globalAlpha = pa * Math.pow(k, 1.5) * 0.92;
+    ctx.lineWidth = Math.max(1, u * (0.07 + 0.28 * k));
+  });
   ctx.globalAlpha = pa;
   const hx = PX(n - 1);
   const hy = PY(n - 1);

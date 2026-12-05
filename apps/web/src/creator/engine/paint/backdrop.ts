@@ -309,6 +309,17 @@ function paintBench(ctx: Ctx, s: Stage, dark: boolean) {
     cab.addColorStop(1, dark ? '#1f2023' : '#e4e7eb');
     ctx.fillStyle = cab;
     ctx.fillRect(0, front + lip, w, h - front - lip);
+    // Cabinet doors: faint seams every quarter of the stage, each with a lit edge.
+    if (h - front - lip > u * 4) {
+      const step = 25 * u;
+      for (let x = s.ox - Math.ceil(s.ox / step) * step; x <= w; x += step) {
+        const px = Math.round(x) + 0.5;
+        ctx.fillStyle = dark ? 'rgba(0,0,0,0.45)' : 'rgba(40,52,70,0.12)';
+        ctx.fillRect(px - 0.5, front + lip + u * 0.8, 1, h - front - lip);
+        ctx.fillStyle = dark ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.6)';
+        ctx.fillRect(px + 0.5, front + lip + u * 0.8, 1, h - front - lip);
+      }
+    }
   }
 }
 

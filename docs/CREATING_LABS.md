@@ -104,7 +104,7 @@ Source of truth: `packages/labspec/src/types.ts`. Strings are shortened and arra
 | `input` | object | `{kind, label, min, max, unit}`. `kind` is one of `distance`, `tilt`, `sound`, `light`, `temperature`, `co2`, `touch`. `label` max 48, `unit` max 12. |
 | `controls` | array, max 6 | On-screen sliders: `{id, label, min, max, step, value, unit?}`. `value` lies inside `min..max`. |
 | `variables` | array, max 24 | `{id, label?, expr, unit?}`. Evaluated in order. |
-| `scene` | object | `{background, objects}`. Backgrounds: `lab`, `dark`, `sky`, `water`, `space`, `paper`. Max 40 objects, drawn in order. |
+| `scene` | object | `{background, backdrop?, objects}`. Backgrounds: `lab`, `dark`, `sky`, `water`, `space`, `paper`. Backdrops: see [Look and materials](#look-and-materials). Max 40 objects, drawn in order. |
 | `readouts` | array, max 6 | `{label, expr, unit?, digits?}`. `digits` 0..6, default 1. |
 | `why` | string | The science, shown on demand. Max 1200. |
 | `facts` | array, max 6 | `{text, source?}`. `source` is an http(s) URL. |
@@ -126,14 +126,54 @@ Coordinates run **x 0..100 left to right, y 0..62.5 top to bottom** (a 16:10 sta
 
 | `type` | Fields (all expressions unless noted) |
 |---|---|
-| `body` | `shape` (`circle` or `rect`, literal), `x`, `y` (centre), `w`, `h` (circle uses `w` as diameter), `color`, `label?` |
-| `line` | `x1 y1 x2 y2`, `color`, `width?` (default 0.4), `arrow?` (boolean, arrowhead at x2,y2) |
+| `body` | `shape` (`circle` or `rect`, literal), `x`, `y` (centre), `w`, `h` (circle uses `w` as diameter), `color`, `label?`, `material?` |
+| `line` | `x1 y1 x2 y2`, `color`, `width?` (default 0.4), `arrow?` (boolean, arrowhead at x2,y2), `material?` |
 | `field` | `kind` (`lines`, `arrows`, `heat`), `source: [x, y]`, `strength` (roughly 0..1), `color` |
-| `wave` | `amplitude`, `wavelength`, `speed`, `y`, `color`. Drawn as `y + amplitude * sin(2*pi*(x - speed*t)/wavelength)` across the full width. |
-| `particles` | `count` (number, max 400), `speed`, `spread` (0..1), `color`, `region: [x, y, w, h]` |
-| `liquid` | `level` (0..1 of stage height), `color`, `x`, `w` |
-| `gauge` | `value`, `min`, `max` (numbers), `label` (string), `x`, `y` |
+| `wave` | `amplitude`, `wavelength`, `speed`, `y`, `color`. Drawn as `y + amplitude * sin(2*pi*(x - speed*t)/wavelength)` across the stage width (x 0..100). |
+| `particles` | `count` (number, max 400), `speed`, `spread` (0..1), `color`, `region: [x, y, w, h]`, `style?` |
+| `liquid` | `level` (0..1 of stage height), `color`, `x`, `w`. Drawn in a glass beaker standing on the stage floor. |
+| `gauge` | `value`, `min`, `max` (numbers), `label` (string), `x`, `y`, `digits?` |
 | `trail` | `x`, `y`, `color`. The fading recent path of the point. |
+
+Every object may also carry an `id`: a stable name of letters, digits, `_` and `-`, at most 32 characters and unique in the scene. When a lab is refined, objects keep their identity by id, so only objects that are really new animate in. Without ids, objects are matched by type and order.
+
+### Look and materials
+
+These fields are optional and change only how a lab looks, never how it behaves. Left out, the engine chooses for you; an unknown value is dropped without an error.
+
+| Field | Values | Default when left out |
+|---|---|---|
+| `scene.backdrop` | `bench` (a lab worktop along the stage floor), `floor` (a floor or ground that suits the background: grass under `sky`, sand under `water`), `grid` (a measuring grid with scale ticks), `none` | `bench` for `lab` and `dark`, `grid` for `paper`, `floor` for `sky` and `water`, `none` for `space` |
+| `body.material`, `line.material` | `metal`, `glass`, `wood`, `rubber`, `plastic`, `water`, `matte`, `leaf`, `glow` | Picked from the color: `silver gold copper slate gray` are metal, `brown` is wood, `black` is rubber, `water` and `sky` are water or glass, a long `leaf` or `green` ellipse is a leaf, pale grey hex colors are metal, everything else is plastic |
+| `particles.style` | `ball` (shaded spheres), `bubble` (clear bubbles with a rim and a glint), `glow` (bright points with a halo) | `bubble` when the particle region sits under a liquid surface, `glow` for up to 120 particles on a dark stage, otherwise `ball` |
+| `gauge.digits` | 0 to 6 decimal places for the value on the dial | Follows the scale: a 0..6 dial shows one decimal, a 0..2500 dial shows none |
+
+What each material does:
+
+- `metal`: polished, with a sky and horizon reflection and a sharp highlight. Bars and posts look brushed. Good for bobs, rods, supports, wires.
+- `glass` and `water`: clear, tinted by the color, with a refracting rim and a window reflection. `water` is the stronger tint.
+- `wood`: warm grain along the long side with a varnish sheen.
+- `rubber`: soft and matte, no sharp highlight.
+- `plastic`: satin color with a soft highlight. The usual choice for labels, blocks and housings.
+- `matte`: plain diffuse shading, for clay, paper or soil.
+- `leaf`: a pointed leaf with a midrib and veins (on an ellipse); a green line with this material reads as a stem.
+- `glow`: emits light, with a halo and no shadow. Use it for lamps, LEDs, hot filaments and stars.
+
+Lines with `arrow: true` are always drawn as crisp diagram arrows, whatever the material.
+
+```json
+"scene": {
+  "background": "lab",
+  "backdrop": "bench",
+  "objects": [
+    { "id": "support", "type": "body", "shape": "rect", "x": "50", "y": "5", "w": "24", "h": "1.6", "color": "slate", "material": "metal" },
+    { "id": "rod", "type": "line", "x1": "50", "y1": "6", "x2": "bobX", "y2": "bobY", "color": "silver", "width": "0.35" },
+    { "id": "bob", "type": "body", "shape": "circle", "x": "bobX", "y": "bobY", "w": "5", "color": "copper", "material": "metal" },
+    { "id": "lamp", "type": "body", "shape": "rect", "x": "80", "y": "8", "w": "6", "h": "1", "color": "amber", "material": "glow" },
+    { "id": "timer", "type": "gauge", "value": "period", "min": 0, "max": 6, "label": "Period (s)", "x": "86", "y": "30", "digits": 2 }
+  ]
+}
+```
 
 ### A complete example
 
