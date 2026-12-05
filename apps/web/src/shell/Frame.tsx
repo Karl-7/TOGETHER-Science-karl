@@ -5,7 +5,7 @@ import { Kbd } from '../design';
 import { usePresentation, useStation } from '../state';
 import { useT } from '../i18n';
 import { shellMessages } from './messages';
-import { Footer, TopBar } from './TopBar';
+import { BottomNav, Footer, TopBar } from './TopBar';
 // Tokens first so shell styles layer on top of the design system.
 import '../design/tokens.css';
 import './shell.css';
@@ -58,6 +58,7 @@ export function Frame() {
         <Outlet />
       </div>
       {!present && !fullscreen && <Footer />}
+      {!present && !fullscreen && <BottomNav />}
       {present && (
         <button type="button" className="shell-exit-present" onClick={() => setPresent(false)}>
           <Minimize2 size={14} aria-hidden="true" />

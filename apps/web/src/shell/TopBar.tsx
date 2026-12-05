@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { Settings2 } from 'lucide-react';
+import { FlaskConical, PackageOpen, PlusCircle, Settings2 } from 'lucide-react';
 import { IconButton, Segmented, Sheet } from '../design';
 import { LOCALE_NAME, LOCALES, useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import { THEMES, usePresentation, useTheme, type Theme } from '../state';
@@ -45,6 +45,28 @@ export function TopBar() {
         </div>
       </div>
     </header>
+  );
+}
+
+/** Phone navigation: three tabs fixed to the bottom edge (shown by CSS at 700px and below). */
+export function BottomNav() {
+  const t = useT(shellMessages);
+  const { pathname } = useLocation();
+  const starter = pathname === '/' || pathname.startsWith('/course');
+  const items = [
+    { to: '/community', label: t('nav.community'), icon: <FlaskConical size={24} />, current: pathname.startsWith('/community') },
+    { to: '/', label: t('nav.courses'), icon: <PackageOpen size={24} />, current: starter },
+    { to: '/create', label: t('nav.create'), icon: <PlusCircle size={24} />, current: pathname.startsWith('/create') },
+  ];
+  return (
+    <nav className="bottomnav" aria-label={t('nav.main')}>
+      {items.map((i) => (
+        <Link key={i.to} to={i.to} className="bottomnav__item" aria-current={i.current ? 'page' : undefined}>
+          <span aria-hidden="true" className="bottomnav__icon">{i.icon}</span>
+          <span className="bottomnav__label">{i.label}</span>
+        </Link>
+      ))}
+    </nav>
   );
 }
 

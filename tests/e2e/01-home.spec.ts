@@ -27,13 +27,13 @@ test.describe('Home', () => {
     await expect(page.getByRole('banner').getByRole('button', { name: /instrument connected/i })).toHaveCount(0);
   });
 
-  test('the top navigation offers Courses, Community and Create', async ({ page }) => {
+  test('the top navigation offers Starter pack, Labs and Create', async ({ page }) => {
     await page.goto('/');
     const nav = page.getByRole('banner').getByRole('navigation', { name: 'Main' });
     await expect(nav.getByRole('link')).toHaveCount(3);
-    await expect(nav.getByRole('link', { name: /Community/ })).toHaveAttribute('href', '/community');
+    await expect(nav.getByRole('link', { name: /Labs/ })).toHaveAttribute('href', '/community');
     await expect(nav.getByRole('link', { name: /Create/ })).toHaveAttribute('href', '/create');
-    await expect(nav.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/');
+    await expect(nav.getByRole('link', { name: 'Starter pack' })).toHaveAttribute('href', '/');
   });
 
   test('a course tile opens that course', async ({ page }) => {

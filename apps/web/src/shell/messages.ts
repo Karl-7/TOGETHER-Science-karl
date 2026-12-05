@@ -85,8 +85,8 @@ export const shellMessages = defineDictionary(
     'lessons.none': 'No lesson matches “{q}”.',
     'lessons.clear': 'Show all lessons',
 
-    'nav.courses': 'Courses',
-    'nav.community': 'Community',
+    'nav.courses': 'Starter pack',
+    'nav.community': 'Labs',
     'nav.creatorBadge': 'Creator',
     'home.headline': 'Science you can hold.',
     'home.sub': 'Move, tilt or speak, and watch the physics respond in real time. Free to explore, no end point.',
@@ -219,8 +219,8 @@ export const shellMessages = defineDictionary(
     'lessons.none': 'Ingen lektion matchar ”{q}”.',
     'lessons.clear': 'Visa alla lektioner',
 
-    'nav.courses': 'Kurser',
-    'nav.community': 'Community',
+    'nav.courses': 'Startpaket',
+    'nav.community': 'Labs',
     'nav.creatorBadge': 'Skapare',
     'home.headline': 'Vetenskap du kan ta på.',
     'home.sub': 'Rör, luta eller tala och se fysiken reagera i realtid. Utforska fritt, utan slutpunkt.',
