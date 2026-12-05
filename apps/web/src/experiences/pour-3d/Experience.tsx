@@ -12,7 +12,7 @@ import '../_friend3d/lab.css';
 import './pour.css';
 import { REAGENTS, pourFeedback } from './feedback';
 import { ReagentStrip } from '../_shared/ReagentStrip';
-import { NONE, ReagentPick } from '../_shared/reagentStrip';
+import { NONE, ReagentPick } from '../_shared/reagentPick';
 import { PLOT_S, drawPlot, type Sample } from './plot';
 import { MAX_TILT, VIAL, type Shade, type Target } from './pourPhysics';
 import { PourScene, type PourTelemetry } from './pourScene';

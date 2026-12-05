@@ -13,7 +13,7 @@ import '../_friend3d/lab.css';
 import './titration.css';
 import { REAGENTS, titrationFeedback, toSrgb } from './feedback';
 import { ReagentStrip } from '../_shared/ReagentStrip';
-import { NONE, ReagentPick } from '../_shared/reagentStrip';
+import { NONE, ReagentPick } from '../_shared/reagentPick';
 import { titrationMessages } from './messages';
 import { drawCurve } from './plot';
 import { DROP_ML, Titration, acidFrom, equivalence, phenolphthaleinColour, randomRecipe, type Stage } from './titrationModel';

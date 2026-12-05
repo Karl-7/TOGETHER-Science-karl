@@ -1,9 +1,9 @@
 // The row of reagents along the bottom of an experiment's picture: each reagent's colour and name, the chosen one
-// raised and outlined. A tap chooses that reagent; button 1 steps along the row (reagentStrip.ts ReagentPick). It
+// raised and outlined. A tap chooses that reagent; button 1 steps along the row (reagentPick.ts ReagentPick). It
 // lays itself over the bottom of its positioned parent, sized from the parent's size and the reagent count, and sets
 // the parent's --strip to the band's height so what stands at the bottom of the picture can sit above it.
 import { useLayoutEffect, useRef, useState } from 'react';
-import { stripLayout, type StripItem } from './reagentStrip';
+import { stripLayout, type StripItem } from './reagentPick';
 import './reagentStrip.css';
 
 export interface ReagentStripProps {

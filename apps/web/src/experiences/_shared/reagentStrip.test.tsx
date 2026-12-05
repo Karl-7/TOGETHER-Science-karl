@@ -2,7 +2,7 @@
 // experiments use them (pour-3d, titration-3d).
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { NONE, ReagentPick, nextPick, stripLayout, type StripItem } from './reagentStrip';
+import { NONE, ReagentPick, nextPick, stripLayout, type StripItem } from './reagentPick';
 import { ReagentStrip } from './ReagentStrip';
 import { REAGENTS as POUR } from '../pour-3d/feedback';
 import { REAGENTS as TITRATION } from '../titration-3d/feedback';

@@ -6,7 +6,7 @@ import { clamp01, scaleRgb } from '../_forces/boardfx';
 import { DYE, dyeMix, type Linear } from './dye';
 import { BAND, CHEM, MAX_TILT, PourWorld, Q_DRIP, type Target } from './pourPhysics';
 import type { PourTelemetry } from './pourScene';
-import type { StripItem } from '../_shared/reagentStrip';
+import type { StripItem } from '../_shared/reagentPick';
 
 /** A linear-light colour as the 0..255 sRGB the board's lights take (the sRGB transfer function). */
 export const toSrgb = (c: Linear): RGB =>
