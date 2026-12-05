@@ -5,9 +5,10 @@ import { COURSES, experienceById } from './registry';
 const NEW = [
   { id: 'pour-3d', course: 'mixing-matter', old: 'careful-pour' },
   { id: 'magnets-3d', course: 'forces-fields', old: 'magnets' },
+  { id: 'titration-3d', course: 'mixing-matter', old: 'titration' },
 ] as const;
 
-describe('the two live 3D experiments', () => {
+describe('the live 3D experiments', () => {
   for (const { id, course, old } of NEW) {
     it(`${id} is registered in ${course} with valid meta, beside the 2D ${old}`, () => {
       const e = experienceById(id);

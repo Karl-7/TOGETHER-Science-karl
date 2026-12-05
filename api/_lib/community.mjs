@@ -934,7 +934,8 @@ var catalog_generated_default = {
     "melt-and-boil",
     "pour-3d",
     "see-sound",
-    "thirsty-plant"
+    "thirsty-plant",
+    "titration-3d"
   ]
 };
 
