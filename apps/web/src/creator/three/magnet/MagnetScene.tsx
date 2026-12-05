@@ -1,5 +1,5 @@
 /**
- * Two neodymium bar magnets on a sheet of paper strewn with iron filings, in real metres on the lab bench. The hand
+ * Two neodymium bar magnets on a blueprint grid strewn with iron filings, in real metres. The hand
  * sets the gap; the filings, field lines and compasses all follow the analytic field of the two magnets, and the
  * arrows show the force from the lab's own dipole formula.
  */
@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html, RoundedBox } from '@react-three/drei';
 import {
+  AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
   Color,
@@ -23,7 +24,7 @@ import {
   type Mesh,
   type Texture,
 } from 'three';
-import { RimLight, Stage, Studio } from '../Stage';
+import { HoloRing, RimLight, Stage } from '../Stage';
 import type { Lab3DProps } from '../types';
 import {
   AXIS_Y,
@@ -42,7 +43,7 @@ import {
   underMagnet,
   type MagnetPair,
 } from './field';
-import { blobShadow, brushedNormal, compassDial, paperTextures, poleLetter } from './textures';
+import { blobShadow, brushedNormal, compassDial, poleLetter } from './textures';
 
 const FILINGS = 24000;
 const LINES = 6;
@@ -52,7 +53,9 @@ const COMPASSES: [number, number][] = [
   [-0.083, 0.04],
   [0.035, -0.054],
 ];
-const LINE_COLOR = new Color(0.42, 0.7, 1.0);
+/** Field lines glow warm orange where they leave a north pole and cool blue where they reach a south pole. */
+const LINE_WARM = new Color(1.0, 0.55, 0.18);
+const LINE_COOL = new Color(0.35, 0.6, 1.0);
 
 /* ------------------------------------------------------------------------------------------------ materials */
 
@@ -72,12 +75,12 @@ function useMaterials() {
     nickel.normalScale.set(0.35, 0.35);
     const paint = (color: string) =>
       new MeshPhysicalMaterial({ color, metalness: 0.05, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1 });
-    const red = paint('#c8211f');
-    const blue = paint('#1f4fbf');
+    const red = paint('#d2472a');
+    const blue = paint('#2a4bd0');
     const letterN = poleLetter('N');
     const letterS = poleLetter('S');
     const mkLetter = (map: Texture) =>
-      new MeshStandardMaterial({ map, transparent: true, roughness: 0.3, metalness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
+      new MeshStandardMaterial({ map, emissiveMap: map, emissive: '#ffffff', emissiveIntensity: 2.2, transparent: true, roughness: 0.3, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
     const brass = new MeshPhysicalMaterial({ color: '#c7a25a', metalness: 1, roughness: 0.28, normalMap: brushed, clearcoat: 0.4 });
     brass.normalScale.set(0.2, 0.2);
     const glass = new MeshPhysicalMaterial({
@@ -95,11 +98,9 @@ function useMaterials() {
     const needleN = new MeshPhysicalMaterial({ color: '#d0262b', roughness: 0.35, metalness: 0.2, clearcoat: 0.6 });
     const needleS = new MeshPhysicalMaterial({ color: '#e9ecef', roughness: 0.25, metalness: 0.8 });
     const arrow = new MeshPhysicalMaterial({ color: '#f0a01a', emissive: '#ff7a00', emissiveIntensity: 0.25, roughness: 0.3, clearcoat: 0.8 });
-    const ink = new MeshStandardMaterial({ color: '#2b3038', roughness: 0.7 });
-    const { map, bump } = paperTextures();
-    const paper = new MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 0.6, roughness: 0.93, color: '#bdbab3' });
+    const ink = new MeshStandardMaterial({ color: '#9fbaff', emissive: '#4f7dff', emissiveIntensity: 1.2, roughness: 0.7 });
     const blob = new MeshBasicMaterial({ map: blobShadow(), transparent: true, depthWrite: false, color: '#000000', polygonOffset: true, polygonOffsetFactor: -1 });
-    return { brushed, nickel, red, blue, letterN: mkLetter(letterN), letterS: mkLetter(letterS), brass, glass, dial, needleN, needleS, arrow, ink, paper, blob };
+    return { brushed, nickel, red, blue, letterN: mkLetter(letterN), letterS: mkLetter(letterS), brass, glass, dial, needleN, needleS, arrow, ink, blob };
   }, []);
 }
 
@@ -116,6 +117,8 @@ function BarMagnet({ m }: { m: Mats }) {
       <mesh name="blob" position={[0, -AXIS_Y + PAPER_Y + 0.00004, 0]} rotation={[-Math.PI / 2, 0, 0]} material={m.blob}>
         <planeGeometry args={[MAG_L * 1.35, MAG_W * 2.6]} />
       </mesh>
+      <HoloRing position={[MAG_L * 0.28, -AXIS_Y + 0.0002, 0]} radius={MAG_L * 0.42} width={0.0006} color="#ff7a3a" intensity={0.9} />
+      <HoloRing position={[-MAG_L * 0.28, -AXIS_Y + 0.0002, 0]} radius={MAG_L * 0.42} width={0.0006} color="#4f7dff" intensity={0.9} />
       <RoundedBox args={[half, MAG_H * 0.985, MAG_W * 0.985]} radius={0.0007} smoothness={4} position={[half / 2, 0, 0]} material={m.red} castShadow receiveShadow />
       <RoundedBox args={[half, MAG_H * 0.985, MAG_W * 0.985]} radius={0.0007} smoothness={4} position={[-half / 2, 0, 0]} material={m.blue} castShadow receiveShadow />
       <RoundedBox args={[cap, MAG_H, MAG_W]} radius={0.0008} smoothness={4} position={[half + cap / 2, 0, 0]} material={m.nickel} castShadow receiveShadow />
@@ -253,6 +256,7 @@ void main() {
 const lineFrag = /* glsl */ `
 uniform float uTime;
 uniform vec3 uColor;
+uniform vec3 uCool;
 uniform float uHalo;
 varying vec2 vArc;
 varying vec3 vN;
@@ -262,14 +266,16 @@ void main() {
   float d = fract(vArc.x / 0.014 - uTime * 0.3);
   float dash = smoothstep(0.0, 0.2, d) * (1.0 - smoothstep(0.32, 0.7, d));
   float facing = abs(dot(normalize(vN), normalize(vV)));
+  float along = clamp(vArc.x / max(vArc.x + vArc.y, 1e-4), 0.0, 1.0);
+  vec3 tone = mix(uColor, uCool, smoothstep(0.25, 0.75, along));
   vec3 col;
   float alpha;
   if (uHalo > 0.5) {
-    col = uColor * (1.1 + 0.8 * dash);
-    alpha = fade * pow(facing, 1.5) * (0.1 + 0.2 * dash);
+    col = tone * (1.1 + 0.8 * dash);
+    alpha = fade * pow(facing, 1.5) * (0.1 + 0.18 * dash);
   } else {
-    col = uColor * (0.55 + 0.9 * dash) + vec3(1.0, 0.97, 0.92) * pow(facing, 5.0) * (0.2 + 0.8 * dash);
-    alpha = fade * (0.45 + 0.5 * dash);
+    col = tone * (0.8 + 1.1 * dash) + vec3(1.0, 0.97, 0.92) * pow(facing, 5.0) * (0.25 + 0.7 * dash);
+    alpha = fade * (0.45 + 0.4 * dash);
   }
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
@@ -467,11 +473,11 @@ function Arrow({ m, arrowRef }: { m: Mats; arrowRef: (g: Group | null) => void }
 
 const labelStyle: CSSProperties = {
   font: '600 10.5px/1.2 system-ui, -apple-system, Segoe UI, sans-serif',
-  color: '#1c2129',
-  background: 'rgba(255,255,255,0.88)',
-  padding: '2px 6px',
-  borderRadius: 5,
-  boxShadow: '0 1px 3px rgba(0,0,0,0.18)',
+  color: '#e6eeff',
+  background: 'rgba(8,14,32,0.72)',
+  border: '1px solid rgba(120,160,255,0.28)',
+  padding: '3px 8px',
+  borderRadius: 999,
   whiteSpace: 'nowrap',
   fontVariantNumeric: 'tabular-nums',
   pointerEvents: 'none',
@@ -482,29 +488,6 @@ const labelStyle: CSSProperties = {
 
 function fmtForce(f: number): string {
   return f >= 1 ? f.toFixed(2) : f >= 0.1 ? f.toFixed(3) : f.toFixed(4);
-}
-
-/** A grey epoxy-resin lab worktop, the usual surface of a school physics bench. Its top is y = 0. */
-function Worktop() {
-  return (
-    <mesh position={[0, -0.025, 0]} receiveShadow castShadow>
-      <boxGeometry args={[0.9, 0.05, 0.56]} />
-      <meshPhysicalMaterial color="#5d636b" roughness={0.42} clearcoat={0.5} clearcoatRoughness={0.3} />
-    </mesh>
-  );
-}
-
-/** The bright paper needs a little less exposure than the studio default to keep its grain and the filings' contrast. */
-function Exposure({ value }: { value: number }) {
-  const gl = useThree((s) => s.gl);
-  useEffect(() => {
-    const prev = gl.toneMappingExposure;
-    gl.toneMappingExposure = value;
-    return () => {
-      gl.toneMappingExposure = prev;
-    };
-  }, [gl, value]);
-  return null;
 }
 
 function MagnetRig({ frame, reducedMotion }: Pick<Lab3DProps, 'frame' | 'reducedMotion'>) {
@@ -518,15 +501,16 @@ function MagnetRig({ frame, reducedMotion }: Pick<Lab3DProps, 'frame' | 'reduced
     g.rotateZ(Math.PI / 2);
     return g;
   }, []);
-  const filingMat = useMemo(() => new MeshStandardMaterial({ color: '#34363b', metalness: 0.75, roughness: 0.4, envMapIntensity: 1.3, side: DoubleSide }), []);
+  const filingMat = useMemo(() => new MeshStandardMaterial({ color: '#b9c4d8', metalness: 0.6, roughness: 0.35, envMapIntensity: 1.3, emissive: '#3a4a6a', emissiveIntensity: 0.35, side: DoubleSide }), []);
   const lineCore = useMemo(
     () =>
       new ShaderMaterial({
         vertexShader: lineVert,
         fragmentShader: lineFrag,
-        uniforms: { uTime: { value: 0 }, uColor: { value: LINE_COLOR }, uHalo: { value: 0 }, uWiden: { value: 0 } },
+        uniforms: { uTime: { value: 0 }, uColor: { value: LINE_WARM }, uCool: { value: LINE_COOL }, uHalo: { value: 0 }, uWiden: { value: 0 } },
         transparent: true,
         depthWrite: false,
+        blending: AdditiveBlending,
       }),
     [],
   );
@@ -535,9 +519,10 @@ function MagnetRig({ frame, reducedMotion }: Pick<Lab3DProps, 'frame' | 'reduced
       new ShaderMaterial({
         vertexShader: lineVert,
         fragmentShader: lineFrag,
-        uniforms: { uTime: { value: 0 }, uColor: { value: LINE_COLOR }, uHalo: { value: 1 }, uWiden: { value: 0.0019 } },
+        uniforms: { uTime: { value: 0 }, uColor: { value: LINE_WARM }, uCool: { value: LINE_COOL }, uHalo: { value: 1 }, uWiden: { value: 0.0019 } },
         transparent: true,
         depthWrite: false,
+        blending: AdditiveBlending,
         side: DoubleSide,
       }),
     [],
@@ -694,10 +679,6 @@ function MagnetRig({ frame, reducedMotion }: Pick<Lab3DProps, 'frame' | 'reduced
   const dimZ = MAG_W / 2 + 0.008;
   return (
     <group>
-      {/* Paper */}
-      <mesh position={[0, PAPER_Y / 2, 0]} material={m.paper} receiveShadow>
-        <boxGeometry args={[PAPER_W, PAPER_Y, PAPER_D]} />
-      </mesh>
 
       {/* Iron filings */}
       <instancedMesh ref={filingRef} args={[filingGeo, filingMat, FILINGS]} receiveShadow frustumCulled={false} />
@@ -740,12 +721,12 @@ function MagnetRig({ frame, reducedMotion }: Pick<Lab3DProps, 'frame' | 'reduced
       </group>
       <group ref={forceAnchor} position={[0, MAG_H + 0.026, 0]}>
         <Html center zIndexRange={[20, 0]}>
-          <div ref={forceText} style={{ ...labelStyle, color: '#8a4b00' }} />
+          <div ref={forceText} style={{ ...labelStyle, color: '#ffb877' }} />
         </Html>
       </group>
       <group ref={fieldAnchor} position={[0, PAPER_Y, dimZ + 0.024]}>
         <Html center zIndexRange={[20, 0]}>
-          <div ref={fieldText} style={{ ...labelStyle, color: '#0b5394' }} />
+          <div ref={fieldText} style={{ ...labelStyle, color: '#9cc0ff' }} />
         </Html>
       </group>
     </group>
@@ -754,12 +735,9 @@ function MagnetRig({ frame, reducedMotion }: Pick<Lab3DProps, 'frame' | 'reduced
 
 export default function MagnetScene({ frame, reducedMotion }: Lab3DProps) {
   return (
-    <Stage camera={[-0.005, 0.236, 0.442]} target={[-0.005, 0.004, 0]} fov={19} bloom={0.12} background="#d6d1c8" reducedMotion={reducedMotion}>
-      <Studio color="#d6d1c8" />
+    <Stage camera={[-0.005, 0.236, 0.442]} target={[-0.005, 0.004, 0]} fov={19} reducedMotion={reducedMotion} floorY={0} gridCell={0.01}>
       <RimLight />
-      <Worktop />
       <directionalLight position={[-0.8, 0.6, -0.9]} intensity={0.55} color="#dfe8ff" />
-      <Exposure value={0.55} />
       <MagnetRig frame={frame} reducedMotion={reducedMotion} />
     </Stage>
   );

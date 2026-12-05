@@ -210,8 +210,8 @@ export function protractorTexture() {
   const cx = S / 2;
   const cy = S / 2;
   const R = S / 2 - 4;
-  const ink = 'rgba(28,36,46,0.9)';
-  const glint = 'rgba(255,255,255,0.55)';
+  const ink = 'rgba(160,196,255,0.95)';
+  const glint = 'rgba(255,255,255,0.25)';
   const pass = (style: string, off: number) => {
     ctx.strokeStyle = style;
     ctx.fillStyle = style;

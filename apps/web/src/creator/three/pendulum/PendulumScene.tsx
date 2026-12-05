@@ -5,8 +5,9 @@
  */
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html, OrbitControls, RoundedBox } from '@react-three/drei';
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import {
+  AdditiveBlending,
   CanvasTexture,
   ExtrudeGeometry,
   InstancedBufferAttribute,
@@ -23,9 +24,9 @@ import {
   type SpotLight,
 } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import { Bench, RimLight, Stage, Studio } from '../Stage';
+import { HoloRing, RimLight, Stage } from '../Stage';
 import type { Lab3DProps, LabFrame } from '../types';
-import { benchTextures, braidTexture, castIronTextures, knurlTexture, protractorTexture } from './textures';
+import { braidTexture, castIronTextures, knurlTexture, protractorTexture } from './textures';
 
 const BOB_R = 0.03;
 const HOOK = 0.012;
@@ -59,36 +60,15 @@ function readLab(f: LabFrame) {
 const labelStyle: React.CSSProperties = {
   font: '500 11px/1 "Inter Variable", Inter, system-ui, sans-serif',
   fontVariantNumeric: 'tabular-nums',
-  color: '#2a3038',
-  background: 'rgba(255,255,255,0.72)',
-  padding: '4px 6px',
-  borderRadius: 4,
+  color: '#e6eeff',
+  background: 'rgba(8,14,32,0.72)',
+  border: '1px solid rgba(120,160,255,0.28)',
+  padding: '4px 8px',
+  borderRadius: 999,
   whiteSpace: 'nowrap',
   pointerEvents: 'none',
   userSelect: 'none',
 };
-
-function WornBench() {
-  const ref = useRef<Group>(null);
-  const t = useMemo(benchTextures, []);
-  useLayoutEffect(() => {
-    ref.current?.traverse((o) => {
-      const m = (o as Mesh).material as MeshPhysicalMaterial | undefined;
-      if (!m || !('clearcoat' in m)) return;
-      m.map = t.map;
-      m.roughnessMap = t.roughnessMap;
-      m.roughness = 1;
-      m.bumpMap = t.bumpMap;
-      m.bumpScale = 0.05;
-      m.needsUpdate = true;
-    });
-  }, [t]);
-  return (
-    <group ref={ref}>
-      <Bench />
-    </group>
-  );
-}
 
 function useCastIron() {
   return useMemo(castIronTextures, []);
@@ -96,7 +76,7 @@ function useCastIron() {
 
 function IronMaterial() {
   const iron = useCastIron();
-  return <meshStandardMaterial color="#2a2d32" metalness={0.65} roughness={0.85} map={iron.map} normalMap={iron.normalMap} roughnessMap={iron.roughnessMap} />;
+  return <meshStandardMaterial color="#5a606b" metalness={0.7} roughness={0.6} map={iron.map} normalMap={iron.normalMap} roughnessMap={iron.roughnessMap} />;
 }
 
 /** The heavy base and the vertical rod: static. */
@@ -222,7 +202,16 @@ function Clamp() {
         </mesh>
         <mesh position={[0, 0, 0.0038]} renderOrder={2}>
           <circleGeometry args={[PROT_R, 128, Math.PI, Math.PI]} />
-          <meshStandardMaterial map={prot} transparent depthWrite={false} roughness={0.5} metalness={0} />
+          <meshStandardMaterial map={prot} transparent depthWrite={false} roughness={0.5} metalness={0} emissiveMap={prot} emissive="#7fa8ff" emissiveIntensity={0.9} />
+        </mesh>
+        {/* Glowing rim along the protractor's arc. */}
+        <mesh position={[0, 0, 0.0042]} rotation-z={Math.PI} renderOrder={3}>
+          <torusGeometry args={[PROT_R, 0.0007, 8, 128, Math.PI]} />
+          <meshBasicMaterial color={[0.9, 1.5, 4.0]} toneMapped={false} />
+        </mesh>
+        <mesh position={[0, 0, 0.0042]} rotation-z={Math.PI / 2} renderOrder={3}>
+          <boxGeometry args={[0.0008, PROT_R * 2, 0.0008]} />
+          <meshBasicMaterial color={[0.6, 1.0, 2.6]} toneMapped={false} />
         </mesh>
       </group>
     </group>
@@ -284,15 +273,6 @@ function Pendulum({ frame, reducedMotion, maxAmp }: { frame: Lab3DProps['frame']
   const blobTex = useMemo(blobTexture, []);
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const size = useThree((s) => s.size);
-  const gl = useThree((s) => s.gl);
-
-  useEffect(() => {
-    const prev = gl.toneMappingExposure;
-    gl.toneMappingExposure = 0.9;
-    return () => {
-      gl.toneMappingExposure = prev;
-    };
-  }, [gl]);
 
   const st = useMemo(
     () => ({
@@ -376,7 +356,7 @@ function Pendulum({ frame, reducedMotion, maxAmp }: { frame: Lab3DProps['frame']
           st.dummy.scale.setScalar(0.94 - age * 0.22);
           st.dummy.updateMatrix();
           tm.setMatrixAt(k, st.dummy.matrix);
-          fadeAttr.setX(k, (1 - age) * (1 - age) * 0.38);
+          fadeAttr.setX(k, (1 - age) * (1 - age) * 0.6);
         }
         tm.instanceMatrix.needsUpdate = true;
         fadeAttr.needsUpdate = true;
@@ -422,7 +402,8 @@ function Pendulum({ frame, reducedMotion, maxAmp }: { frame: Lab3DProps['frame']
     <>
       {/* Soft pool of light on the backdrop behind the pendulum, for depth. */}
       <object3D ref={poolTarget} />
-      <spotLight ref={pool} position={[0.9, 2.6, 1.6]} angle={0.3} penumbra={1} decay={0} intensity={1.1} color="#fff3e2" />
+      <spotLight ref={pool} position={[0.9, 2.6, 1.6]} angle={0.3} penumbra={1} decay={0} intensity={1.1} color="#cfdcff" />
+      <HoloRing position={[0, BASE_TOP + 0.0012, 0]} radius={0.055} color="#5b8cff" intensity={1.1} pulse reducedMotion={reducedMotion} />
       <OrbitControls
         ref={controls}
         makeDefault
@@ -443,7 +424,7 @@ function Pendulum({ frame, reducedMotion, maxAmp }: { frame: Lab3DProps['frame']
           <sphereGeometry args={[BOB_R, 24, 16]}>
             <primitive attach="attributes-aFade" object={fadeAttr} />
           </sphereGeometry>
-          <meshBasicMaterial ref={trailMat} color="#f0c27c" transparent depthWrite={false} />
+          <meshBasicMaterial ref={trailMat} color={[2.4, 1.35, 0.5]} toneMapped={false} transparent depthWrite={false} blending={AdditiveBlending} />
         </instancedMesh>
         <group ref={swing}>
           <mesh ref={cord} castShadow>
@@ -473,10 +454,8 @@ export default function PendulumScene({ spec, frame, reducedMotion }: Lab3DProps
   const ampCtl = spec.controls?.find((c) => c.id === 'amplitude');
   const maxAmp = ((ampCtl?.max ?? 40) * Math.PI) / 180;
   return (
-    <Stage orbit={false} fov={FOV} bloom={0.3} reducedMotion={reducedMotion} background="#8e8880" camera={[-0.9, 0.8, 3.4]} target={[0, 0.7, 0]}>
-      <Studio color="#8e8880" width={14} />
+    <Stage orbit={false} fov={FOV} reducedMotion={reducedMotion} camera={[-0.9, 0.8, 3.4]} target={[0, 0.7, 0]}>
       <RimLight />
-      <WornBench />
       <StandBase />
       <Pendulum frame={frame} reducedMotion={reducedMotion} maxAmp={maxAmp} />
     </Stage>

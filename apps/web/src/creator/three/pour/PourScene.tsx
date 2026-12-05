@@ -35,7 +35,7 @@ import {
   Vector3,
   type IUniform,
 } from 'three';
-import { Bench, RimLight, Stage, Studio } from '../Stage';
+import { HoloRing, RimLight, Stage } from '../Stage';
 import type { Lab3DProps } from '../types';
 
 // ---- Dimensions (metres) ----
@@ -196,6 +196,8 @@ function liquidMaterial(l: LiquidLook, thickness: number): MeshPhysicalMaterial 
     roughness: l.roughness,
     attenuationColor: new Color(l.attenuation),
     attenuationDistance: l.distance,
+    // Dense, strongly coloured honey would read as near-black against the dark stage, so it carries a faint amber glow.
+    emissive: new Color(l.density > 1200 ? l.attenuation : '#000000').multiplyScalar(0.32),
     specularIntensity: 1,
     envMapIntensity: 1.2,
   });
@@ -211,6 +213,9 @@ interface SurfaceUniforms {
 /** A liquid's top surface: a meniscus that climbs the glass, and rings spreading from where the stream lands. */
 function surfaceMaterial(l: LiquidLook, u: SurfaceUniforms): MeshPhysicalMaterial {
   const m = liquidMaterial(l, 0.02);
+  // The top surface glows faintly in the liquid's own colour so each layer's meniscus reads against the navy.
+  m.emissive = new Color(l.color);
+  m.emissiveIntensity = 0.45;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
@@ -289,7 +294,7 @@ function PourRig({ frame, reducedMotion }: Pick<Lab3DProps, 'frame' | 'reducedMo
   useEffect(() => {
     gl.localClippingEnabled = true;
     const exposure = gl.toneMappingExposure;
-    gl.toneMappingExposure = 0.82;
+    gl.toneMappingExposure = 1.0;
     return () => {
       gl.toneMappingExposure = exposure;
     };
@@ -498,7 +503,8 @@ function PourRig({ frame, reducedMotion }: Pick<Lab3DProps, 'frame' | 'reducedMo
         const sm2 = res.streamMat;
         sm2.color.set(lm.color);
         sm2.attenuationColor.set(lm.attenuation);
-        sm2.attenuationDistance = pouring === 0 ? 0.004 : lm.distance * 0.3;
+        sm2.attenuationDistance = lm.distance * 0.3;
+        sm2.emissive.set(lm.density > 1200 ? lm.attenuation : '#000000').multiplyScalar(0.4);
         sm2.ior = lm.ior;
       }
     }
@@ -561,6 +567,12 @@ function PourRig({ frame, reducedMotion }: Pick<Lab3DProps, 'frame' | 'reducedMo
     <group>
       {/* Beaker */}
       <mesh geometry={res.beakerGeo} material={res.glass} renderOrder={5} />
+      {/* A faint blue glow on the rim of the glass and a holographic ring on the floor under the beaker. */}
+      <mesh position={[0, H, 0]} rotation-x={Math.PI / 2} renderOrder={6}>
+        <torusGeometry args={[RO - 0.0011, 0.00045, 8, 96]} />
+        <meshBasicMaterial color={[0.7, 1.1, 2.8]} toneMapped={false} transparent opacity={0.8} />
+      </mesh>
+      <HoloRing position={[0, 0.0006, 0]} radius={RO * 1.55} width={0.0012} color="#5b8cff" intensity={1.2} pulse reducedMotion={reducedMotion} />
       <mesh geometry={res.gradGeo} material={res.grad} renderOrder={6} />
 
       {/* Liquid layers */}
@@ -580,21 +592,21 @@ function PourRig({ frame, reducedMotion }: Pick<Lab3DProps, 'frame' | 'reducedMo
                   gap: 8,
                   whiteSpace: 'nowrap',
                   font: '500 12px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif',
-                  color: '#1f2328',
+                  color: '#e6eeff',
                 }}
               >
-                <span style={{ width: 28, height: 1, background: 'rgba(31,35,40,0.45)' }} />
+                <span style={{ width: 28, height: 1, background: 'rgba(160,190,255,0.55)' }} />
                 <span
                   style={{
                     padding: '4px 8px',
-                    borderRadius: 6,
-                    background: 'rgba(255,255,255,0.82)',
-                    boxShadow: '0 1px 3px rgba(0,0,0,0.12)',
+                    borderRadius: 999,
+                    background: 'rgba(8,14,32,0.72)',
+                    border: '1px solid rgba(120,160,255,0.28)',
                     borderLeft: `3px solid ${l.label}`,
                   }}
                 >
                   <b style={{ fontWeight: 600 }}>{l.name}</b>
-                  <span style={{ color: '#59636e' }}> {l.density} kg/m³</span>
+                  <span style={{ color: '#a9b8d6' }}> {l.density} kg/m³</span>
                 </span>
               </div>
             </Html>
@@ -656,10 +668,8 @@ function PourRig({ frame, reducedMotion }: Pick<Lab3DProps, 'frame' | 'reducedMo
 
 export default function PourScene({ frame, reducedMotion }: Lab3DProps) {
   return (
-    <Stage camera={[0.075, 0.15, 0.49]} target={[-0.02, 0.118, 0]} fov={29} bloom={0.12} reducedMotion={reducedMotion}>
-      <Studio color="#a8a299" />
+    <Stage camera={[0.075, 0.15, 0.49]} target={[-0.02, 0.118, 0]} fov={29} reducedMotion={reducedMotion} floorY={0} gridCell={0.02}>
       <RimLight />
-      <Bench />
       <PourRig frame={frame} reducedMotion={reducedMotion} />
     </Stage>
   );
