@@ -42,7 +42,7 @@ const ratio = (a: RGBA, b: RGBA) => { const [x, y] = [lum(a), lum(b)].sort((p, q
 const light = block(/(^|\n):root\s*\{/);
 const themes: Record<string, Record<string, string>> = {
   light,
-  dark: block(/:root\[data-theme='dark'\]\s*\{/, light),
+  dark: block(/:root\[data-theme='dark'\][^{]*\{/, light),
   contrast: block(/:root\[data-theme='contrast'\]\s*\{/, light),
 };
 
