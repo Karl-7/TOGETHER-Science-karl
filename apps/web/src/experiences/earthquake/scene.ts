@@ -19,16 +19,23 @@ export interface Layout {
   margin: number;
 }
 
-export function layoutFor(w: number, h: number): Layout {
+/** `clearAbove`: the y (px) where overlaid controls begin; the ground line and isolator pit stay above it. */
+export function layoutFor(w: number, h: number, clearAbove = h): Layout {
   const portrait = h > w * 1.05;
   const small = w < 560;
+  const top = portrait ? 132 : small ? 64 : 40;
+  let gy = Math.round(portrait ? h * 0.6 : h * (small ? 0.66 : 0.7));
+  // On a short stage (a phone turned sideways) the control panel reaches the ground line: lift the ground so the
+  // tower's foot and the isolator pit (3.2 m deep at the largest scale the tower can take) stay in view.
+  const sMax = Math.max(1, Math.min((gy - top - 8) / 22, ((portrait ? w * 0.62 : w * 0.34) / WIDTH_M)));
+  gy = Math.max(top + 60, Math.min(gy, Math.round(clearAbove - 6 - 3.2 * sMax)));
   return {
     w,
     h,
     portrait,
-    gy: Math.round(portrait ? h * 0.6 : h * (small ? 0.66 : 0.7)),
+    gy,
     cx: Math.round(portrait ? w * 0.6 : w * 0.5),
-    top: portrait ? 132 : small ? 64 : 40,
+    top,
     margin: Math.ceil(w * 0.08),
   };
 }
