@@ -1,39 +1,50 @@
 import type { EvidenceClass } from '@together/protocol';
-import { add, IDENTITY_QUAT, quatFromYTo, scale, sub, length, transform, type Vec3 } from '../math';
+import { add, IDENTITY_QUAT, quatFromYTo, scale, sub, length, transform, type Pose, type Vec3 } from '../math';
 import { VL53L5CX_FOV } from '../fov';
 import { blockingReason, gapNode, placedNode, unboundNode } from '../resolve';
-import type { FunctionTrack, NodeState, SceneNodeDef, SceneTemplate, TracePoint } from '../types';
+import type { FunctionTrack, NodeState, SamplePoint, SceneNodeDef, SceneTemplate } from '../types';
 import { combineEvidence } from '../validate';
-import { APPARATUS_FRAME, benchNodes, FOV_ANCHOR, node, SENSOR_FRAME, SENSOR_HEIGHT, SENSOR_POSE } from './common';
+import { APPARATUS_FRAME, benchNodes, FOV_ANCHOR, node, SENSOR_FRAME } from './common';
 
 /**
- * Geometry: the sensor sits in the swing plane (apparatus y–z plane, x = 0) at bob height and ranges the
- * bob along +z. The bob hangs at rest REST_DISTANCE in front of the sensor window; the pivot is directly
- * above it at SENSOR_HEIGHT + L, so the resting bob is always on the boresight. Angle θ is measured from
- * the vertical, positive towards +z (away from the sensor).
+ * Cross-beam geometry, as in the pendulum set-up instructions: the sensor is raised level with the bob's
+ * lowest point and looks horizontally across the swing plane. The bob hangs REST_DISTANCE in front of the
+ * sensor window; a flat backstop stands BACKSTOP_GAP behind it. The sensor therefore reads the bob only
+ * while it passes through the view, and the backstop otherwise. It never measures the bob's angle.
+ *
+ * Frames: the swing plane is z = restDistanceM (parallel to the sensor face). Angles are from the downward
+ * vertical through the pivot, positive towards +x.
  */
 export const PENDULUM_GEOMETRY = {
-  restDistanceM: 0.3,
-  bobRadiusM: 0.02,
-  /** Used only when no string length is bound; shown as illustrative. */
-  defaultLengthM: 0.5,
+  sensorHeightM: 0.22,
+  restDistanceM: 0.08,
+  backstopGapM: 0.35,
+  bobRadiusM: 0.015,
+  /** Used only when no string length is bound; drawn as illustrative. */
+  defaultLengthM: 0.4,
+  /** A range below this level means the bob is in view (the analysis threshold in the package). */
+  detectionLevelMm: 200,
+  /** Upright of the stand, beside the swing and outside the view. */
+  standX: -0.3,
 } as const;
+
+const G = PENDULUM_GEOMETRY;
+const SENSOR: Pose = { position: [0, G.sensorHeightM, 0], rotation: [...IDENTITY_QUAT] };
+const REST_Z = G.restDistanceM;
+const BACKSTOP_Z = G.restDistanceM + G.backstopGapM;
 
 const SWING_FRAME = {
   id: 'swing-plane',
-  description: 'Plane x = 0 of the apparatus frame. Angles from the downward vertical through the pivot, positive towards +z (away from the sensor).',
-  pose: { position: [0, 0, PENDULUM_GEOMETRY.restDistanceM] as Vec3, rotation: [...IDENTITY_QUAT] as [number, number, number, number] },
+  description: 'Plane z = 0.08 m of the apparatus frame, parallel to the sensor face. Angles from the downward vertical through the pivot, positive towards +x.',
+  pose: { position: [0, 0, REST_Z] as Vec3, rotation: [...IDENTITY_QUAT] as [number, number, number, number] },
 };
 
-const pivotFor = (L: number): Vec3 => [0, SENSOR_HEIGHT + L, PENDULUM_GEOMETRY.restDistanceM];
-const bobAt = (pivot: Vec3, L: number, theta: number): Vec3 => add(pivot, [0, -L * Math.cos(theta), L * Math.sin(theta)]);
+const pivotFor = (L: number): Vec3 => [0, G.sensorHeightM + L, REST_Z];
+const bobAt = (pivot: Vec3, L: number, theta: number): Vec3 => add(pivot, [L * Math.sin(theta), -L * Math.cos(theta), 0]);
+const onBeam = (m: number): Vec3 => add(SENSOR.position, [0, 0, m]);
 
-/** Bob centre angle from a range reading (metres to the near surface), or null when geometrically impossible. */
-export function angleFromRange(rangeM: number, L: number): number | null {
-  const dz = rangeM + PENDULUM_GEOMETRY.bobRadiusM - PENDULUM_GEOMETRY.restDistanceM;
-  if (!Number.isFinite(dz) || Math.abs(dz) > L) return null;
-  return Math.asin(dz / L);
-}
+/** Half-size of the documented field of view where it crosses the swing plane (metres). */
+export const DETECTION_HALF_WIDTH_M = REST_Z * Math.tan(VL53L5CX_FOV.horizontalRad / 2);
 
 /**
  * Small-angle model θ(t) = θ₀ cos(√(g/L)(t − t₀) + φ) as a function source for `model.angle`.
@@ -48,59 +59,67 @@ export function smallAnglePendulum(p: { lengthM: number; amplitudeRad: number; g
   };
 }
 
-const L0 = PENDULUM_GEOMETRY.defaultLengthM;
+const L0 = G.defaultLengthM;
 
 const nodes: SceneNodeDef[] = [
-  ...benchNodes(),
-  node('stand', 'stand', 'Stand', transform([0, 0, PENDULUM_GEOMETRY.restDistanceM + 0.15]), {
-    dynamic: true, drivenBy: ['string.length'], description: 'Upright and cross-arm holding the pivot. Drawn, not measured.',
+  ...benchNodes(1.0, SENSOR),
+  node('backstop', 'backstop', 'Backstop', transform([0, G.sensorHeightM, BACKSTOP_Z]), {
+    params: { widthM: 0.42, heightM: 0.36, depthM: 0.014, distanceM: BACKSTOP_Z },
+    description: 'Flat board behind the swing, so the sensor reads it whenever the bob is out of view. Drawn at the set-up distance.',
+  }),
+  node('detection', 'detection', 'Detection region', transform([0, G.sensorHeightM, REST_Z]), {
+    params: { halfWidthM: DETECTION_HALF_WIDTH_M, halfHeightM: REST_Z * Math.tan(VL53L5CX_FOV.verticalRad / 2), levelMm: G.detectionLevelMm },
+    description: 'Where the documented field of view crosses the swing plane. The bob can only be seen inside it.',
+  }),
+  node('stand', 'stand', 'Stand', transform([G.standX, 0, REST_Z]), {
+    dynamic: true, drivenBy: ['string.length'], description: 'Upright and arm holding the pivot, beside the view. Drawn, not measured.',
   }),
   node('pivot', 'pivot', 'Pivot', transform(pivotFor(L0)), { dynamic: true, drivenBy: ['string.length'], description: 'Suspension point.' }),
-  node('string', 'string', 'String', transform(pivotFor(L0)), {
-    evidence: 'derived', dynamic: true, drivenBy: ['string.length', 'bob.rangeFromSensor'],
-    description: 'From pivot to bob; scale.y is the string length.',
+  node('string', 'string', 'Pendulum at rest', transform(pivotFor(L0)), {
+    dynamic: true, drivenBy: ['string.length'], params: { radiusM: G.bobRadiusM },
+    description: 'The pendulum hanging at rest, for scale. The sensor does not measure its angle, so it is drawn, not tracked.',
   }),
-  node('bob', 'bob', 'Bob', transform(bobAt(pivotFor(L0), L0, 0)), {
-    evidence: 'derived', dynamic: true, drivenBy: ['bob.rangeFromSensor', 'string.length'],
-    params: { radiusM: PENDULUM_GEOMETRY.bobRadiusM },
-    description: 'Placed from the measured range and the string length.',
+  node('bob', 'bob', 'Bob in view', transform([0, G.sensorHeightM, REST_Z]), {
+    evidence: 'derived', dynamic: true, drivenBy: ['bob.rangeFromSensor'],
+    params: { radiusM: G.bobRadiusM, levelMm: G.detectionLevelMm },
+    description: `Derived from the range: the bob is in the detection region when the range is below ${G.detectionLevelMm} mm. Its position inside the region is not measured.`,
   }),
-  node('range-ray', 'range-ray', 'Measured range', transform(SENSOR_POSE.position), {
+  node('range-ray', 'range-ray', 'Measured range', transform(SENSOR.position), {
     evidence: 'measured', dynamic: true, drivenBy: ['bob.rangeFromSensor'],
-    description: 'From the sensor window to the measured surface point.',
+    description: 'From the sensor window to the nearest surface in view: the bob or the backstop.',
   }),
   node('ghost-string', 'ghost-string', 'Model string', transform(pivotFor(L0)), {
-    evidence: 'predicted', dynamic: true, drivenBy: ['model.angle', 'string.length'], description: 'String of the model pendulum.',
+    evidence: 'predicted', dynamic: true, drivenBy: ['model.angle', 'model.period', 'string.length'], description: 'String of the model pendulum.',
   }),
   node('ghost-bob', 'ghost-bob', 'Model bob', transform(bobAt(pivotFor(L0), L0, 0)), {
-    evidence: 'predicted', dynamic: true, drivenBy: ['model.angle', 'string.length'],
-    params: { radiusM: PENDULUM_GEOMETRY.bobRadiusM },
+    evidence: 'predicted', dynamic: true, drivenBy: ['model.angle', 'model.period', 'string.length'],
+    params: { radiusM: G.bobRadiusM },
     description: 'Where the model says the bob is. A prediction, drawn as a ghost.',
   }),
-  node('trace', 'trace', 'Bob trace', transform([0, 0, 0]), {
-    evidence: 'derived', dynamic: true, drivenBy: ['trace', 'string.length'],
-    description: 'Recent bob positions; breaks wherever data is missing.',
+  node('trace', 'samples', 'Recent ranges', transform(SENSOR.position), {
+    evidence: 'measured', dynamic: true, drivenBy: ['trace'],
+    description: 'Recent range readings as discrete marks along the beam: near marks are the bob, far marks the backstop.',
   }),
 ];
 
 export const PENDULUM: SceneTemplate = {
   id: 'pendulum',
   title: 'Pendulum',
-  description: 'A pendulum swinging towards and away from the distance sensor, with the model pendulum as a ghost.',
+  description: 'A pendulum swinging across the distance sensor\'s view, the readings it produces, and the model pendulum as a ghost.',
   frames: [APPARATUS_FRAME, SENSOR_FRAME, SWING_FRAME],
-  sensorPose: SENSOR_POSE,
+  sensorPose: SENSOR,
   fov: VL53L5CX_FOV,
   nodes,
   targets: [
     {
       id: 'string.length', aliases: ['L', 'pendulum.length'], label: 'String length', quantity: 'length', unit: 'm', shape: 'scalar',
-      frame: null, allowedEvidence: ['measured'], nodes: ['pivot', 'stand', 'string', 'bob', 'ghost-string', 'ghost-bob', 'trace'], persistent: true,
+      frame: null, allowedEvidence: ['measured'], nodes: ['pivot', 'stand', 'string', 'ghost-string', 'ghost-bob'], persistent: true,
       description: 'Pivot to bob centre, measured with a ruler (manual entry) or set as a condition.',
     },
     {
-      id: 'bob.rangeFromSensor', aliases: ['bob.range', 'bob.position.z'], label: 'Range to bob', quantity: 'length', unit: 'mm', shape: 'scalar',
-      frame: 'sensor', allowedEvidence: ['measured'], nodes: ['bob', 'string', 'range-ray'],
-      description: 'Distance from the sensor window to the near surface of the bob, with the sensor in the swing plane.',
+      id: 'bob.rangeFromSensor', aliases: ['bob.range', 'range'], label: 'Range across the swing', quantity: 'length', unit: 'mm', shape: 'scalar',
+      frame: 'sensor', allowedEvidence: ['measured'], nodes: ['bob', 'range-ray'],
+      description: 'Distance from the sensor window to the nearest surface in view: the bob while it passes, otherwise the backstop.',
     },
     {
       id: 'model.angle', aliases: ['ghost.angle', 'model.theta'], label: 'Model angle θ(t)', quantity: 'angle', unit: 'rad', shape: 'scalar',
@@ -108,20 +127,30 @@ export const PENDULUM: SceneTemplate = {
       description: 'Angle predicted by a model; never a measurement.',
     },
     {
+      id: 'model.period', aliases: ['model_period', 'predicted.period'], label: 'Model period', quantity: 'time', unit: 's', shape: 'scalar',
+      frame: null, allowedEvidence: ['predicted', 'illustrative'], nodes: ['ghost-bob', 'ghost-string'], persistent: true,
+      description: 'Period predicted by a model. Swings the ghost when no model angle is bound; its phase is not measured.',
+    },
+    {
+      id: 'release.displacement', aliases: ['release', 'amplitude.displacement'], label: 'Release displacement', quantity: 'length', unit: 'mm', shape: 'scalar',
+      frame: null, allowedEvidence: ['measured'], nodes: ['ghost-bob', 'ghost-string'], persistent: true,
+      description: 'Horizontal release distance from rest, measured with a ruler. Sets the ghost\'s amplitude.',
+    },
+    {
       id: 'trace', aliases: ['bob.trace'], label: 'Range history', quantity: 'length', unit: 'mm', shape: 'series',
       frame: 'sensor', allowedEvidence: ['measured', 'derived'], nodes: ['trace'],
-      description: 'Recent range readings drawn as the bob\'s path.',
+      description: 'Recent range readings, each drawn as a mark at its distance along the beam.',
     },
   ],
   anchors: [
     FOV_ANCHOR,
     { id: 'pivot-label', node: 'pivot', offset: [0, 0.04, 0], label: 'Pivot' },
-    { id: 'bob-label', node: 'bob', offset: [0, 0.06, 0], label: 'Bob (from measured range)' },
+    { id: 'detection-label', node: 'detection', offset: [0, 0.06, 0], label: 'Detection region' },
     { id: 'ghost-label', node: 'ghost-bob', offset: [0, -0.06, 0], label: 'Model prediction' },
     { id: 'range-label', node: 'range-ray', offset: [0, 0.03, 0.15], label: 'Measured range' },
   ],
-  camera: { position: [1.1, 0.55, 0.3], target: [0, 0.3, 0.3], up: [0, 1, 0], fovDeg: 45 },
-  resolve: ({ template, targets }) => {
+  camera: { position: [0.9, 0.62, -0.55], target: [0, 0.35, 0.15], up: [0, 1, 0], fovDeg: 40 },
+  resolve: ({ template, t, targets }) => {
     const out: Record<string, NodeState> = {};
     const def = (id: string) => template.nodes.find((n) => n.id === id)!;
 
@@ -134,82 +163,75 @@ export const PENDULUM: SceneTemplate = {
     const lengthParams = { lengthM: L, lengthSource: lOk ? 'bound' : 'default' };
 
     out.pivot = placedNode(def('pivot'), transform(pivot), lEv, { params: lengthParams });
-    out.stand = placedNode(def('stand'), transform([0, 0, PENDULUM_GEOMETRY.restDistanceM + 0.15]), 'illustrative', {
-      params: { heightM: pivot[1] + 0.03, armM: 0.15 },
+    out.stand = placedNode(def('stand'), transform([G.standX, 0, REST_Z]), 'illustrative', {
+      params: { heightM: pivot[1] + 0.03, armM: Math.abs(G.standX) },
     });
-
-    const placeString = (id: string, bob: Vec3, ev: EvidenceClass, interpolated: boolean) => {
+    const segment = (bob: Vec3) => {
       const d = sub(bob, pivot);
-      out[id] = placedNode(def(id), transform(scale(add(pivot, bob), 0.5), quatFromYTo(scale(d, -1)), [1, length(d), 1]), ev, {
-        interpolated, params: lengthParams, data: { type: 'segment', from: pivot, to: bob },
-      });
+      return { tr: transform(scale(add(pivot, bob), 0.5), quatFromYTo(scale(d, -1)), [1, length(d), 1]), data: { type: 'segment' as const, from: pivot, to: bob } };
     };
+    const rest = segment(bobAt(pivot, L, 0));
+    out.string = placedNode(def('string'), rest.tr, 'illustrative', { params: { ...lengthParams, lengthEvidence: lEv }, data: rest.data });
 
-    // Measured bob.
+    // Measured range and the derived in-view state. The bob's position is never placed from a range.
     const range = targets['bob.rangeFromSensor'];
     const rr = blockingReason(range);
     if (rr === 'unbound') {
       out.bob = unboundNode(def('bob'));
-      out.string = unboundNode(def('string'));
       out['range-ray'] = unboundNode(def('range-ray'));
-    } else if (rr) {
-      for (const id of ['bob', 'string', 'range-ray']) out[id] = gapNode(def(id), rr, range?.evidence);
-    } else if (range) {
-      const rM = (range.value as number) / 1000;
+    } else if (rr || !range) {
+      out.bob = gapNode(def('bob'), rr ?? 'missing', 'derived');
+      out['range-ray'] = gapNode(def('range-ray'), rr ?? 'missing', range?.evidence);
+    } else {
+      const mm = range.value as number;
       const rEv = range.evidence ?? 'measured';
       const q = range.quality.filter((x) => x !== 'ok');
-      const hit = add(SENSOR_POSE.position, [0, 0, rM]);
-      out['range-ray'] = placedNode(def('range-ray'), transform(SENSOR_POSE.position), rEv, {
-        interpolated: range.interpolated, quality: q, params: { rangeM: rM }, data: { type: 'segment', from: SENSOR_POSE.position, to: hit },
+      out['range-ray'] = placedNode(def('range-ray'), transform(SENSOR.position), rEv, {
+        interpolated: range.interpolated, quality: q, params: { rangeM: mm / 1000 },
+        data: { type: 'segment', from: SENSOR.position, to: onBeam(mm / 1000) },
       });
-      const theta = angleFromRange(rM, L);
-      if (theta === null) {
-        out.bob = gapNode(def('bob'), 'out-of-geometry', rEv, 'invalid');
-        out.string = gapNode(def('string'), 'out-of-geometry', rEv, 'invalid');
-      } else {
-        const ev = combineEvidence([rEv, lEv]);
-        const bob = bobAt(pivot, L, theta);
-        out.bob = placedNode(def('bob'), transform(bob), ev, { interpolated: range.interpolated, quality: q, params: { angleRad: theta, ...lengthParams } });
-        placeString('string', bob, ev, range.interpolated);
-      }
+      out.bob = placedNode(def('bob'), transform([0, G.sensorHeightM, REST_Z]), combineEvidence([rEv]), {
+        interpolated: range.interpolated, quality: q, params: { inView: mm < G.detectionLevelMm, rangeMm: mm },
+      });
     }
 
     // Model ghost: always a prediction (or illustration), never measured.
     const model = targets['model.angle'];
+    const period = targets['model.period'];
+    const release = targets['release.displacement'];
     const mr = blockingReason(model);
-    if (mr === 'unbound') {
+    const placeGhost = (theta: number, ev: EvidenceClass, extra: Record<string, number | string | boolean>) => {
+      const bob = bobAt(pivot, L, theta);
+      const s = segment(bob);
+      out['ghost-bob'] = placedNode(def('ghost-bob'), transform(bob), ev, { params: { angleRad: theta, ...lengthParams, ...extra } });
+      out['ghost-string'] = placedNode(def('ghost-string'), s.tr, ev, { params: { ...lengthParams, ...extra }, data: s.data });
+    };
+    if (mr !== 'unbound') {
+      if (mr || !model) {
+        out['ghost-bob'] = gapNode(def('ghost-bob'), mr ?? 'missing', model?.evidence);
+        out['ghost-string'] = gapNode(def('ghost-string'), mr ?? 'missing', model?.evidence);
+      } else {
+        placeGhost(model.value as number, combineEvidence([model.evidence ?? 'predicted', lEv]), { phase: 'model' });
+      }
+    } else if (period?.status === 'ok' && typeof period.value === 'number' && period.value > 0) {
+      // Period only: swing the ghost at that period. Amplitude from the measured release distance if given.
+      const relOk = release?.status === 'ok' && typeof release.value === 'number' && release.value > 0 && release.value / 1000 < L;
+      const amp = relOk ? Math.asin((release!.value as number) / 1000 / L) : Math.asin(Math.min(0.075, L * 0.5) / L);
+      const ev = combineEvidence([period.evidence ?? 'predicted', lEv, relOk ? 'predicted' : 'illustrative']);
+      placeGhost(amp * Math.cos((2 * Math.PI * t) / period.value), ev, { periodS: period.value, amplitudeRad: amp, phase: 'not-measured' });
+    } else {
       out['ghost-bob'] = unboundNode(def('ghost-bob'));
       out['ghost-string'] = unboundNode(def('ghost-string'));
-    } else if (mr) {
-      out['ghost-bob'] = gapNode(def('ghost-bob'), mr, model?.evidence);
-      out['ghost-string'] = gapNode(def('ghost-string'), mr, model?.evidence);
-    } else if (model) {
-      const theta = model.value as number;
-      const ev = combineEvidence([model.evidence ?? 'predicted', lEv]);
-      const bob = bobAt(pivot, L, theta);
-      out['ghost-bob'] = placedNode(def('ghost-bob'), transform(bob), ev, { interpolated: model.interpolated, params: { angleRad: theta, ...lengthParams } });
-      placeString('ghost-string', bob, ev, model.interpolated);
     }
 
-    // Trace: split into segments at every gap or impossible reading; never bridged.
+    // Recent ranges: discrete marks along the beam. Gaps stay gaps.
     const tr = targets.trace;
     const tb = blockingReason(tr);
     if (tb === 'unbound') out.trace = unboundNode(def('trace'));
-    else if (tb) out.trace = gapNode(def('trace'), tb, tr?.evidence);
-    else if (tr?.series) {
-      const segments: TracePoint[][] = [];
-      let cur: TracePoint[] = [];
-      for (const p of tr.series) {
-        const theta = p.v === null ? null : angleFromRange(p.v / 1000, L);
-        if (theta === null) {
-          if (cur.length) segments.push(cur);
-          cur = [];
-        } else cur.push({ t: p.t, position: bobAt(pivot, L, theta) });
-      }
-      if (cur.length) segments.push(cur);
-      out.trace = placedNode(def('trace'), transform([0, 0, 0]), combineEvidence([tr.evidence ?? 'measured', lEv]), {
-        params: lengthParams, data: { type: 'polyline', segments },
-      });
+    else if (tb || !tr?.series) out.trace = gapNode(def('trace'), tb ?? 'missing', tr?.evidence);
+    else {
+      const samples: SamplePoint[] = tr.series.map((p) => ({ t: p.t, v: p.v, point: p.v === null ? null : onBeam(p.v / 1000) }));
+      out.trace = placedNode(def('trace'), transform(SENSOR.position), tr.evidence ?? 'measured', { data: { type: 'samples', samples } });
     }
     return out;
   },

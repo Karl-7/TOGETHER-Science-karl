@@ -43,21 +43,22 @@ export function node(
 }
 
 /** Bench, board, sensor window and documented field of view: common to every template. */
-export function benchNodes(benchDepth = 1.4): SceneNodeDef[] {
+export function benchNodes(benchDepth = 1.4, sensorPose: Pose = SENSOR_POSE): SceneNodeDef[] {
+  const h = sensorPose.position[1];
   return [
     node('bench', 'bench', 'Bench', transform([0, 0, benchDepth / 2 - 0.1]), {
       params: { widthM: 0.8, depthM: benchDepth },
       description: 'Bench surface (y = 0).',
     }),
-    node('board', 'board', 'Atech board', transform([0, SENSOR_HEIGHT, -BOARD_SIZE[2] / 2 - 0.002]), {
+    node('board', 'board', 'Atech board', transform([0, h, -BOARD_SIZE[2] / 2 - 0.002]), {
       params: { widthM: BOARD_SIZE[0], heightM: BOARD_SIZE[1], depthM: BOARD_SIZE[2] },
       description: 'Board standing upright with the distance sensor facing +z. Parametric drawing, not to scale.',
     }),
-    node('sensor', 'sensor', 'Distance sensor (VL53L5CX)', transform(SENSOR_POSE.position, SENSOR_POSE.rotation), {
+    node('sensor', 'sensor', 'Distance sensor (VL53L5CX)', transform(sensorPose.position, sensorPose.rotation), {
       params: { windowM: 0.006 },
       description: 'Sensor window; origin of the sensor frame.',
     }),
-    node('frustum', 'frustum', 'Field of view', transform(SENSOR_POSE.position, SENSOR_POSE.rotation), {
+    node('frustum', 'frustum', 'Field of view', transform(sensorPose.position, sensorPose.rotation), {
       params: {
         horizontalRad: VL53L5CX_FOV.horizontalRad,
         verticalRad: VL53L5CX_FOV.verticalRad,

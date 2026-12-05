@@ -27,15 +27,19 @@ export function EvidenceLine({ points, evidence, color, opacity = 1, scale = 1, 
   );
 }
 
+export type LabelVariant = 'accent' | 'ghost' | 'dotted' | 'plain' | 'left' | 'above';
+
 /** In-scene text label. Kept below the HTML panels (zIndexRange) and never catches pointer events. */
 export function Label({ position, children, variant }: {
   position: V3;
   children: ReactNode;
-  variant?: 'accent' | 'ghost' | 'ghost-left' | 'plain';
+  /** One variant or several, e.g. "ghost left". */
+  variant?: LabelVariant | `${LabelVariant} ${LabelVariant}` | 'ghost-left';
 }) {
+  const parts = (variant ?? '').replace('ghost-left', 'ghost left').split(' ').filter(Boolean);
   return (
     <Html position={position} zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
-      <div className={`tg-label${variant ? ` tg-label--${variant.replace('-left', ' tg-label--left')}` : ''}`}>{children}</div>
+      <div className={['tg-label', ...parts.map((p) => `tg-label--${p}`)].join(' ')}>{children}</div>
     </Html>
   );
 }

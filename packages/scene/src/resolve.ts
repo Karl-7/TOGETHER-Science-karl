@@ -109,20 +109,20 @@ export function sampleTarget(
   const samples = track.samples;
 
   if (target.shape === 'series') {
-    const series: Array<{ t: number; v: number | null }> = [];
+    const series: Array<{ t: number; v: number | null; gap?: true }> = [];
     const end = lastIndexAtOrBefore(samples, t);
     let prev: TimedValue | undefined;
     for (let i = 0; i <= end; i++) {
       const s = samples[i]!;
       if (s.t < t - options.traceWindowS) continue;
       if (prev && (s.t - prev.t > stale || (s.quality ?? []).includes('gap-before'))) {
-        series.push({ t: (prev.t + s.t) / 2, v: null });
+        series.push({ t: (prev.t + s.t) / 2, v: null, gap: true });
       }
       const v = usable(s) && typeof s.value === 'number' ? tryConvert(s.value, track.unit, target.unit) : null;
       series.push({ t: s.t, v });
       prev = s;
     }
-    if (prev && t - prev.t > stale) series.push({ t, v: null });
+    if (prev && t - prev.t > stale) series.push({ t, v: null, gap: true });
     if (!series.some((p) => p.v !== null)) return gapTarget(base, end < 0 ? 'missing' : 'stale', { series });
     return { ...base, series, ...(prev ? { sampleT: prev.t, ageS: t - prev.t } : {}) };
   }

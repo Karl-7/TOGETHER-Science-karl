@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SceneBinding } from '@together/protocol';
-import { PENDULUM_GEOMETRY, SCENE_TEMPLATES, SENSOR_HEIGHT, resolveFrame, smallAnglePendulum, type SceneValues, type SeriesTrack } from './index';
+import { PENDULUM_GEOMETRY, SCENE_TEMPLATES, resolveFrame, virtualZoneDemo, smallAnglePendulum, type SceneValues, type SeriesTrack } from './index';
 
 const bench = SCENE_TEMPLATES['sensor-bench'];
 const pend = SCENE_TEMPLATES.pendulum;
@@ -88,31 +88,33 @@ describe('resolveFrame: gaps stay gaps', () => {
   });
 });
 
-describe('pendulum', () => {
-  const L = 0.5;
+describe('pendulum (cross-beam geometry)', () => {
+  const L = 0.4;
   const bindings: SceneBinding[] = [
     { target: 'string.length', source: 'var:length', unit: 'cm', evidence: 'measured' },
     { target: 'bob.rangeFromSensor', source: 'channel:tof.min_distance', unit: 'mm', frame: 'sensor', evidence: 'measured' },
     { target: 'model.angle', source: 'model:small_angle', unit: 'rad', frame: 'swing-plane', evidence: 'predicted' },
     { target: 'trace', source: 'channel:tof.min_distance', unit: 'mm', frame: 'sensor', evidence: 'measured' },
   ];
-  const restRangeMm = (PENDULUM_GEOMETRY.restDistanceM - PENDULUM_GEOMETRY.bobRadiusM) * 1000;
+  const bobMm = (PENDULUM_GEOMETRY.restDistanceM - PENDULUM_GEOMETRY.bobRadiusM) * 1000;
+  const backstopMm = (PENDULUM_GEOMETRY.restDistanceM + PENDULUM_GEOMETRY.backstopGapM) * 1000;
   const values: SceneValues = {
-    'var:length': series([[0, 50]], 'cm'),
-    'channel:tof.min_distance': series([[0, restRangeMm], [0.1, restRangeMm + 50], [0.2, null], [0.3, restRangeMm + 20], [0.4, restRangeMm]]),
+    'var:length': series([[0, 40]], 'cm'),
+    'channel:tof.min_distance': series([[0, backstopMm], [0.1, bobMm], [0.2, null], [0.3, bobMm + 3], [0.4, backstopMm]]),
     'model:small_angle': smallAnglePendulum({ lengthM: L, amplitudeRad: 0.2 }),
   };
+  const h = PENDULUM_GEOMETRY.sensorHeightM;
 
-  it('the model ghost is labelled predicted and follows the model angle', () => {
+  it('the model ghost is labelled predicted and swings across the view (x), not along the beam', () => {
     const s = resolveFrame(pend, bindings, values, 0);
     const ghost = s.nodes['ghost-bob']!;
     expect(ghost.status).toBe('ok');
     expect(ghost.evidence).toBe('predicted');
     expect(s.nodes['ghost-string']!.evidence).toBe('predicted');
     expect(ghost.params.angleRad).toBeCloseTo(0.2, 9);
-    const pivotY = SENSOR_HEIGHT + L;
-    expect(ghost.transform!.position[1]).toBeCloseTo(pivotY - L * Math.cos(0.2), 9);
-    expect(ghost.transform!.position[2]).toBeCloseTo(PENDULUM_GEOMETRY.restDistanceM + L * Math.sin(0.2), 9);
+    expect(ghost.transform!.position[1]).toBeCloseTo(h + L - L * Math.cos(0.2), 9);
+    expect(ghost.transform!.position[0]).toBeCloseTo(L * Math.sin(0.2), 9);
+    expect(ghost.transform!.position[2]).toBeCloseTo(PENDULUM_GEOMETRY.restDistanceM, 9);
   });
 
   it('the ghost is never measured, and is illustrative when the string length is not entered', () => {
@@ -121,32 +123,89 @@ describe('pendulum', () => {
     expect(s.nodes.pivot!.evidence).toBe('illustrative');
   });
 
-  it('places the bob from the measured range (string length held as a set-up value)', () => {
-    const s = resolveFrame(pend, bindings, values, 0.1);
-    expect(s.targets['string.length']!.value).toBeCloseTo(0.5, 9);
-    expect(s.nodes['range-ray']!.evidence).toBe('measured');
-    expect(s.nodes.bob!.evidence).toBe('derived');
-    expect(s.nodes.bob!.transform!.position[2]).toBeCloseTo(PENDULUM_GEOMETRY.restDistanceM + 0.05, 9);
-    expect(s.nodes.bob!.params.angleRad).toBeCloseTo(Math.asin(0.05 / L), 9);
+  it('a model period alone swings the ghost, with its phase marked as not measured', () => {
+    const b: SceneBinding[] = [
+      bindings[0]!,
+      { target: 'model.period', source: 'node:model_period', unit: 's', evidence: 'predicted' },
+      { target: 'release.displacement', source: 'var:release', unit: 'mm', evidence: 'measured' },
+    ];
+    const v: SceneValues = { ...values, 'node:model_period': series([[0, 1.27]], 's'), 'var:release': series([[0, 75]]) };
+    const s = resolveFrame(pend, b, v, 0);
+    const ghost = s.nodes['ghost-bob']!;
+    expect(ghost.evidence).toBe('predicted');
+    expect(ghost.params.phase).toBe('not-measured');
+    expect(ghost.params.amplitudeRad).toBeCloseTo(Math.asin(0.075 / L), 9);
   });
 
-  it('a null range is a gap for the bob, and the trace breaks there', () => {
+  it('never places a bob from a range: the range gives a measured ray and a derived in-view state only', () => {
+    const atBob = resolveFrame(pend, bindings, values, 0.1);
+    expect(atBob.nodes['range-ray']!.evidence).toBe('measured');
+    expect(atBob.nodes.bob!.evidence).toBe('derived');
+    expect(atBob.nodes.bob!.params.inView).toBe(true);
+    expect(atBob.nodes.bob!.params.angleRad).toBeUndefined();
+    const seg = atBob.nodes['range-ray']!.data;
+    expect(seg?.type === 'segment' && seg.to[2]).toBeCloseTo(bobMm / 1000, 9);
+    const atBackstop = resolveFrame(pend, bindings, values, 0.0);
+    expect(atBackstop.nodes.bob!.params.inView).toBe(false);
+    // The pendulum drawn at rest is illustrative, whatever the data.
+    expect(atBob.nodes.string!.evidence).toBe('illustrative');
+  });
+
+  it('a null range is a gap for the ray and the in-view state, and the trace keeps it as a gap', () => {
     const s = resolveFrame(pend, bindings, values, 0.22);
     expect(s.nodes.bob!.status).toBe('gap');
-    expect(s.nodes.bob!.transform).toBeNull();
-    expect(s.nodes.string!.transform).toBeNull();
+    expect(s.nodes['range-ray']!.transform).toBeNull();
     const later = resolveFrame(pend, bindings, values, 0.4);
     const data = later.nodes.trace!.data;
-    expect(data?.type).toBe('polyline');
-    if (data?.type === 'polyline') expect(data.segments.map((seg) => seg.length)).toEqual([2, 2]);
+    expect(data?.type).toBe('samples');
+    if (data?.type === 'samples') {
+      expect(data.samples.map((p) => p.v)).toEqual([backstopMm, bobMm, null, bobMm + 3, backstopMm]);
+      expect(data.samples[2]!.point).toBeNull();
+    }
+  });
+});
+
+describe('repeatability bench', () => {
+  const b: SceneBinding[] = [
+    distBinding,
+    { target: 'reference.distance', source: 'var:true_distance', unit: 'mm', frame: 'sensor', evidence: 'measured' },
+    { target: 'readings', source: 'channel:tof.min_distance', unit: 'mm', frame: 'sensor', evidence: 'measured' },
+  ];
+  const v: SceneValues = {
+    'var:true_distance': series([[0, 300]]),
+    'channel:tof.min_distance': series([[0, 306], [0.1, 304], [0.2, null], [0.3, 308], [0.4, 305]]),
+  };
+
+  it('puts the card at the ruler distance and the readings at their own distances', () => {
+    const s = resolveFrame(bench, b, v, 0.4);
+    expect(s.nodes.target!.params.placedBy).toBe('reference');
+    expect(s.nodes.target!.transform!.position[2]).toBeCloseTo(0.3 + 0.0025, 9);
+    expect(s.nodes.reference!.evidence).toBe('measured');
+    const data = s.nodes.readings!.data;
+    expect(data?.type === 'samples' && data.samples.filter((p) => p.point).map((p) => p.point![2])).toEqual([0.306, 0.304, 0.308, 0.305]);
   });
 
-  it('a range that cannot be reached by the string is invalid, not clamped', () => {
-    const far: SceneValues = { ...values, 'channel:tof.min_distance': series([[0, restRangeMm + 800]]) };
-    const s = resolveFrame(pend, bindings, far, 0);
-    expect(s.nodes.bob!.status).toBe('invalid');
-    expect(s.nodes.bob!.reason).toBe('out-of-geometry');
-    expect(s.nodes['range-ray']!.status).toBe('ok');
+  it('spread and residual are derived; invalid readings are counted, not replaced', () => {
+    const s = resolveFrame(bench, b, v, 0.4);
+    const st = s.nodes.spread!.data;
+    expect(s.nodes.spread!.evidence).toBe('derived');
+    expect(st?.type === 'stats' && st.stats).toMatchObject({ n: 4, invalid: 1, median: 305.5, min: 304, max: 308 });
+    expect(s.nodes.residual!.evidence).toBe('derived');
+    expect(s.nodes.residual!.params.residualMm).toBeCloseTo(5.5, 9);
+  });
+
+  it('a data gap is not an invalid reading', () => {
+    const gappy: SceneValues = { ...v, 'channel:tof.min_distance': series([[0, 306], [2, 304], [2.1, 305]]) };
+    const s = resolveFrame(bench, b, gappy, 2.1);
+    const st = s.nodes.spread!.data;
+    expect(st?.type === 'stats' && st.stats.invalid).toBe(0);
+    expect(st?.type === 'stats' && st.stats.n).toBe(3);
+  });
+
+  it('without a ruler distance the residual waits, and the card follows the reading', () => {
+    const s = resolveFrame(bench, b.filter((x) => x.target !== 'reference.distance'), v, 0.4);
+    expect(s.nodes.residual!.status).toBe('unbound');
+    expect(s.nodes.target!.params.placedBy).toBe('reading');
   });
 });
 
@@ -179,5 +238,17 @@ describe('linear-track and tof-lattice', () => {
     expect(n.data?.type === 'points' && n.data.points.length).toBe(63);
     expect(n.data?.type === 'points' && n.data.emptyZones).toEqual([5]);
     expect(s.nodes['zone-rays']!.data?.type).toBe('rays');
+  });
+});
+
+describe('virtual 64-zone demonstration', () => {
+  it('is a fixed grid with a near box on the left and the wall elsewhere', () => {
+    const g = virtualZoneDemo();
+    expect(g.values).toHaveLength(64);
+    expect(g.values.every((x) => typeof x === 'number')).toBe(true);
+    // Column 0 is the sensor's left (+x), where the box is.
+    expect(g.values[4 * 8 + 0]!).toBeLessThan(600);
+    expect(g.values[4 * 8 + 7]!).toBeGreaterThan(890);
+    expect(virtualZoneDemo()).toEqual(g);
   });
 });

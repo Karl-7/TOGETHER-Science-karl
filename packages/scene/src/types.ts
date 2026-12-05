@@ -35,7 +35,8 @@ export interface FieldOfView {
 export type NodeKind =
   | 'bench' | 'board' | 'sensor' | 'frustum' | 'zone-rays' | 'zone-points' | 'target-plane'
   | 'stand' | 'pivot' | 'string' | 'bob' | 'ghost-string' | 'ghost-bob' | 'trace'
-  | 'track' | 'target' | 'range-ray' | 'arrow';
+  | 'track' | 'target' | 'range-ray' | 'arrow'
+  | 'backstop' | 'detection' | 'rail' | 'reference' | 'samples' | 'spread';
 
 export type ParamValue = number | string | boolean;
 
@@ -176,8 +177,32 @@ export interface ZonePoint {
   point: Vec3;
 }
 
+/** One discrete sample placed in space. A null value is a gap or an invalid reading and is never bridged. */
+export interface SamplePoint {
+  t: number;
+  /** Value in the target's canonical unit, or null. */
+  v: number | null;
+  /** Position in the apparatus frame, or null for a gap. */
+  point: Vec3 | null;
+}
+
+/** Robust summary of a window of readings (derived). All lengths in the target unit. */
+export interface SampleStats {
+  n: number;
+  invalid: number;
+  median: number | null;
+  /** Median absolute deviation from the median. */
+  mad: number | null;
+  min: number | null;
+  max: number | null;
+  /** Window the statistics cover, seconds. */
+  windowS: number;
+}
+
 export type NodeData =
   | { type: 'rays'; origin: Vec3; directions: Vec3[]; lengthM: number; calibrated: boolean }
+  | { type: 'samples'; samples: SamplePoint[] }
+  | { type: 'stats'; stats: SampleStats; unit: string }
   | { type: 'points'; points: ZonePoint[]; emptyZones: number[]; calibrated: boolean }
   | { type: 'polyline'; segments: TracePoint[][] }
   | { type: 'segment'; from: Vec3; to: Vec3 }
@@ -216,8 +241,11 @@ export interface TargetState {
   unit: string;
   /** Current value in the canonical unit (scalar and grid targets). */
   value?: number | GridValue;
-  /** Windowed history for series targets; null marks a gap and is never bridged. */
-  series?: Array<{ t: number; v: number | null }>;
+  /**
+   * Windowed history for series targets; null marks a gap and is never bridged. `gap: true` marks a break
+   * inserted where samples are missing (not a reading); a null without it is an invalid reading.
+   */
+  series?: Array<{ t: number; v: number | null; gap?: true }>;
   sampleT?: number;
   ageS?: number;
   interpolated: boolean;

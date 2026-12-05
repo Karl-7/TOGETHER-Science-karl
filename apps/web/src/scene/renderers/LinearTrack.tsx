@@ -159,7 +159,12 @@ function layers(state: SceneState, extras: SceneExtras): LayerDef[] {
 export const linearTrack: TemplateRenderer = {
   title: 'Linear track',
   layers,
-  camera: { position: [0.78, 0.5, -0.22], target: [0, 0.03, 0.5], fov: 38 },
+  views: [{ id: 'bench', label: 'Bench', position: [0.78, 0.5, -0.22], target: [0, 0.03, 0.5], fov: 38 }],
+  summarize: (state) => {
+    const t = state.nodes.target;
+    const s = t?.status === 'ok' && typeof t.params.positionM === 'number' ? t.params.positionM : null;
+    return s === null ? 'Linear track: no target position.' : `Linear track: target at ${Math.round(s * 1000)} mm from the sensor.`;
+  },
   gridCell: 0.1,
   apparatus: {
     id: 'distance_sensor',

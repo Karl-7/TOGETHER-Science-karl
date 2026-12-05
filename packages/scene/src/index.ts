@@ -13,7 +13,10 @@ export type { ZoneCalibration, ZoneProjection, ZoneProjectionResult, ProjectZone
 export { validateBinding, validateBindings, findTarget, allowedEvidenceForSource, combineEvidence, SOURCE_EVIDENCE } from './validate';
 export type { ValidateContext } from './validate';
 export { resolveFrame, sampleTarget, DEFAULT_RESOLVE_OPTIONS } from './resolve';
-export { PENDULUM_GEOMETRY, angleFromRange, smallAnglePendulum } from './templates/pendulum';
+export { PENDULUM_GEOMETRY, DETECTION_HALF_WIDTH_M, smallAnglePendulum } from './templates/pendulum';
+export { BENCH_GEOMETRY } from './templates/sensorBench';
+export { sampleStats } from './stats';
+export { virtualZoneDemo, VIRTUAL_DEMO_SETUP } from './virtualDemo';
 export { TRACK_GEOMETRY } from './templates/linearTrack';
 export { SENSOR_HEIGHT, SENSOR_POSE } from './templates/common';
 export { TOF_LATTICE, PENDULUM, LINEAR_TRACK, SENSOR_BENCH };
