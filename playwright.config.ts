@@ -77,7 +77,7 @@ const OFFLINE = /offline\/.*\.spec\.ts$/;
 const COURSE = /20-course-bundle\.spec\.ts$/;
 const PHONE_SENSORS = /21-phone-sensors\.spec\.ts$/;
 // Every experiment played to a win by touch; runs on desktop-wide only.
-const GOALS = /22-goals\.spec\.ts$/;
+const GOALS = /22-free-play\.spec\.ts$/;
 const DESKTOP_IGNORE = [AUDIT, MOBILE, OFFLINE, COURSE, PHONE_SENSORS, GOALS];
 
 const projects: PlaywrightTestConfig['projects'] = [
