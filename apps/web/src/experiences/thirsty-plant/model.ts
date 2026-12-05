@@ -1,28 +1,30 @@
-// Thirsty plant: water soaking through soil, and how the plant answers. Pure functions, no drawing.
+// Thirsty plant: water soaking through potting soil, drying out again, and how the plant answers.
+// Pure functions, no drawing. Moisture is 0..1 of what the soil can hold (shown as a percentage).
 import { clamp } from '../_air/util';
 
 export const LAYERS = 12;
-/** Moisture (0..1) bounds of the happy zone. */
-export const HAPPY_LO = 0.4;
-export const HAPPY_HI = 0.72;
-/** Below this the plant droops and yellows. */
-export const DRY = 0.26;
-/** Above this the soil is soggy. */
-export const SOGGY = 0.84;
-/** Seconds in the happy zone needed to flower. */
-export const HAPPY_SECONDS = 5;
+/** Below this the soil is dry: the plant loses water pressure and wilts. */
+export const DRY = 0.3;
+/** Above this the soil is waterlogged: the pores fill with water and the roots run short of air. */
+export const WATERLOGGED = 0.75;
 
-export type Zone = 'dry' | 'thirsty' | 'happy' | 'wet' | 'soggy';
-
-export function zoneOf(m: number): Zone {
-  if (m < DRY) return 'dry';
-  if (m < HAPPY_LO) return 'thirsty';
-  if (m <= HAPPY_HI) return 'happy';
-  if (m <= SOGGY) return 'wet';
-  return 'soggy';
+export interface Band {
+  id: 'dry' | 'good' | 'waterlogged';
+  label: string;
+  color: string;
+  /** Upper bound of the band (exclusive), 0..1. */
+  below: number;
 }
 
-export const newSoil = (m = 0.06): number[] => Array.from({ length: LAYERS }, () => clamp(m));
+export const BANDS: Band[] = [
+  { id: 'dry', label: 'Dry', color: '#c07a2b', below: DRY },
+  { id: 'good', label: 'Good', color: '#3f8a4c', below: WATERLOGGED },
+  { id: 'waterlogged', label: 'Waterlogged', color: '#3a6ea8', below: Infinity },
+];
+
+export const bandOf = (m: number): Band => BANDS.find((b) => m < b.below) ?? BANDS[BANDS.length - 1]!;
+
+export const newSoil = (m = 0.16): number[] => Array.from({ length: LAYERS }, () => clamp(m));
 
 export function meanMoisture(layers: readonly number[]): number {
   let s = 0;
@@ -38,9 +40,15 @@ export interface SoilStep {
   sensor?: number | null;
 }
 
+/** Field capacity: wetter than this, gravity pulls water down faster than the soil can hold it. */
 const CAPACITY = 0.55;
 
-/** Water goes in at the top, soaks down, spreads sideways into drier soil, and slowly dries out. */
+/** How fast the surface layer loses water to the air, per second, at full wetness. */
+export function evaporationRate(top: number): number {
+  return 0.004 + 0.016 * clamp(top);
+}
+
+/** Water goes in at the top, soaks down, evens out between layers, drains, evaporates and is drunk by roots. */
 export function stepSoil(layers: readonly number[], s: SoilStep): number[] {
   const n = layers.length;
   const w = layers.slice();
@@ -57,19 +65,21 @@ export function stepSoil(layers: readonly number[], s: SoilStep): number[] {
     const b = w[i + 1] ?? 0;
     const grav = Math.max(0, a - CAPACITY) * 6 * dt * (1 - b * 0.5);
     const cap = (a - b) * 0.9 * dt;
-    const move = Math.max(-b, Math.min(a, grav + cap));
+    // Never push more into a layer than it has room for, so no water is lost or made here.
+    const move = Math.max(-b, -(1 - a), Math.min(a, 1 - b, grav + cap));
     w[i] = a - move;
     w[i + 1] = clamp(b + move);
   }
-  // The pot drains a little through the bottom.
+  // The pot drains a little through the hole in the bottom.
   const last = w[n - 1] ?? 0;
-  w[n - 1] = last - Math.max(0, last - CAPACITY) * 0.05 * dt;
+  w[n - 1] = last - drainRate(last) * dt;
 
-  // Drying: more at the surface, a little from root uptake everywhere.
+  // Evaporation from the surface, and root uptake everywhere.
+  w[0] = clamp((w[0] ?? 0) - evaporationRate(w[0] ?? 0) * dt);
   for (let i = 0; i < n; i++) {
     const depth = i / Math.max(1, n - 1);
     const v = w[i] ?? 0;
-    w[i] = clamp(v - (0.002 + 0.004 * (1 - depth)) * dt - v * 0.012 * dt);
+    w[i] = clamp(v - (0.0015 + 0.003 * (1 - depth)) * dt - v * 0.01 * dt);
   }
 
   // A real sensor tells us the pot's true average: ease toward it, adding or removing from the top first.
@@ -88,51 +98,35 @@ export function stepSoil(layers: readonly number[], s: SoilStep): number[] {
   return w;
 }
 
+/** Water leaving through the drainage hole per second, from the wetness of the bottom layer. */
+export const drainRate = (bottom: number) => Math.max(0, bottom - CAPACITY) * 0.25;
+
 /** How hard the sensor reading is climbing, as pouring intensity (0..1). */
 export function pourFromRise(prev: number, next: number, dt: number): number {
   if (dt <= 0) return 0;
   return clamp(((next - prev) / dt) * 1.3);
 }
 
-/** 0..1 droop: strong when dry, a worried partial droop when soggy. */
-export function droopOf(m: number): number {
-  const dry = m < DRY + 0.06 ? clamp((DRY + 0.06 - m) / (DRY + 0.06)) : 0;
-  const soggy = m > SOGGY - 0.04 ? clamp((m - (SOGGY - 0.04)) / 0.2) * 0.7 : 0;
-  return Math.max(dry, soggy);
+/**
+ * Turgor (0..1): the water pressure that holds leaves out. Full in good soil, falling away as the soil dries,
+ * and sagging a little in waterlogged soil, where roots short of air take up less water.
+ */
+export function turgorOf(m: number): number {
+  const dry = clamp((m - 0.06) / (DRY + 0.06 - 0.06));
+  const dryT = dry * dry * (3 - 2 * dry);
+  const logged = clamp((m - WATERLOGGED) / (1 - WATERLOGGED));
+  return dryT * (1 - 0.3 * logged);
 }
 
-/** 0..1 how yellow the leaves are: only thirst yellows them. */
+/** 0..1 how yellow the leaves turn: waterlogged roots cannot feed them (chlorosis). */
 export function yellowOf(m: number): number {
-  return clamp((DRY + 0.14 - m) / (DRY + 0.14));
+  return clamp((m - (WATERLOGGED - 0.03)) / 0.22);
 }
 
-/** Seconds in the happy zone so far; leaving it loses progress at half speed. */
-export function stepGrowth(growth: number, m: number, dt: number): number {
-  if (m >= HAPPY_LO && m <= HAPPY_HI) return Math.min(HAPPY_SECONDS, growth + dt);
-  return Math.max(0, growth - dt * 0.5);
+/** 0..1 how parched the leaves look (dull green, browning tips) in dry soil. */
+export function parchedOf(m: number): number {
+  return clamp((DRY - m) / (DRY - 0.04));
 }
-
-export interface Stage {
-  /** 0..1 how far the third leaf has opened. */
-  leaf: number;
-  /** 0..1 bud size. */
-  bud: number;
-  /** 0..1 petals open. */
-  bloom: number;
-}
-
-/** What has grown by now: a new leaf first, then a bud, then the flower. */
-export function stageOf(growth: number, bloomed: boolean): Stage {
-  if (bloomed) return { leaf: 1, bud: 1, bloom: 1 };
-  const g = clamp(growth / HAPPY_SECONDS);
-  return {
-    leaf: clamp((g - 0.12) / 0.33),
-    bud: clamp((g - 0.5) / 0.3),
-    bloom: clamp((g - 0.8) / 0.2),
-  };
-}
-
-export const isBloomed = (growth: number) => growth >= HAPPY_SECONDS - 1e-6;
 
 /** Pour intensity from where the can is: over the pot and tipped, it pours. */
 export function pourOf(overPot: boolean, tilt: number): number {
@@ -149,6 +143,6 @@ export function drinkRate(layers: readonly number[]): number {
     c++;
   }
   const v = c ? s / c : 0;
-  // Soggy soil starves roots of air, so drinking tapers off.
+  // Waterlogged soil starves roots of air, so drinking tapers off.
   return clamp(v * 2.2) * (1 - clamp((v - 0.8) / 0.2) * 0.8);
 }

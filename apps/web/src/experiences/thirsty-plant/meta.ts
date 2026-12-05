@@ -6,7 +6,7 @@ export const meta: ExperienceMeta = {
   course: 'air-life',
   order: 2,
   title: 'Thirsty plant',
-  goal: 'Make it flower',
+  prompt: 'Try: water it, then let it dry out',
   needs: ['soil_sensor'],
   why: { sentence: 'Roots drink water to keep the plant strong.', Picture },
 };

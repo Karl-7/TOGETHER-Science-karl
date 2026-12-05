@@ -1,65 +1,53 @@
-// The living state of the pot: soil, plant health, can, droplets, bubbles and water flowing up the roots.
+// The living state of the pot: soil water, the plant's response, the can, droplets, vapour and drainage.
 import { approach } from '../../sims/kit/draw';
 import { clamp } from '../_air/util';
 import type { PlantLayout } from './layout';
 import {
-  DRY,
-  HAPPY_SECONDS,
-  SOGGY,
+  drainRate,
   drinkRate,
-  droopOf,
-  isBloomed,
+  evaporationRate,
   meanMoisture,
   newSoil,
+  parchedOf,
   pourFromRise,
   pourOf,
-  stageOf,
-  stepGrowth,
   stepSoil,
+  turgorOf,
   yellowOf,
 } from './model';
-import { spoutTip, type Bubble, type CanState, type Drop, type FlowDot, type PlantScene, type SoilDrop } from './scene';
+import { spoutTip, type CanState, type Drop, type PlantScene, type SoilDrop, type Vapour } from './scene';
 
 export interface SimInput {
   dt: number;
   L: PlantLayout;
   /** A real soil sensor is driving the pot: its moisture (0..1). Otherwise null (touch). */
   sensor: number | null;
-  /** Where the child is dragging the can (stage px), or null. */
+  /** Where the can is being dragged (stage px), or null. */
   drag: { x: number; y: number } | null;
-  /** Keyboard pour (no pointer). */
+  /** Hold-to-water button or keyboard: the can moves over the pot and pours. */
   keyPour: boolean;
-  /** Leaves currently on the plant. */
-  leafCount: number;
 }
 
 export class PlantSim {
-  layers = newSoil(0.06);
+  layers = newSoil();
   m = meanMoisture(this.layers);
-  growth = 0;
-  bloomed = false;
-  bloomT = -1;
-  droop = droopOf(this.m);
-  yellow = yellowOf(this.m);
-  soggy = 0;
+  turgor = turgorOf(this.m);
+  yellow = 0;
+  parched = parchedOf(this.m);
   drink = 0;
   pour = 0;
+  saucer = 0;
   everPoured = false;
   drops: Drop[] = [];
-  bubbles: Bubble[] = [];
   soilDrops: SoilDrop[] = [];
-  dots: FlowDot[] = [];
+  vapour: Vapour[] = [];
   can: CanState | null = null;
   private prevSensor: number | null = null;
-  private acc = { drop: 0, soil: 0, bubble: 0, dot: 0 };
+  private acc = { drop: 0, soil: 0, vap: 0 };
   private rand: () => number;
 
   constructor(rand: () => number = Math.random) {
     this.rand = rand;
-  }
-
-  private placeCan(L: PlantLayout) {
-    this.can = { x: L.can.rest.x, y: L.can.rest.y, tilt: 0, facing: -1, invite: true };
   }
 
   step(o: SimInput) {
@@ -67,7 +55,7 @@ export class PlantSim {
     if (dt <= 0) return;
     const kit = o.sensor !== null;
     if (kit) this.can = null;
-    else if (!this.can) this.placeCan(L);
+    else if (!this.can) this.can = { x: L.can.rest.x, y: L.can.rest.y, tilt: 0, facing: -1, invite: true };
 
     // Pouring: the can above the pot, or a real sensor's reading climbing.
     let pour = 0;
@@ -76,11 +64,11 @@ export class PlantSim {
       const c = this.can;
       const cu = L.can.size;
       let target = o.drag;
-      if (!target && o.keyPour) target = { x: L.pot.cx + L.pot.w * 0.5 + cu * 0.4, y: L.opening.y - cu * 1.5 };
+      if (!target && o.keyPour) target = { x: L.pot.cx + L.pot.w * 0.5 + cu * 0.35, y: L.opening.y - cu * 1.5 };
       const dragging = target !== null;
       const goal = target ?? L.can.rest;
-      c.x += (goal.x - c.x) * (1 - Math.exp(-16 * dt));
-      c.y += (goal.y - c.y) * (1 - Math.exp(-16 * dt));
+      c.x += (goal.x - c.x) * (1 - Math.exp(-14 * dt));
+      c.y += (goal.y - c.y) * (1 - Math.exp(-14 * dt));
       if (Math.abs(c.x - L.pot.cx) > cu * 0.3) c.facing = c.x > L.pot.cx ? -1 : 1;
       const full = spoutTip({ ...c, tilt: 1 }, cu);
       const over = dragging && full.x > L.opening.x0 + cu * 0.1 && full.x < L.opening.x1 - cu * 0.1 && full.y < L.opening.y - cu * 0.1;
@@ -98,33 +86,25 @@ export class PlantSim {
 
     this.layers = stepSoil(this.layers, { dt, pour, sensor: o.sensor });
     this.m = meanMoisture(this.layers);
+    const bottom = this.layers[this.layers.length - 1] ?? 0;
+    this.saucer = clamp(this.saucer + drainRate(bottom) * 3 * dt - 0.006 * dt);
 
-    if (!this.bloomed) {
-      this.growth = stepGrowth(this.growth, this.m, dt);
-      if (isBloomed(this.growth)) {
-        this.bloomed = true;
-        this.bloomT = 0;
-        this.growth = HAPPY_SECONDS;
-      }
-    } else if (this.bloomT >= 0) {
-      this.bloomT = Math.min(60, this.bloomT + dt);
-    }
-    this.droop = approach(this.droop, droopOf(this.m), dt, 1.3);
-    this.yellow = approach(this.yellow, yellowOf(this.m), dt, 0.9);
-    this.soggy = approach(this.soggy, clamp((this.m - (SOGGY - 0.04)) / 0.2), dt, 1.5);
+    // Leaves answer over seconds, not instantly: water pressure builds and falls, colour changes slowest.
+    this.turgor = approach(this.turgor, turgorOf(this.m), dt, 0.9);
+    this.yellow = approach(this.yellow, yellowOf(this.m), dt, 0.25);
+    this.parched = approach(this.parched, parchedOf(this.m), dt, 0.35);
     this.drink = drinkRate(this.layers);
 
     this.stepDrops(o, pour, tip, kit);
     this.stepSoilDrops(o, pour);
-    this.stepBubbles(o);
-    this.stepDots(o);
+    this.stepVapour(o);
   }
 
   private stepDrops(o: SimInput, pour: number, tip: { x: number; y: number }, kit: boolean) {
     const { L, dt } = o;
     const g = L.u * 150;
-    this.acc.drop += pour * (kit ? 46 : 85) * dt;
-    while (this.acc.drop >= 1 && this.drops.length < 260) {
+    this.acc.drop += pour * (kit ? 36 : 60) * dt;
+    while (this.acc.drop >= 1 && this.drops.length < 170) {
       this.acc.drop -= 1;
       if (kit) {
         const x = L.opening.x0 + this.rand() * (L.opening.x1 - L.opening.x0);
@@ -132,7 +112,7 @@ export class PlantSim {
       } else if (this.can) {
         const dir = -this.can.facing;
         this.drops.push({
-          x: tip.x + (this.rand() - 0.5) * L.u * 0.5,
+          x: tip.x + (this.rand() - 0.5) * L.u * 0.6,
           y: tip.y + this.rand() * L.u * 0.3,
           vx: dir * L.u * (4 + this.rand() * 9),
           vy: L.u * (2 + this.rand() * 6),
@@ -153,9 +133,9 @@ export class PlantSim {
         if (d.life <= 0) dead = true;
       } else if (d.y >= L.opening.y) {
         dead = true;
-        if (d.x > L.opening.x0 && d.x < L.opening.x1) {
-          for (let k = 0; k < 3; k++)
-            this.drops.push({ x: d.x, y: L.opening.y - 1, vx: (this.rand() - 0.5) * L.u * 14, vy: -L.u * (6 + this.rand() * 10), life: 1, kind: 1 });
+        if (d.x > L.opening.x0 && d.x < L.opening.x1 && this.drops.length < 200) {
+          for (let k = 0; k < 2; k++)
+            this.drops.push({ x: d.x, y: L.opening.y - 1, vx: (this.rand() - 0.5) * L.u * 14, vy: -L.u * (5 + this.rand() * 9), life: 1, kind: 1 });
         }
       }
       if (dead) {
@@ -167,19 +147,19 @@ export class PlantSim {
 
   private stepSoilDrops(o: SimInput, pour: number) {
     const { L, dt } = o;
-    this.acc.soil += (pour * 26 + (pour > 0.05 ? 0 : 0)) * dt;
-    while (this.acc.soil >= 1 && this.soilDrops.length < 120) {
+    this.acc.soil += pour * 22 * dt;
+    while (this.acc.soil >= 1 && this.soilDrops.length < 90) {
       this.acc.soil -= 1;
-      const x = L.opening.x0 + (0.1 + this.rand() * 0.8) * (L.opening.x1 - L.opening.x0);
-      this.soilDrops.push({ x, y: L.soil.y0 + 2, vy: L.soil.band * (1.6 + this.rand() * 2.2), life: 1 });
+      const x = L.opening.x0 + (0.08 + this.rand() * 0.84) * (L.opening.x1 - L.opening.x0);
+      this.soilDrops.push({ x, y: L.soil.y0 + 2, vy: L.soil.band * (1.4 + this.rand() * 2), life: 1 });
     }
     this.acc.soil = Math.min(this.acc.soil, 2);
     for (let i = this.soilDrops.length - 1; i >= 0; i--) {
       const d = this.soilDrops[i]!;
       d.y += d.vy * dt;
       const layer = Math.min(this.layers.length - 1, Math.max(0, Math.floor((d.y - L.soil.y0) / L.soil.band)));
-      if ((this.layers[layer] ?? 0) < 0.14) d.life -= dt * 4;
-      d.life -= dt * 0.15;
+      if ((this.layers[layer] ?? 0) < 0.12) d.life -= dt * 4;
+      d.life -= dt * 0.25;
       if (d.life <= 0 || d.y >= L.soil.y1 - 3) {
         this.soilDrops[i] = this.soilDrops[this.soilDrops.length - 1]!;
         this.soilDrops.pop();
@@ -187,74 +167,31 @@ export class PlantSim {
     }
   }
 
-  private stepBubbles(o: SimInput) {
+  /** Vapour rises off the surface in proportion to how fast it is evaporating. */
+  private stepVapour(o: SimInput) {
     const { L, dt } = o;
-    const soggy = clamp((this.m - (SOGGY - 0.02)) / 0.18);
-    this.acc.bubble += soggy * 9 * dt;
-    while (this.acc.bubble >= 1 && this.bubbles.length < 40) {
-      this.acc.bubble -= 1;
-      const y = L.soil.y0 + L.soil.band * (3 + this.rand() * 8);
-      const hw = Math.max(10, L.pot.w * 0.5 - L.pot.wall - (y - L.soil.y0) * 0.2 - L.u * 1.2);
-      this.bubbles.push({
-        x: L.pot.cx + (this.rand() * 2 - 1) * hw,
-        y,
-        r: L.u * (0.18 + this.rand() * 0.28),
-        vy: L.soil.band * (1.6 + this.rand() * 1.6),
-        ph: this.rand() * 6,
-        pop: -1,
+    const top = this.layers[0] ?? 0;
+    this.acc.vap += Math.max(0, evaporationRate(top) - 0.006) * 900 * dt;
+    while (this.acc.vap >= 1 && this.vapour.length < 26) {
+      this.acc.vap -= 1;
+      this.vapour.push({
+        x: L.opening.x0 + this.rand() * (L.opening.x1 - L.opening.x0),
+        y: L.opening.y - L.u * 0.3,
+        vx: (this.rand() - 0.5) * L.u * 0.6,
+        vy: -L.u * (1.2 + this.rand() * 1.2),
+        life: 1,
+        r: L.u * (0.7 + this.rand() * 0.6),
       });
     }
-    this.acc.bubble = Math.min(this.acc.bubble, 2);
-    for (let i = this.bubbles.length - 1; i >= 0; i--) {
-      const b = this.bubbles[i]!;
-      if (b.pop >= 0) {
-        b.pop += dt;
-        if (b.pop > 0.25) {
-          this.bubbles[i] = this.bubbles[this.bubbles.length - 1]!;
-          this.bubbles.pop();
-        }
-        continue;
-      }
-      b.y -= b.vy * dt;
-      b.ph += dt * 3;
-      if (b.y <= L.soil.y0 + L.soil.band * 0.5) b.pop = 0;
-    }
-  }
-
-  private stepDots(o: SimInput) {
-    const { L, dt } = o;
-    const rootPx = L.u * 9 * (0.5 + 0.5 * this.drink);
-    const leafPx = L.u * 11 * (0.5 + 0.5 * this.drink);
-    const rootLen = (L.soil.y1 - L.soil.y0) * 0.7;
-    const leafLen = L.plantH * 0.85;
-    this.acc.dot += this.drink * 30 * dt;
-    while (this.acc.dot >= 1 && this.dots.length < 170) {
-      this.acc.dot -= 1;
-      for (let tries = 0; tries < 4; tries++) {
-        const idx = Math.floor(this.rand() * L.roots.length);
-        const r = L.roots[idx];
-        if (!r) continue;
-        const layer = Math.min(this.layers.length - 1, Math.floor(r.tipDepth * this.layers.length));
-        if ((this.layers[layer] ?? 0) > 0.1) {
-          this.dots.push({ kind: 'root', idx, s: 0, speed: rootPx / rootLen });
-          break;
-        }
-      }
-    }
-    this.acc.dot = Math.min(this.acc.dot, 2);
-    for (let i = this.dots.length - 1; i >= 0; i--) {
-      const d = this.dots[i]!;
-      d.s += d.speed * dt;
-      if (d.s >= 1) {
-        if (d.kind === 'root' && o.leafCount > 0) {
-          d.kind = 'leaf';
-          d.idx = Math.floor(this.rand() * o.leafCount);
-          d.s = 0;
-          d.speed = leafPx / leafLen;
-          continue;
-        }
-        this.dots[i] = this.dots[this.dots.length - 1]!;
-        this.dots.pop();
+    this.acc.vap = Math.min(this.acc.vap, 2);
+    for (let i = this.vapour.length - 1; i >= 0; i--) {
+      const v = this.vapour[i]!;
+      v.x += v.vx * dt;
+      v.y += v.vy * dt;
+      v.life -= dt * 0.4;
+      if (v.life <= 0) {
+        this.vapour[i] = this.vapour[this.vapour.length - 1]!;
+        this.vapour.pop();
       }
     }
   }
@@ -262,22 +199,15 @@ export class PlantSim {
   scene(): PlantScene {
     return {
       layers: this.layers,
-      m: this.m,
-      droop: this.droop,
+      turgor: this.turgor,
       yellow: this.yellow,
-      soggy: this.soggy,
-      growth: this.growth,
-      progress: this.growth / HAPPY_SECONDS,
-      bloomed: this.bloomed,
-      bloomT: this.bloomT,
-      stage: stageOf(this.growth, this.bloomed),
+      parched: this.parched,
+      drink: this.drink,
+      saucer: this.saucer,
       can: this.can,
       drops: this.drops,
-      bubbles: this.bubbles,
       soilDrops: this.soilDrops,
-      dots: this.dots,
+      vapour: this.vapour,
     };
   }
 }
-
-export { DRY };

@@ -1,25 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { rng } from '../_air/util';
-import { layoutPlant, innerHalfWidth } from './layout';
+import { innerHalfWidth, layoutPlant } from './layout';
+import { meta } from './meta';
 import {
   DRY,
-  HAPPY_HI,
-  HAPPY_LO,
-  HAPPY_SECONDS,
   LAYERS,
-  SOGGY,
+  WATERLOGGED,
+  bandOf,
   drinkRate,
-  droopOf,
-  isBloomed,
+  evaporationRate,
   meanMoisture,
   newSoil,
+  parchedOf,
   pourFromRise,
   pourOf,
-  stageOf,
-  stepGrowth,
   stepSoil,
+  turgorOf,
   yellowOf,
-  zoneOf,
 } from './model';
 import { plantPose } from './pose';
 import { PlantSim } from './sim';
@@ -30,9 +27,16 @@ const run = (layers: number[], pour: number, secs: number, sensor: number | null
   return l;
 };
 
+describe('meta', () => {
+  it('is free play: an open prompt and no goal', () => {
+    expect(meta.goal).toBeUndefined();
+    expect(meta.prompt).toBe('Try: water it, then let it dry out');
+  });
+});
+
 describe('soil', () => {
   it('starts dry', () => {
-    expect(zoneOf(meanMoisture(newSoil()))).toBe('dry');
+    expect(bandOf(meanMoisture(newSoil())).id).toBe('dry');
   });
 
   it('water soaks in from the top and then down', () => {
@@ -43,21 +47,25 @@ describe('soil', () => {
     expect(later[0]!).toBeLessThan(wet[0]!);
   });
 
-  it('a short pour reaches the happy zone; a long one gets soggy', () => {
+  it('a short pour brings it to good; a long one waterlogs it', () => {
     const m1 = meanMoisture(run(newSoil(), 1, 3.5));
-    expect(m1).toBeGreaterThan(HAPPY_LO - 0.05);
+    expect(bandOf(m1).id).toBe('good');
     const long = meanMoisture(run(newSoil(), 1, 10));
-    expect(long).toBeGreaterThan(SOGGY);
+    expect(bandOf(long).id).toBe('waterlogged');
     expect(long).toBeLessThanOrEqual(1);
   });
 
-  it('dries out slowly when left alone', () => {
-    const wet = run(newSoil(), 1, 3);
-    const dry = run(wet, 0, 30);
+  it('dries out over time, from good back to dry within a couple of minutes', () => {
+    const wet = run(newSoil(), 1, 3.5);
     const a = meanMoisture(wet);
-    const b = meanMoisture(dry);
+    const b = meanMoisture(run(wet, 0, 20));
     expect(b).toBeLessThan(a);
-    expect(b).toBeGreaterThan(a * 0.3);
+    expect(b).toBeGreaterThan(a * 0.4);
+    expect(bandOf(meanMoisture(run(wet, 0, 120))).id).toBe('dry');
+  });
+
+  it('evaporates faster from a wet surface', () => {
+    expect(evaporationRate(1)).toBeGreaterThan(evaporationRate(0.1) * 2);
   });
 
   it('a soil sensor pulls the pot to its reading', () => {
@@ -80,48 +88,33 @@ describe('soil', () => {
   });
 });
 
-describe('plant health', () => {
-  it('zones', () => {
-    expect(zoneOf(DRY - 0.01)).toBe('dry');
-    expect(zoneOf(0.33)).toBe('thirsty');
-    expect(zoneOf(0.55)).toBe('happy');
-    expect(zoneOf(HAPPY_HI + 0.05)).toBe('wet');
-    expect(zoneOf(0.95)).toBe('soggy');
+describe('bands and plant response', () => {
+  it('bands', () => {
+    expect(bandOf(DRY - 0.01).label).toBe('Dry');
+    expect(bandOf(0.5).label).toBe('Good');
+    expect(bandOf(WATERLOGGED + 0.01).label).toBe('Waterlogged');
+    expect(bandOf(1).label).toBe('Waterlogged');
   });
 
-  it('droops and yellows when dry, droops (not yellow) when soggy, perky in the middle', () => {
-    expect(droopOf(0.05)).toBeGreaterThan(0.8);
-    expect(yellowOf(0.05)).toBeGreaterThan(0.8);
-    expect(droopOf(0.55)).toBe(0);
-    expect(yellowOf(0.55)).toBe(0);
-    expect(droopOf(1)).toBeGreaterThan(0.3);
-    expect(yellowOf(1)).toBe(0);
+  it('turgor rises continuously with water and sags a little when waterlogged', () => {
+    let prev = -1;
+    for (let m = 0; m <= 0.5; m += 0.02) {
+      const t = turgorOf(m);
+      expect(t).toBeGreaterThanOrEqual(prev);
+      prev = t;
+    }
+    expect(turgorOf(0.04)).toBeLessThan(0.05);
+    expect(turgorOf(0.5)).toBe(1);
+    expect(turgorOf(1)).toBeLessThan(0.8);
+    expect(turgorOf(1)).toBeGreaterThan(0.5);
   });
 
-  it('about five seconds in the happy zone makes it bloom', () => {
-    let g = 0;
-    for (let t = 0; t < 4.9; t += 0.05) g = stepGrowth(g, 0.55, 0.05);
-    expect(isBloomed(g)).toBe(false);
-    for (let t = 0; t < 0.4; t += 0.05) g = stepGrowth(g, 0.55, 0.05);
-    expect(isBloomed(g)).toBe(true);
-    expect(g).toBeLessThanOrEqual(HAPPY_SECONDS);
-  });
-
-  it('leaving the zone loses progress at half speed', () => {
-    expect(stepGrowth(3, 0.1, 1)).toBeCloseTo(2.5);
-    expect(stepGrowth(0.2, 0.95, 1)).toBe(0);
-  });
-
-  it('grows a leaf, then a bud, then a flower', () => {
-    const early = stageOf(1.2, false);
-    expect(early.leaf).toBeGreaterThan(0);
-    expect(early.bud).toBe(0);
-    const mid = stageOf(3.2, false);
-    expect(mid.leaf).toBe(1);
-    expect(mid.bud).toBeGreaterThan(0);
-    expect(mid.bloom).toBe(0);
-    expect(stageOf(4.8, false).bloom).toBeGreaterThan(0);
-    expect(stageOf(0, true).bloom).toBe(1);
+  it('yellows only when waterlogged, looks parched only when dry', () => {
+    expect(yellowOf(0.5)).toBe(0);
+    expect(yellowOf(0.1)).toBe(0);
+    expect(yellowOf(0.98)).toBeGreaterThan(0.9);
+    expect(parchedOf(0.05)).toBeGreaterThan(0.9);
+    expect(parchedOf(0.5)).toBe(0);
   });
 
   it('pours only when the can is over the pot and tipped', () => {
@@ -130,7 +123,7 @@ describe('plant health', () => {
     expect(pourOf(true, 1)).toBe(1);
   });
 
-  it('roots drink in damp soil and slow down when soggy', () => {
+  it('roots drink in damp soil and slow down when waterlogged', () => {
     expect(drinkRate(newSoil(0.02))).toBeLessThan(0.1);
     expect(drinkRate(newSoil(0.55))).toBeGreaterThan(0.9);
     expect(drinkRate(newSoil(1))).toBeLessThan(drinkRate(newSoil(0.6)));
@@ -139,20 +132,20 @@ describe('plant health', () => {
 
 describe('layout and pose', () => {
   const sizes: [number, number][] = [
+    [390, 640],
     [390, 844],
     [1440, 900],
     [320, 568],
   ];
   for (const [w, h] of sizes) {
     it(`fits ${w}x${h}`, () => {
-      const L = layoutPlant(w, h, 96);
+      const L = layoutPlant(w, h);
       expect(L.pot.cx - L.pot.w / 2).toBeGreaterThan(0);
       expect(L.pot.cx + L.pot.w / 2).toBeLessThan(w);
-      expect(L.shelfY).toBeLessThan(h - 60);
+      expect(L.shelfY).toBeLessThan(h - 100);
       expect(L.can.rest.x + L.can.size * 0.5).toBeLessThanOrEqual(w);
-      expect(L.gauge.x - L.gauge.w / 2).toBeGreaterThan(0);
-      const pose = plantPose(L, 0, stageOf(0, true), 0);
-      expect(pose.head.y).toBeGreaterThan(40);
+      const pose = plantPose(L, 1, 0);
+      expect(pose.top).toBeGreaterThan(w / h > 1.1 ? 0 : 100);
       for (const r of L.roots)
         for (const p of r.pts) {
           expect(p.y).toBeLessThanOrEqual(L.soil.y1);
@@ -161,52 +154,58 @@ describe('layout and pose', () => {
     });
   }
 
-  it('a drooping plant hangs lower than a perky one', () => {
-    const L = layoutPlant(800, 800, 96);
-    const perky = plantPose(L, 0, stageOf(0, false), 0);
-    const sad = plantPose(L, 1, stageOf(0, false), 0);
-    expect(sad.head.y).toBeGreaterThan(perky.head.y);
+  it('a wilted plant hangs lower than a turgid one', () => {
+    const L = layoutPlant(800, 800);
+    const firm = plantPose(L, 1, 0);
+    const limp = plantPose(L, 0, 0);
+    expect(limp.top).toBeGreaterThan(firm.top + L.u);
+    const avg = (p: typeof firm) => p.leaves.reduce((s, l) => s + l.tip.y, 0) / p.leaves.length;
+    expect(avg(limp)).toBeGreaterThan(avg(firm));
   });
 });
 
 describe('sim', () => {
-  const L = layoutPlant(900, 800, 96);
-  it('watering with the can, then holding it in the zone, makes the plant flower', () => {
+  const L = layoutPlant(900, 800);
+  const stepFor = (s: PlantSim, secs: number, o: { drag?: { x: number; y: number } | null; keyPour?: boolean; sensor?: number | null }) => {
+    for (let t = 0; t < secs; t += 1 / 60) s.step({ dt: 1 / 60, L, sensor: o.sensor ?? null, drag: o.drag ?? null, keyPour: o.keyPour ?? false });
+  };
+
+  it('starts wilting; watering with the can revives it; left alone it dries and wilts again', () => {
     const s = new PlantSim(rng(1));
+    stepFor(s, 0.5, {});
+    expect(s.turgor).toBeLessThan(0.6);
     const over = { x: L.pot.cx + L.can.size * 0.7, y: L.opening.y - L.can.size * 1.4 };
-    const stepFor = (secs: number, drag: { x: number; y: number } | null) => {
-      for (let t = 0; t < secs; t += 1 / 60) s.step({ dt: 1 / 60, L, sensor: null, drag, keyPour: false, leafCount: 5 });
-    };
-    stepFor(0.5, null);
-    expect(s.m).toBeLessThan(0.1);
-    expect(s.droop).toBeGreaterThan(0.7);
-    stepFor(3.5, over);
+    stepFor(s, 3.5, { drag: over });
     expect(s.everPoured).toBe(true);
-    expect(s.m).toBeGreaterThan(HAPPY_LO - 0.1);
-    let best = 0;
-    for (let t = 0; t < 8; t += 0.5) {
-      stepFor(0.5, null);
-      best = Math.max(best, s.growth);
-    }
-    expect(best > 0 || s.bloomed).toBe(true);
+    expect(s.drops.length).toBeGreaterThan(0);
+    stepFor(s, 4, {});
+    expect(bandOf(s.m).id).toBe('good');
+    expect(s.turgor).toBeGreaterThan(0.9);
+    stepFor(s, 150, {});
+    expect(bandOf(s.m).id).toBe('dry');
+    expect(s.turgor).toBeLessThan(0.9);
+  });
+
+  it('hold to water moves the can over the pot and pours', () => {
+    const s = new PlantSim(rng(4));
+    const m0 = s.m;
+    stepFor(s, 2, { keyPour: true });
+    expect(s.m).toBeGreaterThan(m0 + 0.1);
   });
 
   it('a sensor reading drives the pot without a can', () => {
     const s = new PlantSim(rng(2));
-    for (let t = 0; t < 4; t += 1 / 60) s.step({ dt: 1 / 60, L, sensor: 0.55, drag: null, keyPour: false, leafCount: 5 });
+    stepFor(s, 4, { sensor: 0.55 });
     expect(s.can).toBeNull();
     expect(s.m).toBeGreaterThan(0.45);
-    expect(s.bloomed).toBe(false);
-    for (let t = 0; t < 7; t += 1 / 60) s.step({ dt: 1 / 60, L, sensor: 0.55, drag: null, keyPour: false, leafCount: 5 });
-    expect(s.bloomed).toBe(true);
   });
 
-  it('too much water makes bubbles and a worried plant', () => {
+  it('too much water yellows the leaves, fills the saucer and makes the surface steam off faster', () => {
     const s = new PlantSim(rng(3));
-    for (let t = 0; t < 5; t += 1 / 60) s.step({ dt: 1 / 60, L, sensor: 1, drag: null, keyPour: false, leafCount: 5 });
-    for (let t = 0; t < 3; t += 1 / 60) s.step({ dt: 1 / 60, L, sensor: 1, drag: null, keyPour: false, leafCount: 5 });
-    expect(s.m).toBeGreaterThan(SOGGY);
-    expect(s.bubbles.length).toBeGreaterThan(0);
-    expect(s.soggy).toBeGreaterThan(0.3);
+    stepFor(s, 20, { sensor: 1 });
+    expect(bandOf(s.m).id).toBe('waterlogged');
+    expect(s.yellow).toBeGreaterThan(0.6);
+    expect(s.saucer).toBeGreaterThan(0);
+    expect(s.vapour.length).toBeGreaterThan(5);
   });
 });
