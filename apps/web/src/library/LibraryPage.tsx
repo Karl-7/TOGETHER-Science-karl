@@ -1,22 +1,26 @@
-import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ValidationStatus, type Readiness } from '@together/protocol';
-import { useCatalog, removeInstalled, type CatalogItem, type InstallSource } from './data/catalog';
-import { forkPackage } from './data/packages';
-import { newerThan, useShared, type PublishedPackage } from './data/shared';
-import { studioDraftUrl } from './data/studio';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ValidationStatus } from '@together/protocol';
+import { EmptyState, Button } from '../design';
+import { useCompact } from '../design/media';
+import { useStation as useConnection } from '../state';
+import { useCatalog, type CatalogItem } from './data/catalog';
+import { useShared, newerThan, type PublishedPackage } from './data/shared';
 import { useCurrentWorkspace } from './data/workspaces';
 import { useInventory, useRegistry } from './data/inventory';
 import { useConnectedModule, useMyStation, useReadiness } from './data/useReadiness';
-import { extraApparatus, READINESS_LABEL, type Assessment, type StationKind } from './data/readiness';
-import { Empty, ReadinessPill, Space, ValidationBadge } from './ui';
-import { ImportPackage } from './ImportPackage';
-import { Lineage } from './Lineage';
+import type { Assessment, StationKind } from './data/readiness';
 import { WorkspaceBar } from './Workspaces';
-import { ShareInstall, shareLink } from './ShareInstall';
-import { ForkHere, PublishControls, SharedCatalogList, VersionStatus } from './Distribution';
+import { ShareInstall } from './ShareInstall';
+import { SharedCatalogList } from './Distribution';
+import { ImportButton, ImportNotice, useImporter, useStudioSaved } from './ImportPackage';
+import { Filters, NO_FILTERS, type FilterState } from './Filters';
+import { Detail } from './Detail';
+import { evidenceOf, fitOf, inheritsHardwareClaim, metaLine, originText, StatusMark, topicLabel, type Evidence } from './status';
+import './spaces.css';
+import './library.css';
 
-const DURATIONS = [15, 30, 45, 60];
+const BLOCKED = new Set(['missing-module', 'invalid', 'rehearsal-only']);
 
 export default function LibraryPage() {
   const catalog = useCatalog();
@@ -27,248 +31,234 @@ export default function LibraryPage() {
   const readiness = useReadiness(catalog.items, station);
   const shared = useShared();
   const ws = useCurrentWorkspace();
+  const stationHash = useConnection((s) => s.profile?.configurationHash);
+  const compact = useCompact();
+  const [params, setParams] = useSearchParams();
+  const [f, setF] = useState<FilterState>(NO_FILTERS);
+  const [dragging, setDragging] = useState(false);
+  const pushed = useRef(false);
+  const listScroll = useRef(0);
 
-  const [q, setQ] = useState('');
-  const [family, setFamily] = useState('');
-  const [moduleId, setModuleId] = useState('');
-  const [mode, setMode] = useState('');
-  const [maxMin, setMaxMin] = useState(0);
-  const [validation, setValidation] = useState('');
-  const [ready, setReady] = useState('');
-  const [selected, setSelected] = useState<string>();
+  const selectedKey = params.get('pkg') ?? undefined;
+  const select = (key: string | undefined, push = compact) => {
+    if (key && compact) listScroll.current = window.scrollY;
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (key) next.set('pkg', key);
+        else next.delete('pkg');
+        return next;
+      },
+      { replace: !push },
+    );
+    pushed.current = Boolean(key && push);
+  };
+  const importer = useImporter((key) => select(key, false));
+  const installedKeys = useMemo(() => new Set(catalog.items.filter((i) => i.origin === 'installed').map((i) => `${i.entry.id}@${i.entry.version}`)), [catalog.items]);
+  const installedIds = useMemo(() => new Map(catalog.items.filter((i) => i.origin === 'installed').map((i) => [i.entry.id, i.entry.version])), [catalog.items]);
+  const studioSaved = useStudioSaved(installedKeys);
 
-  const families = useMemo(() => [...new Set(catalog.items.map((i) => i.entry.family))].sort(), [catalog.items]);
+  const names = useMemo(() => new Map(registry.map((m) => [m.descriptor.id, m.descriptor.name])), [registry]);
+  const moduleName = (id: string) => names.get(id) ?? id;
+  const families = useMemo(() => [...new Set(catalog.items.map((i) => i.entry.family))].sort((a, b) => topicLabel(a).localeCompare(topicLabel(b))), [catalog.items]);
   const modes = useMemo(() => [...new Set(catalog.items.map((i) => i.entry.mode))].sort(), [catalog.items]);
-  const described = registry.filter((m) => m.described);
+  const modules = useMemo(() => registry.filter((m) => m.described).map((m) => ({ id: m.descriptor.id, name: m.descriptor.name })), [registry]);
+
+  const evidence = useMemo(() => {
+    const out = new Map<string, Evidence>();
+    for (const i of catalog.items) out.set(i.key, evidenceOf(i.entry, i.manifest, stationHash, inheritsHardwareClaim(i, catalog.items, shared.packages)));
+    return out;
+  }, [catalog.items, shared.packages, stationHash]);
 
   const visible = catalog.items.filter((i) => {
     const e = i.entry;
-    const text = `${e.title} ${e.question} ${e.summary}`.toLowerCase();
-    if (q && !text.includes(q.toLowerCase())) return false;
-    if (family && e.family !== family) return false;
-    if (mode && e.mode !== mode) return false;
-    if (maxMin && (e.durationMin === undefined || e.durationMin > maxMin)) return false;
-    if (validation && e.validation !== validation) return false;
-    if (ready && readiness.get(i.key)?.readiness !== ready) return false;
-    if (moduleId) {
-      const caps = new Set(registry.find((m) => m.descriptor.id === moduleId)?.descriptor.channels.map((c) => c.id));
-      const reqs = i.manifest?.apparatus.requires.flatMap((r) => r.accepts) ?? e.requires;
+    const q = f.q.trim().toLowerCase();
+    if (q && !`${e.title} ${e.question} ${e.summary} ${topicLabel(e.family)}`.toLowerCase().includes(q)) return false;
+    if (f.family && e.family !== f.family) return false;
+    if (f.mode && e.mode !== f.mode) return false;
+    if (f.maxMin && (e.durationMin === undefined || e.durationMin > f.maxMin)) return false;
+    if (f.validation && e.validation !== f.validation) return false;
+    const r = readiness.get(i.key)?.readiness;
+    if (f.fit === 'fits' && (!r || BLOCKED.has(r))) return false;
+    if (f.fit && f.fit !== 'fits' && r !== f.fit) return false;
+    if (f.moduleId) {
+      const caps = new Set(registry.find((m) => m.descriptor.id === f.moduleId)?.descriptor.channels.map((c) => c.id));
+      const reqs = i.manifest?.apparatus.requires.flatMap((x) => x.accepts) ?? e.requires;
       if (!reqs.some((c) => caps.has(c))) return false;
     }
     return true;
   });
-  const current = catalog.items.find((i) => i.key === selected);
-  const installed = catalog.items.filter((i) => i.origin === 'installed');
-  const installedKeys = useMemo(() => new Set(installed.map((i) => `${i.entry.id}@${i.entry.version}`)), [installed]);
-  const installedIds = useMemo(() => new Map(installed.map((i) => [i.entry.id, i.entry.version])), [installed]);
+
+  // Wide screens always show a package beside the list; phones show the list until one is chosen.
+  const chosen = catalog.items.find((i) => i.key === selectedKey);
+  const current = chosen ?? (compact ? undefined : visible[0]);
+
+  // Back on a phone returns to where the list was.
+  const showingDetail = compact && Boolean(chosen);
+  useEffect(() => {
+    if (compact && !showingDetail) window.scrollTo(0, listScroll.current);
+    if (showingDetail) window.scrollTo(0, 0);
+  }, [compact, showingDetail]);
+
+  const back = () => {
+    if (pushed.current && window.history.length > 1) {
+      pushed.current = false;
+      window.history.back();
+    } else select(undefined, false);
+  };
+
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    const file = e.dataTransfer.files[0];
+    if (file) void importer.importFile(file);
+  };
+
+  const detail = current && (
+    <Detail
+      key={current.key}
+      item={current}
+      items={catalog.items}
+      published={shared.packages}
+      installedKeys={installedKeys}
+      assessment={readiness.get(current.key)}
+      evidence={evidence.get(current.key)!}
+      station={station.kind}
+      moduleName={moduleName}
+      onSelect={(k) => select(k, false)}
+      onBack={compact ? back : undefined}
+    />
+  );
 
   return (
-    <Space title="Library" wide>
-      <WorkspaceBar />
-      <ShareInstall installedKeys={installedKeys} onInstalled={setSelected} />
-      <div className="filters">
-        <label className="grow">
-          Search questions
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. how fast" />
-        </label>
-        <Select label="Topic" value={family} onChange={setFamily} options={families} />
-        <Select label="Module" value={moduleId} onChange={setModuleId} options={described.map((m) => m.descriptor.id)} names={Object.fromEntries(described.map((m) => [m.descriptor.id, m.descriptor.name]))} />
-        <Select label="Mode" value={mode} onChange={setMode} options={modes} />
-        <label>
-          Duration
-          <select value={maxMin} onChange={(e) => setMaxMin(Number(e.target.value))}>
-            <option value={0}>Any</option>
-            {DURATIONS.map((d) => <option key={d} value={d}>≤ {d} min</option>)}
-          </select>
-        </label>
-        <Select label="Validation" value={validation} onChange={setValidation} options={ValidationStatus.options} />
-        <Select label="Readiness" value={ready} onChange={setReady} options={Object.keys(READINESS_LABEL)} names={READINESS_LABEL} />
-        <label>
-          Station
-          <select value={station.kind} onChange={(e) => setStation(e.target.value as StationKind)}>
-            <option value="kit">My kit</option>
-            {connected && <option value="connected">Connected: {connected.name}</option>}
-            <option value="rehearsal">Rehearsal station</option>
-          </select>
-        </label>
-      </div>
-
-      <div className="split">
-        <div className="stack">
-          {catalog.loading && <Empty>Loading library…</Empty>}
-          {!catalog.loading && !catalog.items.length && (
-            <Empty>No experiments yet. Import a package.</Empty>
-          )}
-          {!catalog.loading && catalog.items.length > 0 && !visible.length && <Empty>No experiment matches these filters.</Empty>}
-          {visible.map((item) => (
-            <EntryCard key={item.key} item={item} published={shared.packages} installedKeys={installedKeys} assessment={readiness.get(item.key)} selected={item.key === selected} onSelect={() => setSelected(item.key)} />
-          ))}
+    <main
+      className={`sp sp-wide lib${dragging ? ' lib--drop' : ''}`}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={(e) => e.currentTarget === e.target && setDragging(false)}
+      onDrop={onDrop}
+    >
+      {!showingDetail && (
+        <div className="lib-head">
+          <h1>Library</h1>
+          <div className="lib-head__tools">
+            <WorkspaceBar />
+            <ImportButton onFile={(file) => void importer.importFile(file)} />
+          </div>
         </div>
-        <aside className="pane-side stack">
-          {current ? (
-            <Preview key={current.key} item={current} items={catalog.items} published={shared.packages} installedKeys={installedKeys} assessment={readiness.get(current.key)} onSelect={setSelected} />
-          ) : (
-            <div className="card muted small">Select an experiment to preview it.</div>
-          )}
-          <div className="card stack">
-            <h2>Shared catalog</h2>
-            <SharedCatalogList published={shared.packages} installedKeys={installedKeys} installedIds={installedIds} onSelect={setSelected} />
+      )}
+
+      <ImportNotice result={importer.result} onDismiss={importer.clear} />
+      <ShareInstall installedKeys={installedKeys} onInstalled={(k) => select(k, false)} />
+
+      {showingDetail ? (
+        detail
+      ) : (
+        <div className="lib-layout">
+          <div className="lib-main">
+            <Filters
+              value={f}
+              onChange={setF}
+              count={visible.length}
+              total={catalog.items.length}
+              families={families}
+              modes={modes}
+              modules={modules}
+              validations={ValidationStatus.options}
+              station={station.kind}
+              onStation={(s: StationKind) => setStation(s)}
+              connectedName={connected?.name}
+              compact={compact}
+            />
+
+            {catalog.loading ? (
+              <p className="lib-loading" role="status">Loading the library…</p>
+            ) : !catalog.items.length ? (
+              <EmptyState title="No experiments yet">Import a package, or open one from a share link.</EmptyState>
+            ) : !visible.length ? (
+              <EmptyState
+                title={f.q.trim() ? `Nothing matches “${f.q.trim()}”` : 'No experiment matches these filters'}
+                action={<Button onClick={() => setF(NO_FILTERS)}>Clear search and filters</Button>}
+              >
+                Try fewer filters or a shorter search.
+              </EmptyState>
+            ) : (
+              <ul className="lib-list">
+                {visible.map((item) => (
+                  <li key={item.key}>
+                    <Row
+                      item={item}
+                      published={shared.packages}
+                      installedKeys={installedKeys}
+                      assessment={readiness.get(item.key)}
+                      evidence={evidence.get(item.key)!}
+                      station={station.kind}
+                      moduleName={moduleName}
+                      selected={!compact && item.key === current?.key}
+                      onSelect={() => select(item.key)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <section className="lib-shared" aria-labelledby="lib-shared-h">
+              <h2 id="lib-shared-h">Shared in this browser</h2>
+              <p className="lib-hint">Packages published by workspaces on this device. Install one to pin it in {ws.name}.</p>
+              <SharedCatalogList published={shared.packages} installedKeys={installedKeys} installedIds={installedIds} onSelect={(k) => select(k)} />
+              {studioSaved.length > 0 && (
+                <>
+                  <h3>Saved in Studio</h3>
+                  <ul className="plain catalog-list">
+                    {studioSaved.map((m) => (
+                      <li key={`${m.id}@${m.version}`} className="row">
+                        <span className="grow"><strong>{m.title}</strong> <span className="muted">{m.version}</span></span>
+                        <Button size="sm" onClick={() => void importer.importStudio(m)}>Install</Button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </section>
           </div>
-          <div className="card stack">
-            <h2>Add to {ws.name}</h2>
-            <ImportPackage installedKeys={installedKeys} onInstalled={setSelected} />
-          </div>
-        </aside>
-      </div>
-    </Space>
+          {!compact && <aside className="lib-side" aria-label="Selected experiment">{detail}</aside>}
+        </div>
+      )}
+      {dragging && <div className="lib-dropzone" aria-hidden="true">Drop a .tgpkg package to import it</div>}
+    </main>
   );
 }
 
-function Select({ label, value, onChange, options, names }: { label: string; value: string; onChange: (v: string) => void; options: readonly string[]; names?: Record<string, string> }) {
-  return (
-    <label>
-      {label}
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">All</option>
-        {options.map((o) => <option key={o} value={o}>{names?.[o] ?? o}</option>)}
-      </select>
-    </label>
-  );
-}
-
-const ORIGIN_TEXT: Record<InstallSource, string> = {
-  file: 'From file',
-  catalog: 'From catalog',
-  link: 'From link',
-  fork: 'Fork',
-  version: 'New version',
-  studio: 'From Studio',
-};
-
-function OriginTag({ item }: { item: CatalogItem }) {
-  return <span className="tag">{item.origin === 'project' ? 'Project example' : ORIGIN_TEXT[item.installed?.source ?? 'file']}</span>;
-}
-
-/** Update and withdrawal flags for an installed package. */
-function DistributionTags({ item, published, installedKeys }: { item: CatalogItem; published: PublishedPackage[]; installedKeys: Set<string> }) {
-  if (item.origin !== 'installed') return null;
+function Row({ item, published, installedKeys, assessment, evidence, station, moduleName, selected, onSelect }: {
+  item: CatalogItem;
+  published: PublishedPackage[];
+  installedKeys: Set<string>;
+  assessment?: Assessment;
+  evidence: Evidence;
+  station: StationKind;
+  moduleName: (id: string) => string;
+  selected: boolean;
+  onSelect: () => void;
+}) {
   const e = item.entry;
-  const latest = newerThan(published, e.id, e.version);
-  const newer = latest && !installedKeys.has(latest.key) ? latest : undefined;
-  const withdrawn = published.find((p) => p.key === `${e.id}@${e.version}`)?.withdrawn;
+  const fit = fitOf(assessment, station, moduleName);
+  const latest = item.origin === 'installed' ? newerThan(published, e.id, e.version) : undefined;
+  const update = latest && !installedKeys.has(latest.key) ? latest.manifest.version : undefined;
+  const withdrawn = item.origin === 'installed' && published.some((p) => p.key === `${e.id}@${e.version}` && p.withdrawn);
   return (
-    <>
-      {withdrawn && <span className="pill flag-bad"><span aria-hidden="true">!</span> Withdrawn</span>}
-      {newer && <span className="pill flag-update"><span aria-hidden="true">↑</span> Update available: {newer.manifest.version}</span>}
-    </>
-  );
-}
-
-function EntryCard({ item, published, installedKeys, assessment, selected, onSelect }: { item: CatalogItem; published: PublishedPackage[]; installedKeys: Set<string>; assessment?: Assessment; selected: boolean; onSelect: () => void }) {
-  const e = item.entry;
-  return (
-    <button className="card entry" aria-pressed={selected} onClick={onSelect}>
-      <span className="muted small">{e.family}{e.durationMin ? ` · ${e.durationMin} min` : ''}</span>
-      <p className="q">{e.question}</p>
-      <span className="meta">
-        {assessment && <ReadinessPill readiness={assessment.readiness} />}
-        <ValidationBadge entry={e} manifest={item.manifest} />
-        <OriginTag item={item} />
-        {item.origin === 'installed' && <span className="tag">v{e.version}</span>}
-        <DistributionTags item={item} published={published} installedKeys={installedKeys} />
+    <button type="button" className="lib-row entry" data-entry aria-current={selected ? 'true' : undefined} onClick={onSelect}>
+      <span className="lib-row__q">{e.question}</span>
+      <span className="lib-row__meta">{metaLine(item)}</span>
+      <span className="lib-row__status">
+        {fit && <StatusMark tone={fit.tone}>{fit.label}</StatusMark>}
+        <StatusMark tone={evidence.tone}>{evidence.label}</StatusMark>
+        {item.origin === 'installed' && <span className="lib-row__origin">{originText(item)} · {e.version}</span>}
+        {withdrawn && <StatusMark tone="bad">Withdrawn</StatusMark>}
+        {update && <StatusMark tone="warn">Update {update}</StatusMark>}
       </span>
-      {assessment && assessment.readiness !== 'ready' && <ul className="why">{assessment.why.slice(0, 2).map((w, i) => <li key={i}>{w}</li>)}</ul>}
     </button>
-  );
-}
-
-function Preview({ item, items, published, installedKeys, assessment, onSelect }: { item: CatalogItem; items: CatalogItem[]; published: PublishedPackage[]; installedKeys: Set<string>; assessment?: Assessment; onSelect: (key: string) => void }) {
-  const ws = useCurrentWorkspace();
-  const navigate = useNavigate();
-  const [copied, setCopied] = useState(false);
-  const linkSource = item.installed?.sourceUrl ?? (item.origin === 'project' ? item.packageUrl : undefined);
-  const link = linkSource ? shareLink(linkSource) : undefined;
-  const e = item.entry;
-  const m = item.manifest;
-  const onHand = useInventory((s) => s.apparatus);
-  const toggle = useInventory((s) => s.toggleApparatus);
-  const extras = extraApparatus(m?.apparatus.objects ?? []);
-  const fileName = `${e.id}-${e.version}.tgpkg`;
-
-  return (
-    <div className="card stack">
-      <div>
-        <span className="muted small">v{e.version}</span>
-        <h2 style={{ marginTop: 4 }}>{e.question}</h2>
-        <p className="small muted" style={{ margin: 0 }}>{e.summary}</p>
-      </div>
-      <div className="row">
-        <ValidationBadge entry={e} manifest={m} />
-        <OriginTag item={item} />
-      </div>
-      {assessment && (
-        <div>
-          <ReadinessPill readiness={assessment.readiness as Readiness} />
-          <ul className="why">{assessment.why.map((w, i) => <li key={i}>{w}</li>)}</ul>
-        </div>
-      )}
-      {m && (
-        <section>
-          <h3>Needs</h3>
-          <ul className="why" style={{ color: 'var(--sp-text)' }}>
-            {m.apparatus.requires.map((r) => (
-              <li key={r.id}>
-                <span className="mono">{r.accepts.join(' | ')}</span>
-                {r.minRateHz ? ` ≥ ${r.minRateHz} Hz` : ''} <span className="muted">· {r.why}</span>
-              </li>
-            ))}
-          </ul>
-          {extras.length > 0 && (
-            <div className="row" style={{ marginTop: 8 }}>
-              {extras.map((o) => (
-                <label key={o} className="check small">
-                  <input type="checkbox" checked={onHand.includes(o.toLowerCase())} onChange={() => toggle(o)} /> {o}
-                </label>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-      <div className="row">
-        {item.origin === 'project' ? (
-          <Link className="btn btn-primary" to={`/lab/${encodeURIComponent(e.id)}`}>Open in Lab</Link>
-        ) : (
-          m && <button className="btn-primary" type="button" onClick={() => { studioDraftUrl(m); navigate(`/lab/${encodeURIComponent(e.id)}?draft=1`); }}>Open in Lab</button>
-        )}
-        {m && (
-          <button
-            type="button"
-            onClick={async () => {
-              const f = await forkPackage(m, item.installed?.bytes, ws.name, item.installed?.publisher, {});
-              navigate(studioDraftUrl(f.manifest));
-            }}
-          >
-            Fork in Studio
-          </button>
-        )}
-        <ForkHere item={item} onForked={onSelect} />
-        <Link className="btn" to={`/setup/${encodeURIComponent(e.id)}`}>Print setup card</Link>
-        {item.packageUrl && <a className="btn" href={item.packageUrl} download={fileName}>Download</a>}
-        {item.origin === 'installed' && <button type="button" onClick={() => void removeInstalled(item.key.replace(/^installed:/, ''))}>Remove</button>}
-      </div>
-      {link && (
-        <div className="share-link">
-          <label className="grow">
-            Share link
-            <input readOnly value={link} onFocus={(ev) => ev.currentTarget.select()} />
-          </label>
-          <button type="button" onClick={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true), () => setCopied(false))}>{copied ? 'Copied' : 'Copy'}</button>
-        </div>
-      )}
-      <VersionStatus item={item} published={published} installedKeys={installedKeys} />
-      <p className="small muted" style={{ margin: 0 }}>{e.authors.join(', ')} · {e.license}</p>
-      <PublishControls item={item} published={published} onSelect={onSelect} />
-      <Lineage item={item} items={items} published={published} />
-    </div>
   );
 }

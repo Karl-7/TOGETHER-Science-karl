@@ -1,6 +1,8 @@
 // Partner view: paste a module descriptor, see conformance and which experiments it would enable.
 import { useState } from 'react';
+import { X } from 'lucide-react';
 import { ModuleDescriptor } from '@together/protocol';
+import { Button, IconButton } from '../design';
 import { useInventory, useRegistry } from '../library/data/inventory';
 import { marginalUnlocks, type CatalogRequirement } from '../library/data/readiness';
 import { loadModule, optionalFn } from '../library/data/optional';
@@ -63,20 +65,22 @@ export function PartnerModule({ reqs, owned }: { reqs: CatalogRequirement[]; own
   const enables = result?.descriptor ? marginalUnlocks(owned, [result.descriptor], reqs).get(result.descriptor.id) ?? [] : [];
 
   return (
-    <div className="card stack">
-      <h2>Add a module</h2>
-      <p className="small muted" style={{ margin: 0 }}>Stays on this device.</p>
-      <textarea rows={6} className="mono" value={text} onChange={(e) => setText(e.target.value)} placeholder='{"id": "...", "name": "...", "channels": [...], "status": "documented-untested"}' />
+    <div className="kit-partner">
+      <label className="kit-field" htmlFor="kit-descriptor">
+        Module descriptor (JSON)
+        <span className="kit-field__hint" id="kit-descriptor-hint">Checked against the descriptor schema. Kept on this device only.</span>
+      </label>
+      <textarea id="kit-descriptor" aria-describedby="kit-descriptor-hint" rows={6} className="mono" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} placeholder='{"id": "...", "name": "...", "channels": [...], "status": "documented-untested"}' />
       <div className="row">
-        <button onClick={check} disabled={!text.trim()}>Check conformance</button>
-        {result?.descriptor && <button className="btn-primary" onClick={() => add(result.descriptor!)}>Add to registry</button>}
+        <Button onClick={check} disabled={!text.trim()}>Check descriptor</Button>
+        {result?.descriptor && <Button variant="primary" onClick={() => add(result.descriptor!)}>Add to this device</Button>}
       </div>
       {result && (
-        <ul className="why" style={{ listStyle: 'none', paddingLeft: 0 }}>
+        <ul className="kit-checks" role="status">
           {result.checks.map((c, i) => (
-            <li key={i} className={c.ok ? '' : c.warn ? '' : 'reject'}>
-              {c.ok ? (c.warn ? '! ' : '✓ ') : c.warn ? '! ' : '✗ '}
-              {c.text}
+            <li key={i} className={c.ok && !c.warn ? 'kit-check--ok' : c.warn ? 'kit-check--warn' : 'kit-check--bad'}>
+              <span aria-hidden="true">{c.ok ? (c.warn ? '!' : '✓') : c.warn ? '!' : '✗'}</span>
+              <span>{c.ok ? '' : c.warn ? '' : 'Fails: '}{c.text}</span>
             </li>
           ))}
         </ul>
@@ -87,13 +91,16 @@ export function PartnerModule({ reqs, owned }: { reqs: CatalogRequirement[]; own
         </p>
       )}
       {partner.length > 0 && (
-        <div className="row small">
-          Added here:
-          {partner.map((p) => (
-            <span key={p.id} className="chip">
-              {p.name} <button aria-label={`Remove ${p.name}`} style={{ padding: '0 4px', border: 0 }} onClick={() => remove(p.id)}>×</button>
-            </span>
-          ))}
+        <div className="kit-added">
+          <span className="kit-field__hint">Added on this device</span>
+          <ul className="kit-plain">
+            {partner.map((p) => (
+              <li key={p.id} className="row">
+                <span className="grow">{p.name}</span>
+                <IconButton label={`Remove ${p.name}`} icon={<X size={16} />} size="sm" onClick={() => remove(p.id)} />
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>
