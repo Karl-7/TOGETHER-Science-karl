@@ -60,7 +60,8 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
       if (running && dt > 0) {
         heatShown.current += (heat - heatShown.current) * (1 - Math.exp(-dt * 6));
         W.H = warm(W.H, heat, dt);
-        if (!W.fired && isMelted(W.H)) {
+        // The goal is the steam: the celebration pauses the run, so it must come after boiling.
+        if (!W.fired && isBoiling(W.H)) {
           W.fired = true;
           goalRef.current?.();
         }
@@ -83,7 +84,8 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
       bg.addColorStop(1, '#fff3df');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
-      const benchY = wide ? by + boxH + 24 : h * 0.9;
+      // Wide screens keep a bench strip under the box wide enough for the flame.
+      const benchY = wide ? by + boxH + h * 0.12 : h * 0.9;
       ctx.fillStyle = '#ecc78e';
       ctx.fillRect(0, benchY, w, h - benchY);
       ctx.fillStyle = '#c98b4a';
@@ -155,11 +157,15 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
       }
 
       // flame under the box (also the touch handle)
+      // Sized to sit in the gap between the box and the ice plate, never on top of the ice.
       const fx = bx + boxW / 2;
-      const fy = by + boxH + (benchY - by - boxH) * 0.5 + 6;
-      const fs = s * (0.6 + hn * 2.2);
+      const gapTop = by + boxH;
+      const gapBot = wide ? benchY - 6 : benchY - 6 - Math.min(w * 0.4, 150) * 0.55 - 4;
+      const fs = s * (0.6 + hn * 0.9);
+      const flameCentre = (gapTop + gapBot) / 2;
       ctx.save();
-      ctx.translate(fx, fy + 10);
+      // The flame spans from -1.6 fs (tip) to +0.6 fs (base), so its centre sits at -0.5 fs.
+      ctx.translate(fx, flameCentre + fs * 0.5);
       const wob = Math.sin(time * 14) * 0.06;
       ctx.fillStyle = hn > 0.02 ? '#ff7a1a' : '#c9b9a4';
       ctx.beginPath();
