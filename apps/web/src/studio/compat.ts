@@ -9,6 +9,7 @@ import type {
 } from '@together/protocol';
 
 import * as stateNs from '../state';
+import { MODULE_REGISTRY } from '../../../../packages/authoring/src/registry';
 
 type MaybePromise<T> = T | Promise<T>;
 
@@ -16,6 +17,7 @@ interface CompilerApi {
   parseManifest(input: unknown): { manifest?: ExperimentManifest; diagnostics: CompilerDiagnostic[] };
   compile(m: ExperimentManifest, ctx: { station?: StationProfile; registry: ModuleDescriptor[] }): MaybePromise<CompileReport>;
   hashManifest(m: ExperimentManifest): MaybePromise<string>;
+  checkExpressionDimensions(expr: string, symbolUnits: Record<string, string>): { unit?: string; issues: { message: string }[] };
 }
 
 interface LibraryApi {
@@ -63,7 +65,7 @@ const settle = <T>(p: Promise<T>) => p.catch((e: unknown) => {
 
 /** Resolves once every sibling module has loaded or failed; Studio re-checks the draft then. */
 export const siblingsReady: Promise<void> = Promise.all([
-  settle(import('@together/compiler')).then((ns) => Object.assign(compiler, pick<CompilerApi>(ns, ['parseManifest', 'compile', 'hashManifest']))),
+  settle(import('@together/compiler')).then((ns) => Object.assign(compiler, pick<CompilerApi>(ns, ['parseManifest', 'compile', 'hashManifest', 'checkExpressionDimensions']))),
   settle(import('@together/library')).then((ns) => Object.assign(library, pick<LibraryApi>(ns, ['forkManifest', 'diffManifests', 'packExperiment', 'unpackExperiment']))),
   settle(import('@together/units')).then((ns) => Object.assign(units, pick<UnitsApi>(ns, ['parseUnit', 'sameDimension', 'kindDimension', 'dimensionOf']))),
   settle(import('@together/operators')).then((ns) => void (operatorsNs = ns)),
@@ -89,11 +91,8 @@ export function listOperators(): OperatorInfo[] {
   });
 }
 
-/** Module descriptors shipped in the repository registry (empty until the registry exists). */
-const registryFiles = import.meta.glob('../../../../registry/modules/*.json', { eager: true, import: 'default' });
-export const REGISTRY: ModuleDescriptor[] = Object.values(registryFiles).filter(
-  (m): m is ModuleDescriptor => !!m && typeof m === 'object' && Array.isArray((m as ModuleDescriptor).channels),
-);
+/** Module descriptors: the same generated registry the server-side compile uses (registry/modules). */
+export const REGISTRY: ModuleDescriptor[] = MODULE_REGISTRY;
 
 /** Optional exports of the shared stores, looked up by name (e.g. a library installer). */
 export function findStateExport<T>(name: string): T | undefined {
@@ -106,6 +105,27 @@ export function sceneTemplateIds(): string[] {
   if (Array.isArray(raw)) return raw.map((t) => (typeof t === 'string' ? t : String((t as { id?: string }).id))).filter(Boolean);
   if (raw && typeof raw === 'object') return Object.keys(raw);
   return ['tof-lattice', 'pendulum', 'linear-track', 'sensor-bench'];
+}
+
+export interface SceneTargetInfo {
+  id: string;
+  label: string;
+  unit: string;
+  allowedEvidence?: string[];
+}
+
+/** Bindable targets of a scene template, when the scene package is loaded. */
+export function sceneTargets(scene: string): SceneTargetInfo[] {
+  const get = (sceneNs as { getTemplate?: (id: string) => { targets?: unknown[] } | undefined }).getTemplate;
+  try {
+    const list = get?.(scene)?.targets ?? [];
+    return list.flatMap((x) => {
+      const t = x as Partial<SceneTargetInfo>;
+      return typeof t.id === 'string' ? [{ id: t.id, label: String(t.label ?? t.id), unit: String(t.unit ?? ''), allowedEvidence: t.allowedEvidence }] : [];
+    });
+  } catch {
+    return [];
+  }
 }
 
 export interface ChannelChoice {

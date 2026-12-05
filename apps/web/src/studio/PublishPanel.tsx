@@ -1,14 +1,21 @@
-// Rehearse in the Lab and publish: version bump, provenance, .tgpkg export and install in this browser.
+// Preview in the Lab, then make a local package: version, credits, .tgpkg export and install into the
+// current workspace on this device. Export and install wait until the checks pass, and say why.
 import { useState } from 'react';
 import { stringify } from 'yaml';
-import type { ExperimentManifest } from '@together/protocol';
-import { compiler, findStateExport, library } from './compat';
+import type { CompilerDiagnostic, ExperimentManifest } from '@together/protocol';
+import { Button, ButtonLink, Disclosure, Field, Input, Select } from '../design';
+import { useT } from '../i18n';
+import { installPackage } from '../library/data/catalog';
+import { labHref } from '../library/data/manifests';
+import { verifyPackage } from '../library/data/packages';
+import { useCurrentWorkspace } from '../library/data/workspaces';
+import { library } from './compat';
 import { rehearsalUrl, saveDraft } from './drafts';
+import { studioMessages } from './messages';
 import { bumpVersion, type Bump, type Manifest } from './model';
 import { canPublish, type CheckState } from './useCompile';
 
 type Scope = 'content' | 'protocol' | 'analysis' | 'visual';
-const INSTALLED_KEY = 'together.library.installed';
 
 function download(name: string, data: BlobPart, type: string) {
   const url = URL.createObjectURL(new Blob([data], { type }));
@@ -19,30 +26,28 @@ function download(name: string, data: BlobPart, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Saves to the shared library store when it offers an installer; otherwise to this browser's list. */
-async function installLocally(m: ExperimentManifest, hash: string | undefined): Promise<void> {
-  const fn = findStateExport<(m: ExperimentManifest, opts?: { hash?: string }) => unknown>('installExperiment');
-  if (typeof fn === 'function') {
-    await fn(m, { hash });
-    return;
-  }
-  const list = JSON.parse(localStorage.getItem(INSTALLED_KEY) ?? '[]') as { manifest: ExperimentManifest }[];
-  const rest = list.filter((e) => !(e.manifest.id === m.id && e.manifest.version === m.version));
-  localStorage.setItem(INSTALLED_KEY, JSON.stringify([...rest, { manifest: m, hash, installedAt: new Date().toISOString() }]));
-}
-
 export function exportYaml(m: Manifest) {
   download(`${m.id}.experiment.yaml`, stringify(m), 'text/yaml');
 }
 
-export function PublishPanel({ m, state, onChange }: { m: Manifest; state: CheckState; onChange: (m: Manifest) => void }) {
+async function pack(m: ExperimentManifest): Promise<Uint8Array> {
+  if (!library.packExperiment) throw new Error('packaging unavailable');
+  const { archive } = await library.packExperiment({ 'experiment.yaml': stringify(m) });
+  return archive;
+}
+
+export function PublishPanel({ m, state, onChange, onJump }: { m: Manifest; state: CheckState; onChange: (m: Manifest) => void; onJump: (d: CompilerDiagnostic) => void }) {
+  const t = useT(studioMessages);
+  const ws = useCurrentWorkspace();
   const [bump, setBump] = useState<Bump>('minor');
   const [note, setNote] = useState('');
   const [scope, setScope] = useState<Scope>('content');
   const [reviewed, setReviewed] = useState(false);
   const [reviewer, setReviewer] = useState('');
-  const [msg, setMsg] = useState<string>();
+  const [msg, setMsg] = useState<{ text: string; ok: boolean; lab?: string }>();
+  const [busy, setBusy] = useState(false);
   const ok = canPublish(state);
+  const errors = state.diagnostics.filter((d) => d.severity === 'error');
   const nextVersion = bumpVersion(m.version, bump);
 
   function release(): Manifest {
@@ -50,93 +55,116 @@ export function PublishPanel({ m, state, onChange }: { m: Manifest; state: Check
     const out: Manifest = structuredClone(m);
     out.version = nextVersion;
     out.provenance.createdWith = m.provenance.createdWith === 'hand-authored' ? 'studio' : m.provenance.createdWith;
-    out.provenance.changelog = [...out.provenance.changelog, { version: nextVersion, note: note.trim() || 'Published from Studio', scope }];
+    out.provenance.changelog = [...out.provenance.changelog, { version: nextVersion, note: note.trim() || t('pub.defaultNote'), scope }];
     out.status.validation = reviewed ? 'teacher-reviewed' : 'compiled';
-    if (reviewed) out.status.reviewedBy = [...out.status.reviewedBy, { role: 'teacher', date: today, note: reviewer.trim() || 'Reviewed in Studio' }];
+    if (reviewed) out.status.reviewedBy = [...out.status.reviewedBy, { role: 'teacher', date: today, note: reviewer.trim() || t('pub.defaultReview') }];
     return out;
   }
 
   async function publish(kind: 'download' | 'install') {
     setMsg(undefined);
+    setBusy(true);
     const out = release();
     try {
-      const yaml = stringify(out);
+      const bytes = await pack(out);
       if (kind === 'download') {
-        if (!library.packExperiment) {
-          setMsg('Downloaded as YAML instead.');
-          exportYaml(out);
-        } else {
-          const { archive } = await library.packExperiment({ 'experiment.yaml': yaml });
-          download(`${out.id}-${out.version}.tgpkg`, archive as BlobPart, 'application/octet-stream');
-          setMsg(`Exported ${out.version}.`);
-        }
+        download(`${out.id}-${out.version}.tgpkg`, bytes as BlobPart, 'application/octet-stream');
+        setMsg({ ok: true, text: t('pub.exported', { version: out.version }) });
       } else {
-        const hash = compiler.hashManifest ? await compiler.hashManifest(out) : undefined;
-        await installLocally(out, hash);
-        setMsg(`Installed ${out.title} ${out.version} in this browser.`);
+        // The same check every imported archive passes before it enters a workspace.
+        const v = await verifyPackage(bytes);
+        if (!v.ok) throw new Error(v.reasons[0] ?? 'invalid package');
+        await installPackage({
+          key: `${v.manifest.id}@${v.manifest.version}`, manifest: v.manifest, bytes: v.bytes, packageHash: v.packageHash,
+          installedAt: new Date().toISOString(), fileName: `${out.id}-${out.version}.tgpkg`, source: 'studio',
+        });
+        setMsg({ ok: true, text: t('pub.installed', { title: out.title, version: out.version, workspace: ws.name }), lab: labHref({ id: out.id, version: out.version, from: 'installed' }) });
       }
       onChange(out);
     } catch (e) {
       const first = (e as { diagnostics?: { message: string }[] }).diagnostics?.[0]?.message;
-      setMsg(`Publishing failed: ${first ?? (e as Error).message}`);
+      setMsg({ ok: false, text: t('pub.failed', { reason: first ?? (e as Error).message }) });
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
-    <section className="st-panel" aria-label="Publish">
-      <h4>Rehearse</h4>
-      <p className="st-note">Uses rehearsal or recorded data.</p>
-      <a className={ok ? 'st-button' : 'st-button st-disabled'} aria-disabled={!ok} href={ok ? rehearsalUrl(m.id) : undefined} onClick={() => ok && saveDraft(m)}>
-        Rehearse in the Lab
-      </a>
-      <h4>Publish</h4>
-      {!ok && <p className="st-bad">{state.status === 'checking' ? 'Waiting for checks…' : 'Fix the issues under Checks first.'}</p>}
+    <section className="st-panel" aria-label={t('view.publish')}>
+      <h3 className="st-group">{t('pub.previewTitle')}</h3>
+      {ok ? (
+        <ButtonLink to={rehearsalUrl(m.id)} onClick={() => saveDraft(m)}>{t('action.preview')}</ButtonLink>
+      ) : (
+        <Button disabled>{t('action.preview')}</Button>
+      )}
+      <p className="st-note">{t('pub.previewNote')}</p>
+
+      <h3 className="st-group">{t('pub.packageTitle')}</h3>
+      {!ok && (
+        <div className="st-blocked" role="note">
+          <p>{state.status === 'checking' && !errors.length ? t('pub.waiting') : state.status === 'unavailable' && !errors.length ? t('status.unavailableBody') : t('pub.blocked')}</p>
+          {errors.length > 0 && (
+            <ul>
+              {errors.slice(0, 5).map((d, i) => (
+                <li key={i}>
+                  {d.message}{' '}
+                  <button type="button" className="st-link" onClick={() => onJump(d)}>{t('checks.goToField')}</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       <div className="st-grid">
-        <label className="st-field">
-          <span>Version</span>
-          <select value={bump} onChange={(e) => setBump(e.target.value as Bump)}>
-            <option value="patch">{bumpVersion(m.version, 'patch')}: small fix</option>
-            <option value="minor">{bumpVersion(m.version, 'minor')}: new content</option>
-            <option value="major">{bumpVersion(m.version, 'major')}: changed method</option>
-          </select>
-        </label>
-        <label className="st-field">
-          <span>Kind of change</span>
-          <select value={scope} onChange={(e) => setScope(e.target.value as Scope)}>
-            <option value="content">Wording</option>
-            <option value="protocol">Method</option>
-            <option value="analysis">Analysis</option>
-            <option value="visual">Display</option>
-          </select>
-        </label>
-        <label className="st-field st-wide">
-          <span>What changed</span>
-          <input value={note} onChange={(e) => setNote(e.target.value)} />
-        </label>
-        <label className="st-field st-wide">
-          <span>Authors</span>
-          <input value={m.provenance.authors.join(', ')} onChange={(e) => onChange({ ...m, provenance: { ...m.provenance, authors: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) } })} />
-        </label>
+        <Field label={t('pub.version')}>
+          <Select value={bump} onChange={(e) => setBump(e.target.value as Bump)}>
+            <option value="patch">{t('pub.bumpPatch', { v: bumpVersion(m.version, 'patch') })}</option>
+            <option value="minor">{t('pub.bumpMinor', { v: bumpVersion(m.version, 'minor') })}</option>
+            <option value="major">{t('pub.bumpMajor', { v: bumpVersion(m.version, 'major') })}</option>
+          </Select>
+        </Field>
+        <Field label={t('pub.note')} className="st-wide">
+          <Input value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
       </div>
+      <Disclosure summary={t('pub.details')}>
+        <div className="st-grid">
+          <Field label={t('pub.kind')}>
+            <Select value={scope} onChange={(e) => setScope(e.target.value as Scope)}>
+              <option value="content">{t('pub.kindContent')}</option>
+              <option value="protocol">{t('pub.kindProtocol')}</option>
+              <option value="analysis">{t('pub.kindAnalysis')}</option>
+              <option value="visual">{t('pub.kindVisual')}</option>
+            </Select>
+          </Field>
+          <Field label={t('pub.authors')} className="st-wide">
+            <Input value={m.provenance.authors.join(', ')} onChange={(e) => onChange({ ...m, provenance: { ...m.provenance, authors: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) } })} />
+          </Field>
+        </div>
+      </Disclosure>
       <label className="st-check">
         <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
-        <span>I have reviewed the method, safety scope and learner text as a teacher</span>
+        <span>{t('pub.reviewed')}</span>
       </label>
       {reviewed && (
-        <label className="st-field st-wide">
-          <span>Review note</span>
-          <input value={reviewer} onChange={(e) => setReviewer(e.target.value)} />
-        </label>
+        <Field label={t('pub.reviewNote')}>
+          <Input value={reviewer} onChange={(e) => setReviewer(e.target.value)} />
+        </Field>
       )}
-      <div className="st-row">
-        <button type="button" className="st-primary" disabled={!ok} onClick={() => publish('download')}>
-          Download .tgpkg
-        </button>
-        <button type="button" disabled={!ok} onClick={() => publish('install')}>
-          Install in this browser
-        </button>
+      <div className="st-actions">
+        <Button variant="primary" disabled={!ok || busy} onClick={() => publish('download')}>
+          {t('pub.download')}
+        </Button>
+        <Button disabled={!ok || busy} onClick={() => publish('install')}>
+          {t('pub.install', { workspace: ws.name })}
+        </Button>
       </div>
-      {msg && <p role="status">{msg}</p>}
+      <p className="st-note">{t('pub.localNote')}</p>
+      {msg && (
+        <p role="status" className={msg.ok ? 'st-ok' : 'st-bad'}>
+          {msg.text} {msg.lab && <ButtonLink size="sm" variant="quiet" to={msg.lab}>{t('pub.openLab')}</ButtonLink>}
+        </p>
+      )}
     </section>
   );
 }

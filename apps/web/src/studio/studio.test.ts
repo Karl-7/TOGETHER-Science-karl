@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ExperimentManifest } from '@together/protocol';
-import { acceptBlock, applyPatch, blankManifest, blockOfPath, bumpVersion, changedBlocks } from './model';
-import { dimensionOfExpression } from './dimension';
-
-const L = { L: 1 };
-const T = { T: 1 };
-const A = { L: 1, T: -2 };
+import { acceptSection, applyPatch, blankManifest, bumpVersion, changedSections, placePath, sectionOfPath } from './model';
+import { studioMessages } from './messages';
 
 describe('blank experiment', () => {
   it('is schema-valid', () => {
@@ -28,23 +24,47 @@ describe('remedy patches', () => {
   });
 });
 
-describe('blocks', () => {
-  it('accepts only the chosen block from a proposal', () => {
+describe('remedy patch safety', () => {
+  it('refuses prototype keys and paths without a leading slash', () => {
+    const m = blankManifest();
+    expect(() => applyPatch(m, [{ op: 'add', path: '/__proto__/polluted', value: 1 }])).toThrow();
+    expect(() => applyPatch(m, [{ op: 'replace', path: '/constructor/prototype/x', value: 1 }])).toThrow();
+    expect(() => applyPatch(m, [{ op: 'replace', path: 'title', value: 'x' }])).toThrow();
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+});
+
+describe('sections', () => {
+  it('accepts only the chosen section from a proposal', () => {
     const cur = blankManifest();
     const prop = structuredClone(cur);
     prop.title = 'New title';
     prop.analysis = [{ id: 'fit', op: 'linear_fit', inputs: {}, params: {} }];
-    expect(changedBlocks(cur, prop)).toEqual(['question', 'interpret']);
-    const after = acceptBlock(cur, prop, 'interpret');
+    expect(changedSections(cur, prop)).toEqual(['question', 'analysis']);
+    const after = acceptSection(cur, prop, 'analysis');
     expect(after.analysis).toHaveLength(1);
     expect(after.title).toBe(cur.title);
   });
-  it('maps diagnostic paths to the block that edits them', () => {
+  it('maps diagnostic paths to the section that edits them', () => {
     const m = blankManifest();
     m.variables.push({ id: 'h', label: 'H', quantity: 'length', unit: 'cm', role: 'independent', source: { kind: 'condition' } });
-    expect(blockOfPath(m, '/variables/0/unit')).toBe('changes');
-    expect(blockOfPath(m, '/apparatus/requires/0')).toBe('measure');
-    expect(blockOfPath(m, '/acquisition/trials/repeats')).toBe('repeat');
+    m.variables.push({ id: 'd', label: 'D', quantity: 'length', unit: 'mm', role: 'observed', source: { kind: 'channel', capability: 'tof.min_distance' } });
+    expect(sectionOfPath(m, '/variables/0/unit')).toBe('procedure');
+    expect(sectionOfPath(m, '/variables/1')).toBe('measurement');
+    expect(sectionOfPath(m, '/apparatus/requires/0')).toBe('apparatus');
+    expect(sectionOfPath(m, '/safety/scope')).toBe('apparatus');
+    expect(sectionOfPath(m, '/acquisition/trials/repeats')).toBe('procedure');
+    expect(sectionOfPath(m, '/acquisition/minRateHz')).toBe('measurement');
+    expect(sectionOfPath(m, '/learner/prompts/0')).toBe('question');
+    expect(sectionOfPath(m, '/visualization/bindings/0/unit')).toBe('visualization');
+  });
+  it('places a diagnostic at its field, its row, or the first field inside', () => {
+    const rendered = ['/variables/3', '/variables/3/label', '/variables/3/source', '/safety/scope'];
+    expect(placePath('/safety/scope', rendered)).toBe('/safety/scope');
+    expect(placePath('/variables/3/source/capability', rendered)).toBe('/variables/3/source');
+    expect(placePath('/variables/3', rendered)).toBe('/variables/3');
+    expect(placePath('/variables', ['/variables/0/label'])).toBe('/variables/0/label');
+    expect(placePath('/models/0/expression', rendered)).toBeUndefined();
   });
   it('bumps versions', () => {
     expect(bumpVersion('1.2.3', 'patch')).toBe('1.2.4');
@@ -53,15 +73,17 @@ describe('blocks', () => {
   });
 });
 
-describe('model dimension check', () => {
-  it('accepts a consistent pendulum period', () => {
-    expect(dimensionOfExpression('2*pi*sqrt(L/g)', { L, g: A })).toEqual(T);
-  });
-  it('rejects adding length and time', () => {
-    expect(() => dimensionOfExpression('L + t', { L, t: T })).toThrow(/Cannot add/);
-  });
-  it('rejects unknown symbols and unsafe tokens', () => {
-    expect(() => dimensionOfExpression('L*k', { L })).toThrow(/not a declared symbol/);
-    expect(() => dimensionOfExpression('L;alert(1)', { L })).toThrow();
+describe('studio text', () => {
+  it('has Swedish for every English key with the same placeholders', () => {
+    const d = studioMessages as unknown as { en: Record<string, string>; sv: Record<string, string> };
+    const en = d.en ?? (studioMessages as unknown as Record<string, Record<string, string>>)['en'];
+    const sv = d.sv ?? (studioMessages as unknown as Record<string, Record<string, string>>)['sv'];
+    expect(en).toBeTruthy();
+    for (const [k, v] of Object.entries(en)) {
+      expect(sv[k], k).toBeTruthy();
+      const ph = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
+      expect(ph(sv[k]!), k).toBe(ph(v));
+      expect(v, k).not.toMatch(/—/);
+    }
   });
 });

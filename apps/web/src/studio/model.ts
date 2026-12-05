@@ -1,5 +1,5 @@
-// Pure draft helpers: the blank experiment, the eight authoring blocks and which part of the
-// manifest each one owns, remedy patches and version bumps. No React here, so it is unit-tested.
+// Pure draft helpers: the blank experiment, the six authoring sections and which part of the
+// manifest each one owns, where a diagnostic is shown, remedy patches and version bumps. No React here, so it is unit-tested.
 import type { ExperimentManifest, QuantityKind, Remedy, Variable } from '@together/protocol';
 
 export type Manifest = ExperimentManifest;
@@ -28,121 +28,107 @@ export function blankManifest(author = 'Teacher'): Manifest {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Blocks
+// Sections, grouped by teaching intent. Each owns a slice of the manifest.
 // ------------------------------------------------------------------------------------------------
 
-export type BlockId = 'question' | 'changes' | 'measure' | 'fixed' | 'collect' | 'interpret' | 'show' | 'repeat';
+export type SectionId = 'question' | 'apparatus' | 'procedure' | 'measurement' | 'analysis' | 'visualization';
 
-export const BLOCKS: { id: BlockId; title: string; hint: string }[] = [
-  { id: 'question', title: 'Question', hint: '' },
-  { id: 'changes', title: 'What changes', hint: '' },
-  { id: 'measure', title: 'What we measure', hint: '' },
-  { id: 'fixed', title: 'What stays fixed', hint: 'Controlled variables, apparatus, safety' },
-  { id: 'collect', title: 'How we collect', hint: 'Recording time, sample rate' },
-  { id: 'interpret', title: 'How we interpret', hint: 'Analysis steps, model' },
-  { id: 'show', title: 'What we show', hint: 'Scene, plots, learner prompts' },
-  { id: 'repeat', title: 'How we repeat', hint: 'Trial conditions, repeats' },
-];
+export const SECTIONS: SectionId[] = ['question', 'apparatus', 'procedure', 'measurement', 'analysis', 'visualization'];
 
-const ROLE_BLOCK: Record<Variable['role'], BlockId> = {
-  independent: 'changes',
-  dependent: 'measure',
-  observed: 'measure',
-  controlled: 'fixed',
+const ROLE_SECTION: Record<Variable['role'], SectionId> = {
+  independent: 'procedure',
+  controlled: 'procedure',
+  dependent: 'measurement',
+  observed: 'measurement',
 };
 
-export function blockOfRole(role: Variable['role']): BlockId {
-  return ROLE_BLOCK[role];
+export function sectionOfRole(role: Variable['role']): SectionId {
+  return ROLE_SECTION[role];
 }
 
-/** The part of the manifest a block owns, as a plain object (used to compare and to accept). */
-export function blockSlice(m: Manifest, block: BlockId): unknown {
-  const vars = (b: BlockId) => m.variables.filter((v) => ROLE_BLOCK[v.role] === b);
-  switch (block) {
+/** The part of the manifest a section owns, as a plain object (used to compare and to accept). */
+export function sectionSlice(m: Manifest, section: SectionId): unknown {
+  const vars = (s: SectionId) => m.variables.filter((v) => ROLE_SECTION[v.role] === s);
+  switch (section) {
     case 'question':
-      return { title: m.title, summary: m.summary, family: m.family, learning: m.learning, prediction: m.learner.prediction };
-    case 'changes':
-      return { variables: vars('changes') };
-    case 'measure':
-      return { variables: vars('measure'), requires: m.apparatus.requires };
-    case 'fixed':
-      return { variables: vars('fixed'), objects: m.apparatus.objects, setup: m.apparatus.setup, safety: m.safety };
-    case 'collect':
-      return { durationS: m.acquisition.durationS, minRateHz: m.acquisition.minRateHz, missingData: m.acquisition.missingData };
-    case 'interpret':
+      return { title: m.title, summary: m.summary, family: m.family, learning: m.learning, learner: m.learner };
+    case 'apparatus':
+      return { apparatus: m.apparatus, safety: m.safety };
+    case 'procedure':
+      return { variables: vars('procedure'), trials: m.acquisition.trials, durationS: m.acquisition.durationS };
+    case 'measurement':
+      return { variables: vars('measurement'), minRateHz: m.acquisition.minRateHz, missingData: m.acquisition.missingData };
+    case 'analysis':
       return { analysis: m.analysis, models: m.models };
-    case 'show':
-      return { visualization: m.visualization, prompts: m.learner.prompts, hints: m.learner.hints, conclusion: m.learner.conclusion };
-    case 'repeat':
-      return { trials: m.acquisition.trials };
+    case 'visualization':
+      return { visualization: m.visualization };
   }
 }
 
-export function changedBlocks(a: Manifest, b: Manifest): BlockId[] {
-  return BLOCKS.map((x) => x.id).filter((id) => JSON.stringify(blockSlice(a, id)) !== JSON.stringify(blockSlice(b, id)));
+export function changedSections(a: Manifest, b: Manifest): SectionId[] {
+  return SECTIONS.filter((id) => JSON.stringify(sectionSlice(a, id)) !== JSON.stringify(sectionSlice(b, id)));
 }
 
-/** Copies one block from `from` into `into`; everything else in `into` is kept. */
-export function acceptBlock(into: Manifest, from: Manifest, block: BlockId): Manifest {
+/** Copies one section from `from` into `into`; everything else in `into` is kept. */
+export function acceptSection(into: Manifest, from: Manifest, section: SectionId): Manifest {
   const m = structuredClone(into);
   const src = structuredClone(from);
-  const swapVars = (b: BlockId) => {
-    m.variables = [...m.variables.filter((v) => ROLE_BLOCK[v.role] !== b), ...src.variables.filter((v) => ROLE_BLOCK[v.role] === b)];
+  const swapVars = (s: SectionId) => {
+    m.variables = [...m.variables.filter((v) => ROLE_SECTION[v.role] !== s), ...src.variables.filter((v) => ROLE_SECTION[v.role] === s)];
   };
-  switch (block) {
+  switch (section) {
     case 'question':
-      Object.assign(m, { title: src.title, summary: src.summary, family: src.family, learning: src.learning });
-      m.learner.prediction = src.learner.prediction;
+      Object.assign(m, { title: src.title, summary: src.summary, family: src.family, learning: src.learning, learner: src.learner });
       break;
-    case 'changes':
-      swapVars('changes');
-      break;
-    case 'measure':
-      swapVars('measure');
-      m.apparatus.requires = src.apparatus.requires;
-      break;
-    case 'fixed':
-      swapVars('fixed');
-      m.apparatus.objects = src.apparatus.objects;
-      m.apparatus.setup = src.apparatus.setup;
+    case 'apparatus':
+      m.apparatus = src.apparatus;
       m.safety = src.safety;
       break;
-    case 'collect':
-      m.acquisition = { ...m.acquisition, durationS: src.acquisition.durationS, minRateHz: src.acquisition.minRateHz, missingData: src.acquisition.missingData };
+    case 'procedure':
+      swapVars('procedure');
+      m.acquisition = { ...m.acquisition, trials: src.acquisition.trials, durationS: src.acquisition.durationS };
       break;
-    case 'interpret':
+    case 'measurement':
+      swapVars('measurement');
+      m.acquisition = { ...m.acquisition, minRateHz: src.acquisition.minRateHz, missingData: src.acquisition.missingData };
+      break;
+    case 'analysis':
       m.analysis = src.analysis;
       m.models = src.models;
       break;
-    case 'show':
+    case 'visualization':
       m.visualization = src.visualization;
-      m.learner = { ...m.learner, prompts: src.learner.prompts, hints: src.learner.hints, conclusion: src.learner.conclusion };
-      break;
-    case 'repeat':
-      m.acquisition = { ...m.acquisition, trials: src.acquisition.trials };
       break;
   }
   return m;
 }
 
-/** Maps a manifest JSON pointer (e.g. "/variables/2/unit") to the block that edits it. */
-export function blockOfPath(m: Manifest, path: string): BlockId | undefined {
-  const parts = path.split('/').filter(Boolean);
-  const [head, a, b] = parts;
+/** Maps a manifest JSON pointer (e.g. "/variables/2/unit") to the section that edits it. */
+export function sectionOfPath(m: Manifest, path: string): SectionId | undefined {
+  const [head, a] = path.split('/').filter(Boolean);
   if (!head) return undefined;
   if (head === 'variables') {
-    const v = a !== undefined ? m.variables[Number(a)] : undefined;
-    return v ? ROLE_BLOCK[v.role] : 'measure';
+    const v = a !== undefined && /^\d+$/.test(a) ? m.variables[Number(a)] : undefined;
+    return v ? ROLE_SECTION[v.role] : 'measurement';
   }
-  if (head === 'apparatus') return a === 'requires' ? 'measure' : 'fixed';
-  if (head === 'acquisition') return a === 'trials' ? 'repeat' : 'collect';
-  if (head === 'analysis' || head === 'models') return 'interpret';
-  if (head === 'visualization') return 'show';
-  if (head === 'learner') return a === 'prediction' ? 'question' : 'show';
-  if (head === 'safety') return 'fixed';
-  if (['title', 'summary', 'family', 'learning', 'id'].includes(head)) return 'question';
-  void b;
+  if (head === 'apparatus' || head === 'safety') return 'apparatus';
+  if (head === 'acquisition') return a === 'trials' || a === 'durationS' ? 'procedure' : 'measurement';
+  if (head === 'analysis' || head === 'models') return 'analysis';
+  if (head === 'visualization') return 'visualization';
+  if (['title', 'summary', 'family', 'learning', 'learner', 'id'].includes(head)) return 'question';
   return undefined;
+}
+
+/**
+ * Where a diagnostic is shown: the rendered field whose path matches exactly, else the deepest rendered
+ * ancestor (a row or a parent field), else the first rendered descendant. Undefined: show it at the section top.
+ */
+export function placePath(diagPath: string, rendered: readonly string[]): string | undefined {
+  if (rendered.includes(diagPath)) return diagPath;
+  let best: string | undefined;
+  for (const p of rendered) if (diagPath.startsWith(p + '/') && (!best || p.length > best.length)) best = p;
+  if (best) return best;
+  return diagPath ? rendered.find((p) => p.startsWith(diagPath + '/')) : undefined;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -175,8 +161,13 @@ export const UNIT_CHOICES: Record<QuantityKind, string[]> = {
 
 type PatchOp = NonNullable<Remedy['patch']>[number];
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
+
 function decodePointer(path: string): string[] {
-  return path.split('/').slice(1).map((s) => s.replace(/~1/g, '/').replace(/~0/g, '~'));
+  if (!path.startsWith('/')) throw new Error(`Not a manifest path: ${path}`);
+  const keys = path.split('/').slice(1).map((s) => s.replace(/~1/g, '/').replace(/~0/g, '~'));
+  for (const k of keys) if (FORBIDDEN_KEYS.has(k)) throw new Error(`Refused path ${path}`);
+  return keys;
 }
 
 /** Applies a remedy patch (add / replace / remove, JSON-pointer paths) to a copy of the manifest. */
@@ -188,13 +179,15 @@ export function applyPatch<T>(doc: T, patch: PatchOp[]): T {
     if (last === undefined) throw new Error('Cannot patch the whole experiment');
     let node: unknown = root;
     for (const k of keys) {
-      const next = (node as Record<string, unknown>)[k];
+      const own = Object.prototype.hasOwnProperty.call(node, k);
+      const next = own ? (node as Record<string, unknown>)[k] : undefined;
       if (next === undefined || next === null) {
         if (op.op === 'remove') throw new Error(`Nothing at ${op.path}`);
         (node as Record<string, unknown>)[k] = {};
       }
       node = (node as Record<string, unknown>)[k];
     }
+    if (node === null || typeof node !== 'object') throw new Error(`Cannot patch inside a value at ${op.path}`);
     if (Array.isArray(node)) {
       const idx = last === '-' ? node.length : Number(last);
       if (!Number.isInteger(idx) || idx < 0 || idx > node.length) throw new Error(`Bad index in ${op.path}`);

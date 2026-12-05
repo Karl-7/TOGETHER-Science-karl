@@ -22,12 +22,32 @@ export function draftKey(id: string): string {
   return DRAFT_PREFIX + id;
 }
 
-export function saveDraft(manifest: ExperimentManifest, previousId?: string): void {
+/** Saves the draft; false when this browser refuses to store it (private mode, storage full). */
+export function saveDraft(manifest: ExperimentManifest, previousId?: string): boolean {
   const s = storage();
-  if (!s) return;
-  if (previousId && previousId !== manifest.id) s.removeItem(draftKey(previousId));
-  const rec: StoredDraft = { manifest, savedAt: new Date().toISOString() };
-  s.setItem(draftKey(manifest.id), JSON.stringify(rec));
+  if (!s) return false;
+  try {
+    const rec: StoredDraft = { manifest, savedAt: new Date().toISOString() };
+    s.setItem(draftKey(manifest.id), JSON.stringify(rec));
+    if (previousId && previousId !== manifest.id) s.removeItem(draftKey(previousId));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * An id no other saved draft uses, so starting a second copy never overwrites the first.
+ * `keepFor` lets a draft keep its own id.
+ */
+export function uniqueDraftId(id: string, keepFor?: ExperimentManifest): string {
+  const taken = (candidate: string) => {
+    const d = loadDraft(candidate);
+    return !!d && JSON.stringify(d.manifest) !== JSON.stringify(keepFor);
+  };
+  if (!taken(id)) return id;
+  for (let n = 2; n < 1000; n++) if (!taken(`${id}-${n}`)) return `${id}-${n}`;
+  return `${id}-${Date.now().toString(36)}`;
 }
 
 export function loadDraft(id: string): StoredDraft | undefined {
