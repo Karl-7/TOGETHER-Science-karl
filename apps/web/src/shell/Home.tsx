@@ -1,11 +1,11 @@
-import { Fragment, lazy, Suspense, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type PointerEvent } from 'react';
+import { Fragment, lazy, Suspense, useState, type ComponentType } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronRight } from 'lucide-react';
 import { COURSES, EXPERIENCES, experiencesIn, type CourseId, type ExperienceEntry } from '../experiences/registry';
 import { CourseArt } from '../course/CourseArt';
 import { Safe, useOnScreen } from '../course/Safe';
 import { courseCount } from '../course/catalog';
-import { ButtonLink } from '../design';
+import { ButtonLink, revealStyle, useReveal } from '../design';
 import { useT } from '../i18n';
 import { shellMessages } from './messages';
 import '../course/course.css';
@@ -25,8 +25,6 @@ const PREVIEW_IDS = ['magnets', 'see-sound', 'careful-pour', 'earthquake'];
 /** The lab whose still reads best at thumbnail size, where it is not the area's first lab. */
 const THUMB_IDS: Partial<Record<CourseId, string>> = { 'mixing-matter': 'melt-and-boil' };
 
-const delay = (i: number) => ({ '--i': i }) as CSSProperties;
-
 /** Home: a hero with a live scene, the starter areas as an indexed list, then community and creator. */
 export default function Home() {
   const t = useT(shellMessages);
@@ -35,7 +33,7 @@ export default function Home() {
     <main className="home" ref={ref}>
       <Hero />
       <section aria-labelledby="home-starter" className="home-starter home-wrap">
-        <h2 id="home-starter" className="home-h2" data-reveal="">{t('home.starter')}</h2>
+        <h2 id="home-starter" className="home-h2 reveal">{t('home.starter')}</h2>
         <ol className="home-areas">
           {COURSES.map((c, i) => (
             <AreaRow key={c.id} course={c.id} index={i + 1} />
@@ -43,7 +41,7 @@ export default function Home() {
         </ol>
       </section>
       <div className="home-more home-wrap">
-        <section aria-labelledby="home-community" className="home-more__col" data-reveal="" style={delay(0)}>
+        <section aria-labelledby="home-community" className="home-more__col reveal" style={revealStyle(0)}>
           <h2 id="home-community" className="home-more__title">
             <Link to="/community" className="home-more__link">
               {t('home.communityTitle')} <ArrowRight size={22} strokeWidth={1.5} aria-hidden="true" />
@@ -51,7 +49,7 @@ export default function Home() {
           </h2>
           <p className="home-more__body">{t('home.communityBody')}</p>
         </section>
-        <section aria-labelledby="home-create" className="home-more__col" data-reveal="" style={delay(1)}>
+        <section aria-labelledby="home-create" className="home-more__col reveal" style={revealStyle(1)}>
           <h2 id="home-create" className="home-more__title">
             <Link to="/create" className="home-more__link">
               {t('home.createTitle')} <ArrowRight size={22} strokeWidth={1.5} aria-hidden="true" />
@@ -62,33 +60,6 @@ export default function Home() {
       </div>
     </main>
   );
-}
-
-/**
- * Scroll reveal: children marked `data-reveal` rise into place the first time they come on screen.
- * Content stays visible without script; the hidden start state applies only once the observer is running.
- */
-function useReveal<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  useLayoutEffect(() => {
-    const root = ref.current;
-    if (!root || typeof IntersectionObserver === 'undefined') return;
-    const items = Array.from(root.querySelectorAll<HTMLElement>('[data-reveal]'));
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (!e.isIntersecting) continue;
-          (e.target as HTMLElement).dataset.reveal = 'in';
-          io.unobserve(e.target);
-        }
-      },
-      { rootMargin: '0px 0px -8% 0px', threshold: 0.12 },
-    );
-    root.dataset.revealReady = '';
-    items.forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, []);
-  return ref;
 }
 
 function canWebGL() {
@@ -112,7 +83,7 @@ function Hero() {
             <Fragment key={i}>
               {i > 0 && ' '}
               <span className="hero__word">
-                <span style={delay(i)}>{w}</span>
+                <span className="text-gradient" style={revealStyle(i)}>{w}</span>
               </span>
             </Fragment>
           ))}
@@ -215,21 +186,14 @@ function AreaRow({ course, index }: { course: CourseId; index: number }) {
   const name = t(`course.${course}` as 'course.forces-fields');
   const on = () => setActive(true);
   const off = () => setActive(false);
-  // The highlight follows the pointer across the row.
-  const track = (e: PointerEvent<HTMLAnchorElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty('--mx', `${e.clientX - r.left}px`);
-    e.currentTarget.style.setProperty('--my', `${e.clientY - r.top}px`);
-  };
   return (
-    <li data-reveal="" style={delay(index)}>
+    <li className="reveal" style={revealStyle(index)}>
       <Link
         to={`/course/${course}`}
-        className="home-area"
+        className="home-area spot"
         data-course={course}
         onPointerEnter={on}
         onPointerLeave={off}
-        onPointerMove={track}
         onFocus={on}
         onBlur={off}
       >
