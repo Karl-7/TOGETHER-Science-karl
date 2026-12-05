@@ -12,6 +12,7 @@ import { usePropsStore } from '../props/store';
 import type { PropSource } from '../props';
 import { Confetti } from './Confetti';
 import { ActionPictogram } from './ActionPictogram';
+import { phoneLikely } from './phoneLikely';
 import '../course/course.css';
 import './player.css';
 
@@ -49,7 +50,7 @@ function Player({ entryId }: { entryId: string }) {
   const [phase, setPhase] = useState<Phase>('intro');
   const [round, setRound] = useState(0);
   const [why, setWhy] = useState(false);
-  const [choice, setChoice] = useState<PropSource | undefined>();
+  const [choice, setChoice] = useState<PropSource>('touch');
   const goalOnce = useRef(false);
   const startRef = useRef<HTMLButtonElement>(null);
   const kit = useKitStatus();
@@ -90,7 +91,11 @@ function Player({ entryId }: { entryId: string }) {
   };
 
   const phoneUseful = usePropsStore((s) => s.active.some((k) => KIND_CONFIG[k].phone !== null));
-  const start = () => setPhase('running');
+  // The highlighted source is the one the run uses; Touch is selected by default.
+  const start = () => {
+    pick(choice);
+    setPhase('running');
+  };
 
   const running = phase === 'running';
 
@@ -100,11 +105,14 @@ function Player({ entryId }: { entryId: string }) {
         <Link to={back} className="roundback player__back" aria-label={`${t('play.back')}: ${course ? t(`course.${course.id}` as 'course.forces-fields') : ''}`}>
           <ArrowLeft size={30} aria-hidden="true" />
         </Link>
-        <div className="player__goal" title={entry.goal}>
-          <Target size={20} aria-hidden="true" />
-          <span className="visually-hidden">{t('play.goal')}: </span>
-          <span>{entry.goal}</span>
-        </div>
+        {/* The intro card shows the goal, so it appears here only once the run has started. */}
+        {phase !== 'intro' && (
+          <div className="player__goal" title={entry.goal}>
+            <Target size={20} aria-hidden="true" />
+            <span className="visually-hidden">{t('play.goal')}: </span>
+            <span>{entry.goal}</span>
+          </div>
+        )}
         <div className="player__tools">
           <PhoneTap />
           <SourcePill className="player__pill" />
@@ -221,7 +229,7 @@ function SourceChoice({ active, onClick, label }: { active: boolean; onClick: ()
 function PhoneTap() {
   const t = useT(shellMessages);
   const tap = usePhoneTap();
-  if (!tap.visible) return null;
+  if (!tap.visible || !phoneLikely()) return null;
   return (
     <button type="button" className="srcbtn player__phone" onClick={() => void tap.request()}>
       <Hand size={20} aria-hidden="true" />
