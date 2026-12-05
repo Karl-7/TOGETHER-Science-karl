@@ -607,19 +607,11 @@ function drawConfetti(ctx: Ctx, w: number, h: number, t: number) {
   }
 }
 
-export function drawBreathScene(
-  ctx: Ctx,
-  w: number,
-  h: number,
-  L: RoomLayout,
-  S: SceneState,
-  parts: Particle[],
-  sprite: HTMLCanvasElement | null,
-  time: number,
-) {
+let staticLayer: { c: HTMLCanvasElement; key: string } | null = null;
+
+function drawStatic(ctx: Ctx, w: number, h: number, L: RoomLayout) {
   drawPage(ctx, w, h);
   const { room, frame } = L;
-  const open = smooth(S.windowOpen);
 
   // Cutaway frame (wall thickness) with a soft shadow.
   ctx.save();
@@ -688,6 +680,46 @@ export function drawBreathScene(
     ctx.ellipse(lx, ly + 3, L.u * 0.12, L.u * 0.04, 0, 0, Math.PI * 2);
     ctx.fill();
   }
+
+}
+
+export function drawBreathScene(
+  ctx: Ctx,
+  w: number,
+  h: number,
+  L: RoomLayout,
+  S: SceneState,
+  parts: Particle[],
+  sprite: HTMLCanvasElement | null,
+  time: number,
+) {
+  const { room } = L;
+  const band = room.y + room.h - L.floorY;
+  const open = smooth(S.windowOpen);
+  const m = ctx.getTransform();
+  const cw = ctx.canvas.width;
+  const ch = ctx.canvas.height;
+  const key = `${cw}x${ch}|${m.a}|${room.x},${room.y},${room.w},${room.h}|${L.floorY}|${L.u}`;
+  if (!staticLayer || staticLayer.key !== key) {
+    const c = staticLayer?.c ?? document.createElement('canvas');
+    c.width = cw;
+    c.height = ch;
+    const sc = c.getContext('2d');
+    if (sc) {
+      sc.setTransform(m);
+      drawStatic(sc, w, h, L);
+      sc.restore();
+      sc.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    staticLayer = { c, key };
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(staticLayer.c, 0, 0);
+  ctx.restore();
+  ctx.save();
+  roundRect(ctx, room.x, room.y, room.w, room.h, L.frame * 0.6);
+  ctx.clip();
 
   drawBoard(ctx, L);
   drawWindow(ctx, L, S, time);

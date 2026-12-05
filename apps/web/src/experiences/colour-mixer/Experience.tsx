@@ -88,6 +88,7 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
   }, [button.normalized]);
 
   // mirror the mixed colour on the kit LED (throttled), switch it off when leaving
+  const floorRef = useRef<{ c: HTMLCanvasElement; key: string } | null>(null);
   const lastSent = useRef(0);
   const ledTimer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => {
@@ -142,8 +143,6 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
 
     // dark stage
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = '#05060b';
-    ctx.fillRect(0, 0, w, h);
     const padTop = w < 600 ? 158 : 176;
     const padBot = w < 600 ? 168 : 190;
     const areaH = Math.max(120, h - padTop - padBot);
@@ -158,12 +157,34 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
       [cx + Math.sin(time * 0.5 + 2) * 3 * wob, cy + d * 0.95],
     ];
 
-    // floor sheen
-    const floor = ctx.createRadialGradient(cx, cy + R * 0.2, 0, cx, cy + R * 0.2, Math.max(w, h) * 0.7);
-    floor.addColorStop(0, '#10121c');
-    floor.addColorStop(1, '#05060b');
-    ctx.fillStyle = floor;
-    ctx.fillRect(0, 0, w, h);
+    // floor sheen, painted once per size into an offscreen layer
+    {
+      const m = ctx.getTransform();
+      const cw = ctx.canvas.width;
+      const ch = ctx.canvas.height;
+      const key = `${cw}x${ch}|${m.a}|${cx}|${cy}|${R}`;
+      let fl = floorRef.current;
+      if (!fl || fl.key !== key) {
+        const c = fl?.c ?? document.createElement('canvas');
+        c.width = cw;
+        c.height = ch;
+        const fc = c.getContext('2d');
+        if (fc) {
+          fc.setTransform(m);
+          const floor = fc.createRadialGradient(cx, cy + R * 0.2, 0, cx, cy + R * 0.2, Math.max(w, h) * 0.7);
+          floor.addColorStop(0, '#10121c');
+          floor.addColorStop(1, '#05060b');
+          fc.fillStyle = floor;
+          fc.fillRect(0, 0, w, h);
+        }
+        fl = { c, key };
+        floorRef.current = fl;
+      }
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(fl.c, 0, 0);
+      ctx.restore();
+    }
 
     ctx.globalCompositeOperation = 'lighter';
     const size = lampSize(w);
@@ -190,6 +211,7 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
     // pools of light
     for (let i = 0; i < 3; i++) {
       const I = lv[i]!;
+      if (I < 0.01) continue;
       const [px, py] = pos[i]!;
       const c = LAMPS[i]!;
       const g = ctx.createRadialGradient(px, py, 0, px, py, R);
@@ -267,7 +289,7 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
     }
   };
 
-  const { ref, invalidate } = useCanvas2D(draw, { running });
+  const { ref, invalidate } = useCanvas2D(draw, { running, maxDpr: typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 600 ? 1.25 : 2 });
   // repaint when levels change while paused
   useEffect(() => invalidate(), [levels, invalidate]);
 

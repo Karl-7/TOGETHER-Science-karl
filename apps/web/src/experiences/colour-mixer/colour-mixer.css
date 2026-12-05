@@ -25,9 +25,8 @@
   gap: 14px;
   padding: 10px 20px 8px;
   border-radius: 28px;
-  background: rgba(12, 14, 24, 0.72);
+  background: rgba(12, 14, 24, 0.86);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(8px);
   transition: box-shadow 0.4s, border-color 0.4s;
 }
 .cm-top.won {

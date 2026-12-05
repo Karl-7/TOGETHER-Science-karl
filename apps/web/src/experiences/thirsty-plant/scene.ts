@@ -137,7 +137,7 @@ export function drawCan(ctx: Ctx, c: CanState, size: number, time: number) {
   ctx.restore();
 }
 
-function drawBackdrop(ctx: Ctx, L: PlantLayout, time: number) {
+function drawBackdropStatic(ctx: Ctx, L: PlantLayout) {
   const { w, h } = L;
   const g = ctx.createLinearGradient(0, 0, 0, h);
   g.addColorStop(0, '#fff7e4');
@@ -150,6 +150,24 @@ function drawBackdrop(ctx: Ctx, L: PlantLayout, time: number) {
   sp.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = sp;
   ctx.fillRect(0, 0, w, h);
+  // Shelf.
+  const t = Math.max(10, L.pot.w * 0.05);
+  ctx.fillStyle = 'rgba(90,60,30,0.14)';
+  roundRect(ctx, 10, L.shelfY + 6, w - 20, t, t / 2);
+  ctx.fill();
+  const sg = ctx.createLinearGradient(0, L.shelfY, 0, L.shelfY + t);
+  sg.addColorStop(0, '#e6b27a');
+  sg.addColorStop(1, '#cf9459');
+  ctx.fillStyle = sg;
+  roundRect(ctx, 6, L.shelfY, w - 12, t, t / 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.fillRect(14, L.shelfY + 2, w - 28, 2);
+  drawPot(ctx, L);
+}
+
+function drawBackdropSky(ctx: Ctx, L: PlantLayout, time: number) {
+  const { w } = L;
   // Sun.
   const sx = w - L.u * 4.2;
   const sy = 64 + L.u * 2.6;
@@ -188,19 +206,31 @@ function drawBackdrop(ctx: Ctx, L: PlantLayout, time: number) {
     ctx.arc(cx - r * 1.0, cy + r * 0.25, r * 0.7, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Shelf.
-  const t = Math.max(10, L.pot.w * 0.05);
-  ctx.fillStyle = 'rgba(90,60,30,0.14)';
-  roundRect(ctx, 10, L.shelfY + 6, w - 20, t, t / 2);
-  ctx.fill();
-  const sg = ctx.createLinearGradient(0, L.shelfY, 0, L.shelfY + t);
-  sg.addColorStop(0, '#e6b27a');
-  sg.addColorStop(1, '#cf9459');
-  ctx.fillStyle = sg;
-  roundRect(ctx, 6, L.shelfY, w - 12, t, t / 2);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.35)';
-  ctx.fillRect(14, L.shelfY + 2, w - 28, 2);
+}
+
+let staticLayer: { c: HTMLCanvasElement; key: string } | null = null;
+
+function drawBackdrop(ctx: Ctx, L: PlantLayout, time: number) {
+  const m = ctx.getTransform();
+  const cw = ctx.canvas.width;
+  const ch = ctx.canvas.height;
+  const key = `${cw}x${ch}|${m.a}|${L.w}|${L.h}|${L.u}|${L.pot.cx}|${L.pot.w}|${L.pot.top}|${L.shelfY}|${L.stemBase.y}`;
+  if (!staticLayer || staticLayer.key !== key) {
+    const c = staticLayer?.c ?? document.createElement('canvas');
+    c.width = cw;
+    c.height = ch;
+    const sc = c.getContext('2d');
+    if (sc) {
+      sc.setTransform(m);
+      drawBackdropStatic(sc, L);
+    }
+    staticLayer = { c, key };
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(staticLayer.c, 0, 0);
+  ctx.restore();
+  drawBackdropSky(ctx, L, time);
 }
 
 function soilPath(ctx: Ctx, L: PlantLayout, y0: number, y1: number) {
@@ -643,7 +673,6 @@ function bubbleOf(ctx: Ctx, x: number, y: number, r: number, drop: boolean, time
 
 export function drawPlantScene(ctx: Ctx, L: PlantLayout, S: PlantScene, time: number): PlantPose {
   drawBackdrop(ctx, L, time);
-  drawPot(ctx, L);
   drawSoil(ctx, L, S, time);
 
   const dir = 1;

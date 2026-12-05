@@ -59,7 +59,7 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
       const w = S.bloomed || (S.m >= HAPPY_LO && S.m <= HAPPY_HI);
       setWin((p) => (p === w ? p : w));
     },
-    { running },
+    { running, maxDpr: typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 600 ? 1.5 : 2 },
   );
 
   const down = (e: React.PointerEvent<HTMLCanvasElement>) => {
