@@ -1,4 +1,5 @@
 import type { ExperienceMeta } from '../registry';
+import { Picture } from './Picture';
 
 export const meta: ExperienceMeta = {
   id: 'thirsty-plant',
@@ -7,5 +8,5 @@ export const meta: ExperienceMeta = {
   title: 'Thirsty plant',
   goal: 'Make it flower',
   needs: ['soil_sensor'],
-  why: { sentence: 'Roots drink water to keep the plant strong.' },
+  why: { sentence: 'Roots drink water to keep the plant strong.', Picture },
 };

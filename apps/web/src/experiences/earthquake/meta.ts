@@ -1,4 +1,5 @@
 import type { ExperienceMeta } from '../registry';
+import { Picture } from './Picture';
 
 export const meta: ExperienceMeta = {
   id: 'earthquake',
@@ -7,5 +8,5 @@ export const meta: ExperienceMeta = {
   title: 'Shake the city',
   goal: 'Keep every tower standing',
   needs: ['icm40608'],
-  why: { sentence: 'Strong bases stop the sway.' },
+  why: { sentence: 'Strong bases stop the sway.', Picture },
 };

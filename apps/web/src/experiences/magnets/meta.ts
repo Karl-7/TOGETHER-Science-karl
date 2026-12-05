@@ -1,4 +1,5 @@
 import type { ExperienceMeta } from '../registry';
+import { Picture } from './Picture';
 
 export const meta: ExperienceMeta = {
   id: 'magnets',
@@ -7,5 +8,5 @@ export const meta: ExperienceMeta = {
   title: 'Magnet pull',
   goal: 'Make them snap together',
   needs: ['distance_sensor', 'button'],
-  why: { sentence: 'Magnets push and pull through invisible field lines.' },
+  why: { sentence: 'Magnets push and pull through invisible field lines.', Picture },
 };

@@ -1,4 +1,5 @@
 import type { ExperienceMeta } from '../registry';
+import { Picture } from './Picture';
 
 export const meta: ExperienceMeta = {
   id: 'marble-run',
@@ -7,5 +8,5 @@ export const meta: ExperienceMeta = {
   title: 'Roll the marble',
   goal: 'Reach the gold cup',
   needs: ['icm40608'],
-  why: { sentence: 'Steeper slopes make gravity pull harder.' },
+  why: { sentence: 'Steeper slopes make gravity pull harder.', Picture },
 };

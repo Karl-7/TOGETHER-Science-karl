@@ -1,4 +1,5 @@
 import type { ExperienceMeta } from '../registry';
+import { Picture } from './Picture';
 
 export const meta: ExperienceMeta = {
   id: 'breath-cloud',
@@ -7,5 +8,5 @@ export const meta: ExperienceMeta = {
   title: 'Breath cloud',
   goal: 'Keep the room fresh',
   needs: ['scd40_air_quality'],
-  why: { sentence: 'Fresh air clears our breath.' },
+  why: { sentence: 'Fresh air clears our breath.', Picture },
 };
