@@ -14,6 +14,9 @@ import { usePropsStore } from '../props/store';
 import type { PropSource } from '../props';
 import { ActionPictogram } from './ActionPictogram';
 import { phoneLikely } from './phoneLikely';
+import { StarButton } from '../creator/StarButton';
+import { ShareButton } from '../creator/ShareButton';
+import '../design/stagebar.css';
 import '../course/course.css';
 import './player.css';
 
@@ -116,29 +119,34 @@ function Player({ entryId }: { entryId: string }) {
 
   return (
     <main className="player" data-course={entry.course} data-phase={phase}>
-      <header className="player__bar">
-        <Link to={back} className="pbtn player__back" aria-label={`${t('play.back')}: ${courseName}`}>
-          <ArrowLeft size={18} strokeWidth={1.75} aria-hidden="true" />
-        </Link>
-        <div className="player__heading" aria-hidden={phase === 'intro' || undefined}>
-          <span className="player__title">{entry.title}</span>
+      <header className="lv-bar player__bar">
+        <div className="lv-group lv-group--start">
+          <Link to={back} className="lv-btn" aria-label={`${t('play.back')}: ${courseName}`}>
+            <ArrowLeft size={18} strokeWidth={1.75} aria-hidden="true" />
+          </Link>
+          <div className="lv-titles player__heading" aria-hidden={phase === 'intro' || undefined}>
+            <span className="lv-title">{entry.title}</span>
+            {courseName && <p className="lv-sub">{courseName}</p>}
+          </div>
         </div>
-        <div className="player__tools">
+        <div className="lv-group player__tools">
           {(phase !== 'intro' || choice === 'phone') && <PhoneTap />}
           <SourcePill className="player__pill" />
           {entry.why && (
-            <button type="button" className="pbtn pbtn--label player__why" aria-expanded={why} onClick={() => setWhy((w) => !w)}>
-              <Info size={17} strokeWidth={1.75} aria-hidden="true" />
-              <span className="pbtn__text">{t('play.why')}</span>
+            <button type="button" className="lv-btn lv-btn--label player__why" aria-expanded={why} onClick={() => setWhy((w) => !w)}>
+              <Info size={18} strokeWidth={1.75} aria-hidden="true" />
+              <span className="lv-btn__text">{t('play.why')}</span>
             </button>
           )}
+          <StarButton id={`starter:${entry.id}`} title={entry.title} />
+          <ShareButton url={() => window.location.href} title={entry.title} />
           {running && (
             <>
-              <button type="button" className="pbtn" aria-label={running ? t('play.pause') : t('play.resume')} title={running ? t('play.pause') : t('play.resume')} onClick={() => setPhase(running ? 'paused' : 'running')}>
-                {running ? <Pause size={17} strokeWidth={1.75} aria-hidden="true" /> : <Play size={17} strokeWidth={1.75} aria-hidden="true" />}
+              <button type="button" className="lv-btn" aria-label={t('play.pause')} title={t('play.pause')} onClick={() => setPhase('paused')}>
+                <Pause size={18} strokeWidth={1.75} aria-hidden="true" />
               </button>
-              <button type="button" className="pbtn player__restart" aria-label={t('play.restart')} title={t('play.restart')} onClick={restart}>
-                <RotateCcw size={17} strokeWidth={1.75} aria-hidden="true" />
+              <button type="button" className="lv-btn player__restart" aria-label={t('play.restart')} title={t('play.restart')} onClick={restart}>
+                <RotateCcw size={18} strokeWidth={1.75} aria-hidden="true" />
               </button>
             </>
           )}
@@ -154,7 +162,7 @@ function Player({ entryId }: { entryId: string }) {
         </div>
 
         {phase === 'intro' && (
-          <div className="player__veil player__veil--start" role="group" aria-labelledby="intro-title">
+          <div className="player__veil player__veil--start" data-scheme="dark" role="group" aria-labelledby="intro-title">
             <div className="start">
               <p className="ts-eyebrow start__eyebrow">{courseName}</p>
               <h1 id="intro-title" className="start__title">{entry.title}</h1>
@@ -192,10 +200,10 @@ function Player({ entryId }: { entryId: string }) {
           </div>
         )}
 
-        {revealing && <div className="player__veil player__veil--leaving" aria-hidden="true" />}
+        {revealing && <div className="player__veil player__veil--leaving" data-scheme="dark" aria-hidden="true" />}
 
         {phase === 'paused' && !why && (
-          <div className="player__veil player__veil--center">
+          <div className="player__veil player__veil--center" data-scheme="dark">
             <div className="pause">
               <p className="sr-only" role="status">{tc('paused')}</p>
               <div className="pause__actions">
@@ -211,7 +219,7 @@ function Player({ entryId }: { entryId: string }) {
         )}
 
         {why && entry.why && (
-          <div className="player__veil player__veil--center" role="dialog" aria-modal="false" aria-label={t('play.why')}>
+          <div className="player__veil player__veil--center" data-scheme="dark" role="dialog" aria-modal="false" aria-label={t('play.why')}>
             <div className="why">
               {WhyPicture && <div className="why__pic"><WhyPicture /></div>}
               <p className="why__text">{entry.why.sentence}</p>
@@ -263,9 +271,9 @@ function PhoneTap() {
   const tap = usePhoneTap();
   if (!tap.visible || !phoneLikely()) return null;
   return (
-    <button type="button" className="pbtn pbtn--label pbtn--accent player__phone" onClick={() => void tap.request()}>
-      <Hand size={17} strokeWidth={1.75} aria-hidden="true" />
-      {t('play.allowPhone')}
+    <button type="button" className="lv-btn lv-btn--label lv-btn--tap player__phone" onClick={() => void tap.request()}>
+      <Hand size={18} strokeWidth={1.75} aria-hidden="true" />
+      <span>{t('play.allowPhone')}</span>
     </button>
   );
 }

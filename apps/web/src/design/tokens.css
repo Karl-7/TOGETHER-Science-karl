@@ -335,7 +335,9 @@
   --stagger: 0ms;
 }
 
-:root[data-theme='dark'] {
+/* Dark: the whole app with data-theme='dark', or one part of a page that always sits on a dark stage (data-scheme). */
+:root[data-theme='dark'],
+:root:not([data-theme='contrast']) [data-scheme='dark'] {
   color-scheme: dark;
   --bg: #17181b;
   --bg-subtle: #1d1e22;

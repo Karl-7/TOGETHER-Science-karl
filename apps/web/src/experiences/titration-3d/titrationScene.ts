@@ -13,6 +13,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { framing, type Inset } from '../_shared/lesson';
 import standUrl from './stand.glb?url';
 import { BURETTE_ML, type Linear } from './titrationModel';
+import { addBlueprintStage } from '../_shared/blueprint';
 
 /** What the scene draws this frame. */
 export interface SceneView {
@@ -199,7 +200,6 @@ export class TitrationScene {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true }));
     r.setPixelRatio(Math.min(devicePixelRatio, 2));
     r.toneMapping = THREE.ACESFilmicToneMapping;
-    this.scene.background = new THREE.Color('#1c1f24');
     const pmrem = new THREE.PMREMGenerator(r);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.6;
@@ -208,6 +208,8 @@ export class TitrationScene {
     key.position.set(-20, 40, 30);
     this.scene.add(key);
 
+    // the labs' blueprint stage, sized to the burette, on the tile's bottom until the stand shows where its base is
+    const stage = addBlueprintStage(this.scene, { size: TUBE_TOP - TILE_BOTTOM, floorY: TILE_BOTTOM });
     // the tile; the clamp stand comes in when its model has loaded
     const tile = new THREE.Mesh(new THREE.BoxGeometry(10, 0.4, 10), new THREE.MeshStandardMaterial({ color: '#f4f6f8', roughness: 0.35 }));
     tile.position.set(0, TILE_BOTTOM + 0.2, 0);
@@ -216,11 +218,8 @@ export class TitrationScene {
     loader.load(standUrl, (g) => {
       if (this.disposed) return;
       const { stand, floor } = placeStand(g.scene, SCALE_LO + SCALE * 0.55);
-      // the bench the stand stands on: a plain dark worktop
-      const bench = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: '#3a3d42', roughness: 0.85 }));
-      bench.rotation.x = -Math.PI / 2;
-      bench.position.y = floor;
-      this.scene.add(stand, bench);
+      stage.setFloor(floor); // the stand's base stands on the stage floor
+      this.scene.add(stand);
     });
 
     // glass

@@ -4,7 +4,7 @@
 .f3d.pour { --rw: clamp(220px, 24vw, 320px); }
 .light-flask, .light-controls { position: absolute; right: 14px; width: var(--rw); box-sizing: border-box; z-index: 2; }
 .light-flask {
-  top: 14px; display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px;
+  top: calc(14px + var(--stage-top, 0px)); display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px;
   background: rgba(14, 17, 23, 0.9); border: 1px solid rgba(255, 255, 255, 0.12); font: 400 12px/1.3 var(--font-sans);
 }
 .light-flask-head { display: flex; justify-content: space-between; align-items: center; color: #9aa3b2; }
@@ -24,7 +24,7 @@
 /* a phone */
 .f3d.pour.compact { --rw: 40%; }
 .f3d.pour.compact .lesson.compact:not(.open) { right: calc(var(--rw) + 16px); }
-.f3d.pour.compact .light-flask { top: 8px; right: 8px; padding: 8px 10px; gap: 4px; }
+.f3d.pour.compact .light-flask { top: calc(8px + var(--stage-top, 0px)); right: 8px; padding: 8px 10px; gap: 4px; }
 .f3d.pour.compact .light-colour { font-size: 18px; }
 .f3d.pour.compact .light-controls { left: 8px; right: 8px; width: auto; bottom: calc(8px + var(--strip, 0px)); }
 .f3d.pour.compact .light-apply { min-height: 52px; font-size: 14px; }

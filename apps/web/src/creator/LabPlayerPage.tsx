@@ -2,7 +2,7 @@
 // that carries the lab.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, Copy, Hand, Info, Link2, Star } from 'lucide-react';
+import { ArrowLeft, Copy, Hand, Info } from 'lucide-react';
 import { usePhoneTap } from '../props/phoneNeeds';
 import { phoneLikely } from '../player/phoneLikely';
 import { Button, ButtonLink, Sheet } from '../design';
@@ -18,12 +18,15 @@ import { validateLabSpec, type LabSpec } from './spec';
 import { findLab, useCreatorStore, type LabSource } from './store';
 import { fetchLab } from './community';
 import { useConversation } from './useConversation';
+import { ShareButton } from './ShareButton';
+import { StarButton } from './StarButton';
 import { FailureNote } from './FailureNote';
 import { FirmwareInstall } from '../firmware/FirmwareInstall';
-import { Count, LabMenu, useRemixTitle, type MenuExtra } from './LabGallery';
+import { LabMenu, useRemixTitle, type MenuExtra } from './LabGallery';
 import { useT } from '../i18n';
 import { creatorMessages } from './messages';
 import './creator.css';
+import '../design/stagebar.css';
 import './gallery.css';
 
 type Loaded = { spec: LabSpec; sources: LabSource[] } | 'loading' | 'missing';
@@ -117,17 +120,12 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
   const conv = useConversation(initial);
   const [why, setWhy] = useState(false);
   const [pitch, setPitch] = useState(false);
-  const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
   const ownId = useRef<string | null>(isMine ? initial.spec.id : null);
   const spec = conv.shown ?? initial.spec;
 
   // Stars: a lab opened by id can be starred; shared labs keep the shared count.
   const starId = labFromHash(hash) ? undefined : labId;
-  const voted = useCreatorStore((s) => !!(starId && s.votes[starId]));
   const shared = useCreatorStore((s) => (starId ? s.server.find((l) => l.id === starId)?.stars : undefined));
-  const stars = shared ?? (voted ? 1 : 0);
-  const star = useCreatorStore((s) => s.star);
-  const [pop, setPop] = useState(0);
   const onServer = useCreatorStore((s) => !!starId && s.server.some((l) => l.id === starId));
   const remixOf = useCreatorStore((s) =>
     starId ? (s.server.find((l) => l.id === starId)?.remixOf ?? s.mine.find((l) => l.spec.id === starId)?.remixOf) : undefined,
@@ -164,22 +162,6 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
     void conv.ask(text);
   };
 
-  const share = async () => {
-    const url = await shareUrl(conv.spec ?? initial.spec);
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied('copied');
-    } catch {
-      try {
-        await navigator.share?.({ title: spec.title, url });
-        setCopied('idle');
-        return;
-      } catch {
-        setCopied('failed');
-      }
-    }
-    window.setTimeout(() => setCopied('idle'), 2200);
-  };
 
   const title = spec.title || t('player.untitled');
   // The Lab Standard, worked out here so every lab shows it the same way, wherever it came from.
@@ -236,28 +218,7 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
                 <Info size={18} strokeWidth={1.75} aria-hidden="true" />
               </button>
             )}
-            {starId && (
-              <button
-                type="button"
-                className="lv-btn lv-btn--count lv-star lb-star"
-                aria-pressed={voted}
-                aria-label={t(voted ? 'gallery.unstar' : 'gallery.star', { title })}
-                data-pop={pop > 0 || undefined}
-                onClick={() => {
-                  if (!voted) setPop((n) => n + 1);
-                  void star(starId);
-                }}
-              >
-                <span key={pop} className="lb-star__icon" aria-hidden="true">
-                  <Star size={18} strokeWidth={1.75} fill={voted ? 'currentColor' : 'none'} />
-                </span>
-                {stars > 0 && (
-                  <span aria-hidden="true">
-                    <Count value={stars} />
-                  </span>
-                )}
-              </button>
-            )}
+            {starId && <StarButton id={starId} title={title} count={shared} />}
             {canRemix && (
               <button type="button" className="lv-btn lv-wide" aria-label={t('player.remix')} title={t('player.remix')} onClick={doRemix}>
                 <Copy size={18} strokeWidth={1.75} aria-hidden="true" />
@@ -268,12 +229,7 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
                 <LabMenu id={onServer ? starId : undefined} title={title} className="lv-btn" extra={extras} onDeleted={() => navigate('/community')} />
               </span>
             )}
-            <button type="button" className="lv-btn lv-btn--label" onClick={() => void share()}>
-              {copied === 'copied' ? <Check size={18} strokeWidth={1.75} aria-hidden="true" /> : <Link2 size={18} strokeWidth={1.75} aria-hidden="true" />}
-              <span className="lv-btn__text" aria-live="polite">
-                {copied === 'copied' ? t('player.copied') : copied === 'failed' ? t('action.copyFailed') : t('player.share')}
-              </span>
-            </button>
+            <ShareButton url={() => shareUrl(conv.spec ?? initial.spec)} title={spec.title} />
           </div>
         </header>
       </div>

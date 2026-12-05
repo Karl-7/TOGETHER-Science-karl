@@ -4,7 +4,7 @@
 .f3d.titr { --rw: clamp(220px, 24vw, 320px); }
 .titr-ph, .titr-controls { position: absolute; right: 14px; width: var(--rw); box-sizing: border-box; z-index: 2; }
 .titr-ph {
-  top: 14px; display: grid; gap: 4px; padding: 12px 14px; border-radius: 12px;
+  top: calc(14px + var(--stage-top, 0px)); display: grid; gap: 4px; padding: 12px 14px; border-radius: 12px;
   background: rgba(14, 17, 23, 0.9); border: 1px solid rgba(255, 255, 255, 0.12); font: 400 12px/1.3 var(--font-sans);
 }
 .titr-ph > small { color: #9aa3b2; }
@@ -29,7 +29,7 @@
 /* a phone */
 .f3d.titr.compact { --rw: 40%; }
 .f3d.titr.compact .lesson.compact:not(.open) { right: calc(var(--rw) + 16px); }
-.f3d.titr.compact .titr-ph { top: 8px; right: 8px; padding: 8px 10px; gap: 2px; }
+.f3d.titr.compact .titr-ph { top: calc(8px + var(--stage-top, 0px)); right: 8px; padding: 8px 10px; gap: 2px; }
 .f3d.titr.compact .titr-ph-value { font-size: 32px; }
 .f3d.titr.compact .titr-ph > small:first-child { display: none; }
 .f3d.titr.compact .titr-curve figcaption { font-size: 10px; }

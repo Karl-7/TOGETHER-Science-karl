@@ -1,56 +1,21 @@
-/* Experiment player: a full-screen stage, a slim glass bar, and a cinematic start veil that clears as you begin. */
+/* Experiment player: the labs' look (a full-bleed stage under the floating glass bar of design/stagebar.css) and a
+   cinematic start veil that clears as you begin. --pbar is the room the bar takes at the top. */
 
 .player {
-  --pbar: calc(56px + var(--safe-top));
-  --veil: var(--bg);
+  --pbar: calc(var(--space-3) + 48px + var(--safe-top));
   position: relative;
   height: var(--app-h, 100dvh);
   min-height: 0;
   min-width: 0;
   overflow: hidden;
-  background: var(--bg);
+  background: #07090d; /* the stage's own dark, as the labs' (.lc[data-dark]), until the scene draws */
   color: var(--ink);
 }
 
 /* ---------- Bar ---------- */
-.player__bar {
-  position: absolute; top: 0; left: 0; right: 0; z-index: 4;
-  display: flex; align-items: center; gap: var(--space-2);
-  height: var(--pbar);
-  padding: var(--safe-top) max(var(--space-3), var(--safe-right)) 0 max(var(--space-3), var(--safe-left));
-  background: var(--glass-bg, var(--bar-bg));
-  -webkit-backdrop-filter: var(--glass-blur, blur(20px));
-  backdrop-filter: var(--glass-blur, blur(20px));
-  border-bottom: var(--border-width) solid var(--glass-border, var(--hairline));
-  box-shadow: var(--highlight, none);
-  transition: background-color var(--dur-slow) var(--ease-out), border-color var(--dur-slow) var(--ease-out);
-}
-
-.pbtn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
-  height: 36px; min-width: 36px; padding: 0;
-  border: var(--border-width) solid transparent; border-radius: var(--radius-btn, 10px);
-  background: transparent; color: var(--ink-2);
-  font: 500 var(--text-sm) / 1 var(--font-sans); letter-spacing: -0.006em; white-space: nowrap; text-decoration: none;
-  cursor: pointer; -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
-}
-.pbtn:hover { background: var(--hover, var(--bg-subtle)); color: var(--ink); }
-.pbtn:active { transform: scale(0.96); }
-.pbtn[aria-expanded='true'] { background: var(--press, var(--bg-subtle)); color: var(--ink); }
-.pbtn--label { padding: 0 12px 0 10px; }
-.pbtn--accent { background: var(--action-bg); color: var(--action-ink); }
-.pbtn--accent:hover { background: var(--action-bg-hover); color: var(--action-ink); }
-.player__back { color: var(--ink); }
-
-.player__heading {
-  display: flex; align-items: baseline; gap: var(--space-2); flex: 1 1 auto; min-width: 0;
-  margin-left: var(--space-2); overflow: hidden; white-space: nowrap;
-  transition: opacity var(--dur-slow) var(--ease-out);
-}
-.player[data-phase='intro'] .player__heading { opacity: 0; visibility: hidden; }
-.player__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.012em; }
-.player__tools { display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; }
+.player__bar { z-index: 4; }
+.player[data-phase='intro'] .player__heading { display: none; }
+.player__why[aria-expanded='true'] { background: var(--press, var(--bg-subtle)); }
 
 /* The source chip, restyled to sit in the bar. */
 .player__pill .props-pill {
@@ -69,12 +34,12 @@
 
 /* ---------- Stage ---------- */
 .player__stage { position: absolute; inset: 0; }
-.player__canvas { position: absolute; top: var(--pbar); right: var(--safe-right); bottom: 0; left: var(--safe-left); }
+.player__canvas { position: absolute; inset: 0; --stage-top: var(--pbar); }
 .player__canvas > * { width: 100%; height: 100%; }
 .player__loading, .player__broken { display: grid; place-items: center; font-family: var(--font-display); font-size: var(--text-xl); color: var(--ink-3); }
 
 /* ---------- Veils ---------- */
-.player__veil { position: absolute; inset: 0; z-index: 3; display: grid; overflow-y: auto; overscroll-behavior: contain; }
+.player__veil { position: absolute; inset: 0; z-index: 3; display: grid; overflow-y: auto; overscroll-behavior: contain; --veil: #07090d; color: var(--ink); }
 .player__veil--start,
 .player__veil--leaving {
   background:
@@ -176,15 +141,13 @@
 
 /* ---------- Touch sizes ---------- */
 @media (max-width: 700px), (pointer: coarse) {
-  .pbtn { height: 44px; min-width: 44px; }
   .player__pill .props-pill { min-height: 44px; }
   .pseg__item { height: 38px; }
 }
 
 /* ---------- Phones ---------- */
 @media (max-width: 700px) {
-  .player__bar { gap: 4px; padding-left: max(var(--space-2), var(--safe-left)); padding-right: max(var(--space-2), var(--safe-right)); }
-  .player__heading { margin-left: 0; }
+  .player { --pbar: calc(var(--space-2) + 52px + var(--safe-top)); }
   .player__veil--start {
     justify-items: stretch;
     padding: calc(var(--pbar) + var(--space-4)) max(var(--space-5), var(--safe-right)) calc(var(--safe-bottom) + var(--space-5)) max(var(--space-5), var(--safe-left));
@@ -198,16 +161,15 @@
   .start__actions { flex-direction: column; align-items: stretch; }
   .start__go { width: 100%; }
 }
-/* Narrow phones: icon-only Why, and Restart moves to the paused screen so the bar never wraps. */
+/* Narrow phones: icon-only Why, the source chip down to its coloured dot (the name stays for screen readers), and
+   Restart moves to the paused screen, so the title keeps room. */
 @media (max-width: 520px) {
-  .pbtn__text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
-  .player__why.pbtn--label { padding: 0; }
   .player__restart { display: none; }
-  .player__pill .props-pill { padding: 0 10px; }
+  .player__pill .props-pill { justify-content: center; min-width: 44px; padding: 0; gap: 0; font-size: 0; }
+  .player__pill .props-pill-dot { width: 9px; height: 9px; }
 }
 /* Short landscape screens: a slimmer bar and a compact start. */
 @media (max-height: 520px) and (orientation: landscape) {
-  .player { --pbar: calc(48px + var(--safe-top)); }
   .player__veil--start { padding-top: calc(var(--pbar) + var(--space-2)); padding-bottom: max(var(--space-4), var(--safe-bottom)); }
   .start { gap: var(--space-2); }
   .start__title { font-size: clamp(2rem, 1rem + 4vw, 2.75rem); }
@@ -219,7 +181,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .start > *, .pause, .why, .player__veil, .uses__icon svg { animation: none !important; }
-  .pbtn, .player__bar, .player__heading { transition: none; }
 }
 :root[data-reduced-motion] .start > *, :root[data-reduced-motion] .pause, :root[data-reduced-motion] .why,
 :root[data-reduced-motion] .player__veil, :root[data-reduced-motion] .uses__icon svg { animation: none !important; }

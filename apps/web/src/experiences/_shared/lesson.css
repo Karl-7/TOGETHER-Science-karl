@@ -1,6 +1,6 @@
 /* The lab sheet (LessonPanel.tsx): a plain sheet over the 3D picture, no glow. Its width comes from the picture's. */
 .lesson {
-  position: absolute; left: 14px; top: 14px; bottom: calc(14px + var(--strip, 0px)); width: clamp(240px, 28vw, 380px);
+  position: absolute; left: 14px; top: calc(14px + var(--stage-top, 0px)); bottom: calc(14px + var(--strip, 0px)); width: clamp(240px, 28vw, 380px);
   box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px; border-radius: 12px;
   background: rgba(14, 17, 23, 0.9); border: 1px solid rgba(255, 255, 255, 0.12); color: #e6e9ee;
   font: 400 13px/1.4 var(--font-sans); z-index: 2;
@@ -33,7 +33,7 @@
 .lesson-actions button:hover { border-color: #fff; }
 
 /* a phone: a card along the top with the current step, opening to the whole sheet */
-.lesson.compact { left: 8px; right: auto; top: 8px; bottom: auto; width: auto; max-height: calc(100% - 16px - var(--strip, 0px)); padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.lesson.compact { left: 8px; right: auto; top: calc(8px + var(--stage-top, 0px)); bottom: auto; width: auto; max-height: calc(100% - 16px - var(--stage-top, 0px) - var(--strip, 0px)); padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .lesson.compact.open { right: 8px; bottom: calc(8px + var(--strip, 0px)); z-index: 3; background: rgb(14, 17, 23); }
 .lesson-toggle { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; padding: 8px 12px; border: 0; background: none; color: #ffb300; font: 600 12px/1.2 var(--font-sans); cursor: pointer; text-align: left; }
 .lesson-toggle span { font-weight: 400; color: #9aa3b2; text-decoration: underline; }

@@ -1,13 +1,14 @@
 // Live 3D pour: a vial poured into a flask, the dye turning colour with the air it takes in, by the TOGETHER-Science teammates (branch `pitch-video`, commit 6edd4a8, David Daniels).
 // Changed here: the model is imported with ?url so it is a hashed, precached asset; `run(on)` pauses the loop;
 // `calm` (reduced motion) holds the camera, shake and flicker still; non-null assertions where this project's
-// noUncheckedIndexedAccess asks for them. For the lab lesson: a plain look (a plain bench and background, plain
-// light, no bloom and no glow), the vial holds a colourless solution (each one poured is), the flask's colour
+// noUncheckedIndexedAccess asks for them. For the lab lesson: the labs' blueprint stage (_shared/blueprint, the flask's
+// colour pooling on the floor once dye is in), plain light, no bloom; the vial holds a colourless solution (each one poured is), the flask's colour
 // shows only once dye is in, a dropper over the flask lets the dye in (`dropper`, DROPPER_TIP), the flask rocks
 // while it is shaken (world.shake), and `inset` frames the glassware in the room the lesson's panels leave.
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { addBlueprintStage } from '../_shared/blueprint'
 import { framing, type Inset } from '../_shared/lesson'
 import glassware from './glassware.glb?url'
 import { CLEAR, flaskColour } from './dye'
@@ -152,6 +153,7 @@ export class PourScene {
   private dots: THREE.Points
   private dotMat: THREE.ShaderMaterial
   private inflow = 0
+  private glow: THREE.Color
   private entryX = FLASK.x
   private time = 0
   /** Reduced motion: the camera holds still. */
@@ -173,7 +175,6 @@ export class PourScene {
     r.setPixelRatio(Math.min(devicePixelRatio, 2))
     r.toneMapping = THREE.ACESFilmicToneMapping
     r.toneMappingExposure = 1.05
-    this.scene.background = new THREE.Color('#1c1f24')
     const pmrem = new THREE.PMREMGenerator(r)
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
     this.scene.environmentIntensity = 0.45
@@ -183,10 +184,8 @@ export class PourScene {
     key.position.set(-50, 40, 25)
     this.scene.add(key)
 
-    // a plain dark worktop
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: '#3a3d42', roughness: 0.85 }))
-    floor.rotation.x = -Math.PI / 2
-    this.scene.add(floor)
+    // the stage: sized to the vial at its highest, the light pooling around the flask
+    this.glow = addBlueprintStage(this.scene, { size: PIVOT.y + VIAL.H, centre: { x: FLASK.x, z: 0 } }).glow
 
     // the dropper over the flask: a glass tube and a rubber bulb
     const dGlass = new THREE.MeshPhysicalMaterial({ color: '#eaf1ff', roughness: 0.05, transparent: true, opacity: 0.3, depthWrite: false })
@@ -327,6 +326,7 @@ export class PourScene {
     // the colour now, and the colour this much oxygen is taking it to; see-through while there is little dye
     const tint = tintOf(w)
     this.now.setRGB(...flaskColour(w.yellow, w.red, w.green, tint))
+    this.glow.copy(this.now).multiplyScalar((0.45 + 0.25 * this.inflow) * tint)
     const r1 = (CHEM.toRed * w.o2) / CHEM.fromRed
     const g1 = (CHEM.toGreen * w.o2) / CHEM.fromGreen
     const sum = 1 + r1 + r1 * g1
