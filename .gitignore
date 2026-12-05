@@ -14,6 +14,8 @@ apps/web/public/library/
 coverage/
 .DS_Store
 *.bin
+# the browser installer's firmware image, built by scripts/firmware-image.mjs
+!apps/web/src/firmware/*.bin
 *.tsbuildinfo
 
 .vercel

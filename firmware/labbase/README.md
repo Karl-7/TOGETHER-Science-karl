@@ -20,7 +20,16 @@ It is flashed once; afterwards the app drives the board over USB and experiments
 
 ## Flash
 
-With the Atech SDK installed (`bridge/requirements.txt`) and the bridge stopped:
+**From the app (no tools):** in Chrome or Edge on a computer, plug the board in with a data cable, open any
+experiment and press **Install board firmware** (the chip icon in the lab player's top bar, or next to *Connect board*
+on the hands-on bench), then pick the board. The app writes `apps/web/src/firmware/labbase.bin` at address 0 with
+Espressif's esptool-js and restarts the board; it works offline once the app is installed.
+
+That image is built from this `project.yaml` by `node scripts/firmware-image.mjs` (atech build, then the bootloader,
+partition table, boot_app0 and app merged at the offsets the build reports), which also writes `labbase.json`
+(size, MD5, source hash). Rebuild both whenever `project.yaml` changes; a test fails if they no longer match.
+
+**From a terminal:** with the Atech SDK installed (`bridge/requirements.txt`) and the bridge stopped:
 
 ```powershell
 atech validate firmware\labbase

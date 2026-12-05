@@ -16,6 +16,7 @@ import { findLab, useCreatorStore, type LabSource } from './store';
 import { fetchLab } from './community';
 import { useConversation } from './useConversation';
 import { FailureNote } from './FailureNote';
+import { FirmwareInstall } from '../firmware/FirmwareInstall';
 import { Count, LabMenu, useRemixTitle, type MenuExtra } from './LabGallery';
 import { useT } from '../i18n';
 import { creatorMessages } from './messages';
@@ -208,6 +209,7 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
           </div>
           <div className="lv-group">
             <PhoneTap />
+            <FirmwareInstall className="lv-btn" iconOnly />
             {hasWhy && (
               <button type="button" className="lv-btn lv-wide" aria-label={t('action.why')} title={t('action.why')} onClick={() => setWhy(true)}>
                 <Info size={18} strokeWidth={1.75} aria-hidden="true" />
