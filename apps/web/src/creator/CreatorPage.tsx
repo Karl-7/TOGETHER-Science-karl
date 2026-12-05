@@ -1,6 +1,8 @@
-// Build a lab by describing it, then shape it by asking for changes. Creators only; others see the plan.
+// Build a lab by describing it, then shape it by asking for changes. Creators only; others see the pitch.
+// A new lab starts as a plan (flowchart, parts, board ports) that the teacher revises until pressing "Build it".
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { useStore } from 'zustand';
 import { ArrowUpRight, Check, ExternalLink, Info, Link2, MoreHorizontal, PencilLine, Redo2, Undo2 } from 'lucide-react';
 import { Button, IconButton, Sheet, useCompact } from '../design';
 import { LabCanvas, LabPreview } from './engine/LabCanvas';
@@ -13,6 +15,9 @@ import { validateLabSpec, type LabControl, type LabReadout, type LabSpec } from 
 import { useCreatorStore, type LabSource } from './store';
 import { FEATURED_LABS } from './featured';
 import { useConversation, type Turn } from './useConversation';
+import { requestPlan } from './api';
+import { createPlanFlow } from './planFlow';
+import { PlanView } from './PlanView';
 import { shareUrl } from './share';
 import { cachedLab, canEditLab, CommunityError, publishLab, updateLab } from './community';
 import { StageFx, TypedText } from './StageFx';
@@ -78,6 +83,8 @@ export function Studio() {
   const t = useT(creatorMessages);
   const say = useRuntimeText();
   const conv = useConversation();
+  const [flow] = useState(() => createPlanFlow({ plan: requestPlan, build: ({ prompt, plan }) => conv.ask(prompt, { plan }) }));
+  const pf = useStore(flow);
   const compact = useCompact();
   const ref = useFitToViewport();
   const stage = useRef<HTMLDivElement>(null);
@@ -87,8 +94,21 @@ export function Studio() {
   const [origin, setOrigin] = useState<string>();
   const detailsGroup = useRef('');
   const shown = conv.shown;
-  const empty = !conv.spec && !conv.busy && !shown;
+  // Planning: no lab yet and none being built, with a plan on screen or on its way.
+  const planning = !conv.spec && !conv.busy && (!!pf.plan || pf.busy);
+  const empty = !conv.spec && !conv.busy && !shown && !planning;
+  const busy = conv.busy || pf.busy;
+  // Until there is a lab (or one is being built), the requests on record are the plan's.
+  const labTurns = !!conv.spec || conv.busy;
+  const turns = labTurns ? conv.turns : pf.turns;
+  const failure = conv.failure ?? (conv.spec ? null : pf.failure);
+  const dismiss = () => {
+    conv.dismiss();
+    pf.dismiss();
+  };
+  const ask = (text: string) => void (conv.spec ? conv.ask(text) : pf.ask(text));
   const pick = (s: LabSpec) => {
+    flow.getState().reset();
     setOrigin(s.id);
     conv.setSpec(s, [], { undoable: false });
   };
@@ -115,10 +135,10 @@ export function Studio() {
 
   // A request that failed goes back into the composer, ready to rephrase.
   const [refill, setRefill] = useState<{ text: string; n: number }>();
-  const lastTurn = conv.turns[conv.turns.length - 1];
+  const lastTurn = turns[turns.length - 1];
   useEffect(() => {
-    if (conv.failure && lastTurn?.state === 'failed') setRefill((r) => ({ text: lastTurn.text, n: (r?.n ?? 0) + 1 }));
-  }, [conv.failure, lastTurn]);
+    if (failure && lastTurn?.state === 'failed') setRefill((r) => ({ text: lastTurn.text, n: (r?.n ?? 0) + 1 }));
+  }, [failure, lastTurn]);
 
   // A slow first draft gets a word of reassurance.
   const [slow, setSlow] = useState(false);
@@ -134,7 +154,7 @@ export function Studio() {
       {!empty && (
         <StudioBar
           spec={conv.spec}
-          draftTitle={conv.draft?.title}
+          draftTitle={conv.draft?.title ?? pf.plan?.title}
           sources={conv.sources}
           remixOf={origin}
           busy={conv.busy}
@@ -150,7 +170,7 @@ export function Studio() {
       <div
         ref={stage}
         className="cr-stage"
-        data-building={conv.busy || undefined}
+        data-building={busy || undefined}
         data-drawing={(conv.busy && !!shown) || undefined}
         data-settle={settle ? settle % 2 : undefined}
         data-idle={empty || undefined}
@@ -160,7 +180,17 @@ export function Studio() {
           <Safe key={conv.busy ? 'draft' : `lab:${conv.spec?.id ?? ''}`} fallback={<div className="cr-skeleton" aria-hidden="true" />}>
             <LabCanvas spec={shown} animateNewObjects />
           </Safe>
-        ) : conv.busy ? (
+        ) : planning && pf.plan ? (
+          <div className="cr-plan" data-busy={pf.busy || undefined}>
+            <PlanView
+              plan={pf.plan}
+              busy={busy || pf.building}
+              onBoard={pf.setBoard}
+              onBuild={() => void pf.build()}
+              onStartOver={pf.reset}
+            />
+          </div>
+        ) : busy ? (
           <div className="cr-skeleton" aria-hidden="true" />
         ) : (
           <div className="cr-idle">
@@ -169,7 +199,7 @@ export function Studio() {
               <ul className="cr-examples" aria-label={t('studio.examples')}>
                 {EXAMPLE_PROMPTS.map((_, i) => t(`studio.example${i}` as 'studio.example0')).map((p, i) => (
                   <li key={p} style={{ animationDelay: `${120 + i * 60}ms` }}>
-                    <button type="button" className="cr-example" onClick={() => void conv.ask(p)}>
+                    <button type="button" className="cr-example" onClick={() => ask(p)}>
                       <span>{p}</span>
                       <ArrowUpRight size={16} aria-hidden="true" />
                     </button>
@@ -179,14 +209,18 @@ export function Studio() {
             </div>
           </div>
         )}
-        {conv.busy && (
+        {busy && (
           <>
-            <StageFx objects={conv.draft?.scene?.objects} host={stage} />
+            {conv.busy && <StageFx objects={conv.draft?.scene?.objects} host={stage} />}
             <span className="cr-stage__sweep" aria-hidden="true" />
-            <div className="cr-status" data-centered={!shown || undefined}>
+            <div className="cr-status" data-centered={(!shown && !(planning && pf.plan)) || undefined}>
               <p className="cr-status__line" role="status">
                 <span className="cr-spinner" aria-hidden="true" />
-                <TypedText text={conv.status ? say(conv.status) : t('studio.building')} />
+                {conv.busy ? (
+                  <TypedText text={conv.status ? say(conv.status) : t('studio.building')} />
+                ) : (
+                  <TypedText text={pf.status ? say(pf.status) : t('plan.analysing')} />
+                )}
               </p>
               {slow && !shown && <p className="cr-status__hint">{t('studio.slow')}</p>}
             </div>
@@ -195,21 +229,20 @@ export function Studio() {
       </div>
 
       <div className="cr-dock">
-        {conv.failure && (
-          <FailureNote failure={conv.failure} onDismiss={conv.dismiss}>
-            {conv.failure.kind === 'unavailable' && !conv.spec && <ExamplePicker onPick={pick} />}
+        {failure && (
+          <FailureNote failure={failure} onDismiss={dismiss}>
+            {failure.kind === 'unavailable' && !conv.spec && <ExamplePicker onPick={pick} />}
           </FailureNote>
         )}
-        {conv.turns.length > 1 && <TurnLog turns={conv.turns} />}
+        {turns.length > (labTurns ? 1 : 0) && <TurnLog turns={turns} />}
         <AskBar
           size={empty ? 'hero' : 'dock'}
-          onAsk={(text) => void conv.ask(text)}
-          busy={conv.busy}
-          status={conv.status}
+          onAsk={ask}
+          busy={busy || pf.building}
           showStatus={false}
-          onCancel={conv.cancel}
+          onCancel={conv.busy ? conv.cancel : pf.cancel}
           refill={refill}
-          placeholder={conv.spec ? t('studio.askChange') : t('studio.describe')}
+          placeholder={conv.spec ? t('studio.askChange') : pf.plan ? t('plan.feedback') : t('studio.describe')}
           autoFocus={!conv.spec && !compact}
         />
       </div>

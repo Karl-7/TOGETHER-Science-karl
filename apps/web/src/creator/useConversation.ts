@@ -1,6 +1,7 @@
 // A conversation about one lab: the first request builds it, every later one changes the current lab.
 // Each change can be undone and redone. Undo stops at the first finished lab: it never goes back to nothing.
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
+import type { Plan } from '@together/labgen/plan';
 import { createLab, CreateLabError, type FailureKind } from './api';
 import type { LabSpec } from './spec';
 import type { LabSource } from './store';
@@ -31,7 +32,8 @@ export interface Conversation {
   turns: Turn[];
   canUndo: boolean;
   canRedo: boolean;
-  ask: (text: string) => Promise<boolean>;
+  /** Build a new lab (following an approved `plan`, if given), or change the current one. */
+  ask: (text: string, opts?: { plan?: Plan }) => Promise<boolean>;
   undo: () => void;
   redo: () => void;
   cancel: () => void;
@@ -79,7 +81,7 @@ export function useConversation(initial?: { spec: LabSpec; sources?: LabSource[]
 
   useEffect(() => () => abort.current?.abort(), []);
 
-  const ask = useCallback(async (raw: string) => {
+  const ask = useCallback(async (raw: string, opts: { plan?: Plan } = {}) => {
     const text = raw.trim();
     if (!text) return false;
     abort.current?.abort();
@@ -93,7 +95,7 @@ export function useConversation(initial?: { spec: LabSpec; sources?: LabSource[]
     setDraft(null);
     setStatus(base ? 'Changing the lab' : 'Starting');
     try {
-      const r = await createLab(base ? { prompt: text, refine: base } : { prompt: text }, {
+      const r = await createLab(base ? { prompt: text, refine: base } : { prompt: text, plan: opts.plan }, {
         signal: ctl.signal,
         onStatus: (s) => setStatus(s),
         onPartial: (p) => setDraft(p),
