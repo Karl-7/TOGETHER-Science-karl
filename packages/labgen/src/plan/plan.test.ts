@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BOARDS, MODULE_IDS, boardById, moduleById, type BoardDef } from './atech';
-import { checkPlan, partCounts, planBoard, plannedInputKinds, PLAN_OUTPUT_SCHEMA, type Plan } from './plan';
+import { checkPlan, checkPlanTurn, partCounts, planBoard, plannedInputKinds, PLAN_OUTPUT_SCHEMA, type Plan } from './plan';
 import { assignPorts } from './ports';
-import { PLAN_SYSTEM_PROMPT, planBrief } from './prompt';
+import { PLAN_SYSTEM_PROMPT, buildPlanMessage, planBrief } from './prompt';
 import { buildCreateMessage } from '../prompt';
 
 const parts = (...ids: string[]) => ids.map((module) => ({ module, purpose: 'x' }));
@@ -16,24 +16,6 @@ const plan: Plan = {
   title: 'Falling ball timer',
   goal: 'Students drop a ball and see how its distance from the sensor changes.',
   board: '14port',
-  flow: {
-    nodes: [
-      { id: 'n1', text: 'Start', kind: 'start' },
-      { id: 'n2', text: 'Hold the ball above the sensor', kind: 'do' },
-      { id: 'n3', text: 'Sensor measures the distance', kind: 'sense' },
-      { id: 'n4', text: 'Page plots the distance', kind: 'show' },
-      { id: 'n5', text: 'Try again?', kind: 'decide' },
-      { id: 'n6', text: 'Compare the results', kind: 'end' },
-    ],
-    edges: [
-      { from: 'n1', to: 'n2' },
-      { from: 'n2', to: 'n3' },
-      { from: 'n3', to: 'n4' },
-      { from: 'n4', to: 'n5' },
-      { from: 'n5', to: 'n2', label: 'yes' },
-      { from: 'n5', to: 'n6', label: 'no' },
-    ],
-  },
   parts: [
     { module: 'distance_sensor', purpose: 'Measures the ball height' },
     { module: 'button', purpose: 'Starts a run' },
@@ -43,45 +25,27 @@ const plan: Plan = {
 };
 
 describe('plan checks', () => {
-  it('accepts a valid plan and reads "" as absent', () => {
-    const raw = { ...plan, board: '', flow: { ...plan.flow, edges: plan.flow.edges.map((e) => ({ ...e, label: e.label ?? '' })) } };
-    const r = checkPlan(raw);
+  it('accepts a turn with its reply, and reads "" as no board', () => {
+    const r = checkPlanTurn({ ...plan, board: '', reply: 'We use the distance sensor.' });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.plan.board).toBeUndefined();
+    expect(r.reply).toBe('We use the distance sensor.');
+    expect(r.plan).toEqual({ title: plan.title, goal: plan.goal, parts: plan.parts });
     expect(planBoard(r.plan)).toBe('14port');
-    expect(r.plan.flow.edges[0]!.label).toBeUndefined();
   });
 
-  it('rejects edges to unknown nodes, a second start, duplicate ids and a decision without branches', () => {
-    const bad = {
-      ...plan,
-      flow: {
-        nodes: [...plan.flow.nodes, { id: 'n2', text: 'Again', kind: 'start' }, { id: 'n9', text: 'Lonely question', kind: 'decide' }],
-        edges: [...plan.flow.edges, { from: 'n6', to: 'nX', label: '' }],
-      },
-    };
-    const r = checkPlan(bad);
-    expect(r.ok).toBe(false);
-    if (r.ok) return;
-    expect(r.errors.join('\n')).toMatch(/exactly one start node, found 2/);
-    expect(r.errors.join('\n')).toMatch(/duplicate node id "n2"/);
-    expect(r.errors.join('\n')).toMatch(/flow\.edges\.6\.to: unknown node "nX"/);
-    expect(r.errors.join('\n')).toMatch(/decide node "n9" needs at least two outgoing edges/);
-  });
-
-  it('rejects unknown modules, long node text and too many nodes', () => {
-    const r = checkPlan({
-      ...plan,
-      parts: [{ module: 'robot_arm', purpose: 'x' }],
-      flow: { nodes: [...plan.flow.nodes, ...Array.from({ length: 10 }, (_, i) => ({ id: `m${i}`, text: 'y'.repeat(81), kind: 'do' }))], edges: plan.flow.edges },
-    });
+  it('rejects a turn without a reply or with unknown modules', () => {
+    const r = checkPlanTurn({ ...plan, reply: ' ', parts: [{ module: 'robot_arm', purpose: 'x' }] });
     expect(r.ok).toBe(false);
     if (r.ok) return;
     const all = r.errors.join('\n');
+    expect(all).toMatch(/^reply:/m);
     expect(all).toMatch(/parts\.0\.module/);
-    expect(all).toMatch(/flow\.nodes\.6\.text/);
-    expect(all).toMatch(/flow\.nodes: .*14/);
+  });
+
+  it('checks a plan sent back by the client without a reply', () => {
+    expect(checkPlan(plan)).toEqual({ ok: true, plan });
+    expect(checkPlan({ ...plan, title: '' }).ok).toBe(false);
   });
 
   it('counts parts per module and finds the input the sensors give', () => {
@@ -160,14 +124,21 @@ describe('assignPorts', () => {
   });
 });
 
-describe('build prompt with an approved plan', () => {
-  it('carries the steps, the ports and the input kind into the build request', () => {
+describe('conversation and build prompts', () => {
+  it('gives the model the conversation so far, the current plan and the new words', () => {
+    const msg = buildPlanMessage('add a second light', [{ role: 'teacher', text: 'a falling ball' }, { role: 'assistant', text: 'What should the board show?' }], plan);
+    expect(msg).toContain('Teacher: a falling ball\nYou: What should the board show?');
+    expect(msg).toContain('"title":"Falling ball timer"');
+    expect(msg).toMatch(/now says[^]*add a second light/);
+    expect(buildPlanMessage('a falling ball', [])).not.toContain('conversation so far');
+  });
+
+  it('carries the goal, the ports and the input kind into the build request', () => {
     const msg = buildCreateMessage('a falling ball', [], plan);
-    expect(msg).toContain('The teacher approved this plan');
-    expect(msg).toContain('n5 [decide] Try again? -> n2 (yes), n6 (no)');
+    expect(msg).toContain('The teacher agreed this plan');
     expect(msg).toMatch(/port_\d+: Distance Sensor \(VL53L5CX 8x8 ToF\), Measures the ball height/);
     expect(msg).toContain("The lab's input.kind must be distance");
     expect(planBrief(plan)).toContain('Atech 14-Port Board');
-    expect(buildCreateMessage('a falling ball', [])).not.toContain('approved');
+    expect(buildCreateMessage('a falling ball', [])).not.toContain('agreed');
   });
 });

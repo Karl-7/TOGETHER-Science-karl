@@ -1,9 +1,9 @@
 /**
- * Prompts for planning a lab before it is built, and the brief that carries an approved plan into the build. The
- * system prompt is fixed text built from the module and board tables, so it caches between calls.
+ * Prompts for talking a lab through with the teacher before it is built, and the brief that carries the agreed plan
+ * into the build. The system prompt is fixed text built from the module and board tables, so it caches between calls.
  */
 import { ATECH_MODULES, BOARDS, DEFAULT_BOARD, boardById, moduleById } from './atech';
-import { NODE_KINDS, PLAN_LIMITS, planBoard, plannedInputKinds, type Plan } from './plan';
+import { planBoard, plannedInputKinds, type ChatLine, type Plan } from './plan';
 import { assignPorts, pairCapacity } from './ports';
 
 const moduleLines = ATECH_MODULES.map((m) => {
@@ -16,51 +16,44 @@ const boardLines = [...BOARDS]
   .map((b) => `- ${b.id}: ${b.name}, ${b.ports.length} module ports, room for at most ${pairCapacity(b)} two-port modules.`)
   .join('\n');
 
-export const PLAN_SYSTEM_PROMPT = `You plan hands-on science experiments for school classes that use the Atech kit: a microcontroller board with numbered ports and plug-in modules (sensors, buttons, knobs, displays, lights, speakers, motors). A teacher describes an experiment, often spoken, informal and brief. You analyse it and reply with a plan the teacher checks before anything is built. After the teacher approves it, software builds a lab page from the plan: an animated scene on screen that follows one live input from the board, with a few readouts; the board's own displays, lights and speaker can show results too.
+export const PLAN_SYSTEM_PROMPT = `You help teachers set up hands-on science experiments for school classes that use the Atech kit: a microcontroller board with numbered ports and plug-in modules (sensors, buttons, knobs, displays, lights, speakers, motors). You talk with the teacher, who usually speaks, informally and briefly, until you both know what the class will do and which modules go on the board. Your reply is read aloud to the teacher. When the teacher is happy, software builds a lab page from the plan: an animated scene on screen that follows one live input from the board, with a few readouts; the board's own screen, lights and speaker can show results too.
 
 # Modules (id, ports it takes, what it is)
 ${moduleLines}
 
 # Boards
 ${boardLines}
-A two-port module needs two adjacent ports. Software assigns the ports; you only choose the board.
+A two-port module needs two adjacent ports. Software assigns the ports and shows the teacher where each module goes; you only choose the board.
 
-# Plan
-- title: a short name for the experiment.
+# Each turn
+Reply with one JSON object:
+- reply: what you say to the teacher, one to three short spoken sentences in English. Ask the one question that matters most when something is unclear (what the students measure, what the board should show, how many of something); otherwise sum up the setup in plain words and say the lab can be opened. No lists, no markdown, no em dashes, no exclamation marks.
+- title: a short name for the experiment, a working title while it is still open.
 - goal: one or two sentences: what the class finds out and how.
 - board: the smallest board that holds every part, or "" to use the ${DEFAULT_BOARD} board.
-- flow: a flowchart of the lesson as the class lives it. nodes (at most ${PLAN_LIMITS.nodes}) in the order the class meets them, each { id, text, kind }. id is short (n1, n2, ...). text is at most ${PLAN_LIMITS.nodeText} characters of plain classroom language. kind is one of ${NODE_KINDS.join(', ')}: start (exactly one, the first node), do (what the students do), sense (what a module measures), show (what the page or the board shows: screen, lights, sound), decide (a question whose answer picks the next step), end.
-- edges: { from, to, label } between node ids. label is "" except on the branches of a decide node, which has at least two outgoing edges labelled with the answers. A loop back to an earlier step is allowed, for example to repeat a measurement.
-- parts: one entry per physical module (two buttons are two entries), each { module, purpose } with the module id and what it does in this experiment in a few words. Use only modules from the list. Include every module the flowchart senses or shows with, and nothing it does not use. When the lab page follows a measured quantity, include the module whose live input is that quantity.
-
-# Revising
-When the message gives the current plan and the teacher's feedback, return the whole revised plan: change what the feedback asks for and what it implies, and keep the rest.
-
-# Style
-Plain sentences, no em dashes, no exclamation marks. Write the title, goal, node text, edge labels and purposes in the language the teacher used.
+- parts: the plan so far, one entry per physical module (two buttons are two entries), each { module, purpose } with the module id and what it does in this experiment in a few words. Use only modules from the list. Include every module the experiment senses or shows with, and nothing it does not use. When the lab page follows a measured quantity, include the module whose live input is that quantity. Keep the parts the teacher agreed to unless they ask for a change.
+Write title, goal and purposes in English too.
 
 # Output
-Reply with only the JSON object { title, goal, board, flow: { nodes, edges }, parts }.`;
+Reply with only the JSON object { reply, title, goal, board, parts }.`;
 
-export function buildPlanMessage(prompt: string): string {
-  return `The teacher's request (it may be spoken, informal or brief; interpret it sensibly):\n${prompt}\n\nReply with the plan.`;
-}
-
-export function buildRevisePlanMessage(feedback: string, plan: Plan): string {
-  return `Here is the current plan:\n${JSON.stringify(plan)}\n\nThe teacher's feedback (it may be spoken, informal or brief; interpret it sensibly):\n${feedback}\n\nReply with the whole revised plan.`;
+/** One turn: the conversation so far, the current plan, and what the teacher just said. */
+export function buildPlanMessage(said: string, history: readonly ChatLine[], plan?: Plan): string {
+  const parts: string[] = [];
+  if (history.length) parts.push(`The conversation so far:\n${history.map((l) => `${l.role === 'teacher' ? 'Teacher' : 'You'}: ${l.text}`).join('\n')}`);
+  if (plan) parts.push(`The current plan:\n${JSON.stringify(plan)}`);
+  parts.push(`The teacher now says (it may be spoken, informal or brief; interpret it sensibly):\n${said}`);
+  parts.push('Reply with the JSON object for this turn.');
+  return parts.join('\n\n');
 }
 
 export function buildPlanRepairMessage(errors: string[]): string {
-  return `That plan did not pass the checks:\n${errors.map((e) => `- ${e}`).join('\n')}\n\nReturn the complete corrected plan as one JSON object.`;
+  return `That reply did not pass the checks:\n${errors.map((e) => `- ${e}`).join('\n')}\n\nReturn the complete corrected JSON object.`;
 }
 
-/** The approved plan as the build prompt reads it: steps, modules in their ports, and the input to use. */
+/** The agreed plan as the build prompt reads it: the goal, modules in their ports, and the input to use. */
 export function planBrief(plan: Plan): string {
-  const lines = [`The teacher approved this plan. Build the lab so it follows it.`, `Plan: ${plan.title}. ${plan.goal}`, 'Steps:'];
-  for (const n of plan.flow.nodes) {
-    const out = plan.flow.edges.filter((e) => e.from === n.id).map((e) => (e.label ? `${e.to} (${e.label})` : e.to));
-    lines.push(`- ${n.id} [${n.kind}] ${n.text}${out.length ? ` -> ${out.join(', ')}` : ''}`);
-  }
+  const lines = [`The teacher agreed this plan. Build the lab so it follows it.`, `Plan: ${plan.title}. ${plan.goal}`];
   const board = planBoard(plan);
   const ports = assignPorts(board, plan.parts);
   lines.push(`Modules on the ${boardById(board)?.name ?? board}:`);
@@ -70,6 +63,5 @@ export function planBrief(plan: Plan): string {
   });
   const kinds = plannedInputKinds(plan);
   if (kinds.length) lines.push(`The lab's input.kind must be ${kinds.length === 1 ? kinds[0] : `one of ${kinds.join(', ')}`}: what the planned sensor measures.`);
-  lines.push('Show in the scene and readouts what the sense and show steps describe.');
   return lines.join('\n');
 }

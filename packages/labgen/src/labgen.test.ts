@@ -516,27 +516,13 @@ describe('plans', () => {
     title: 'Tilt and roll',
     goal: 'Students tilt the board and watch a ball roll faster on a steeper slope.',
     board: '',
-    flow: {
-      nodes: [
-        { id: 'n1', text: 'Start', kind: 'start' },
-        { id: 'n2', text: 'Tilt the board', kind: 'do' },
-        { id: 'n3', text: 'The IMU measures the tilt', kind: 'sense' },
-        { id: 'n4', text: 'The page rolls the ball', kind: 'show' },
-        { id: 'n5', text: 'Done', kind: 'end' },
-      ],
-      edges: [
-        { from: 'n1', to: 'n2', label: '' },
-        { from: 'n2', to: 'n3', label: '' },
-        { from: 'n3', to: 'n4', label: '' },
-        { from: 'n4', to: 'n5', label: '' },
-      ],
-    },
     parts: [
       { module: 'icm40608', purpose: 'Measures the tilt' },
       { module: 'st7735_tft', purpose: 'Shows the angle' },
     ],
   };
-  const planJson = JSON.stringify(plan);
+  const turn = { reply: 'We tilt the board and roll a ball. Shall the screen show the angle?', ...plan };
+  const planJson = JSON.stringify(turn);
 
   it('writes a plan with one call, the planner prompt and its schema, and assigns ports in code', async () => {
     const { client, calls } = fakeClient([{ text: planJson }]);
@@ -548,8 +534,10 @@ describe('plans', () => {
     if (!('plan' in result.body)) throw new Error('no plan');
     expect(result.body.plan.title).toBe('Tilt and roll');
     expect(result.body.plan.board).toBeUndefined();
+    expect(result.body).toMatchObject({ reply: turn.reply });
+    expect(result.body.plan).not.toHaveProperty('reply');
     expect(result.body.ports).toMatchObject({ ok: true, board: '14port', placements: [{ part: 0, ports: [expect.any(String)] }, { part: 1, ports: [expect.any(String), expect.any(String)] }] });
-    expect(events[0]).toEqual({ type: 'status', text: 'Analysing the request' });
+    expect(events[0]).toEqual({ type: 'status', text: 'Thinking it through' });
     expect(calls).toHaveLength(1);
     const p = calls[0]!;
     expect(p.model).toBe('claude-opus-5-5');
@@ -558,30 +546,32 @@ describe('plans', () => {
     expect((p.messages as { content: string }[])[0]!.content).toContain('a ball rolling down a slope');
   });
 
-  it('revises the current plan with the feedback', async () => {
-    const revised = JSON.stringify({ ...plan, parts: [...plan.parts, { module: 'speaker', purpose: 'Beeps at 30 degrees' }] });
+  it('carries the conversation and the plan so far into the next turn', async () => {
+    const revised = JSON.stringify({ ...turn, parts: [...plan.parts, { module: 'speaker', purpose: 'Beeps at 30 degrees' }] });
     const { client, calls } = fakeClient([{ text: revised }]);
-    const events: LabEvent[] = [];
-    const job = prepareCreateLab({ prompt: 'add a beep at 30 degrees', mode: 'plan', plan }, ENV, ctx(client));
-    if (!job.ok) throw new Error('refused');
-    const result = await job.run((e) => events.push(e));
+    const history = [
+      { role: 'teacher', text: 'a ball rolling down a slope' },
+      { role: 'assistant', text: turn.reply },
+    ];
+    const result = await handleCreateLab({ prompt: 'add a beep at 30 degrees', mode: 'plan', plan, history }, ENV, ctx(client));
     expect(result).toMatchObject({ status: 200, body: { plan: { parts: [{}, {}, { module: 'speaker' }] } } });
-    expect(events[0]).toEqual({ type: 'status', text: 'Revising the plan' });
     const msg = (calls[0]!.messages as { content: string }[])[0]!.content;
+    expect(msg).toContain('Teacher: a ball rolling down a slope');
+    expect(msg).toContain(`You: ${turn.reply}`);
     expect(msg).toContain('"title":"Tilt and roll"');
     expect(msg).toContain('add a beep at 30 degrees');
   });
 
   it('repairs an invalid plan once, then gives up with the checker messages', async () => {
-    const broken = JSON.stringify({ ...plan, flow: { ...plan.flow, edges: [...plan.flow.edges, { from: 'n5', to: 'n9', label: '' }] } });
+    const broken = JSON.stringify({ ...turn, parts: [...plan.parts, { module: 'robot_arm', purpose: 'x' }] });
     let f = fakeClient([{ text: broken }, { text: planJson }]);
     expect(await handleCreateLab({ prompt: 'slope', mode: 'plan' }, ENV, ctx(f.client))).toMatchObject({ status: 200 });
     expect(f.calls).toHaveLength(2);
-    expect((f.calls[1]!.messages as { content: string }[])[2]!.content).toMatch(/flow\.edges\.4\.to: unknown node "n9"/);
+    expect((f.calls[1]!.messages as { content: string }[])[2]!.content).toMatch(/parts\.2\.module/);
 
     f = fakeClient([{ text: broken }, { text: broken }, { text: planJson }]);
     const r = await handleCreateLab({ prompt: 'slope', mode: 'plan' }, ENV, ctx(f.client));
-    expect(r).toMatchObject({ status: 422, body: { error: 'invalid-plan', errors: [expect.stringMatching(/unknown node "n9"/)] } });
+    expect(r).toMatchObject({ status: 422, body: { error: 'invalid-plan', errors: [expect.stringMatching(/parts\.2\.module/)] } });
     expect(f.calls).toHaveLength(2);
   });
 
@@ -604,18 +594,22 @@ describe('plans', () => {
       body: { errors: [expect.stringMatching(/parts\.0\.module/)] },
     });
     expect(prepareCreateLab({ prompt: 'slope', plan, refine: lab }, ENV, ctx(client))).toMatchObject({ ok: false, status: 400 });
+    expect(prepareCreateLab({ prompt: 'slope', mode: 'plan', history: [{ role: 'robot', text: 'hi' }] }, ENV, ctx(client))).toMatchObject({ ok: false, status: 400 });
+    expect(prepareCreateLab({ prompt: 'slope', history: [{ role: 'teacher', text: 'hi' }] }, ENV, ctx(client))).toMatchObject({ ok: false, status: 400 });
+    const long = Array.from({ length: 400 }, () => ({ role: 'teacher', text: 'x'.repeat(200) }));
+    expect(prepareCreateLab({ prompt: 'slope', mode: 'plan', history: long }, ENV, ctx(client))).toMatchObject({ ok: false, status: 400 });
   });
 
-  it('builds from an approved plan: the brief is in the request and the input must match the planned sensor', async () => {
+  it('builds from the agreed plan: the brief is in the request and the input must match the planned sensor', async () => {
     // The example lab reads distance; the plan's sensor measures tilt, so the first lab fails the plan check.
     const fix = JSON.stringify({ ops: [{ op: 'replace', path: '/input/kind', value: 'tilt' }] });
     const { client, calls } = fakeClient([{ text: labJson }, { text: fix }]);
     const result = await handleCreateLab({ prompt: 'a ball rolling down a slope', plan }, ENV, ctx(client));
     expect(result).toMatchObject({ status: 200, body: { spec: { input: { kind: 'tilt' } } } });
     const msgs = calls[1]!.messages as { content: string }[];
-    expect(msgs[0]!.content).toContain('The teacher approved this plan');
+    expect(msgs[0]!.content).toContain('The teacher agreed this plan');
     expect(msgs[0]!.content).toContain("The lab's input.kind must be tilt");
-    expect(msgs[2]!.content).toMatch(/input\.kind: the approved plan's sensors measure tilt, not distance/);
+    expect(msgs[2]!.content).toMatch(/input\.kind: the agreed plan's sensors measure tilt, not distance/);
   });
 
   it('streams a plan as a done event', async () => {

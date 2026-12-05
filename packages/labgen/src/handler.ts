@@ -12,9 +12,9 @@ import { DailyCounter, RateLimiter } from './limits';
 import { SEARCH_TIMEOUT_MS, searchSources, type FetchFn } from './search';
 import { applyPatch, readOps, readPatchReply } from './patch';
 import { BudgetError, CostBudget } from './cost';
-import { checkPlan, plannedInputKinds, planBoard, PLAN_OUTPUT_SCHEMA, type Plan } from './plan/plan';
+import { ChatLineSchema, checkPlan, checkPlanTurn, plannedInputKinds, planBoard, PLAN_OUTPUT_SCHEMA, type ChatLine, type Plan } from './plan/plan';
 import { assignPorts, type PortsResult } from './plan/ports';
-import { PLAN_SYSTEM_PROMPT, buildPlanMessage, buildPlanRepairMessage, buildRevisePlanMessage } from './plan/prompt';
+import { PLAN_SYSTEM_PROMPT, buildPlanMessage, buildPlanRepairMessage } from './plan/prompt';
 
 export const MAX_PROMPT_CHARS = 1500;
 const MAX_REFINE_JSON_CHARS = 60_000;
@@ -170,8 +170,9 @@ export interface LabSuccessBody {
   sources: LabSource[];
 }
 
-/** A plan, and where its parts go on its board (computed here, not by the model). */
+/** One planning turn: the spoken reply, the plan so far, and where its parts go (computed here). */
 export interface PlanSuccessBody {
+  reply: string;
   plan: Plan;
   ports: PortsResult;
 }
@@ -200,11 +201,13 @@ function redact(text: string, secrets: string[]): string {
 
 interface LabRequest {
   prompt: string;
-  /** 'plan' asks for a plan instead of a lab. */
+  /** 'plan' is one turn of the planning conversation instead of a lab. */
   mode?: 'plan';
   refine?: LabSpec;
-  /** Plan mode: the plan to revise. Build mode: the approved plan the new lab follows. */
+  /** Plan mode: the plan so far. Build mode: the agreed plan the new lab follows. */
   plan?: Plan;
+  /** Plan mode: the conversation before this turn. */
+  history?: ChatLine[];
 }
 
 function parseRequest(body: unknown): LabRequest | LabErrorBody {
@@ -218,21 +221,31 @@ function parseRequest(body: unknown): LabRequest | LabErrorBody {
   if (b.mode !== undefined && b.mode !== 'plan') return bad('"mode" is "plan" or left out.');
   const mode = b.mode === 'plan' ? ('plan' as const) : undefined;
   let plan: Plan | undefined;
-  if (b.plan !== undefined && b.plan !== null) {
+  let history: ChatLine[] | undefined;
+  const given = (v: unknown) => v !== undefined && v !== null;
+  if (given(b.plan) || given(b.history)) {
     let size = 0;
     try {
-      size = JSON.stringify(b.plan).length;
+      size = JSON.stringify([b.plan ?? null, b.history ?? null]).length;
     } catch {
-      return bad('The plan is not valid JSON.');
+      return bad('The plan or the conversation is not valid JSON.');
     }
-    if (size > MAX_REFINE_JSON_CHARS) return bad('The plan is too large.');
+    if (size > MAX_REFINE_JSON_CHARS) return bad('The conversation is too long. Start over or open the lab.');
+  }
+  if (given(b.plan)) {
     const checked = checkPlan(b.plan);
     if (!checked.ok) return { ...bad('The plan did not pass the checks.'), errors: checked.errors.slice(0, 20) };
     plan = checked.plan;
   }
+  if (given(b.history)) {
+    if (mode !== 'plan') return bad('"history" belongs to plan mode.');
+    const lines = ChatLineSchema.array().safeParse(b.history);
+    if (!lines.success) return bad('"history" is a list of {role: "teacher" | "assistant", text}.');
+    history = lines.data;
+  }
   if (mode === 'plan' || plan) {
-    if (b.refine !== undefined && b.refine !== null) return bad('A plan is for a new lab: leave out "refine".');
-    return { prompt, mode, plan };
+    if (given(b.refine)) return bad('A plan is for a new lab: leave out "refine".');
+    return { prompt, mode, plan, history };
   }
   if (b.refine === undefined || b.refine === null) return { prompt };
   let size = 0;
@@ -407,12 +420,12 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
   const { searchKey, secrets, deadline, safeEmit, takeCall, params, callModel, debug, close } = openSession(cfg, env, state, ctx, emit);
   const request = (messages: MessageParam[], format: boolean, maxTokens: number) =>
     params(LABGEN_SYSTEM_PROMPT, messages, format ? LABSPEC_OUTPUT_SCHEMA : undefined, maxTokens);
-  // A lab built from an approved plan must read what the planned sensors measure.
+  // A lab built from the agreed plan must read what the planned sensors measure.
   const kinds = req.plan ? plannedInputKinds(req.plan) : [];
   const checkLab = (doc: unknown): ReturnType<typeof validateLabSpec> => {
     const c = validateLabSpec(finish(doc, req.refine));
     if (!c.ok || kinds.length === 0 || kinds.includes(c.spec.input.kind)) return c;
-    return { ok: false, errors: [`input.kind: the approved plan's sensors measure ${kinds.join(' or ')}, not ${c.spec.input.kind}`] };
+    return { ok: false, errors: [`input.kind: the agreed plan's sensors measure ${kinds.join(' or ')}, not ${c.spec.input.kind}`] };
   };
 
   try {
@@ -592,12 +605,12 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
   }
 }
 
-/** A plan: one call, with one repair round when the plan does not pass the checks. Ports are assigned here. */
+/** One planning turn: one call, with one repair round when the answer does not pass the checks. Ports are assigned here. */
 async function runPlanJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state: LabgenState, ctx: LabContext, emit: (ev: LabEvent) => void): Promise<LabResult> {
   const { secrets, deadline, safeEmit, takeCall, params, callModel, debug, close } = openSession(cfg, env, state, ctx, emit);
   try {
-    safeEmit({ type: 'status', text: req.plan ? 'Revising the plan' : 'Analysing the request' });
-    const messages: MessageParam[] = [{ role: 'user', content: req.plan ? buildRevisePlanMessage(req.prompt, req.plan) : buildPlanMessage(req.prompt) }];
+    safeEmit({ type: 'status', text: 'Thinking it through' });
+    const messages: MessageParam[] = [{ role: 'user', content: buildPlanMessage(req.prompt, req.history ?? [], req.plan) }];
     let useFormat = true;
     let repaired = false;
     let errors: string[] = [];
@@ -616,8 +629,11 @@ async function runPlanJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, st
       if (msg.stop_reason === 'refusal') return fail(422, DECLINED);
       const text = readText(msg);
       const raw = parseOutput(text);
-      const checked = checkPlan(raw);
-      if (checked.ok) return { status: 200, body: { plan: checked.plan, ports: assignPorts(planBoard(checked.plan), checked.plan.parts) } };
+      const checked = checkPlanTurn(raw);
+      if (checked.ok) {
+        const { reply, plan } = checked;
+        return { status: 200, body: { reply, plan, ports: assignPorts(planBoard(plan), plan.parts) } };
+      }
       errors = raw === undefined ? ['plan: the reply was not a JSON object'] : checked.errors;
       if (debug) console.log(`labgen: plan failed the checks (${errors.length}): ${errors.slice(0, 3).join(' | ')}`);
       if (repaired || msg.stop_reason === 'max_tokens') break;

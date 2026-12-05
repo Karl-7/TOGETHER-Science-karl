@@ -4,12 +4,13 @@
  *
  * GET  -> {available, reason?, model, search}
  * POST {prompt, refine?, plan?} builds a lab (following `plan`, an approved plan, when given);
- * POST {prompt, mode:'plan', plan?} writes a plan (revising `plan` with the feedback in `prompt`, when given).
+ * POST {prompt, mode:'plan', plan?, history?} is one turn of the planning conversation: `prompt` is what the teacher
+ * just said, `history` the conversation before it and `plan` the plan so far.
  * Either answers with an NDJSON stream (default) or, with ?stream=0, one JSON response.
  * Checks that need no network (method, content type, origin, body, kill switch, key, rate, daily budget) answer
  * with a plain JSON error and an HTTP status. Once the stream has started, the status is 200 and every line is
- * one event: {type:'status', text} | {type:'partial', spec} | {type:'done', spec, sources} (a lab) or {type:'done', plan, ports}
- * (a plan) | {type:'error', error, message}.
+ * one event: {type:'status', text} | {type:'partial', spec} | {type:'done', spec, sources} (a lab) or {type:'done', reply, plan, ports}
+ * (a planning turn) | {type:'error', error, message}.
  */
 import { labgenStatus, prepareCreateLab, type LabContext, type LabEvent, type LabgenEnv, type LabResult } from './handler';
 
