@@ -6,5 +6,3 @@ export { useStation, BRIDGE_URL, FEED_URL, useSourceStatus, deriveSourceStatus, 
 export type { StationLink, StationStore, SourceStatus, SourceActivity, SourceStatusInput, SourceStatusView } from './station';
 export { summarizeFeed, readBridgeMessage, OUT_OF_RANGE } from './stationProbe';
 export type { Reading, FeedSummary, BridgeUpdate } from './stationProbe';
-export { useLibrary, parseLibraryIndex, LIBRARY_INDEX_URL } from './library';
-export type { LibraryStatus, ParsedIndex } from './library';

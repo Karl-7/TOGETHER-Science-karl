@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { summarizeFeed, readBridgeMessage, OUT_OF_RANGE } from './stationProbe';
-import { parseLibraryIndex } from './library';
 
 const ev = (value: number) => ({ type: 'event', payload: { event_type: 'sensor', key: 'distance_min_distance', value, unit: 'mm' } });
 
@@ -37,19 +36,5 @@ describe('readBridgeMessage', () => {
       samples: [{ stationId: 's', channelId: 'tof.min_distance', t: 1, clockDomain: 'device-monotonic', value: 51, unit: 'mm', source: 'physical-recorded' }],
     };
     expect(readBridgeMessage(JSON.stringify(msg))?.latest).toMatchObject({ value: 51, source: 'physical-recorded' });
-  });
-});
-
-describe('parseLibraryIndex', () => {
-  const entry = {
-    id: 'mechanics.pendulum-period', version: '1.0.0', title: 'Pendulum period', summary: 's', family: 'mechanics',
-    question: 'q', mode: 'guided', requires: ['tof.min_distance'], validation: 'compiled', hardwareTested: false,
-    authors: ['a'], license: 'CC-BY-4.0', packageHash: 'h', href: 'x',
-  };
-
-  it('accepts an array or {entries} and drops invalid entries', () => {
-    expect(parseLibraryIndex([entry, { id: 1 }])).toMatchObject({ rejected: 1, entries: [{ id: entry.id }] });
-    expect(parseLibraryIndex({ entries: [entry] }).entries).toHaveLength(1);
-    expect(parseLibraryIndex(null)).toEqual({ entries: [], rejected: 0 });
   });
 });
