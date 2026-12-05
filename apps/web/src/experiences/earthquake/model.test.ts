@@ -116,5 +116,11 @@ describe('board feedback', () => {
     expect(freqFromKnob(5, 500, 1000)).toBeCloseTo(FREQ_MAX, 6);
     expect(floorsFromDistance(0)).toBe(FLOORS_MIN);
     expect(floorsFromDistance(1)).toBe(FLOORS_MAX);
+    // Held at a boundary, the jitter does not change the count: it takes a whole floor's height.
+    const mid = (k: number) => (k + 0.5 - FLOORS_MIN) / (FLOORS_MAX - FLOORS_MIN);
+    const k = FLOORS_MIN + 1;
+    expect(floorsFromDistance(mid(k) + 0.001, k)).toBe(k);
+    expect(floorsFromDistance(mid(k) - 0.001, k + 1)).toBe(k + 1);
+    expect(floorsFromDistance(mid(k + 1) + 0.001, k)).toBe(k + 2);
   });
 });

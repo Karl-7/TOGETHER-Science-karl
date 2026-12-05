@@ -30,8 +30,16 @@ export function resonanceOf(freq: number, floors: number): number {
 export const freqFromKnob = (n: number, startStep: number, steps: number) =>
   FREQ_MIN * Math.pow(FREQ_MAX / FREQ_MIN, clamp(startStep + (n - 0.5) * steps, 0, steps) / steps);
 
-/** Hand distance to a number of floors: farther up means a taller building. `n` is the normalised distance 0..1. */
-export const floorsFromDistance = (n: number) => Math.round(FLOORS_MIN + clamp01(n) * (FLOORS_MAX - FLOORS_MIN));
+/**
+ * Hand distance to a number of floors: farther up means a taller building. `n` is the normalised distance 0..1.
+ * Given the floors shown now, the count changes only once the hand is a whole floor's height away from them, so a
+ * hand held still at a boundary (the sensor's jitter) does not rebuild the tower over and over.
+ */
+export function floorsFromDistance(n: number, current?: number): number {
+  const x = FLOORS_MIN + clamp01(n) * (FLOORS_MAX - FLOORS_MIN);
+  if (current !== undefined && Math.abs(x - current) < 1) return current;
+  return Math.round(x);
+}
 
 export interface QuakeState {
   /** Ground shaking now, g. */

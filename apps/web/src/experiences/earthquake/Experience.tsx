@@ -133,7 +133,7 @@ export default function Experience({ running }: ExperienceProps) {
       sim.btnWas = down;
       const hd = handRef.current.read();
       if (hd.source === 'kit' && hd.ready) {
-        const fl = floorsFromDistance(hd.normalized);
+        const fl = floorsFromDistance(hd.normalized, sim.floorsSet);
         if (fl !== sim.floorsSet) {
           sim.floorsSet = fl;
           setFloorsUi(fl);
