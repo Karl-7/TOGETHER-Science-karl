@@ -154,7 +154,7 @@ describe('readouts', () => {
 describe('board feedback', () => {
   const base = { flip: 0, attract: true, snapped: false, clicked: false, flipped: false };
   const lit = (g: number, flip = 0) =>
-    magnetsFeedback({ ...base, gap: g, flip, attract: flip < 0.5 }).lights!.reduce((n, c) => n + (c as number[])[0]! + (c as number[])[1]! + (c as number[])[2]!, 0);
+    (magnetsFeedback({ ...base, gap: g, flip, attract: flip < 0.5 }).lights as number[][]).reduce((n, c) => n + c[0]! + c[1]! + c[2]!, 0);
 
   it('lights more of the grid as the gap closes, and strength runs 0..1', () => {
     expect(strengthOf(relativeForce(GAP_MAX, 0))).toBe(0);
@@ -165,10 +165,12 @@ describe('board feedback', () => {
   it('is blue for a pull and red for a push, and the button light shows the same colour', () => {
     const pull = magnetsFeedback({ ...base, gap: 0.3 });
     const push = magnetsFeedback({ ...base, gap: 0.3, flip: 1, attract: false });
+    const pl = pull.lights as number[][];
+    const ph = push.lights as number[][];
     expect(pull.buttons![0]).toEqual(PULL_COLOR);
     expect(push.buttons![0]).toEqual(PUSH_COLOR);
-    expect((pull.lights as number[][])[4]![2]).toBeGreaterThan((pull.lights as number[][])[4]![0]!);
-    expect((push.lights as number[][])[4]![0]).toBeGreaterThan((push.lights as number[][])[4]![2]!);
+    expect(pl[4]![2]).toBeGreaterThan(pl[4]![0]!);
+    expect(ph[4]![0]).toBeGreaterThan(ph[4]![2]!);
   });
   it('beeps on the click, buzzes with force only while free, and shows gap and force on the screen', () => {
     expect(magnetsFeedback({ ...base, gap: 0.1, clicked: true }).beep).toBeDefined();

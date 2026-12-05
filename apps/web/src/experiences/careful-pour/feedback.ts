@@ -3,7 +3,7 @@
 // Pure mapping, no DOM.
 import type { BoardFeedback, RGB } from '../_handson/board/useBoard';
 import { clamp01, scaleRgb } from '../_forces/boardfx';
-import { CAPACITY, CELLS, LIQUIDS, mixColor, type Liquid, type PourState } from './model';
+import { CAPACITY, CELLS, JUG_HEIGHT_PER_WIDTH, JUG_LEVEL, LIQUIDS, mixColor, type Liquid, type PourState } from './model';
 
 /** The liquid for a knob reading: one detent per liquid, starting from the middle one. `n` is the knob's 0..1 over
  * `steps` detents (relative to where it began), `steps` the detent count of that range. */
@@ -27,9 +27,10 @@ export function rowColors(s: PourState): (RGB | null)[] {
 /** The light-grid pattern: rows fill from the bottom as the volume rises; the top of the liquid dims in proportion. */
 export function fillLights(volume: number, rows: readonly (RGB | null)[]): RGB[] {
   const out: RGB[] = [];
-  for (let r = 2; r >= 0; r--) {
-    const fill = clamp01((volume / CAPACITY) * 3 - (2 - r));
-    const c = rows[2 - r] ?? [60, 60, 60];
+  // Top grid row first; `b` counts the beaker's thirds from the bottom.
+  for (let b = 2; b >= 0; b--) {
+    const fill = clamp01((volume / CAPACITY) * 3 - b);
+    const c = rows[b] ?? [60, 60, 60];
     for (let k = 0; k < 3; k++) out.push(scaleRgb(c, fill > 0 ? 0.25 + 0.75 * fill : 0.02));
   }
   return out;
@@ -37,6 +38,12 @@ export function fillLights(volume: number, rows: readonly (RGB | null)[]): RGB[]
 
 /** Which third of the beaker (0..3) the volume has reached: a beep marks each new one. */
 export const thirdsOf = (volume: number) => Math.floor(clamp01(volume / CAPACITY) * 3 + 1e-9);
+
+/** Colour of the liquid at the top of the big beaker (the liquid last poured), the liquid's own when empty. */
+function bigColor(p: PourBoardState): RGB {
+  const top = [...p.rows].reverse().find((c) => c !== null);
+  return top ?? (p.liquid.color as RGB);
+}
 
 export interface PourBoardState {
   volume: number;
@@ -64,6 +71,12 @@ export function pourFeedback(p: PourBoardState): BoardFeedback {
     buzz: pouring ? clamp01(p.turbulence) * 0.6 : 0,
     ring: col,
     buttons: [col, null],
+    // The board draws the beaker in the hand itself, tipped by its own motion sensor, so it follows the hand at once.
+    picture: {
+      kind: 'V',
+      fields: { m: 'r', ha: 1 / JUG_HEIGHT_PER_WIDTH, hl: JUG_LEVEL, hc: col, hm: 'liquid', sg: !p.full, bc: bigColor(p), bl: fill },
+      lines: [{ kind: 'u', text: p.liquid.name.toUpperCase().slice(0, 20) }],
+    },
     screen: {
       title: p.liquid.name.toUpperCase().slice(0, 20),
       big: `${p.volume.toFixed(0)} mL`,

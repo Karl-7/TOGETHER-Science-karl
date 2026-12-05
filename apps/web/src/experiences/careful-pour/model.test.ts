@@ -173,6 +173,10 @@ describe('board feedback', () => {
     expect(thirdsOf(CAPACITY)).toBe(3);
     expect(early.screen!.title).toBe('WATER');
     expect(early.screen!.big).toBe('50 mL');
+    expect(early.picture!.kind).toBe('V');
+    expect(early.picture!.fields.bl).toBeCloseTo(0.1, 6);
+    expect(early.picture!.fields.sg).toBe(true);
+    expect(pourFeedback({ ...base, volume: 500, flow: 0, full: true }).picture!.fields.sg).toBe(false);
   });
   it('picks a liquid one detent at a time, starting from water', () => {
     expect(liquidFromKnob(0.5, 6)).toBe(1);

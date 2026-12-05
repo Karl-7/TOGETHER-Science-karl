@@ -1,6 +1,6 @@
 // Drawing for the careful pour bench: a borosilicate beaker on a lab bench, a pouring beaker above it, the stream,
 // the layered column, droplets and bubbles. Static glass and bench are painted once into layers and reused.
-import { CAPACITY, CELL, CELLS, LIQUIDS, fillOf, mixColor, topCell, type Liquid, type PourState } from './model';
+import { JUG_HEIGHT_PER_WIDTH, CAPACITY, CELL, CELLS, LIQUIDS, fillOf, mixColor, topCell, type Liquid, type PourState } from './model';
 
 export type RGB = readonly [number, number, number] | readonly number[];
 export const rgba = (c: RGB, a = 1) => `rgba(${Math.round(c[0]!)},${Math.round(c[1]!)},${Math.round(c[2]!)},${a.toFixed(3)})`;
@@ -46,7 +46,7 @@ export function makeGeo(w: number, h: number, bar = 0, top = 0): Geo {
   const iL = cx - bw / 2 + t;
   const iR = cx + bw / 2 - t;
   const jw = bw * (portrait ? 0.4 : 0.44);
-  const jh = jw * 1.12;
+  const jh = jw * JUG_HEIGHT_PER_WIDTH;
   return {
     w,
     h,
