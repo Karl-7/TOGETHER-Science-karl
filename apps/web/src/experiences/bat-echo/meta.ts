@@ -8,5 +8,6 @@ export const meta: ExperienceMeta = {
   title: 'Bat echo',
   prompt: 'Move the moth and watch its echo on the trace',
   needs: ['distance_sensor'],
+  seeAlso: ['echo'],
   why: { sentence: 'Bats hear echoes to see in the dark.', Picture },
 };

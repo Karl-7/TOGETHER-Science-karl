@@ -33,6 +33,8 @@ export interface ExperienceMeta {
   why?: { sentence: string; Picture?: ComponentType };
   /** Position within its course, 1 first. */
   order: number;
+  /** Ids of other experiences that show the same science, offered on the intro and the why card as "Also try". */
+  seeAlso?: string[];
 }
 
 export interface ExperienceEntry extends ExperienceMeta {
@@ -50,13 +52,13 @@ export const COURSES: Course[] = [
 ];
 
 // Each experiment folder exports `entry` (an ExperienceEntry) from ./<id>/entry.ts(x); found automatically,
-// so adding an experiment never means editing this file.
-const found = import.meta.glob<{ entry: ExperienceEntry }>('./*/entry.{ts,tsx}', { eager: true });
+// so adding an experiment never means editing this file. A folder that holds many experiments (the Hands-on Lab's)
+// exports `entries` instead.
+const found = import.meta.glob<{ entry?: ExperienceEntry; entries?: ExperienceEntry[] }>('./*/entry.{ts,tsx}', { eager: true });
 const courseRank = (c: CourseId) => COURSES.findIndex((x) => x.id === c);
 
 export const EXPERIENCES: ExperienceEntry[] = Object.values(found)
-  .map((m) => m.entry)
-  .filter(Boolean)
+  .flatMap((m) => [...(m.entry ? [m.entry] : []), ...(m.entries ?? [])])
   .sort((a, b) => courseRank(a.course) - courseRank(b.course) || a.order - b.order);
 
 export const experienceById = (id: string) => EXPERIENCES.find((e) => e.id === id);
