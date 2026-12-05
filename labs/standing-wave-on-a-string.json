@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "id": "standing-wave-on-a-string",
+  "title": "Standing waves on a string",
+  "summary": "Make sound to set a stretched string vibrating, then change the harmonic and tension to see how nodes and pitch change.",
+  "topic": "waves",
+  "input": {
+    "kind": "sound",
+    "label": "Sound level",
+    "min": 30,
+    "max": 90,
+    "unit": "dB"
+  },
+  "controls": [
+    {
+      "id": "n",
+      "label": "Harmonic",
+      "min": 1,
+      "max": 6,
+      "step": 1,
+      "value": 2
+    },
+    {
+      "id": "tension",
+      "label": "String tension",
+      "min": 20,
+      "max": 120,
+      "step": 1,
+      "value": 70,
+      "unit": "N"
+    }
+  ],
+  "variables": [
+    {
+      "id": "lengthM",
+      "label": "String length",
+      "expr": "0.65",
+      "unit": "m"
+    },
+    {
+      "id": "mu",
+      "label": "Linear density",
+      "expr": "0.0004",
+      "unit": "kg/m"
+    },
+    {
+      "id": "waveSpeed",
+      "label": "Wave speed",
+      "expr": "sqrt(tension / mu)",
+      "unit": "m/s"
+    },
+    {
+      "id": "freq",
+      "label": "Frequency",
+      "expr": "n * waveSpeed / (2 * lengthM)",
+      "unit": "Hz"
+    },
+    {
+      "id": "drive",
+      "expr": "clamp((input - 30) / 60, 0, 1)"
+    },
+    {
+      "id": "envelope",
+      "expr": "1 + drive * 10"
+    },
+    {
+      "id": "shown",
+      "expr": "envelope * sin(2 * pi * 1.2 * sqrt(n) * t)"
+    }
+  ],
+  "scene": {
+    "background": "dark",
+    "objects": [
+      {
+        "type": "wave",
+        "amplitude": "envelope",
+        "wavelength": "200 / n",
+        "speed": "0",
+        "y": "31",
+        "color": "#2b3a4a"
+      },
+      {
+        "type": "wave",
+        "amplitude": "-envelope",
+        "wavelength": "200 / n",
+        "speed": "0",
+        "y": "31",
+        "color": "#2b3a4a"
+      },
+      {
+        "type": "wave",
+        "amplitude": "shown",
+        "wavelength": "200 / n",
+        "speed": "0",
+        "y": "31",
+        "color": "cyan"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "1",
+        "y": "31",
+        "w": "2",
+        "h": "14",
+        "color": "silver",
+        "label": "Bridge"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "99",
+        "y": "31",
+        "w": "2",
+        "h": "14",
+        "color": "silver",
+        "label": "Nut"
+      },
+      {
+        "type": "gauge",
+        "value": "freq",
+        "min": 0,
+        "max": 2500,
+        "label": "Pitch (Hz)",
+        "x": "86",
+        "y": "10"
+      }
+    ]
+  },
+  "readouts": [
+    {
+      "label": "Frequency",
+      "expr": "freq",
+      "unit": "Hz",
+      "digits": 0
+    },
+    {
+      "label": "Wavelength",
+      "expr": "2 * lengthM / n",
+      "unit": "m",
+      "digits": 3
+    },
+    {
+      "label": "Wave speed",
+      "expr": "waveSpeed",
+      "unit": "m/s",
+      "digits": 0
+    },
+    {
+      "label": "Nodes",
+      "expr": "n + 1",
+      "digits": 0
+    }
+  ],
+  "why": "A string fixed at both ends can only vibrate in patterns that fit a whole number of half-wavelengths between its ends. These standing waves have still points, called nodes, and the n-th harmonic has n + 1 of them. Its frequency is f = (n / 2L)·√(T/μ): tighter strings and higher harmonics sound higher. The motion is slowed down here so you can see it; the real string vibrates hundreds of times per second.",
+  "facts": [
+    {
+      "text": "The speed of a wave on a stretched string is √(T/μ), where T is the tension and μ the mass per unit length."
+    },
+    {
+      "text": "The open high E string of a guitar in standard tuning vibrates at about 329.6 Hz."
+    },
+    {
+      "text": "Doubling the tension raises the pitch by a factor of √2, a little under six semitones."
+    }
+  ]
+}

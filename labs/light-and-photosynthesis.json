@@ -1,0 +1,208 @@
+{
+  "version": 1,
+  "id": "light-and-photosynthesis",
+  "title": "Light and photosynthesis",
+  "summary": "Change the light reaching a pondweed and watch the oxygen bubbles it releases speed up and level off.",
+  "topic": "life",
+  "input": {
+    "kind": "light",
+    "label": "Light level",
+    "min": 0,
+    "max": 2000,
+    "unit": "lux"
+  },
+  "controls": [
+    {
+      "id": "temp",
+      "label": "Water temperature",
+      "min": 5,
+      "max": 40,
+      "step": 1,
+      "value": 22,
+      "unit": "°C"
+    },
+    {
+      "id": "co2",
+      "label": "Dissolved CO₂",
+      "min": 0.2,
+      "max": 2,
+      "step": 0.1,
+      "value": 1,
+      "unit": "x"
+    }
+  ],
+  "variables": [
+    {
+      "id": "lightK",
+      "label": "Half-saturation light",
+      "expr": "350",
+      "unit": "lux"
+    },
+    {
+      "id": "lightFactor",
+      "expr": "input / (input + lightK)"
+    },
+    {
+      "id": "tempFactor",
+      "expr": "exp(-((temp - 25) / 9) ^ 2)"
+    },
+    {
+      "id": "co2Factor",
+      "expr": "co2 / (co2 + 0.4)"
+    },
+    {
+      "id": "rate",
+      "label": "Relative rate",
+      "expr": "lightFactor * tempFactor * co2Factor * 1.4"
+    },
+    {
+      "id": "bubbles",
+      "label": "Bubbles per minute",
+      "expr": "round(45 * rate)"
+    },
+    {
+      "id": "glow",
+      "expr": "clamp(input / 2000, 0, 1)"
+    }
+  ],
+  "scene": {
+    "background": "water",
+    "objects": [
+      {
+        "type": "field",
+        "kind": "lines",
+        "source": [
+          "50",
+          "2"
+        ],
+        "strength": "glow",
+        "color": "amber"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "50",
+        "y": "3",
+        "w": "18",
+        "h": "3",
+        "color": "#2d3340",
+        "label": "Lamp"
+      },
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "50",
+        "y": "5",
+        "w": "14",
+        "h": "0.8",
+        "color": "yellow"
+      },
+      {
+        "type": "liquid",
+        "level": "0.72",
+        "color": "water",
+        "x": "26",
+        "w": "48"
+      },
+      {
+        "type": "line",
+        "x1": "50",
+        "y1": "62",
+        "x2": "50",
+        "y2": "30",
+        "color": "leaf",
+        "width": "0.8"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "45.5",
+        "y": "50",
+        "w": "7",
+        "h": "3",
+        "color": "leaf"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "54.5",
+        "y": "44",
+        "w": "7",
+        "h": "3",
+        "color": "leaf"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "45.5",
+        "y": "38",
+        "w": "7",
+        "h": "3",
+        "color": "leaf"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "54",
+        "y": "32",
+        "w": "6",
+        "h": "2.6",
+        "color": "green"
+      },
+      {
+        "type": "particles",
+        "count": 60,
+        "speed": "1 + rate * 9",
+        "spread": "0.25",
+        "color": "white",
+        "region": [
+          "46",
+          "18",
+          "8",
+          "12"
+        ]
+      },
+      {
+        "type": "gauge",
+        "value": "bubbles",
+        "min": 0,
+        "max": 60,
+        "label": "O₂ bubbles / min",
+        "x": "86",
+        "y": "14"
+      }
+    ]
+  },
+  "readouts": [
+    {
+      "label": "Light",
+      "expr": "input",
+      "unit": "lux",
+      "digits": 0
+    },
+    {
+      "label": "Oxygen bubbles",
+      "expr": "bubbles",
+      "unit": "/min",
+      "digits": 0
+    },
+    {
+      "label": "Light-limited share",
+      "expr": "lightFactor * 100",
+      "unit": "%",
+      "digits": 0
+    }
+  ],
+  "why": "In the light reactions of photosynthesis, chloroplasts use light energy to split water, releasing oxygen that rises as bubbles from the cut stem of a pondweed. More light means faster bubbling, but only up to a point: once the light reactions keep up, carbon dioxide supply or temperature becomes the limiting factor and the rate levels off. Raise the CO₂ or bring the water nearer 25 °C and the plateau rises.",
+  "facts": [
+    {
+      "text": "The oxygen released by photosynthesis comes from water molecules, not from carbon dioxide."
+    },
+    {
+      "text": "Counting bubbles from Elodea pondweed under a lamp is a classic way to measure the rate of photosynthesis."
+    },
+    {
+      "text": "Bright sunlight can exceed 100,000 lux, while a well-lit office is around 500 lux."
+    }
+  ]
+}

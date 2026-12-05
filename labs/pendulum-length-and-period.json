@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "id": "pendulum-length-and-period",
+  "title": "Pendulum length and period",
+  "summary": "Move your hand to change the length of a pendulum and see how its swing time follows the square root of that length.",
+  "topic": "forces",
+  "input": {
+    "kind": "distance",
+    "label": "Hand distance",
+    "min": 5,
+    "max": 60,
+    "unit": "cm"
+  },
+  "controls": [
+    {
+      "id": "amplitude",
+      "label": "Release angle",
+      "min": 5,
+      "max": 40,
+      "step": 1,
+      "value": 20,
+      "unit": "deg"
+    },
+    {
+      "id": "g",
+      "label": "Gravity",
+      "min": 1.6,
+      "max": 24.8,
+      "step": 0.1,
+      "value": 9.8,
+      "unit": "m/s²"
+    }
+  ],
+  "variables": [
+    {
+      "id": "L",
+      "label": "Length",
+      "expr": "lerp(0.2, 1.5, clamp((input - 5) / 55, 0, 1))",
+      "unit": "m"
+    },
+    {
+      "id": "period",
+      "label": "Period",
+      "expr": "2 * pi * sqrt(L / g)",
+      "unit": "s"
+    },
+    {
+      "id": "theta",
+      "expr": "amplitude * pi / 180 * cos(2 * pi * t / period)"
+    },
+    {
+      "id": "rodPx",
+      "expr": "L * 34"
+    },
+    {
+      "id": "bobX",
+      "expr": "50 + rodPx * sin(theta)"
+    },
+    {
+      "id": "bobY",
+      "expr": "6 + rodPx * cos(theta)"
+    }
+  ],
+  "scene": {
+    "background": "lab",
+    "objects": [
+      {
+        "type": "body",
+        "shape": "rect",
+        "x": "50",
+        "y": "5",
+        "w": "24",
+        "h": "1.6",
+        "color": "slate"
+      },
+      {
+        "type": "line",
+        "x1": "50",
+        "y1": "6",
+        "x2": "50",
+        "y2": "6 + rodPx",
+        "color": "#3a4250",
+        "width": "0.15"
+      },
+      {
+        "type": "trail",
+        "x": "bobX",
+        "y": "bobY",
+        "color": "amber"
+      },
+      {
+        "type": "line",
+        "x1": "50",
+        "y1": "6",
+        "x2": "bobX",
+        "y2": "bobY",
+        "color": "silver",
+        "width": "0.35"
+      },
+      {
+        "type": "body",
+        "shape": "circle",
+        "x": "bobX",
+        "y": "bobY",
+        "w": "5",
+        "h": "5",
+        "color": "copper",
+        "label": "Bob"
+      },
+      {
+        "type": "gauge",
+        "value": "period",
+        "min": 0,
+        "max": 6,
+        "label": "Period (s)",
+        "x": "86",
+        "y": "14"
+      }
+    ]
+  },
+  "readouts": [
+    {
+      "label": "Length",
+      "expr": "L",
+      "unit": "m",
+      "digits": 2
+    },
+    {
+      "label": "Period",
+      "expr": "period",
+      "unit": "s",
+      "digits": 2
+    },
+    {
+      "label": "Frequency",
+      "expr": "1 / period",
+      "unit": "Hz",
+      "digits": 2
+    }
+  ],
+  "why": "For small swings, a pendulum's period is T = 2π√(L/g). It depends on the length and on gravity, not on the mass of the bob. Because of the square root, making the pendulum four times longer only doubles the time for one swing. Try lowering gravity to the Moon's value of 1.6 m/s² and the same pendulum swings about two and a half times slower.",
+  "facts": [
+    {
+      "text": "A pendulum about 0.994 m long has a period of almost exactly 2 seconds, which is why it is called a seconds pendulum."
+    },
+    {
+      "text": "Standard gravity is defined as 9.80665 m/s²; the Moon's surface gravity is about 1.62 m/s²."
+    },
+    {
+      "text": "The small-angle formula stays within about 1% of the true period for release angles up to roughly 23 degrees."
+    }
+  ]
+}
