@@ -70,7 +70,7 @@ function fakeClient(replies: Reply[]) {
   return { client, calls };
 }
 
-const ctx = (client: LabClient, extra: Record<string, unknown> = {}) => ({ client, state: createLabgenState(ENV), ip: '1.2.3.4', ...extra });
+const ctx = (client: LabClient, extra: Record<string, unknown> = {}) => ({ client, state: createLabgenState(ENV), ip: '1.2.3.4', quality: null, ...extra });
 
 describe('parsePartialJson', () => {
   it('parses complete JSON', () => {

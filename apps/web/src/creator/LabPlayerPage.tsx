@@ -1,12 +1,14 @@
 // Play one lab full screen. Labs come from this device, the examples, the shared community, or a share link
 // that carries the lab.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, Copy, Hand, Info, Link2, Star } from 'lucide-react';
 import { usePhoneTap } from '../props/phoneNeeds';
 import { phoneLikely } from '../player/phoneLikely';
 import { ButtonLink, Sheet } from '../design';
 import { LabCanvas } from './engine/LabCanvas';
+import { GENERIC_3D, LAB_3D, hasLab3D } from './three/registry';
+import { QualityPanel, labQuality } from './QualityPanel';
 import { AskBar } from './AskBar';
 import { CreatorPitch } from './CreatorPitch';
 import { WhyPanel } from './WhyPanel';
@@ -179,6 +181,10 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
   };
 
   const title = spec.title || t('player.untitled');
+  // The Lab Standard, worked out here so every lab shows it the same way, wherever it came from.
+  const quality = useMemo(() => labQuality(conv.spec ?? initial.spec), [conv.spec, initial.spec]);
+  // A 3D view for every lab: a hand-built scene where one exists, otherwise the lab's own objects in the 3D studio.
+  const view3d = hasLab3D(spec.id) ? LAB_3D[spec.id] : GENERIC_3D;
   const hasWhy = !!spec.why || spec.facts.length > 0;
   const canRemix = role === 'creator' && !ownId.current;
   const doRemix = () => {
@@ -194,7 +200,7 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
   return (
     <main className="lv">
       <div className="lv-stage" data-building={conv.busy || undefined}>
-        <LabCanvas spec={spec} className="lv-lab" board />
+        <LabCanvas spec={spec} className="lv-lab" board view3d={view3d} />
         <header className="lv-bar">
           <div className="lv-group lv-group--start">
             <Link to="/community" className="lv-btn" aria-label={t('player.back')}>
@@ -205,6 +211,7 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
                 {title}
               </h1>
               {remixed && <p className="lv-sub">{t('player.remixOf', { title: remixed })}</p>}
+              {quality && <QualityPanel report={quality} className="qp--bar" />}
             </div>
           </div>
           <div className="lv-group">
@@ -259,6 +266,7 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
 
       <div className="lv-dock">
         {conv.failure && <FailureNote failure={conv.failure} onDismiss={conv.dismiss} />}
+        {quality && <QualityPanel report={quality} className="qp--dock" />}
         <AskBar
           onAsk={ask}
           busy={conv.busy}

@@ -3,7 +3,8 @@ import { EXAMPLE_LABS, type LabSpec } from './spec';
 import { communityItems, findLab, sortItems, uniqueId, useCreatorStore } from './store';
 import { decodeLab, encodeLab, labFromHash, shareUrl } from './share';
 import { buildModel, formatValue, normalizeSpec } from './engine/model';
-import { createLab, CreateLabError, parseEventLine } from './api';
+import { createLab, CreateLabError, parseEventLine, parseQualityReport, type QualityReport } from './api';
+import { fixedCount } from './QualityPanel';
 
 const example = EXAMPLE_LABS[0]!;
 const lab = (id: string, title = 'A lab'): LabSpec => ({ ...example, id, title });
@@ -152,6 +153,32 @@ describe('create-lab client', () => {
     expect(partials.length).toBe(1);
     expect(r.spec.id).toBe(example.id);
     expect(r.sources).toEqual([{ title: 'Src', url: 'https://example.org' }]);
+    expect(r.quality).toBeUndefined();
+  });
+
+  it('reads Lab Standard reports from the stream and the finished event', async () => {
+    const report = (passed: boolean[], codes: string[]) => ({
+      score: passed.filter(Boolean).length / passed.length,
+      checks: passed.map((p, i) => ({ id: `c${i}`, label: `Check ${i}`, passed: p })),
+      issues: codes.map((code) => ({ code, severity: 'error', path: 'scene', message: code })),
+      samples: 3,
+    });
+    const rounds: [QualityReport, number][] = [];
+    const fetchImpl = (async () =>
+      streamOf([
+        JSON.stringify({ type: 'quality', report: report([true, false, false], ['a', 'b']), round: 0 }),
+        JSON.stringify({ type: 'quality', report: { nonsense: true }, round: 1 }),
+        JSON.stringify({ type: 'quality', report: report([true, true, true], []), round: 1 }),
+        JSON.stringify({ type: 'done', spec: example, quality: report([true, true, true], []) }),
+      ])) as unknown as typeof fetch;
+    const r = await createLab({ prompt: 'pendulum' }, { fetchImpl, onQuality: (q, round) => rounds.push([q, round]) });
+    expect(rounds.map(([q, n]) => [q.checks.filter((c) => c.passed).length, n])).toEqual([[1, 0], [3, 1]]);
+    expect(r.quality?.checks).toHaveLength(3);
+    expect(fixedCount(rounds[0]![0], rounds[1]![0])).toBe(2);
+    expect(fixedCount(null, rounds[1]![0])).toBe(0);
+    expect(parseQualityReport({ checks: [{ id: 'x', passed: true }, { label: 'no id' }] })).toEqual({
+      score: 1, checks: [{ id: 'x', label: 'x', passed: true }], issues: [], samples: undefined,
+    });
   });
 
   it('reports 503 as unavailable and never invents a lab', async () => {

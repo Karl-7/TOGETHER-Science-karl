@@ -316,6 +316,8 @@
 .cr-pitch-media { position: relative; width: 100%; max-width: 1080px; aspect-ratio: 16 / 9; border-radius: var(--radius-media, 12px); overflow: hidden;
   box-shadow: var(--cr-shadow-media); animation: cr-rise-far 1000ms 240ms var(--ease-out) both; }
 .cr-pitch-media > * { position: absolute; inset: 0; }
+.cr-pitch-media { background: #03050d; }
+.cr-pitch-media img { width: 100%; height: 100%; object-fit: cover; }
 
 @keyframes cr-rise { from { opacity: 0; transform: translateY(6px); } }
 @keyframes cr-rise-far { from { opacity: 0; transform: translateY(24px) scale(0.985); } }

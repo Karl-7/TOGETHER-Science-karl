@@ -7,6 +7,7 @@ import { EXAMPLE_LABS, EXPR_FUNCTIONS, LIMITS, PALETTE, type LabSpec } from '@to
 import { WIRE_ORDER, sceneFieldDocs, sceneObjectDocs } from './schema';
 import type { Plan } from './plan/plan';
 import { planBrief } from './plan/prompt';
+import { LAB_STANDARD_ITEMS, type QualityIssue } from './quality';
 
 type Wire = Record<string, unknown>;
 
@@ -24,6 +25,12 @@ const examples = [EXAMPLE_LABS[0], EXAMPLE_LABS[2]]
   .map((l) => JSON.stringify(toWire(l)))
   .join('\n\n');
 
+/** The Lab Standard every finished lab is checked against, so the model aims for it the first time. Fixed text. */
+function standardSection(): string {
+  if (!LAB_STANDARD_ITEMS.length) return '';
+  return `# Lab Standard\nEvery finished lab is checked against these points; meet all of them the first time:\n${LAB_STANDARD_ITEMS.map((s) => `- ${s.label}`).join('\n')}\n\n`;
+}
+
 export const LABGEN_SYSTEM_PROMPT = `You design interactive science labs for a hands-on science platform used by curious adults, teachers and students of every age. A lab is one live input that a person physically changes (tilting the phone, their voice, a hand near a sensor, or a touch slider), a few optional on-screen controls, and an animated scene that responds in real time. You write each lab as a JSON object in the LabSpec format below. A generic engine renders it, so the JSON is the whole lab: never write code, HTML or markdown.
 
 # Quality bar
@@ -40,7 +47,7 @@ The scene should look like a clean, realistic scientific illustration, not a dia
 - Backdrop: bench (a lab worktop along the floor) for tabletop experiments, floor (grass under sky, sand under water) for outdoor and large-scale scenes, grid (a measuring grid with ticks) for graph-like and paper labs, none for space and scenes that fill the whole stage. With bench or floor the surface runs from y 54 (back edge) to y 62.5 (front edge): do not draw your own floor or table top, and stand objects on it with their bottom edge at about y 58.
 - Colours match the material: metals silver, slate, copper or gold; wood brown or "#a0703c"; glass "#cfe3ee"; water water; plants leaf; soil "#6b4f3a"; air and gas pale tints. Use 3 to 5 colours: muted ones for the setting and one strong accent for what moves or matters. Force and velocity arrows red, amber or blue.
 - No overlaps. Every object has its own space unless it physically touches another (a ball on a ramp, a bob on its string, a block on a table). Keep 3 units clear of the stage edges. The main action uses about x 4 to 74. Gauges sit in a column on the right at x 86, the first at y 14 and a second at y 40; use at most two gauges unless the lab truly needs a third (then y 12, 32, 52). Each gauge is about 16 units across with its label below it, so nothing else goes in x 77 to 96 where a gauge is. Check that moving parts stay inside the stage and clear of the gauges at the extremes of the input and of every control.
-- Labels: give the main bodies a short label ("Bob", "Cart", "Sun") when it helps; leave the setting and decorations unlabelled ("").
+- Labels: give the main bodies a short label ("Bob", "Cart", "Sun") when it helps; leave the setting and decorations unlabelled (""). A body's label is drawn next to it: place and size the body so that no line, string, rod or arrow passes through where its label sits.
 
 # Inputs and controls
 - Pick the input a person would naturally use for the phenomenon. tilt (degrees, typically -45 to 45) for slopes, angles, balance, levels and anything that leans. sound (30 to 100 dB) when the person speaks, sings, claps or whistles: loudness, vibration, sound waves. distance (hand distance from a sensor, typically 2 to 80 cm) when moving a hand nearer or farther is the natural action. light (0 to 2000 lux), temperature (0 to 50 °C) and co2 (400 to 5000 ppm) only when the lab is about them. touch (an on-screen slider, any range and unit) when no sensor fits.
@@ -57,6 +64,8 @@ Top level, in this order: ${WIRE_ORDER.join(', ')}.
 - scene: { ${sceneFieldDocs()}, objects }. objects (at most ${LIMITS.objects}, usually 6 to 20) are drawn in order, later on top. Write the scene before the variables: first the setting with fixed numbers, then the moving parts, whose expressions may use variable ids that you define right after the scene.
 - variables: up to ${LIMITS.variables} derived quantities { id, label, expr, unit }, computed in order before every frame. Define every variable id the scene uses. Keep them to what the lab needs; write fixed layout numbers directly in the scene instead of as variables.
 - readouts: 2 to 4 live numbers { label, expr, unit, digits } with real units.
+  - A readout of the input, or of a quantity set by it, has the same sign as the input: when the input rises, the number rises. For tilt, define a variable that maps it to the physical angle explicitly (for example angle = clamp(input, 0, 40) for a ramp angle in degrees), label it ("Ramp angle", unit "°") and show that variable; never show -input or a mirrored value under the input's name.
+  - A gauge and the readout for the same quantity use exactly the same expression (best: the same variable id), with the same unit in the gauge label.
 - board: what the kit's board shows while the lab plays: { lights: { level, color }, vessel: { level, color, label }, tone, beepWhen, sounds, screen: { title, readout } }. Write "" for any part you leave out (a negative readout leaves the screen's reading to the default).
   - lights.level is an expression from 0 to 1: the quantity the lab is about divided by a maximum the lab can actually reach (from its input range or controls), not a guess. color is a palette colour that suits it.
   - vessel is only for a lab about a liquid: the board draws a beaker filled to level (0 to 1, normally the scene's liquid level) that the person tilts by hand. label is at most ${LIMITS.boardTextChars} characters.
@@ -67,7 +76,7 @@ Top level, in this order: ${WIRE_ORDER.join(', ')}.
 - facts: 2 to 4 short, accurate facts { text, source }. source is the URL of the reference material the fact comes from, or "" when none.
 Write "" for any label or unit you do not need.
 
-# Expressions
+${standardSection()}# Expressions
 Every expr and every position or size in the scene is a math expression (a JSON string). Names available: input (the live input value), t (seconds since the lab started), each control id, and each variable id (a variable may use only the variables listed before it; the scene and readouts may use all of them). Operators: + - * / % ^ (power), comparisons < <= > >= == != (give 1 or 0), && || !, and cond ? a : b. Functions: ${Object.keys(EXPR_FUNCTIONS).join(', ')}. Constants: pi, tau. Nothing else exists: no units inside expressions, no property access, no strings.
 Ids are short names of letters, digits and _, starting with a letter, unique across controls and variables, and must not be input, t, a function or a constant name.
 Animate with t: for example a swing angle A * cos(2 * pi * t / period). Map the input to a physical quantity with clamp and lerp, for example lerp(0.2, 1.5, clamp((input - 5) / 55, 0, 1)).
@@ -151,4 +160,10 @@ export function buildPatchRepairMessage(errors: string[]): string {
 
 export function buildRepairMessage(errors: string[]): string {
   return `That lab did not pass validation:\n${errors.map((e) => `- ${e}`).join('\n')}\n\nReturn the complete corrected lab as one JSON object.`;
+}
+
+/** Quality repair: the lab passed validation but not the Lab Standard. Answered with a patch against the lab shown. */
+export function buildQualityRepairMessage(current: LabSpec, issues: QualityIssue[]): string {
+  const list = issues.map((i) => `- [${i.severity}] ${i.path || '(whole lab)'}: ${i.message}${i.fix ? ` Fix: ${i.fix}` : ''}`).join('\n');
+  return `Here is the current lab:\n${JSON.stringify(toWire(current))}\n\nList indexes, for paths:\n${labIndex(current)}\n\nIt passes validation but falls short of the Lab Standard:\n${list}\n\nReply with a patch, as in Editing a lab, that fixes every issue listed. Paths point into the lab shown above. Keep everything else as it is.`;
 }

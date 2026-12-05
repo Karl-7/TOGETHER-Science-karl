@@ -98,7 +98,28 @@ describe('planning conversation', () => {
     flow.getState().setBoard('8port');
     expect(await flow.getState().build()).toBe('tilt-and-roll');
     expect(built).toEqual([{ prompt: 'a ball on a slope', plan: { ...revised, board: '8port' } }]);
-    expect(flow.getState()).toMatchObject({ plan: null, turns: [], busy: false, building: false });
+    expect(flow.getState()).toMatchObject({ plan: null, turns: [], busy: false, building: false, built: 'tilt-and-roll' });
+  });
+
+  it('keeps the lab as it streams in and its Lab Standard reports while building', async () => {
+    const r0 = { score: 0.5, checks: [{ id: 'a', label: 'A', passed: false }, { id: 'b', label: 'B', passed: true }], issues: [{ code: 'x', severity: 'error', path: 'p', message: 'm' }] };
+    const r1 = { ...r0, score: 1, checks: r0.checks.map((c) => ({ ...c, passed: true })), issues: [] };
+    const seen: (string | null)[] = [];
+    const flow = createPlanFlow({
+      plan: async () => ({ reply, plan }),
+      build: async (_req, h) => {
+        h.onPartial?.(EXAMPLE_LABS[0]!);
+        seen.push(flow.getState().draft?.id ?? null);
+        h.onQuality?.(r0, 0);
+        h.onQuality?.(r1, 1);
+        return 'tilt-and-roll';
+      },
+    });
+    await flow.getState().ask('a ball on a slope');
+    expect(await flow.getState().build()).toBe('tilt-and-roll');
+    expect(seen).toEqual([EXAMPLE_LABS[0]!.id]);
+    expect(flow.getState()).toMatchObject({ built: 'tilt-and-roll', firstQuality: r0, quality: r1, building: false });
+    expect(flow.getState().draft?.id).toBe(EXAMPLE_LABS[0]!.id);
   });
 
   it('keeps the conversation when the build fails, and leaves an unanswered line out of the next turn', async () => {
@@ -118,6 +139,7 @@ describe('planning conversation', () => {
     expect(await flow.getState().build()).toBeNull();
     expect(flow.getState().failure).toMatchObject({ kind: 'error' });
     expect(flow.getState().plan).toEqual(plan);
+    expect(flow.getState().built).toBeNull();
     fail = true;
     expect(await flow.getState().ask('add a beep')).toBe(false);
     expect(flow.getState().turns.at(-1)).toMatchObject({ text: 'add a beep', state: 'failed' });

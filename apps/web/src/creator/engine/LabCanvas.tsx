@@ -1,5 +1,6 @@
 // Live lab stage: renders any LabSpec, driven by the kit, the phone or touch through the shared input layer.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Component, Suspense, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { compileLab } from '@together/labspec';
 import { useCanvas2D, usePointerDrag, type CanvasFrame } from '../../sims/kit/useCanvas2D';
 import { usePalette } from '../../sims/kit/palette';
 import { SourcePill, useProp } from '../../props';
@@ -11,7 +12,148 @@ import { labBoardFeedback } from './board';
 import { useBoard } from '../../experiences/_handson/board/useBoard';
 import { useT } from '../../i18n';
 import { creatorMessages } from '../messages';
+import { Segmented } from '../../design';
+import type { Lab3DProps, LabFrame } from '../three/types';
 import '../creator.css';
+
+/** The viewer's reduced-motion setting, kept current. */
+function useReducedMotion(): boolean {
+  const query = '(prefers-reduced-motion: reduce)';
+  const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches);
+  useEffect(() => {
+    const mq = typeof window !== 'undefined' ? window.matchMedia?.(query) : undefined;
+    if (!mq) return;
+    const on = () => setReduced(mq.matches);
+    on();
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return reduced;
+}
+
+let webgl2: boolean | undefined;
+/** Whether this browser can draw WebGL2 (checked once, the test context released at once). */
+function hasWebGL2(): boolean {
+  if (webgl2 !== undefined) return webgl2;
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    webgl2 = !!gl;
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch {
+    webgl2 = false;
+  }
+  return webgl2;
+}
+
+const VIEW_KEY = 'together.view3d';
+function readView3d(): boolean {
+  try {
+    return localStorage.getItem(VIEW_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+function writeView3d(on: boolean) {
+  try {
+    localStorage.setItem(VIEW_KEY, on ? '1' : '0');
+  } catch {
+    /* private mode: the choice lasts for this visit */
+  }
+}
+
+/** Shows the 2D stage if the 3D view throws, and reports it so the toggle falls back too. */
+class View3DBoundary extends Component<{ fallback: ReactNode; onError: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onError();
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+interface View3DHostProps {
+  View3D: ComponentType<Lab3DProps>;
+  spec: LabSpec;
+  getInput: () => number;
+  controls: Record<string, number>;
+  running: boolean;
+  reducedMotion: boolean;
+  onTick: (scope: Record<string, number>, dt: number) => void;
+  onFrame?: (scope: Record<string, number>) => void;
+  /** Called once if the view cannot hold a usable frame rate, so the lab can switch to the 2D stage. */
+  onSlow?: () => void;
+}
+
+/** Below this many frames per second, measured over a few seconds after warm-up, a 3D view hands over to 2D. */
+const MIN_3D_FPS = 20;
+
+/**
+ * Runs the lab's own frame loop for a 3D view: computes the scope each frame, keeps the readouts and the board
+ * fed, and hands the scene a `frame()` that returns one reused object (no allocation per call).
+ */
+function View3DHost({ View3D, spec, getInput, controls, running, reducedMotion, onTick, onFrame, onSlow }: View3DHostProps) {
+  const runtime = useMemo(() => compileLab(spec), [spec]);
+  const live = useRef<LabFrame>({ t: 0, input: 0, controls, vars: {} });
+  const ctl = useRef(controls);
+  ctl.current = controls;
+  const cb = useRef({ getInput, onTick, onFrame, onSlow });
+  cb.current = { getInput, onTick, onFrame, onSlow };
+  const frame = useMemo(() => () => live.current, []);
+  // Fill the first frame before the scene mounts, so its first read is real.
+  if (live.current.t === 0 && Object.keys(live.current.vars).length === 0) {
+    const scope = runtime.scope(getInput(), controls, 0);
+    live.current.input = scope.input ?? 0;
+    live.current.vars = scope;
+  }
+
+  useEffect(() => {
+    if (!running) return;
+    let raf = 0;
+    let last = performance.now();
+    let acc = 0;
+    const f = live.current;
+    // Frame-rate probe: after 1.5 s of warm-up (shaders compiling), count frames for 3 s. A long gap means the
+    // tab was hidden, so the probe starts over instead of counting it.
+    const mounted = last;
+    let probeStart = 0;
+    let probeFrames = 0;
+    let probed = false;
+    const loop = (now: number) => {
+      const gap = now - last;
+      const dt = Math.min(0.1, Math.max(0, gap / 1000));
+      last = now;
+      if (!probed && now - mounted > 1500) {
+        if (!probeStart || gap > 5000) {
+          probeStart = now;
+          probeFrames = 0;
+        } else if (++probeFrames && now - probeStart >= 3000) {
+          probed = true;
+          if ((probeFrames * 1000) / (now - probeStart) < MIN_3D_FPS) cb.current.onSlow?.();
+        }
+      }
+      f.t += dt;
+      const scope = runtime.scope(cb.current.getInput(), ctl.current, f.t);
+      f.input = scope.input ?? 0;
+      f.controls = ctl.current;
+      f.vars = scope;
+      cb.current.onFrame?.(scope);
+      acc += dt;
+      if (acc >= 0.1) {
+        cb.current.onTick(scope, acc);
+        acc = 0;
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [running, runtime]);
+
+  return <View3D spec={spec} frame={frame} reducedMotion={reducedMotion} />;
+}
 
 /** The shared input kind that drives each lab input. Light and touch labs use the on-screen control (or the kit knob). */
 export function propKindFor(kind: InputKind | undefined): PropKind {
@@ -61,8 +203,9 @@ interface SceneProps {
   /** A change of key restarts motion state (a different lab). */
   resetKey?: string;
   /**
-   * Objects that join the scene after it first drew (a spec still streaming in, or a refinement) animate in:
-   * they scale up, go from blurred to sharp and catch a sweep of light over about 0.4 s. Off by default.
+   * Objects that join the scene (a spec still streaming in, or a refinement) animate in: they scale up and fade in
+   * with a soft glint over 0.3 s, one after another in spec order. Objects already on stage keep going untouched
+   * however often the spec updates. With reduced motion they only fade in, quickly. Off by default.
    */
   animateNewObjects?: boolean;
 }
@@ -70,6 +213,7 @@ interface SceneProps {
 /** The canvas alone. Used by the live stage and by gallery previews. */
 export function LabScene({ model, getInput, controls, running = true, lite, onTick, onFrame, resetKey, animateNewObjects }: SceneProps) {
   const pal = usePalette();
+  const reduced = useReducedMotion();
   const look = useRef<Look>({ dark: false, font: 'system-ui, sans-serif' });
   const renderer = useRef(new LabRenderer());
   const ctl = useRef(controls);
@@ -88,10 +232,11 @@ export function LabScene({ model, getInput, controls, running = true, lite, onTi
       const m = modelRef.current;
       const scope = m.evaluate(getInput(), ctl.current, f.time);
       const lk = look.current;
-      lk.dark = pal.dark;
+      lk.dark = true; // the blueprint stage is always dark
       lk.font = pal.font;
       lk.lite = lite;
       lk.animateNew = animateNewObjects;
+      lk.reduced = reduced;
       renderer.current.draw(f.ctx, f.width, f.height, f.dt, f.time, m, scope, lk, f.dpr);
       frameRef.current?.(scope);
       tickAcc.current += f.dt;
@@ -114,7 +259,7 @@ export function LabPreview({ spec, playing = true }: { spec: PartialSpec | LabSp
     const t = ((typeof performance !== 'undefined' ? performance.now() : 0) - start.current) / 1000;
     return inputValue(model.spec, 0.5 + 0.42 * Math.sin(t * 0.7));
   };
-  const dark = isDarkStage(model.spec.scene.background, usePalette().dark);
+  const dark = true; // every lab sits on the dark blueprint stage
   return (
     <div className="lc-preview" data-dark={dark || undefined}>
       <LabScene model={model} getInput={getInput} controls={controls} running={playing} lite resetKey={model.spec.id} />
@@ -132,12 +277,14 @@ export interface LabCanvasProps {
   className?: string;
   /** New objects animate in as the spec grows or changes (for the Creator). See LabScene. */
   animateNewObjects?: boolean;
+  /** A photoreal 3D view of this lab. When given, it is shown by default, with a 3D / 2D switch on the stage. */
+  view3d?: ComponentType<Lab3DProps>;
   /** Show the lab on the kit's board too (lights, speaker, small screen), from its `board` section or the default. */
   board?: boolean;
 }
 
 /** The live lab: canvas, readout chips, the input bar and on-screen controls. */
-export function LabCanvas({ spec, running = true, bare, overlay, className, animateNewObjects, board }: LabCanvasProps) {
+export function LabCanvas({ spec, running = true, bare, overlay, className, animateNewObjects, board, view3d }: LabCanvasProps) {
   const t = useT(creatorMessages);
   const model = useMemo(() => buildModel(spec), [spec]);
   const s = model.spec;
@@ -148,7 +295,7 @@ export function LabCanvas({ spec, running = true, bare, overlay, className, anim
   const stage = useRef<HTMLDivElement>(null);
   const [touched, setTouched] = useState(false);
   const pal = usePalette();
-  const dark = isDarkStage(s.scene.background, pal.dark);
+  const dark = true; // every lab sits on the dark blueprint stage
 
   // Readouts: values ease toward their targets so they tick rather than jump.
   const chipVals = useRef<(HTMLSpanElement | null)[]>([]);
@@ -189,20 +336,47 @@ export function LabCanvas({ spec, running = true, bare, overlay, className, anim
   const getInput = () => inputValue(s, propRef.current.read().normalized);
   const boardFrame = useRef<((scope: Record<string, number>) => void) | undefined>(undefined);
   const touch = prop.source === 'touch';
+  const reducedMotion = useReducedMotion();
+  const [want3d, setWant3d] = useState(readView3d);
+  const [failed3d, setFailed3d] = useState(false);
+  const can3d = !!view3d && !failed3d && typeof document !== 'undefined' && hasWebGL2();
+  const show3d = can3d && want3d;
+  const onBoardFrame = board ? (scope: Record<string, number>) => boardFrame.current?.(scope) : undefined;
+  const scene2d = (
+    <LabScene
+      model={model}
+      getInput={getInput}
+      controls={controls}
+      running={running}
+      onTick={onTick}
+      onFrame={onBoardFrame}
+      resetKey={s.id}
+      animateNewObjects={animateNewObjects}
+    />
+  );
 
   return (
     <div className={`lc ${className ?? ''}`} data-dark={dark || undefined}>
       <div className="lc-stage" ref={stage} data-touch={touch || undefined}>
-        <LabScene
-          model={model}
-          getInput={getInput}
-          controls={controls}
-          running={running}
-          onTick={onTick}
-          onFrame={board ? (scope) => boardFrame.current?.(scope) : undefined}
-          resetKey={s.id}
-          animateNewObjects={animateNewObjects}
-        />
+        {show3d && view3d ? (
+          <View3DBoundary fallback={scene2d} onError={() => setFailed3d(true)}>
+            <Suspense fallback={scene2d}>
+              <View3DHost
+                View3D={view3d}
+                spec={s}
+                getInput={getInput}
+                controls={controls}
+                running={running}
+                reducedMotion={reducedMotion}
+                onTick={onTick}
+                onFrame={onBoardFrame}
+                onSlow={() => setFailed3d(true)}
+              />
+            </Suspense>
+          </View3DBoundary>
+        ) : (
+          scene2d
+        )}
         {model.readouts.length > 0 && (
           <ul className="lc-readouts" aria-label={t('details.readouts')}>
             {model.readouts.map((r, i) => (
@@ -216,7 +390,26 @@ export function LabCanvas({ spec, running = true, bare, overlay, className, anim
             ))}
           </ul>
         )}
-        {overlay && <div className="lc-overlay">{overlay}</div>}
+        {(overlay || can3d) && (
+          <div className="lc-overlay">
+            {can3d && (
+              <Segmented
+                size="sm"
+                label={t('plan.view')}
+                value={show3d ? '3d' : '2d'}
+                onChange={(v) => {
+                  setWant3d(v === '3d');
+                  writeView3d(v === '3d');
+                }}
+                options={[
+                  { value: '3d', label: '3D' },
+                  { value: '2d', label: '2D' },
+                ]}
+              />
+            )}
+            {overlay}
+          </div>
+        )}
         {board && <BoardDriver model={model} running={running} frame={boardFrame} />}
         {touch && !touched && !bare && (
           <p className="lc-hint" aria-hidden="true">

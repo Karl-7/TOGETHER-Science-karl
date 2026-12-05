@@ -6,7 +6,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { sanitizePartialLabSpec, validateLabSpec, type LabSpec } from '@together/labspec';
 import { parsePartialJson } from './partial';
-import { LABGEN_SYSTEM_PROMPT, buildCreateMessage, buildPatchMessage, buildPatchRepairMessage, buildRefineMessage, buildRepairMessage, toWire, type SearchSnippet } from './prompt';
+import { LABGEN_SYSTEM_PROMPT, buildCreateMessage, buildPatchMessage, buildPatchRepairMessage, buildQualityRepairMessage, buildRefineMessage, buildRepairMessage, toWire, type SearchSnippet } from './prompt';
 import { LABSPEC_OUTPUT_SCHEMA, cleanWireBoard } from './schema';
 import { DailyCounter, RateLimiter } from './limits';
 import { SEARCH_TIMEOUT_MS, searchSources, type FetchFn } from './search';
@@ -15,6 +15,9 @@ import { BudgetError, CostBudget } from './cost';
 import { ChatLineSchema, checkPlan, checkPlanTurn, plannedInputKinds, planBoard, PLAN_OUTPUT_SCHEMA, type ChatLine, type Plan } from './plan/plan';
 import { assignPorts, type PortsResult } from './plan/ports';
 import { PLAN_SYSTEM_PROMPT, buildPlanMessage, buildPlanRepairMessage } from './plan/prompt';
+import { issuesToFix, needsRepair, standardCheck, type QualityChecker, type QualityReport } from './quality';
+
+export type { QualityChecker, QualityIssue, QualityReport } from './quality';
 
 export const MAX_PROMPT_CHARS = 1500;
 const MAX_REFINE_JSON_CHARS = 60_000;
@@ -142,6 +145,8 @@ export interface LabContext {
   fetch?: FetchFn;
   /** Aborts the job, for example when the browser disconnects. */
   signal?: AbortSignal;
+  /** The Lab Standard check run on every finished lab; null turns the quality gate off. Defaults to the shared one. */
+  quality?: QualityChecker | null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -153,7 +158,8 @@ export interface LabSource {
   url: string;
 }
 
-export type LabEvent = { type: 'status'; text: string } | { type: 'partial'; spec: LabSpec };
+/** `quality` reports the Lab Standard check: round 0 for the lab as written, round 1 after the repair round. */
+export type LabEvent = { type: 'status'; text: string } | { type: 'partial'; spec: LabSpec } | { type: 'quality'; report: QualityReport; round: 0 | 1 };
 
 export type LabErrorCode = 'invalid-request' | 'unavailable' | 'rate-limited' | 'declined' | 'incomplete' | 'invalid-spec' | 'invalid-plan' | 'timeout' | 'upstream-error' | 'over-budget';
 
@@ -168,6 +174,8 @@ export interface LabErrorBody {
 export interface LabSuccessBody {
   spec: LabSpec;
   sources: LabSource[];
+  /** The Lab Standard report for `spec`, when the check ran. */
+  quality?: QualityReport;
 }
 
 /** One planning turn: the spoken reply, the plan so far, and where its parts go (computed here). */
@@ -334,8 +342,8 @@ function isCapacityError(err: unknown): boolean {
   return err instanceof Anthropic.RateLimitError || (err instanceof Anthropic.APIError && err.status === 529);
 }
 
-/** Model calls one request may make: the draft or patch, a retry or fallback, and a repair. */
-const MAX_CALLS = 4;
+/** Model calls one request may make: the draft or patch, a retry or fallback, a repair, and a quality repair. */
+const MAX_CALLS = 5;
 
 /** A patch or a plan is a few hundred tokens; this only bounds a reply that goes wrong. */
 const PATCH_MAX_TOKENS = 4000;
@@ -439,10 +447,51 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
     const sources: LabSource[] = snippets.map((s) => ({ title: s.title, url: s.url }));
     // Facts may only cite URLs the search returned, or that the lab being edited already cited.
     const allowed = new Set([...sources.map((s) => s.url), ...(req.refine?.facts ?? []).flatMap((f) => (f.source ? [f.source] : []))]);
-    const success = (spec: LabSpec): LabResult => ({
-      status: 200,
-      body: { spec: { ...spec, facts: spec.facts.map((f) => (f.source && !allowed.has(f.source) ? { text: f.text } : f)) }, sources },
-    });
+    const cite = (spec: LabSpec): LabSpec => ({ ...spec, facts: spec.facts.map((f) => (f.source && !allowed.has(f.source) ? { text: f.text } : f)) });
+    const answer = (spec: LabSpec, quality?: QualityReport): LabResult => ({ status: 200, body: quality ? { spec, sources, quality } : { spec, sources } });
+    const checkQuality = ctx.quality === undefined ? standardCheck() : ctx.quality;
+    const rate = (spec: LabSpec): QualityReport | undefined => {
+      try {
+        return checkQuality?.(spec);
+      } catch {
+        return undefined;
+      }
+    };
+    // The quality gate: check the validated lab against the Lab Standard and, when it falls short, run one repair
+    // round as a patch within the same call and dollar budget. Whichever version scores higher is kept; a repair
+    // that fails for any reason keeps the lab as it was.
+    const success = async (validated: LabSpec): Promise<LabResult> => {
+      const spec = cite(validated);
+      if (!checkQuality) return answer(spec);
+      safeEmit({ type: 'status', text: 'Checking the lab against the standard' });
+      const report = rate(spec);
+      if (!report) return answer(spec);
+      safeEmit({ type: 'quality', report, round: 0 });
+      const issues = issuesToFix(report);
+      if (!needsRepair(report) || issues.length === 0 || deadline.signal.aborted || !takeCall()) return answer(spec, report);
+      safeEmit({ type: 'status', text: `Fixing ${issues.length} ${issues.length === 1 ? 'issue' : 'issues'}` });
+      let fix: BetaMessage;
+      try {
+        fix = await callModel(request([{ role: 'user', content: buildQualityRepairMessage(spec, issues) }], false, Math.min(cfg.maxTokens, PATCH_MAX_TOKENS)), () => {});
+      } catch (err) {
+        if (debug) console.log(`labgen: quality repair skipped (${err instanceof BudgetError ? 'over budget' : err instanceof Error ? err.name : 'unknown'})`);
+        return answer(spec, report);
+      }
+      if (fix.stop_reason === 'refusal' || fix.stop_reason === 'max_tokens') return answer(spec, report);
+      const reply = readPatchReply(parseOutput(readText(fix)));
+      const r = reply.kind === 'ops' ? applyPatch(toWire(spec), reply.ops) : reply.kind === 'lab' ? { ok: true as const, doc: reply.lab } : undefined;
+      const checked = r?.ok ? checkLab(r.doc) : undefined;
+      if (!checked?.ok) {
+        if (debug) console.log(`labgen: quality repair did not validate (${r && !r.ok ? r.error : checked && !checked.ok ? checked.errors.slice(0, 2).join(' | ') : reply.kind})`);
+        return answer(spec, report);
+      }
+      const fixed = cite(checked.spec);
+      const after = rate(fixed);
+      if (!after) return answer(spec, report);
+      safeEmit({ type: 'quality', report: after, round: 1 });
+      if (debug) console.log(`labgen: quality ${report.score} -> ${after.score}`);
+      return after.score > report.score ? answer(fixed, after) : answer(spec, report);
+    };
     safeEmit({ type: 'status', text: req.refine ? 'Updating the lab' : 'Designing the lab' });
 
     // 5. Edits: ask for a patch first, apply it here and stream each step. Fall back to a full rewrite when the
@@ -503,7 +552,7 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
         }
         if (doc) {
           const checked = validateLabSpec(finish(doc, refine));
-          if (checked.ok) return success(checked.spec);
+          if (checked.ok) return await success(checked.spec);
         }
       }
       safeEmit({ type: 'status', text: 'Rewriting the lab' });
@@ -565,7 +614,7 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
       let raw = parseOutput(text);
       if (msg.stop_reason === 'max_tokens') raw = parsePartialJson(text)?.value;
       const checked = checkLab(raw);
-      if (checked.ok) return success(checked.spec);
+      if (checked.ok) return await success(checked.spec);
       if (msg.stop_reason === 'max_tokens') {
         return fail(502, { error: 'incomplete', message: 'The lab was too large to finish. Try a simpler request.' });
       }
@@ -589,7 +638,7 @@ async function runJob(req: LabRequest, cfg: LabgenConfig, env: LabgenEnv, state:
           const reply = readPatchReply(parseOutput(readText(fix)));
           const r = reply.kind === 'ops' ? applyPatch(raw as Record<string, unknown>, reply.ops) : reply.kind === 'lab' ? { ok: true as const, doc: reply.lab } : undefined;
           const fixed = r?.ok ? checkLab(r.doc) : undefined;
-          if (fixed?.ok) return success(fixed.spec);
+          if (fixed?.ok) return await success(fixed.spec);
           if (debug) console.log(`labgen: patch repair did not validate (${r && !r.ok ? r.error : (fixed && !fixed.ok ? fixed.errors.slice(0, 2).join(' | ') : reply.kind)})`);
         }
       }

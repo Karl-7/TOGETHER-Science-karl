@@ -2,7 +2,8 @@
 // reply and the plan so far (modules and board); "Open the lab" builds the lab from the plan and hands back its id.
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { BoardId, ChatLine, Plan } from '@together/labgen/plan';
-import { CreateLabError, type CreateHandlers, type PlanRequest, type PlanTurn } from './api';
+import { CreateLabError, type CreateHandlers, type PlanRequest, type PlanTurn, type QualityReport } from './api';
+import type { LabSpec } from './spec';
 import type { Failure } from './useConversation';
 
 export interface PlanFlowDeps {
@@ -29,6 +30,14 @@ export interface PlanFlowState {
   building: boolean;
   status: string;
   failure: Failure | null;
+  /** The lab as it streams in while it is built, then the finished lab. */
+  draft: LabSpec | null;
+  /** The latest Lab Standard report for the lab being built. */
+  quality: QualityReport | null;
+  /** The first report, before any repair round. */
+  firstQuality: QualityReport | null;
+  /** Id of the lab just built, until the page opens it. */
+  built: string | null;
   /** Say something to the assistant. */
   ask: (text: string) => Promise<boolean>;
   /** Put the plan on another board (no model call). */
@@ -46,7 +55,10 @@ let turnId = 0;
 
 export function createPlanFlow(deps: PlanFlowDeps): PlanFlow {
   let abort: AbortController | null = null;
-  const idle = { request: '', plan: null, turns: [], busy: false, building: false, status: '', failure: null };
+  const idle = {
+    request: '', plan: null, turns: [], busy: false, building: false, status: '', failure: null,
+    draft: null, quality: null, firstQuality: null, built: null,
+  };
   const stop = () => {
     abort?.abort();
     abort = null;
@@ -105,10 +117,23 @@ export function createPlanFlow(deps: PlanFlowDeps): PlanFlow {
       if (!plan || busy || building) return null;
       const ctl = new AbortController();
       abort = ctl;
-      set({ building: true, failure: null, status: '' });
+      set({ building: true, failure: null, status: '', draft: null, quality: null, firstQuality: null, built: null });
+      const live = () => abort === ctl && !ctl.signal.aborted;
       try {
-        const id = await deps.build({ prompt: request, plan }, { signal: ctl.signal, onStatus: (status) => set({ status }) });
-        set({ ...idle });
+        const id = await deps.build(
+          { prompt: request, plan },
+          {
+            signal: ctl.signal,
+            onStatus: (status) => live() && set({ status }),
+            onPartial: (draft) => live() && set({ draft }),
+            onQuality: (quality, round) => {
+              if (!live()) return;
+              set((s) => ({ quality, firstQuality: round === 0 && !s.firstQuality ? quality : s.firstQuality }));
+            },
+          },
+        );
+        const { draft, quality, firstQuality } = get();
+        set({ ...idle, draft, quality, firstQuality, built: id });
         return id;
       } catch (e) {
         if ((e as Error)?.name !== 'AbortError' && !ctl.signal.aborted) {

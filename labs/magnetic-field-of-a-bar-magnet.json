@@ -1,0 +1,254 @@
+{
+  "version": 1,
+  "id": "magnetic-field-of-a-bar-magnet",
+  "title": "Magnetic field of a bar magnet",
+  "summary": "Move your hand to slide one neodymium bar magnet toward another and watch the force between them grow with the inverse fourth power of the distance.",
+  "topic": "electricity",
+  "input": {
+    "kind": "distance",
+    "label": "Hand distance",
+    "min": 2,
+    "max": 40,
+    "unit": "cm"
+  },
+  "controls": [
+    {
+      "id": "repel",
+      "label": "Repel mode",
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "value": 0
+    },
+    {
+      "id": "remanence",
+      "label": "Magnet strength",
+      "min": 0.8,
+      "max": 1.4,
+      "step": 0.05,
+      "value": 1.2,
+      "unit": "T"
+    }
+  ],
+  "variables": [
+    {
+      "id": "gap",
+      "label": "Gap",
+      "expr": "lerp(0.005, 0.12, clamp((input - 2) / 38, 0, 1))",
+      "unit": "m"
+    },
+    {
+      "id": "mu0",
+      "label": "Magnetic constant",
+      "expr": "4 * pi * 1e-7",
+      "unit": "T·m/A"
+    },
+    {
+      "id": "vol",
+      "label": "Magnet volume",
+      "expr": "0.04 * 0.01 * 0.01",
+      "unit": "m³"
+    },
+    {
+      "id": "moment",
+      "label": "Magnetic moment",
+      "expr": "remanence * vol / mu0",
+      "unit": "A·m²"
+    },
+    {
+      "id": "dist",
+      "label": "Centre distance",
+      "expr": "gap + 0.04",
+      "unit": "m"
+    },
+    {
+      "id": "force",
+      "label": "Force",
+      "expr": "3 * mu0 * moment ^ 2 / (2 * pi * dist ^ 4)",
+      "unit": "N"
+    },
+    {
+      "id": "attract",
+      "expr": "1 - 2 * repel"
+    },
+    {
+      "id": "fieldMid",
+      "label": "Field at midpoint",
+      "expr": "(1 - repel) * mu0 * moment / (pi * (dist / 2) ^ 3) * 1000",
+      "unit": "mT"
+    },
+    {
+      "id": "bLeft",
+      "expr": "26 + gap * 350"
+    },
+    {
+      "id": "arrowLen",
+      "expr": "clamp(4 + 4 * log10(force / 0.01), 2, 18)"
+    },
+    {
+      "id": "glow",
+      "expr": "clamp(0.35 + 0.25 * log10(force / 0.01), 0.2, 1)"
+    }
+  ],
+  "scene": {
+    "background": "paper",
+    "objects": [
+      {
+        "id": "fieldA",
+        "type": "field",
+        "kind": "lines",
+        "source": ["19", "31"],
+        "strength": "glow",
+        "color": "indigo"
+      },
+      {
+        "id": "fieldB",
+        "type": "field",
+        "kind": "lines",
+        "source": ["bLeft + 7", "31"],
+        "strength": "glow",
+        "color": "indigo"
+      },
+      {
+        "id": "aSouth",
+        "type": "body",
+        "shape": "rect",
+        "x": "15.5",
+        "y": "31",
+        "w": "7",
+        "h": "5",
+        "color": "blue",
+        "label": "S"
+      },
+      {
+        "id": "aNorth",
+        "type": "body",
+        "shape": "rect",
+        "x": "22.5",
+        "y": "31",
+        "w": "7",
+        "h": "5",
+        "color": "red",
+        "label": "N"
+      },
+      {
+        "id": "bLeftNorth",
+        "type": "body",
+        "shape": "rect",
+        "x": "bLeft + 3.5",
+        "y": "31",
+        "w": "7 * repel",
+        "h": "5",
+        "color": "red"
+      },
+      {
+        "id": "bLeftSouth",
+        "type": "body",
+        "shape": "rect",
+        "x": "bLeft + 3.5",
+        "y": "31",
+        "w": "7 * (1 - repel)",
+        "h": "5",
+        "color": "blue"
+      },
+      {
+        "id": "bRightSouth",
+        "type": "body",
+        "shape": "rect",
+        "x": "bLeft + 10.5",
+        "y": "31",
+        "w": "7 * repel",
+        "h": "5",
+        "color": "blue"
+      },
+      {
+        "id": "bRightNorth",
+        "type": "body",
+        "shape": "rect",
+        "x": "bLeft + 10.5",
+        "y": "31",
+        "w": "7 * (1 - repel)",
+        "h": "5",
+        "color": "red"
+      },
+      {
+        "id": "forceA",
+        "type": "line",
+        "x1": "19",
+        "y1": "23",
+        "x2": "19 + attract * arrowLen",
+        "y2": "23",
+        "color": "amber",
+        "width": "0.7",
+        "arrow": true
+      },
+      {
+        "id": "forceB",
+        "type": "line",
+        "x1": "bLeft + 7",
+        "y1": "23",
+        "x2": "bLeft + 7 - attract * arrowLen",
+        "y2": "23",
+        "color": "amber",
+        "width": "0.7",
+        "arrow": true
+      },
+      {
+        "id": "forceGauge",
+        "type": "gauge",
+        "value": "force",
+        "min": 0,
+        "max": 3,
+        "label": "Force (N)",
+        "x": "86",
+        "y": "12",
+        "digits": 2
+      }
+    ]
+  },
+  "readouts": [
+    {
+      "label": "Gap",
+      "expr": "gap * 100",
+      "unit": "cm",
+      "digits": 1
+    },
+    {
+      "label": "Force",
+      "expr": "force",
+      "unit": "N",
+      "digits": 3
+    },
+    {
+      "label": "Field at midpoint",
+      "expr": "fieldMid",
+      "unit": "mT",
+      "digits": 1
+    }
+  ],
+  "why": "Each magnet behaves like a tiny loop of current with a magnetic moment m = Br·V/μ0, where Br is the remanence of the material, V its volume and μ0 = 4π × 10⁻⁷ T·m/A. Two magnets on the same axis pull or push with a force F = 3μ0m² / (2πd⁴), where d is the distance between their centres. Because of that fourth power, halving the distance makes the force sixteen times larger. With opposite poles facing, the fields add between the magnets and they attract. With the same poles facing, the fields cancel at the midpoint and the magnets repel with the same strength. Iron filings line up along the field and show its shape.",
+  "facts": [
+    {
+      "text": "Neodymium magnets (Nd2Fe14B) are the strongest permanent magnets sold; grade N52 has a remanence of about 1.43 to 1.48 tesla.",
+      "source": "https://en.wikipedia.org/wiki/Neodymium_magnet"
+    },
+    {
+      "text": "Earth's magnetic field at the surface is only about 25 to 65 microtesla, thousands of times weaker than the field next to a neodymium magnet.",
+      "source": "https://en.wikipedia.org/wiki/Earth%27s_magnetic_field"
+    },
+    {
+      "text": "Neodymium magnets lose their magnetism above their Curie temperature of roughly 310 to 400 °C, and standard grades start to weaken above 80 °C.",
+      "source": "https://en.wikipedia.org/wiki/Neodymium_magnet"
+    }
+  ],
+  "board": {
+    "lights": {
+      "level": "clamp(log10(force / 0.01) / 2.5, 0, 1)",
+      "color": "red"
+    },
+    "screen": {
+      "title": "Magnets",
+      "readout": 1
+    }
+  }
+}

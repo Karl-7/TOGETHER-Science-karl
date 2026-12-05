@@ -1,0 +1,24 @@
+/* Three labs with a 3D view, as a row of small cards where Create starts. */
+.cr-3d { display: grid; gap: 10px; width: min(100%, 560px); margin: 0; text-align: left; animation: cr-rise 600ms 360ms var(--ease-out) both; }
+.cr-3d__title { margin: 0; font-size: var(--text-eyebrow, 12px); font-weight: 600; letter-spacing: var(--tracking-eyebrow, 0.06em); text-transform: uppercase; color: var(--ink-3); }
+.cr-3d__list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.cr-3d__card { display: grid; gap: 8px; height: 100%; padding: 6px 6px 10px; border-radius: 12px; border: 1px solid var(--cr-hair); background: var(--surface); color: var(--ink);
+  text-decoration: none; transition: border-color var(--dur-fast, 140ms) ease, transform var(--dur, 220ms) var(--ease-out), box-shadow var(--dur, 220ms) var(--ease-out); }
+.cr-3d__card:hover { border-color: var(--cr-hair-strong); transform: translateY(-2px); box-shadow: 0 12px 28px -18px rgb(0 0 0 / 0.35); }
+.cr-3d__card:focus-visible { outline: 2px solid var(--focus, #3b82f6); outline-offset: 2px; }
+.cr-3d__thumb { position: relative; display: block; aspect-ratio: 16 / 10; border-radius: 8px; overflow: hidden; background: #03050d; }
+.cr-3d__thumb img { width: 100%; height: 100%; object-fit: cover; }
+.cr-3d__thumb > * { position: absolute; inset: 0; }
+.cr-3d__name { padding: 0 4px; font-size: 13px; font-weight: 500; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cr--pitch .cr-3d { width: min(100%, 1080px); }
+.cr--pitch .cr-3d__name { font-size: 14px; }
+@media (max-width: 520px) {
+  .cr-3d__list { gap: 8px; }
+  .cr-3d__card { padding: 4px 4px 8px; }
+  .cr-3d__name { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cr-3d { animation: none; }
+  .cr-3d__card { transition: none; }
+  .cr-3d__card:hover { transform: none; }
+}
