@@ -130,6 +130,10 @@
   .tile__art { margin-top: var(--space-2); }
   .page { padding-top: var(--space-4); }
 }
+/* Wide projector and monitor screens (1920 x 1080 and up): the 1120 px reading column left about 40% of the width empty. */
+@media (min-width: 1600px) {
+  :root:root:root { --content-max: 1520px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .bigbtn, .tile, .roundback { transition: none; }
   .tile:hover { transform: none; }
