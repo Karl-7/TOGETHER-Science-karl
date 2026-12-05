@@ -1,3 +1,320 @@
+// Build a lab by describing it, then shape it by asking for changes. Creators only; others see the plan.
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ExternalLink, Globe, Info, Link2, Save } from 'lucide-react';
+import { LabCanvas, LabPreview } from './engine/LabCanvas';
+import { AskBar } from './AskBar';
+import { CreatorPitch } from './CreatorPitch';
+import { FailureNote } from './FailureNote';
+import { WhyPanel } from './WhyPanel';
+import { EXAMPLE_LABS, validateLabSpec, type LabControl, type LabReadout, type LabSpec } from './spec';
+import { useCreatorStore } from './store';
+import { useConversation } from './useConversation';
+import { shareUrl } from './share';
+import './creator.css';
+
+export const EXAMPLE_PROMPTS = [
+  'A ball on a spring that bounces as I move my hand closer',
+  'The magnetic field between two magnets',
+  'How a louder sound makes a bigger wave',
+  'Ice melting into water as the temperature rises',
+  'Planets orbiting faster when they are closer to the sun',
+];
+
 export default function CreatorPage() {
-  return <main />;
+  const role = useCreatorStore((s) => s.role);
+  if (role !== 'creator') {
+    return (
+      <main className="cr cr--pitch">
+        <CreatorPitch />
+        {EXAMPLE_LABS[0] && (
+          <div className="cr-pitch-stage" aria-hidden="true">
+            <LabPreview spec={EXAMPLE_LABS[0]} />
+          </div>
+        )}
+      </main>
+    );
+  }
+  return <Studio />;
+}
+
+function Studio() {
+  const conv = useConversation();
+  const [why, setWhy] = useState(false);
+  const started = conv.spec || conv.busy || conv.draft;
+
+  if (!started) {
+    return (
+      <main className="cr cr--start">
+        <div className="cr-start">
+          <h1 className="cr-start__title">What do you want to explore?</h1>
+          <p className="cr-start__lead">Describe a lab and it builds in front of you. Then ask for any change.</p>
+          <AskBar size="hero" onAsk={(t) => void conv.ask(t)} busy={conv.busy} status={conv.status} placeholder="Describe the lab you want to build" autoFocus />
+          <ul className="cr-chips" aria-label="Example prompts">
+            {EXAMPLE_PROMPTS.map((p) => (
+              <li key={p}>
+                <button type="button" className="cr-chip" onClick={() => void conv.ask(p)}>
+                  {p}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {conv.failure && (
+            <FailureNote failure={conv.failure} onDismiss={conv.dismiss}>
+              <ExamplePicker onPick={(s) => conv.setSpec(s, [], { undoable: false })} />
+            </FailureNote>
+          )}
+          {!conv.failure && (
+            <section className="cr-examples" aria-labelledby="ex-title">
+              <h2 id="ex-title">Or start from an example</h2>
+              <ExamplePicker onPick={(s) => conv.setSpec(s, [], { undoable: false })} />
+            </section>
+          )}
+        </div>
+      </main>
+    );
+  }
+
+  const shown = conv.shown;
+  return (
+    <main className="cr cr--studio">
+      <div className="cr-stage" data-building={conv.busy || undefined}>
+        {shown ? (
+          <LabCanvas
+            spec={shown}
+            overlay={
+              conv.spec && !conv.busy && (conv.spec.why || conv.spec.facts.length > 0) ? (
+                <button type="button" className="lp-round" aria-label="Why" title="Why" onClick={() => setWhy(true)}>
+                  <Info size={22} aria-hidden="true" />
+                </button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <div className="cr-skeleton" aria-hidden="true">
+            <span className="cr-skeleton__glow" />
+          </div>
+        )}
+        {conv.busy && (
+          <div className="cr-buildline" role="status">
+            <span className="ask__line" aria-hidden="true" />
+            <span>{conv.status || 'Building'}</span>
+          </div>
+        )}
+      </div>
+
+      <aside className="cr-side" aria-label="Lab details">
+        {conv.spec ? <Details spec={conv.spec} sources={conv.sources} onChange={(s) => conv.setSpec(s, undefined, { undoable: false })} /> : <DetailsSkeleton />}
+      </aside>
+
+      <div className="cr-dock">
+        {conv.turns.length > 0 && (
+          <ol className="cr-turns" aria-label="Requests">
+            {conv.turns.slice(-4).map((t) => (
+              <li key={t.id} data-state={t.state}>
+                {t.text}
+              </li>
+            ))}
+          </ol>
+        )}
+        {conv.failure && (
+          <FailureNote failure={conv.failure} onDismiss={conv.dismiss}>
+            {conv.failure.kind === 'unavailable' && !conv.spec && <ExamplePicker onPick={(s) => conv.setSpec(s, [], { undoable: false })} />}
+          </FailureNote>
+        )}
+        <AskBar
+          onAsk={(t) => void conv.ask(t)}
+          busy={conv.busy}
+          status={conv.status}
+          onCancel={conv.cancel}
+          onUndo={conv.undo}
+          canUndo={conv.canUndo}
+          placeholder={conv.spec ? 'Change something, like: make it move slower' : 'Describe the lab you want to build'}
+        />
+      </div>
+      {conv.spec && <WhyPanel open={why} onClose={() => setWhy(false)} spec={conv.spec} sources={conv.sources} />}
+    </main>
+  );
+}
+
+function ExamplePicker({ onPick }: { onPick: (s: LabSpec) => void }) {
+  return (
+    <ul className="cr-exgrid">
+      {EXAMPLE_LABS.map((l) => (
+        <li key={l.id}>
+          <button type="button" className="cr-excard" onClick={() => onPick(l)}>
+            <span className="cr-excard__art">
+              <LabPreview spec={l} />
+            </span>
+            <span className="cr-excard__title">{l.title}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function DetailsSkeleton() {
+  return (
+    <div className="cr-details cr-details--skeleton" aria-hidden="true">
+      <span />
+      <span />
+      <span />
+    </div>
+  );
+}
+
+function Details({ spec, sources, onChange }: { spec: LabSpec; sources: { title: string; url: string }[]; onChange: (s: LabSpec) => void }) {
+  const store = useCreatorStore();
+  const saved = store.mine.find((l) => l.spec.id === spec.id);
+  const isSaved = useMemo(() => !!saved && JSON.stringify(saved.spec) === JSON.stringify(spec), [saved, spec]);
+  const isPublished = store.published.some((p) => p.spec.id === spec.id);
+  const check = useMemo(() => validateLabSpec(spec), [spec]);
+  const [note, setNote] = useState('');
+
+  const save = (): string | null => {
+    if (!check.ok) return null;
+    const id = store.saveLab(check.spec, sources);
+    if (id !== spec.id) onChange({ ...check.spec, id });
+    return id;
+  };
+  const publish = () => {
+    const id = save();
+    if (id && useCreatorStore.getState().publish(id)) setNote('Published to the community gallery.');
+  };
+  const copyLink = async () => {
+    if (!check.ok) return;
+    try {
+      await navigator.clipboard.writeText(await shareUrl(check.spec));
+      setNote('Share link copied.');
+    } catch {
+      setNote('Could not copy the link.');
+    }
+  };
+
+  const setControl = (i: number, patch: Partial<LabControl>) =>
+    onChange({ ...spec, controls: spec.controls.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
+  const setReadout = (i: number, patch: Partial<LabReadout>) =>
+    onChange({ ...spec, readouts: spec.readouts.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+
+  return (
+    <div className="cr-details">
+      <label className="cr-field">
+        <span>Title</span>
+        <input value={spec.title} maxLength={80} onChange={(e) => onChange({ ...spec, title: e.target.value })} />
+      </label>
+      <label className="cr-field">
+        <span>Summary</span>
+        <textarea rows={3} value={spec.summary} maxLength={220} onChange={(e) => onChange({ ...spec, summary: e.target.value })} />
+      </label>
+
+      {spec.controls.length > 0 && (
+        <fieldset className="cr-group">
+          <legend>Controls</legend>
+          {spec.controls.map((c, i) => (
+            <div key={c.id} className="cr-row">
+              <input className="cr-row__label" aria-label="Control name" value={c.label} onChange={(e) => setControl(i, { label: e.target.value })} />
+              <NumberBox label="Min" value={c.min} onChange={(v) => setControl(i, { min: v })} />
+              <NumberBox label="Max" value={c.max} onChange={(v) => setControl(i, { max: v })} />
+              <NumberBox label="Start" value={c.value} onChange={(v) => setControl(i, { value: v })} />
+            </div>
+          ))}
+        </fieldset>
+      )}
+
+      {spec.readouts.length > 0 && (
+        <fieldset className="cr-group">
+          <legend>Readouts</legend>
+          {spec.readouts.map((r, i) => (
+            <div key={i} className="cr-row">
+              <input className="cr-row__label" aria-label="Readout name" value={r.label} onChange={(e) => setReadout(i, { label: e.target.value })} />
+              <label className="cr-num">
+                <span>Unit</span>
+                <input value={r.unit ?? ''} maxLength={12} onChange={(e) => setReadout(i, { unit: e.target.value })} />
+              </label>
+              <NumberBox label="Digits" value={r.digits ?? 1} onChange={(v) => setReadout(i, { digits: Math.max(0, Math.min(6, Math.round(v))) })} />
+            </div>
+          ))}
+        </fieldset>
+      )}
+
+      {!check.ok && (
+        <div className="cr-invalid" role="alert">
+          <strong>Fix before saving</strong>
+          <ul>
+            {check.errors.slice(0, 4).map((e) => (
+              <li key={e}>{e}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {sources.length > 0 && (
+        <div className="cr-sources">
+          <h3>Sources</h3>
+          <ul>
+            {sources.map((s) => (
+              <li key={s.url}>
+                <a href={s.url} target="_blank" rel="noopener noreferrer">
+                  {s.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="cr-actions">
+        <button type="button" className="cr-btn cr-btn--secondary" disabled={!check.ok || isSaved} onClick={() => { if (save()) setNote('Saved to My labs.'); }}>
+          <Save size={18} aria-hidden="true" />
+          {isSaved ? 'Saved' : 'Save'}
+        </button>
+        <button type="button" className="cr-btn cr-btn--primary" disabled={!check.ok || (isPublished && isSaved)} onClick={publish}>
+          <Globe size={18} aria-hidden="true" />
+          {isPublished ? (isSaved ? 'Published' : 'Update') : 'Publish'}
+        </button>
+        <button type="button" className="cr-btn cr-btn--quiet" disabled={!check.ok} onClick={() => void copyLink()}>
+          <Link2 size={18} aria-hidden="true" />
+          Share
+        </button>
+        {saved && (
+          <Link className="cr-btn cr-btn--quiet" to={`/lab/${encodeURIComponent(spec.id)}`}>
+            <ExternalLink size={18} aria-hidden="true" />
+            Open
+          </Link>
+        )}
+      </div>
+      {note && (
+        <p className="cr-note" role="status">
+          {note}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function NumberBox({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  const [text, setText] = useState(String(value));
+  const [last, setLast] = useState(value);
+  if (value !== last) {
+    setLast(value);
+    setText(String(value));
+  }
+  return (
+    <label className="cr-num">
+      <span>{label}</span>
+      <input
+        inputMode="decimal"
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          const v = Number(e.target.value);
+          if (e.target.value.trim() !== '' && Number.isFinite(v)) {
+            setLast(v);
+            onChange(v);
+          }
+        }}
+      />
+    </label>
+  );
 }

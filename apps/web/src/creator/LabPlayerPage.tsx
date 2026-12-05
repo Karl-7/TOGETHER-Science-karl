@@ -1,3 +1,188 @@
+// Play one lab full screen. Labs come from this device, the examples, or a share link that carries the lab.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Check, Hand, Info, Link2 } from 'lucide-react';
+import { SourcePill } from '../props';
+import { usePhoneTap } from '../props/phoneNeeds';
+import { phoneLikely } from '../player/phoneLikely';
+import { Sheet } from '../design';
+import { LabCanvas, propKindFor } from './engine/LabCanvas';
+import { AskBar } from './AskBar';
+import { CreatorPitch } from './CreatorPitch';
+import { WhyPanel } from './WhyPanel';
+import { decodeLab, labFromHash, shareUrl } from './share';
+import { validateLabSpec, type LabSpec } from './spec';
+import { findLab, useCreatorStore, type LabSource } from './store';
+import { useConversation } from './useConversation';
+import { FailureNote } from './FailureNote';
+import './creator.css';
+
+type Loaded = { spec: LabSpec; sources: LabSource[] } | 'loading' | 'missing';
+
 export default function LabPlayerPage() {
-  return <main />;
+  const { labId } = useParams();
+  const { hash } = useLocation();
+  const mine = useCreatorStore((s) => s.mine);
+  const published = useCreatorStore((s) => s.published);
+  const [loaded, setLoaded] = useState<Loaded>('loading');
+  const [key, setKey] = useState('');
+  /** Ids this page navigated to itself (after a remix), so the open lab is not reloaded. */
+  const own = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (labId && own.current.has(labId)) return;
+    let alive = true;
+    const packed = labFromHash(hash);
+    if (packed) {
+      void decodeLab(packed).then((raw) => {
+        if (!alive) return;
+        const r = raw ? validateLabSpec(raw) : null;
+        if (r?.ok) {
+          setLoaded({ spec: r.spec, sources: [] });
+          setKey(`hash:${packed.slice(0, 24)}`);
+        } else setLoaded('missing');
+      });
+    } else {
+      const lab = findLab(labId, { mine, published });
+      setLoaded(lab ? { spec: lab.spec, sources: lab.sources } : 'missing');
+      setKey(`id:${labId}`);
+    }
+    return () => {
+      alive = false;
+    };
+    // The store is read once per lab; edits made here are already on screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [labId, hash]);
+
+  if (loaded === 'loading') return <main className="lp lp--empty" aria-busy="true" />;
+  if (loaded === 'missing') {
+    return (
+      <main className="lp lp--empty">
+        <div className="lp-missing">
+          <h1>This lab is not here</h1>
+          <p>It may have been made on another device. Ask for its share link, or browse the community labs.</p>
+          <Link className="cr-btn cr-btn--primary" to="/community">
+            Community labs
+          </Link>
+        </div>
+      </main>
+    );
+  }
+  return <Player key={key} initial={loaded} onOwnNavigate={(id) => own.current.add(id)} />;
+}
+
+function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources: LabSource[] }; onOwnNavigate: (id: string) => void }) {
+  const navigate = useNavigate();
+  const role = useCreatorStore((s) => s.role);
+  const isMine = useCreatorStore((s) => s.mine.some((l) => l.spec.id === initial.spec.id));
+  const conv = useConversation(initial);
+  const [why, setWhy] = useState(false);
+  const [pitch, setPitch] = useState(false);
+  const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const ownId = useRef<string | null>(isMine ? initial.spec.id : null);
+  const spec = conv.shown ?? initial.spec;
+  const kind = useMemo(() => propKindFor(spec.input.kind), [spec.input.kind]);
+
+  // Every finished change is kept: on my own lab it updates the lab, on any other lab it becomes my remix.
+  const lastSaved = useRef(conv.spec);
+  useEffect(() => {
+    const s = conv.spec;
+    if (!s || s === lastSaved.current) return;
+    lastSaved.current = s;
+    const store = useCreatorStore.getState();
+    if (ownId.current) {
+      store.saveLab({ ...s, id: ownId.current }, conv.sources);
+      return;
+    }
+    const id = store.remix(s, conv.sources);
+    ownId.current = id;
+    onOwnNavigate(id);
+    navigate(`/lab/${encodeURIComponent(id)}`, { replace: true });
+  }, [conv.spec, conv.sources, navigate, onOwnNavigate]);
+
+  const ask = (text: string) => {
+    if (role !== 'creator') {
+      setPitch(true);
+      return;
+    }
+    void conv.ask(text);
+  };
+
+  const share = async () => {
+    const url = await shareUrl(conv.spec ?? initial.spec);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied('copied');
+    } catch {
+      try {
+        await navigator.share?.({ title: spec.title, url });
+        setCopied('idle');
+        return;
+      } catch {
+        setCopied('failed');
+      }
+    }
+    window.setTimeout(() => setCopied('idle'), 2200);
+  };
+
+  return (
+    <main className="lp">
+      <header className="lp-bar">
+        <Link to="/community" className="lp-round" aria-label="Back to community labs">
+          <ArrowLeft size={22} aria-hidden="true" />
+        </Link>
+        <div className="lp-title">
+          <h1>{spec.title || 'Untitled lab'}</h1>
+          {spec.summary && <p>{spec.summary}</p>}
+        </div>
+        <div className="lp-tools">
+          <PhoneTap />
+          <SourcePill kind={kind} className="lp-pill" />
+          {(spec.why || spec.facts.length > 0) && (
+            <button type="button" className="lp-round" aria-label="Why" title="Why" onClick={() => setWhy(true)}>
+              <Info size={22} aria-hidden="true" />
+            </button>
+          )}
+          <button type="button" className="cr-btn cr-btn--secondary lp-share" onClick={() => void share()}>
+            {copied === 'copied' ? <Check size={18} aria-hidden="true" /> : <Link2 size={18} aria-hidden="true" />}
+            <span>{copied === 'copied' ? 'Link copied' : copied === 'failed' ? 'Copy failed' : 'Share'}</span>
+          </button>
+        </div>
+      </header>
+
+      <div className="lp-stage" data-building={conv.busy || undefined}>
+        <LabCanvas spec={spec} />
+      </div>
+
+      <div className="lp-dock">
+        {conv.failure && <FailureNote failure={conv.failure} onDismiss={conv.dismiss} />}
+        <AskBar
+          onAsk={ask}
+          busy={conv.busy}
+          status={conv.status}
+          onCancel={conv.cancel}
+          onUndo={role === 'creator' ? conv.undo : undefined}
+          canUndo={conv.canUndo}
+          placeholder="Ask for a change, like: make the field stronger"
+        />
+      </div>
+
+      <WhyPanel open={why} onClose={() => setWhy(false)} spec={conv.spec ?? initial.spec} sources={conv.sources} />
+      <Sheet open={pitch} onClose={() => setPitch(false)} title="Creator" desktop="dialog" size="sm">
+        <CreatorPitch compact onDone={() => setPitch(false)} />
+      </Sheet>
+    </main>
+  );
+}
+
+/** Shown while the phone needs a tap to share its motion sensor or microphone. */
+function PhoneTap() {
+  const tap = usePhoneTap();
+  if (!tap.visible || !phoneLikely()) return null;
+  return (
+    <button type="button" className="cr-btn cr-btn--secondary" onClick={() => void tap.request()}>
+      <Hand size={18} aria-hidden="true" />
+      Use phone
+    </button>
+  );
 }
