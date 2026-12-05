@@ -203,14 +203,6 @@ function paintWall(ctx: Ctx, s: Stage, bg: LabBackground, dark: boolean, backdro
     sl.addColorStop(1, 'rgba(190,240,255,0)');
     ctx.fillStyle = sl;
     ctx.fillRect(0, 0, w, h * 0.18);
-    const cr = seeded(5);
-    // Suspended specks.
-    for (let i = 0; i < Math.round((w * h) / 9000); i++) {
-      ctx.fillStyle = `rgba(200,235,255,${0.05 + cr() * 0.12})`;
-      ctx.beginPath();
-      ctx.arc(cr() * w, cr() * h, 0.5 + cr() * 1.1, 0, Math.PI * 2);
-      ctx.fill();
-    }
     ctx.restore();
     return;
   }

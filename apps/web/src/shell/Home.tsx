@@ -1,26 +1,19 @@
-import { Fragment, lazy, Suspense, useState, type ComponentType } from 'react';
+import { Fragment, lazy, Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronRight } from 'lucide-react';
-import { COURSES, EXPERIENCES, experiencesIn, type CourseId, type ExperienceEntry } from '../experiences/registry';
+import { COURSES, experiencesIn, type CourseId } from '../experiences/registry';
 import { CourseArt } from '../course/CourseArt';
-import { Safe, useOnScreen } from '../course/Safe';
+import { Safe } from '../course/Safe';
 import { courseCount } from '../course/catalog';
 import { ButtonLink, revealStyle, useReveal } from '../design';
 import { useT } from '../i18n';
 import { shellMessages } from './messages';
+import { HeroFallback } from './hero/HeroFallback';
 import '../course/course.css';
 import './home.css';
 
-/** The 3D hero scene, loaded on demand. Found by glob so Home still builds while the scene is absent. */
-type SceneModule = { default: ComponentType<{ className?: string }>; HeroFallback?: ComponentType };
-const loadScene = Object.values(import.meta.glob<SceneModule>('./hero/HeroScene.tsx'))[0];
-const HeroScene = loadScene ? lazy(loadScene) : null;
-const HeroSceneFallback = loadScene
-  ? lazy(() => loadScene().then((m) => ({ default: m.HeroFallback ?? (() => null) })))
-  : null;
-
-/** Labs the hero can preview when there is no 3D scene, one per area, in this order. Missing ids are skipped. */
-const PREVIEW_IDS = ['magnets', 'see-sound', 'careful-pour', 'earthquake'];
+/** The 3D hero scene (three.js) loads on demand; its still drawing shows meanwhile and cross-fades into it. */
+const HeroScene = lazy(() => import('./hero/HeroScene'));
 
 /** The lab whose still reads best at thumbnail size, where it is not the area's first lab. */
 const THUMB_IDS: Partial<Record<CourseId, string>> = { 'mixing-matter': 'melt-and-boil' };
@@ -62,10 +55,10 @@ export default function Home() {
   );
 }
 
-function canWebGL() {
+/** The scene's renderer needs WebGL2; without it the still drawing stays and three.js is never fetched. */
+function canWebGL2() {
   try {
-    const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') ?? c.getContext('webgl'));
+    return !!document.createElement('canvas').getContext('webgl2');
   } catch {
     return false;
   }
@@ -73,10 +66,10 @@ function canWebGL() {
 
 function Hero() {
   const t = useT(shellMessages);
-  const [webgl] = useState(() => (typeof document === 'undefined' ? false : canWebGL()));
+  const [webgl] = useState(() => (typeof document === 'undefined' ? false : canWebGL2()));
   const words = t('home.headline').split(' ');
   return (
-    <section className="hero" aria-labelledby="home-title" data-scene={HeroScene ? '3d' : 'lab'}>
+    <section className="hero" aria-labelledby="home-title">
       <div className="hero__copy home-wrap">
         <h1 id="home-title" className="hero__title">
           {words.map((w, i) => (
@@ -96,82 +89,18 @@ function Hero() {
           </div>
         </div>
       </div>
-      {HeroScene ? (
-        <div className="hero__scene">
-          <Safe fallback={<LabPreview />}>
-            <Suspense fallback={<div className="hero__wait" aria-hidden="true" />}>
-              {webgl || !HeroSceneFallback ? <HeroScene className="hero__canvas" /> : <HeroSceneFallback />}
+      <div className="hero__scene">
+        {webgl ? (
+          <Safe fallback={<HeroFallback className="hero__canvas" />}>
+            <Suspense fallback={<HeroFallback className="hero__canvas" />}>
+              <HeroScene className="hero__canvas" />
             </Suspense>
           </Safe>
-        </div>
-      ) : (
-        <LabPreview />
-      )}
-    </section>
-  );
-}
-
-/** A running lab, edge to edge, with a choice of labs to preview and a link into the one showing. */
-function LabPreview() {
-  const t = useT(shellMessages);
-  const previews = PREVIEW_IDS.map((id) => EXPERIENCES.find((e) => e.id === id)).filter((e): e is ExperienceEntry => !!e);
-  const [pick, setPick] = useState(0);
-  const featured = previews[pick] ?? EXPERIENCES[0];
-  return (
-    <figure className="hero__media">
-      <div className="hero__frame home-wrap">
-        <Stage key={featured?.id ?? 'art'} entry={featured} />
-        {featured && (
-          <Link to={`/play/${featured.id}`} className="hero__chip" aria-label={t('course.play', { name: featured.title })}>
-            {t('home.openLab')} <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
-          </Link>
+        ) : (
+          <HeroFallback className="hero__canvas" />
         )}
       </div>
-      {featured && (
-        <figcaption className="hero__caption home-wrap">
-          {previews.length > 1 ? (
-            <div className="hero__picks" role="group" aria-label={t('home.preview')}>
-              {previews.map((e, i) => (
-                <button key={e.id} type="button" className="hero__pick" aria-pressed={i === pick} onClick={() => setPick(i)}>
-                  {e.title}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <span className="hero__now">{featured.title}</span>
-          )}
-          <Link to={`/play/${featured.id}`} className="home-link hero__open" aria-label={t('course.play', { name: featured.title })}>
-            {t('home.openLab')} <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
-          </Link>
-        </figcaption>
-      )}
-    </figure>
-  );
-}
-
-/** The running lab. Falls back to the course drawing if the lab cannot draw. */
-function Stage({ entry }: { entry?: ExperienceEntry }) {
-  const [ref, seen] = useOnScreen<HTMLAnchorElement>();
-  const Card = entry?.Card;
-  const fallback = <StageArt course={entry?.course ?? 'forces-fields'} />;
-  return (
-    <Link to={entry ? `/play/${entry.id}` : '/course/forces-fields'} className="hero__stage" ref={ref} tabIndex={-1} aria-hidden="true">
-      {Card ? (
-        <Safe fallback={fallback}>
-          <Card playing={seen} />
-        </Safe>
-      ) : (
-        fallback
-      )}
-    </Link>
-  );
-}
-
-function StageArt({ course }: { course: CourseId }) {
-  return (
-    <div className="hero__art" data-course={course}>
-      <CourseArt course={course} />
-    </div>
+    </section>
   );
 }
 

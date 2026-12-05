@@ -66,6 +66,8 @@ type Compiled = (scope: Scope) => number;
 export interface CompiledObject {
   obj: SceneObject;
   f: Fields;
+  /** For a gauge without its own digits: the digits of a readout showing the same expression, so both agree. */
+  digits?: number;
 }
 
 export interface LabModel {
@@ -113,7 +115,16 @@ export function buildModel(input: PartialSpec | LabSpec | null | undefined): Lab
   const scope: Scope = {};
   return {
     spec,
-    objects: spec.scene.objects.filter((o) => o.type in EXPR_KEYS).map((o) => compileObject(o, names)),
+    objects: spec.scene.objects
+      .filter((o) => o.type in EXPR_KEYS)
+      .map((o) => {
+        const co = compileObject(o, names);
+        if (o.type === 'gauge' && o.digits === undefined && typeof o.value === 'string') {
+          const same = spec.readouts.find((r) => typeof r.expr === 'string' && r.expr.replace(/\s+/g, '') === o.value.replace(/\s+/g, ''));
+          if (same) co.digits = Math.max(0, Math.min(6, Math.round(same.digits ?? 1)));
+        }
+        return co;
+      }),
     readouts: spec.readouts.map((r) => ({
       label: r.label,
       unit: r.unit ?? '',

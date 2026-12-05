@@ -49,6 +49,9 @@ export interface Env {
   /** Liquid columns this frame: left, right, surface (scene units), repeated. */
   liq: Float32Array;
   liqN: number;
+  /** Wave rest lines already drawn this frame (pixel y), so shared axes are drawn once. */
+  restYs: Float32Array;
+  restN: number;
 }
 
 export interface Spring {
@@ -333,14 +336,19 @@ export function drawLine(e: Env, co: CompiledObject) {
   const sx = u * 0.28;
   const sy = u * 0.75;
   const sa = e.dark ? 0.32 : isClear(mat) ? 0.05 : 0.11;
-  if (lw >= 2.2) {
+  if (lw >= 5) {
     ctx.strokeStyle = e.dark ? `rgba(0,0,0,${sa * 0.5})` : `rgba(18,28,45,${sa * 0.5})`;
     ctx.lineWidth = lw * 2.4 + 4;
     seg(ctx, x1, y1, x2, y2, sx, sy);
+    ctx.strokeStyle = e.dark ? `rgba(0,0,0,${sa})` : `rgba(18,28,45,${sa})`;
+    ctx.lineWidth = lw * 1.3 + 1.5;
+    seg(ctx, x1, y1, x2, y2, sx, sy);
+  } else {
+    // A rod or string sits close to the wall: a faint, tight shadow, so it never reads as a second line.
+    ctx.strokeStyle = e.dark ? `rgba(0,0,0,${sa * 0.6})` : `rgba(18,28,45,${sa * 0.45})`;
+    ctx.lineWidth = lw + 1;
+    seg(ctx, x1, y1, x2, y2, sx * 0.5, sy * 0.5);
   }
-  ctx.strokeStyle = e.dark ? `rgba(0,0,0,${sa})` : `rgba(18,28,45,${sa})`;
-  ctx.lineWidth = lw >= 2.2 ? lw * 1.3 + 1.5 : lw + 0.8;
-  seg(ctx, x1, y1, x2, y2, sx * (lw >= 2.2 ? 1 : 0.6), sy * (lw >= 2.2 ? 1 : 0.6));
 
   if (mat === 'glass' || mat === 'water') {
     ctx.strokeStyle = rgba(c, mat === 'water' ? 0.4 : 0.22);
@@ -539,7 +547,7 @@ export class FieldCache {
       ctx.fillStyle = col;
       ctx.globalAlpha = Math.min(1, a + 0.25);
       const ah = Math.max(4.5, u * 0.95);
-      for (let s = 7; s < ln.total - 4; s += 15) {
+      for (let s = 9; s < ln.total - 4; s += 30) {
         const i = findSeg(ln, s);
         const q = ln.p;
         const tx = q[i * 2 + 2]! - q[i * 2]!;
@@ -573,7 +581,7 @@ export class FieldCache {
       const dot = glintSprite(p.color, e.dark);
       if (!dot) return;
       const v = 4 + 7 * clamp(strength, 0, 1.2);
-      const count = ln.total > 40 ? 2 : 1;
+      const count = 1;
       for (let g = 0; g < count; g++) {
         const s = (((li * 7.31 + g * ln.total) / count + time * v) % ln.total + ln.total) % ln.total;
         const i = findSeg(ln, s);
@@ -583,9 +591,9 @@ export class FieldCache {
         const py = Y(e, q[i * 2 + 1]! + (q[i * 2 + 3]! - q[i * 2 + 1]!) * f);
         // Fade in from the source and out at the end.
         const fade = Math.min(1, s / 4, (ln.total - s) / 4);
-        const size = u * (e.dark ? 2.2 : 1.1);
+        const size = u * (e.dark ? 1.7 : 0.95);
         const prev = ctx.globalAlpha;
-        ctx.globalAlpha = prev * fade * (e.dark ? 0.9 : 0.85);
+        ctx.globalAlpha = prev * fade * (e.dark ? 0.55 : 0.6);
         ctx.drawImage(dot, px - size / 2, py - size / 2, size, size);
         ctx.globalAlpha = prev;
       }
@@ -797,15 +805,21 @@ export function drawWave(e: Env, co: CompiledObject, st: ObjState, appear: numbe
     ctx.fillStyle = g;
     ctx.fill();
   }
-  // Rest line.
-  ctx.setLineDash([4, 6]);
-  ctx.strokeStyle = e.dark ? 'rgba(255,255,255,0.13)' : 'rgba(20,30,50,0.14)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(x0px, Math.round(ry) + 0.5);
-  ctx.lineTo(x1px, Math.round(ry) + 0.5);
-  ctx.stroke();
-  ctx.setLineDash([]);
+  // Rest line, once per axis even when several waves share it.
+  const restKey = Math.round(ry);
+  let drawn = false;
+  for (let i = 0; i < e.restN; i++) if (e.restYs[i] === restKey) drawn = true;
+  if (!drawn) {
+    if (e.restN < e.restYs.length) e.restYs[e.restN++] = restKey;
+    ctx.setLineDash([4, 6]);
+    ctx.strokeStyle = e.dark ? 'rgba(255,255,255,0.13)' : 'rgba(20,30,50,0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x0px, restKey + 0.5);
+    ctx.lineTo(x1px, restKey + 0.5);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   const lw = Math.max(2, u * 0.42);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
@@ -825,14 +839,10 @@ export function drawWave(e: Env, co: CompiledObject, st: ObjState, appear: numbe
     ctx.stroke();
     ctx.globalCompositeOperation = prev;
   } else {
-    // Shadow cast on the wall.
-    path(u * 0.28, u * 0.85);
-    ctx.strokeStyle = 'rgba(18,28,45,0.06)';
-    ctx.lineWidth = lw * 2.8;
-    ctx.stroke();
-    path(u * 0.28, u * 0.85);
-    ctx.strokeStyle = 'rgba(18,28,45,0.1)';
-    ctx.lineWidth = lw * 1.3;
+    // A faint shadow close behind the string.
+    path(u * 0.15, u * 0.45);
+    ctx.strokeStyle = 'rgba(18,28,45,0.07)';
+    ctx.lineWidth = lw * 1.6;
     ctx.stroke();
   }
   path(0, 0);
@@ -1278,10 +1288,10 @@ function paintLiquidBack(ctx: Ctx, e: Env, g: LiquidGeom, c: string) {
   ctx.lineWidth = 1;
   ctx.beginPath();
   const span = g.floor - g.ry - g.top;
-  for (let i = 1; i < 20; i++) {
-    const y = Math.round(g.floor - g.ry - (i / 20) * span * 0.995) + 0.5;
+  for (let i = 1; i < 10; i++) {
+    const y = Math.round(g.floor - g.ry - (i / 10) * span * 0.995) + 0.5;
     if (y < g.top + g.ry * 2) break;
-    const L = i % 10 === 0 ? g.W * 0.2 : i % 2 === 0 ? g.W * 0.12 : g.W * 0.06;
+    const L = i % 5 === 0 ? g.W * 0.18 : g.W * 0.08;
     ctx.moveTo(g.right - wall - L, y);
     ctx.lineTo(g.right - wall - 1, y);
   }
@@ -1550,7 +1560,7 @@ export function drawGauge(e: Env, co: CompiledObject, st: ObjState, appear: numb
 
   // Value in the readout window, tabular so it never jitters.
   const stepV = niceStep(max - min, 4);
-  const digits = o.digits ?? Math.max(0, Math.min(3, 1 - Math.floor(Math.log10(stepV))));
+  const digits = o.digits ?? co.digits ?? Math.max(0, Math.min(3, 1 - Math.floor(Math.log10(stepV))));
   const ink = e.dark ? 'rgba(236,240,246,0.95)' : 'rgba(16,20,28,0.9)';
   ctx.font = `650 ${Math.max(8, R * 0.19)}px ${e.look.font}`;
   ctx.textBaseline = 'middle';

@@ -57,12 +57,16 @@ async function surfaceOf(page: Page) {
 test.describe('Course bundle: courses', () => {
   test('home lists every course and each course page opens', async ({ page }) => {
     await page.goto('/');
-    const tiles = page.locator('a.tile');
-    await expect(tiles).toHaveCount(courseIds.length);
-    for (const id of courseIds) await expect(page.locator(`a.tile[data-course="${id}"]`)).toHaveCount(1);
-    await page.locator('a.tile[data-course="forces-fields"]').click();
-    await expect(page).toHaveURL(/\/course\/forces-fields$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Forces & Fields' })).toBeVisible();
+    const starter = page.getByRole('main').getByRole('region', { name: 'Starter pack' });
+    await expect(starter.getByRole('link')).toHaveCount(courseIds.length);
+    for (const id of courseIds) {
+      await page.goto('/');
+      const row = starter.locator(`a[href="/course/${id}"]`);
+      await expect(row).toHaveCount(1);
+      await row.click();
+      await expect(page).toHaveURL(new RegExp(`/course/${id}$`));
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    }
   });
 
   for (const courseId of courseIds) {

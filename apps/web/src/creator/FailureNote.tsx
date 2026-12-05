@@ -2,23 +2,28 @@
 import { CircleAlert, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Failure } from './useConversation';
+import { useT } from '../i18n';
+import { creatorMessages, useRuntimeText } from './messages';
 
 // The messages for these already say what happened; a raw server error gets a plain lead-in.
-const TITLE: Record<Failure['kind'], string> = {
+const TITLE: Record<Failure['kind'], 'fail.error' | ''> = {
   unavailable: '',
-  error: 'That did not work.',
+  error: 'fail.error',
   invalid: '',
 };
 
 export function FailureNote({ failure, onDismiss, children }: { failure: Failure; onDismiss?: () => void; children?: ReactNode }) {
+  const t = useT(creatorMessages);
+  const say = useRuntimeText();
+  const title = TITLE[failure.kind];
   return (
     <div className="fail" role="alert" data-kind={failure.kind}>
       <div className="fail__row">
         <CircleAlert size={16} aria-hidden="true" className="fail__icon" />
         <div className="fail__text">
           <p className="fail__msg">
-            {TITLE[failure.kind] && <strong>{TITLE[failure.kind]} </strong>}
-            {failure.message}
+            {title && <strong>{t(title)} </strong>}
+            {say(failure.message)}
           </p>
           {failure.details.length > 0 && (
             <ul className="fail__details">
@@ -29,7 +34,7 @@ export function FailureNote({ failure, onDismiss, children }: { failure: Failure
           )}
         </div>
         {onDismiss && (
-          <button type="button" className="fail__x" aria-label="Dismiss" title="Dismiss" onClick={onDismiss}>
+          <button type="button" className="fail__x" aria-label={t('fail.dismiss')} title={t('fail.dismiss')} onClick={onDismiss}>
             <X size={16} aria-hidden="true" />
           </button>
         )}

@@ -73,6 +73,8 @@ export class LabRenderer {
     floor: false,
     liq: new Float32Array(3 * 40),
     liqN: 0,
+    restYs: new Float32Array(16),
+    restN: 0,
   };
 
   /** Forget motion state (a different lab). */
@@ -142,6 +144,7 @@ export class LabRenderer {
     e.scope = scope;
     e.dpr = dpr;
     e.floor = hasFloor(backdrop);
+    e.restN = 0;
     e.liqN = 0;
     for (const i of this.liquids) {
       const co = model.objects[i];

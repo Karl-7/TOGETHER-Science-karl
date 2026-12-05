@@ -4,6 +4,9 @@ import { common } from './common';
 import { shellMessages } from '../shell/messages';
 import { designMessages } from '../design/messages';
 import { statusMessages } from '../design/StatusLine';
+import { creatorMessages, localizeRuntime, runtimeMessages } from '../creator/messages';
+import { courseMessages } from '../course/messages';
+import { propsMessages } from '../props/messages';
 
 const dict = defineDictionary(
   { 'a.hello': 'Hello {name}', 'a.period': 'Period {T}' },
@@ -60,6 +63,10 @@ describe('dictionaries', () => {
     ['common', common],
     ['design', designMessages],
     ['status', statusMessages],
+    ['creator', creatorMessages],
+    ['runtime', runtimeMessages],
+    ['course', courseMessages],
+    ['props', propsMessages],
   ] as const)('%s has the same keys and no empty text in every locale', (_name, d) => {
     expect(Object.keys(d.sv).sort()).toEqual(Object.keys(d.en).sort());
     for (const v of [...Object.values(d.en), ...Object.values(d.sv)]) expect(v.trim()).not.toBe('');
@@ -67,9 +74,14 @@ describe('dictionaries', () => {
 
   it('keeps placeholders identical across locales', () => {
     const vars = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
-    for (const d of [shellMessages, common, designMessages, statusMessages] as Dictionary[]) {
+    for (const d of [shellMessages, common, designMessages, statusMessages, creatorMessages, runtimeMessages, courseMessages, propsMessages] as Dictionary[]) {
       for (const k of Object.keys(d.en)) expect(vars((d.sv as Record<string, string>)[k]!)).toEqual(vars(d.en[k]!));
     }
+  });
+
+  it('gives every run-time English message its own text, so it can be looked up', () => {
+    const en = Object.values(runtimeMessages.en);
+    expect(new Set(en).size).toBe(en.length);
   });
 
   it('uses the agreed Swedish physics terms', () => {
@@ -77,5 +89,21 @@ describe('dictionaries', () => {
     expect(common.sv['term.pendulum']).toBe('Pendel');
     expect(common.sv['term.measurement']).toBe('Mätning');
     expect(common.sv['term.uncertainty']).toBe('Osäkerhet');
+  });
+});
+
+describe('localizeRuntime', () => {
+  it('leaves English as sent and translates known run-time text', () => {
+    expect(localizeRuntime('Designing the lab', 'en')).toBe('Designing the lab');
+    expect(localizeRuntime('Designing the lab', 'sv')).toBe('Designar labbet');
+  });
+
+  it('translates known sentences of a joined message and keeps unknown wording', () => {
+    expect(localizeRuntime('The community cannot be reached right now. Your lab is still saved on this device.', 'sv')).toBe(
+      'Det går inte att nå communityn just nu. Labbet finns kvar på den här enheten.',
+    );
+    expect(localizeRuntime('Rate limit hit. Your lab is still saved on this device.', 'sv')).toBe(
+      'Rate limit hit. Labbet finns kvar på den här enheten.',
+    );
   });
 });

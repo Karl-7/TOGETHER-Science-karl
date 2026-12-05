@@ -20,15 +20,25 @@ export const kitName = (id: string) => {
   return m ? KIT_LABEL[m] : id;
 };
 
+/** `kitName` in the current language. */
+export function useKitName(): (id: string) => string {
+  const t = useT(courseMessages);
+  return (id: string) => {
+    const m = kitModule(id);
+    return m ? t(`kit.${m}`) : id;
+  };
+}
+
 /** Quiet tags naming the kit modules an experiment uses, each with its pictogram. */
 export function NeedsRow({ needs }: { needs: string[] }) {
   const t = useT(courseMessages);
+  const name = useKitName();
   return (
     <ul className="needs" aria-label={t('uses')}>
       {needs.map((n) => (
         <li key={n} className="needs__item">
           <KitIcon id={kitModule(n) ?? n} size={14} decorative />
-          <span>{kitName(n)}</span>
+          <span>{name(n)}</span>
         </li>
       ))}
     </ul>

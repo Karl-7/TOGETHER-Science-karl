@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { PropKind, PropSource } from './types';
 import { useProp } from './useProp';
 import { usePropsStore } from './store';
+import { useT } from '../i18n';
+import { propsMessages } from './messages';
 import './props.css';
 
-const LABEL: Record<PropSource, string> = { kit: 'Kit sensor', phone: 'Your phone', touch: 'Touch' };
+const LABEL: Record<PropSource, 'source.kit' | 'source.phone' | 'source.touch'> = { kit: 'source.kit', phone: 'source.phone', touch: 'source.touch' };
 
 /**
  * Says what is driving the experiment. Tap to choose another source. Describes `kind`, or the
@@ -18,6 +20,7 @@ export function SourcePill({ kind, className }: { kind?: PropKind; className?: s
 }
 
 function Pill({ kind, className }: { kind: PropKind; className?: string }) {
+  const t = useT(propsMessages);
   const p = useProp(kind);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -54,13 +57,13 @@ function Pill({ kind, className }: { kind: PropKind; className?: string }) {
         onClick={() => setOpen((o) => !o)}
       >
         <span className="props-pill-dot" aria-hidden="true" />
-        {LABEL[p.source]}
+        {t(LABEL[p.source])}
       </button>
       {open && (
-        <div className="props-pill-menu" role="group" aria-label="Input">
+        <div className="props-pill-menu" role="group" aria-label={t('source.menu')}>
           {options.map((s) => (
             <button key={s} type="button" className="props-pill-opt" aria-pressed={s === p.source} onClick={() => void choose(s)}>
-              {LABEL[s]}
+              {t(LABEL[s])}
             </button>
           ))}
         </div>
