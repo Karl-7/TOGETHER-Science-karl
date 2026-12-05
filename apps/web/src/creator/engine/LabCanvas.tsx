@@ -53,7 +53,7 @@ function readView3d(): boolean {
     return true;
   }
 }
-function writeView3d(on: boolean) {
+export function writeView3d(on: boolean) {
   try {
     localStorage.setItem(VIEW_KEY, on ? '1' : '0');
   } catch {

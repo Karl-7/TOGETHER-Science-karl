@@ -5,8 +5,9 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, Copy, Hand, Info, Link2, Star } from 'lucide-react';
 import { usePhoneTap } from '../props/phoneNeeds';
 import { phoneLikely } from '../player/phoneLikely';
-import { ButtonLink, Sheet } from '../design';
-import { LabCanvas } from './engine/LabCanvas';
+import { Button, ButtonLink, Sheet } from '../design';
+import { LabCanvas, writeView3d } from './engine/LabCanvas';
+import { approve3d, isApproved3d, waitsForApproval } from './approve3d';
 import { GENERIC_3D, LAB_3D, hasLab3D } from './three/registry';
 import { QualityPanel, labQuality } from './QualityPanel';
 import { AskBar } from './AskBar';
@@ -184,7 +185,20 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
   // The Lab Standard, worked out here so every lab shows it the same way, wherever it came from.
   const quality = useMemo(() => labQuality(conv.spec ?? initial.spec), [conv.spec, initial.spec]);
   // A 3D view for every lab: a hand-built scene where one exists, otherwise the lab's own objects in the 3D studio.
-  const view3d = hasLab3D(spec.id) ? LAB_3D[spec.id] : GENERIC_3D;
+  // The teacher's own lab stays in 2D until they say the demo is good.
+  const [approved, setApproved] = useState(() => isApproved3d(spec.id));
+  const [later, setLater] = useState(false);
+  const asking = waitsForApproval(!!ownId.current, approved);
+  const view3d = asking ? undefined : hasLab3D(spec.id) ? LAB_3D[spec.id] : GENERIC_3D;
+  const yes = () => {
+    approve3d(spec.id);
+    writeView3d(true);
+    setApproved(true);
+  };
+  const notYet = () => {
+    setLater(true);
+    document.querySelector<HTMLTextAreaElement>('.lv-dock textarea')?.focus();
+  };
   const hasWhy = !!spec.why || spec.facts.length > 0;
   const canRemix = role === 'creator' && !ownId.current;
   const doRemix = () => {
@@ -267,6 +281,17 @@ function Player({ initial, onOwnNavigate }: { initial: { spec: LabSpec; sources:
       <div className="lv-dock">
         {conv.failure && <FailureNote failure={conv.failure} onDismiss={conv.dismiss} />}
         {quality && <QualityPanel report={quality} className="qp--dock" />}
+        {asking && !later && !conv.busy && (
+          <div className="lv-approve" role="group" aria-label={t('approve.question')}>
+            <p className="lv-approve__q">{t('approve.question')}</p>
+            <Button size="sm" variant="primary" onClick={yes}>
+              {t('approve.yes')}
+            </Button>
+            <Button size="sm" variant="secondary" onClick={notYet}>
+              {t('approve.notYet')}
+            </Button>
+          </div>
+        )}
         <AskBar
           onAsk={ask}
           busy={conv.busy}
