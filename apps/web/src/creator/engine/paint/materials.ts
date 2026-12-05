@@ -9,6 +9,10 @@ export type Shape = 'circle' | 'rect';
 
 const METAL_NAMES = new Set(['silver', 'gold', 'copper', 'slate', 'gray']);
 
+/** A shape is elongated (a leaf rather than a round blob) when its long side is at least this many times its short side. */
+export const ELONGATED = 1.8;
+export const isElongated = (w: number, h: number) => Math.max(w, h) >= ELONGATED * Math.min(w, h);
+
 /** The material a body gets when the spec does not name one: picked from the colour and the shape. */
 export function autoBodyMaterial(colorName: string, hex: string, shape: Shape, w: number, h: number): Material {
   const name = colorName.toLowerCase();
@@ -16,7 +20,7 @@ export function autoBodyMaterial(colorName: string, hex: string, shape: Shape, w
   if (name === 'water' || name === 'sky') return shape === 'circle' ? 'water' : 'glass';
   if (name === 'brown') return 'wood';
   if (name === 'black') return 'rubber';
-  if ((name === 'leaf' || name === 'green' || name === 'lime') && shape === 'circle' && Math.max(w, h) >= 1.8 * Math.min(w, h)) return 'leaf';
+  if ((name === 'leaf' || name === 'green' || name === 'lime') && shape === 'circle' && isElongated(w, h)) return 'leaf';
   if (name.startsWith('#')) {
     const s = saturation(hex);
     const l = luminance(hex);

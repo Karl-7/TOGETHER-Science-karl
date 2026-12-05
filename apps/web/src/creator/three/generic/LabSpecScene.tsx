@@ -1,9 +1,10 @@
 /**
- * Any LabSpec scene as a 3D studio: the 100 x 62.5 stage stands upright like a lab board over a faint grid floor,
- * every object becomes a shaded model (painted, metal, glass, water) or a line, lit plainly: no glow, bloom or
- * other light effects, only the models. Expressions are compiled once and evaluated every frame straight into the three.js objects.
+ * Any LabSpec scene as a 3D studio: the 100 x 62.5 stage stands upright like a lab board, every object becomes a model
+ * of the real thing (a leaf, a crown of leaves, a glass beaker, a plank, a log, a machined block, a ball, a stem, a
+ * dial gauge), picked as the 2D painter picks its look (see models.ts), lit plainly: no glow, bloom or other light
+ * effects, only the models. Expressions are compiled once and evaluated every frame straight into the three.js objects.
  */
-import { createContext, useContext, useEffect, useMemo, useRef, type CSSProperties } from 'react';
+import { createContext, Suspense, useContext, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { Canvas, useFrame, useThree, type RootState } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
@@ -28,6 +29,8 @@ import {
   type WaveObject,
 } from '@together/labspec';
 import type { Lab3DProps, LabFrame } from '../types';
+import { bodyDims, bodyModel, DIAL_SWEEP, dialAngle, dialTicks, fitToBox, lineModel, liquidBeaker, type BodyModel } from './models';
+import { glassMaterial, liquidMaterial, texturedMaterial, useModel, useTexture } from './ModelParts';
 
 /* ------------------------------------------------------------------------------------------------ mapping */
 
@@ -70,16 +73,26 @@ let shared: {
   plane: THREE.PlaneGeometry;
   box: THREE.BoxGeometry;
   ball: THREE.SphereGeometry;
+  /** A stem or branch: thinner at the top (+y), as a plant tapers from its base. */
+  taper: THREE.CylinderGeometry;
+  /** A liquid column or a log: a unit cylinder, base at y = -0.5. */
+  column: THREE.CylinderGeometry;
+  ring: THREE.TorusGeometry;
+  disc: THREE.CylinderGeometry;
 } | null = null;
 function geo() {
   if (!shared) {
     shared = {
       sphere: new THREE.SphereGeometry(1, 48, 32),
-      cyl: new THREE.CylinderGeometry(1, 1, 1, 14, 1),
+      cyl: new THREE.CylinderGeometry(1, 1, 1, 20, 1),
       cone: new THREE.ConeGeometry(1, 1, 18),
       plane: new THREE.PlaneGeometry(1, 1),
       box: new THREE.BoxGeometry(1, 1, 1),
       ball: new THREE.SphereGeometry(1, 12, 8),
+      taper: new THREE.CylinderGeometry(0.6, 1, 1, 16, 1),
+      column: new THREE.CylinderGeometry(0.5, 0.5, 1, 48, 1),
+      ring: new THREE.TorusGeometry(1, 0.07, 12, 64),
+      disc: new THREE.CylinderGeometry(1, 1, 1, 64, 1),
     };
   }
   return shared;
@@ -93,69 +106,30 @@ function hsl(c: THREE.Color) {
   return o;
 }
 
-/** The material a spec leaves out, picked from its color: pale greys are metal, water blue is water, greens are leaf. */
-function autoMaterial(hex: string, c: THREE.Color): Material | 'paint' {
-  if (hex.toLowerCase() === PALETTE.water) return 'water';
-  if (hex.toLowerCase() === PALETTE.leaf) return 'leaf';
-  const { s, l } = hsl(c);
-  if (s < 0.16 && l > 0.5) return 'metal';
-  return 'paint';
-}
-
 /** A plain painted surface in the object's own colour, lit by the scene's lights only (no glow). */
 function paintMaterial(c: THREE.Color) {
   return new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0 });
 }
 
-function surface(material: Material | undefined, hex: string, depth: number): THREE.Material {
+/** The surface of a material picked as the 2D picks it (models.ts): plain physical materials, no glow. */
+function surface(material: Material, hex: string): THREE.Material {
   const c = new THREE.Color(hex);
-  const m = material ?? autoMaterial(hex, c);
-  switch (m) {
+  switch (material) {
     case 'metal':
-      return new THREE.MeshPhysicalMaterial({ color: c, metalness: 1, roughness: 0.3, envMapIntensity: 1.6, clearcoat: 0.4, clearcoatRoughness: 0.2 });
+      // machined, not mirror-polished: the metal's own colour reads in a dim room
+      return new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.85, roughness: 0.4, envMapIntensity: 1.6, clearcoat: 0.4, clearcoatRoughness: 0.2 });
     case 'glass':
-      return new THREE.MeshPhysicalMaterial({
-        color: c.clone().lerp(WHITE, 0.75),
-        metalness: 0,
-        roughness: 0.04,
-        transmission: 1,
-        ior: 1.5,
-        thickness: Math.max(0.01, depth * 0.5),
-        specularIntensity: 1,
-        envMapIntensity: 1.2,
-        attenuationColor: c,
-        attenuationDistance: 0.6,
-      });
+      return glassMaterial(hex);
     case 'water':
-      return new THREE.MeshPhysicalMaterial({
-        color: c.clone().lerp(WHITE, 0.3),
-        metalness: 0,
-        roughness: 0.06,
-        transmission: 0.92,
-        ior: 1.33,
-        thickness: Math.max(0.02, depth),
-        attenuationColor: c,
-        attenuationDistance: 0.35,
-        envMapIntensity: 1,
-      });
+      return liquidMaterial(hex);
     case 'wood':
-      return new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.62, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.45, sheen: 0.2 });
+      return new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.62, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.45 });
     case 'rubber':
       return new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.88, metalness: 0, sheen: 0.5, sheenRoughness: 0.8, sheenColor: c.clone().lerp(WHITE, 0.3) });
-    case 'plastic':
-      return new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.3, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06 });
     case 'matte':
       return new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, metalness: 0 });
     case 'leaf':
-      return new THREE.MeshPhysicalMaterial({
-        color: c,
-        roughness: 0.5,
-        metalness: 0,
-        sheen: 0.6,
-        sheenColor: new THREE.Color('#c8ff8a'),
-        clearcoat: 0.3,
-        clearcoatRoughness: 0.3,
-      });
+      return new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0 });
     case 'glow':
       return paintMaterial(c);
     default:
@@ -206,10 +180,6 @@ function Rig() {
   return null;
 }
 
-const uvVert = /* glsl */ `
-  varying vec2 vUv;
-  void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-
 /* ------------------------------------------------------------------------------------------------ label */
 
 const labelStyle: CSSProperties = {
@@ -243,7 +213,8 @@ function bodyBox(o: BodyObject, f: { x: CompiledExpr; y: CompiledExpr; w: Compil
     out.x = x;
     out.y = y;
     out.w = w;
-    out.h = h;
+    // a circle is round unless a height is given, as in the 2D (bodyDims)
+    out.h = bodyDims('circle', w, h)[1];
     return out;
   }
   const x0 = clamp(x - w / 2, -2, 102),
@@ -258,41 +229,113 @@ function bodyBox(o: BodyObject, f: { x: CompiledExpr; y: CompiledExpr; w: Compil
 }
 const depthOf = (w: number, h: number) => Math.min(Math.min(w, h) * 0.6, 8);
 
-function Body({ o }: { o: BodyObject }) {
+/** How deep (toward the viewer) a body's model is, in scene units: round things as deep as they are wide. */
+function modelDepth(model: BodyModel, w: number, h: number, inVessel: boolean): number {
+  switch (model) {
+    case 'ball':
+    case 'crown':
+    case 'leaf':
+      return Math.min(w, h);
+    case 'log':
+    case 'vessel':
+      return w;
+    case 'liquid':
+      // in a round vessel the liquid is a round column
+      return inVessel ? w : depthOf(w, h);
+    default:
+      return depthOf(w, h);
+  }
+}
+
+function useDisposed(...items: ({ dispose(): void } | null | undefined)[]) {
+  useEffect(() => () => items.forEach((i) => i?.dispose()), items); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** A baked model (Poly Haven) fitted to a box of w x h x d world units. `along` turns a long model upright when h > w. */
+function FittedModel({ name, material, w, h, d, upright = false, renderOrder = 0 }: { name: 'crown' | 'leaf' | 'beaker'; material: THREE.Material; w: number; h: number; d: number | null; upright?: boolean; renderOrder?: number }) {
+  const { geometry, bounds } = useModel(name);
+  const [W, H] = upright ? [h, w] : [w, h];
+  // A flat model (d = null) keeps its own thickness in proportion to its height.
+  const D = d ?? ((bounds.max[2] - bounds.min[2]) * H) / Math.max(1e-9, bounds.max[1] - bounds.min[1]);
+  const fit = fitToBox(bounds, W, H, D);
+  return (
+    <group rotation-z={upright ? Math.PI / 2 : 0}>
+      <mesh geometry={geometry} material={material} scale={fit.scale} position={fit.offset} renderOrder={renderOrder} />
+    </group>
+  );
+}
+
+/** The body's model at its first size (world units); the Body scales it as the size changes. */
+function BodyMesh({ model, material, hex, w, h, d, inVessel }: { model: BodyModel; material: Material; hex: string; w: number; h: number; d: number; inVessel: boolean }) {
+  const W = w * K,
+    H = h * K,
+    D = d * K;
+  if (model === 'leaf' || model === 'crown' || model === 'plank' || model === 'log') return <TexturedBody model={model} material={material} hex={hex} W={W} H={H} D={D} />;
+  return <PlainBody model={model} material={material} hex={hex} W={W} H={H} D={D} column={inVessel} />;
+}
+
+function PlainBody({ model, material, hex, W, H, D, column }: { model: BodyModel; material: Material; hex: string; W: number; H: number; D: number; column: boolean }) {
+  const mat = useMemo(() => surface(material, hex), [material, hex]);
+  const geometry = useMemo(() => {
+    if (model === 'machined') return new RoundedBoxGeometry(W, H, D, 2, Math.min(W, H, D) * 0.05);
+    if (model === 'block') return new RoundedBoxGeometry(W, H, D, 4, Math.min(W, H, D) * 0.14);
+    return null;
+  }, [model, W, H, D]);
+  useDisposed(mat, geometry);
+  switch (model) {
+    case 'vessel':
+      return <FittedModel name="beaker" material={mat} w={W} h={H} d={D} renderOrder={2} />;
+    case 'liquid':
+      // a column when it stands in a (round) vessel, else a block: a liquid takes its container's shape
+      return <mesh geometry={column ? geo().column : geo().box} material={mat} scale={[W, H, D]} renderOrder={1} />;
+    case 'ball':
+      return <mesh geometry={geo().sphere} material={mat} scale={[W / 2, H / 2, D / 2]} />;
+    default:
+      return <mesh geometry={geometry ?? geo().box} material={mat} />;
+  }
+}
+
+function TexturedBody({ model, material, hex, W, H, D }: { model: 'leaf' | 'crown' | 'plank' | 'log'; material: Material; hex: string; W: number; H: number; D: number }) {
+  const map = useTexture(model === 'log' ? 'bark' : model === 'plank' ? 'wood' : model);
+  const mat = useMemo(() => {
+    if (model === 'plank') {
+      // the oak's grain runs along the texture's height: along the plank's long side, not stretched
+      const long = W >= H;
+      return texturedMaterial(hex, map, material, long ? [Math.min(1, H / W), 1] : [Math.min(1, W / H), 1], long);
+    }
+    if (model === 'log') return texturedMaterial(hex, map, material, [1, H / (Math.PI * W)]);
+    return texturedMaterial(hex, map, 'leaf');
+  }, [model, hex, map, material, W, H]);
+  const geometry = useMemo(() => (model === 'plank' ? new RoundedBoxGeometry(W, H, D, 3, Math.min(W, H, D) * 0.08) : null), [model, W, H, D]);
+  useDisposed(mat, mat.map, geometry);
+  if (model === 'leaf') return <FittedModel name="leaf" material={mat} w={W} h={H} d={null} upright={H > W} />;
+  if (model === 'crown') return <FittedModel name="crown" material={mat} w={W} h={H} d={D} />;
+  if (model === 'log') return <mesh geometry={geo().column} material={mat} scale={[W, H, D]} />;
+  return <mesh geometry={geometry!} material={mat} />;
+}
+
+function Body({ o, inVessel }: { o: BodyObject; inVessel: boolean }) {
   const { expr, scope, first } = useLab();
   const f = useMemo(() => ({ x: expr(o.x), y: expr(o.y), w: expr(o.w), h: expr(o.h) }), [o, expr]);
   const box = useMemo<Box2>(() => ({ x: 0, y: 0, w: 0, h: 0 }), []);
   const init = useMemo(() => bodyBox(o, f, first, { x: 0, y: 0, w: 0, h: 0 }), [o, f, first]);
   const base = useMemo(() => ({ w: Math.max(init.w, 0.5), h: Math.max(init.h, 0.5) }), [init]);
-  const baseD = depthOf(base.w, base.h);
   const hex = colorHex(o.color);
-  const geometry = useMemo(() => {
-    if (o.shape === 'circle') return geo().sphere;
-    const r = Math.min(base.w, base.h, baseD) * K * 0.2;
-    return new RoundedBoxGeometry(base.w * K, base.h * K, baseD * K, 4, r);
-  }, [o.shape, base, baseD]);
-  const material = useMemo(() => surface(o.material, hex, baseD * K), [o.material, hex, baseD]);
-  useEffect(
-    () => () => {
-      if (geometry !== geo().sphere) geometry.dispose();
-      material.dispose();
-    },
-    [geometry, material],
-  );
-  const mesh = useRef<THREE.Mesh>(null);
+  const { material, model } = useMemo(() => bodyModel(o, base.w, base.h), [o, base]);
+  const baseD = modelDepth(model, base.w, base.h, inVessel);
+  const group = useRef<THREE.Group>(null);
   const label = useRef<THREE.Group>(null);
 
   useFrame((state) => {
     const s = scope(state);
     const b = bodyBox(o, f, s, box);
-    const m = mesh.current;
-    if (!m) return;
+    const g = group.current;
+    if (!g) return;
     const visible = b.w > 0.01 && b.h > 0.01 && b.y < SCENE_H + 40 && b.y > -60 && b.x > -60 && b.x < 160;
-    m.visible = visible;
-    const d = depthOf(b.w, b.h);
-    m.position.set(wx(b.x), wy(b.y), 0);
-    if (o.shape === 'circle') m.scale.set((b.w / 2) * K, (b.h / 2) * K, (Math.min(b.w, b.h) / 2) * K);
-    else m.scale.set(b.w / base.w, b.h / base.h, d / baseD);
+    g.visible = visible;
+    const d = modelDepth(model, b.w, b.h, inVessel);
+    g.position.set(wx(b.x), wy(b.y), 0);
+    g.scale.set(b.w / base.w, b.h / base.h, d / baseD);
     if (label.current) {
       label.current.visible = visible;
       label.current.position.set(wx(b.x), wy(b.y - b.h / 2) + 0.035, (d / 2) * K);
@@ -301,7 +344,11 @@ function Body({ o }: { o: BodyObject }) {
 
   return (
     <>
-      <mesh ref={mesh} geometry={geometry} material={material} />
+      <group ref={group}>
+        <Suspense fallback={null}>
+          <BodyMesh model={model} material={material} hex={hex} w={base.w} h={base.h} d={baseD} inVessel={inVessel} />
+        </Suspense>
+      </group>
       {o.label && (
         <group ref={label}>
           <Html center zIndexRange={[20, 0]} style={{ transform: 'translateY(-50%)' }}>
@@ -315,6 +362,14 @@ function Body({ o }: { o: BodyObject }) {
 
 /* ------------------------------------------------------------------------------------------------ line */
 
+/** A stem or branch tapers from its lower end up; the 2D's look has no direction, a plant has. */
+function LineMaterial({ model, material, hex, children }: { model: 'stem' | 'branch'; material: Material; hex: string; children: (m: THREE.Material) => JSX.Element }) {
+  const bark = useTexture('bark');
+  const mat = useMemo(() => (model === 'branch' ? texturedMaterial(hex, bark, material, [1, 4]) : surface(material, hex)), [model, bark, material, hex]);
+  useDisposed(mat, model === 'branch' ? (mat as THREE.MeshStandardMaterial).map : null);
+  return children(mat);
+}
+
 function Line({ o }: { o: LineObject }) {
   const { expr, scope } = useLab();
   const f = useMemo(
@@ -322,15 +377,26 @@ function Line({ o }: { o: LineObject }) {
     [o, expr],
   );
   const hex = colorHex(o.color);
-  const material = useMemo(() => {
+  const { material, model } = useMemo(() => lineModel(o), [o]);
+  const plain = useMemo(() => {
     const c = new THREE.Color(hex);
-    if (o.arrow && !o.material) return paintMaterial(c.clone().lerp(WHITE, 0.1));
-    if (!o.material && autoMaterial(hex, c) === 'paint' && hsl(c).s > 0.35) return paintMaterial(c);
-    return surface(o.material, hex, 0.01);
-  }, [hex, o.arrow, o.material]);
-  useEffect(() => () => material.dispose(), [material]);
+    if (material === 'vector') {
+      // a force or ray arrow is a diagram mark, as in the 2D: always seen, never hidden inside a body
+      const m = paintMaterial(c.clone().lerp(WHITE, 0.1));
+      // drawn with the see-through things, last, so no liquid or glass veils it either
+      m.depthTest = false;
+      m.transparent = true;
+      return m;
+    }
+    const m = surface(material, hex);
+    // a glass rod or wall is seen edge-on, through more glass than a vessel's face: it shows more
+    if (material === 'glass') m.opacity = 0.35;
+    return m;
+  }, [hex, material]);
+  useEffect(() => () => plain.dispose(), [plain]);
   const shaft = useRef<THREE.Mesh>(null);
   const head = useRef<THREE.Mesh>(null);
+  const tapered = model === 'stem' || model === 'branch';
 
   useFrame((state) => {
     const s = scope(state);
@@ -338,6 +404,12 @@ function Line({ o }: { o: LineObject }) {
     if (!sh) return;
     tmpA.set(wx(fin(f.x1(s))), wy(fin(f.y1(s))), 0);
     tmpB.set(wx(fin(f.x2(s))), wy(fin(f.y2(s))), 0);
+    // a stem grows from its lower end
+    if (tapered && tmpB.y < tmpA.y) {
+      tmpDir.copy(tmpA);
+      tmpA.copy(tmpB);
+      tmpB.copy(tmpDir);
+    }
     tmpDir.subVectors(tmpB, tmpA);
     const len = tmpDir.length();
     const r = Math.max(0.0016, (Math.max(0.1, fin(f.w(s), 0.4)) / 2) * K);
@@ -361,10 +433,19 @@ function Line({ o }: { o: LineObject }) {
     sh.position.copy(tmpA).addScaledVector(tmpDir, shaftLen / 2);
   });
 
+  if (tapered)
+    return (
+      <Suspense fallback={null}>
+        <LineMaterial model={model} material={material as Material} hex={hex}>
+          {(m) => <mesh ref={shaft} geometry={geo().taper} material={m} />}
+        </LineMaterial>
+      </Suspense>
+    );
+  const front = material === 'vector' ? 10 : 0;
   return (
     <>
-      <mesh ref={shaft} geometry={geo().cyl} material={material} />
-      {o.arrow && <mesh ref={head} geometry={geo().cone} material={material} />}
+      <mesh ref={shaft} geometry={geo().cyl} material={plain} renderOrder={front} />
+      {o.arrow && <mesh ref={head} geometry={geo().cone} material={plain} renderOrder={front} />}
     </>
   );
 }
@@ -601,11 +682,11 @@ function Particles({ o, bubble }: { o: ParticlesObject; bubble: boolean }) {
         color: c.clone().lerp(WHITE, 0.6),
         roughness: 0,
         metalness: 0,
-        transmission: 1,
-        ior: 1.33,
-        thickness: 0.01,
+        transparent: true,
+        opacity: 0.45,
         envMapIntensity: 2,
         clearcoat: 1,
+        depthWrite: false,
       });
     return new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.25, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05 });
   }, [o.color, style]);
@@ -669,54 +750,43 @@ function Particles({ o, bubble }: { o: ParticlesObject; bubble: boolean }) {
 
 /* ------------------------------------------------------------------------------------------------ liquid */
 
+/** A liquid in its glass beaker, where the 2D draws them (liquidBeaker): a real beaker, the liquid a round column in it. */
 function Liquid({ o }: { o: LiquidObject }) {
-  const { expr, scope } = useLab();
+  const { expr, scope, first } = useLab();
   const f = useMemo(() => ({ l: expr(o.level), x: expr(o.x), w: expr(o.w) }), [o, expr]);
   const hex = colorHex(o.color);
-  const { body, top, edge } = useMemo(() => {
-    const c = new THREE.Color(hex);
-    const bodyMat = surface('water', hex, 0.2) as THREE.MeshPhysicalMaterial;
-    bodyMat.transmission = 0.96;
-    bodyMat.attenuationDistance = 1.4;
-    const topMat = new THREE.MeshPhysicalMaterial({ color: c.clone().lerp(WHITE, 0.35), roughness: 0.05, transmission: 0.6, transparent: true, opacity: 0.85 });
-    const edgeMat = paintMaterial(c.clone().lerp(WHITE, 0.4));
-    return { body: bodyMat, top: topMat, edge: edgeMat };
-  }, [hex]);
-  useEffect(
-    () => () => {
-      body.dispose();
-      top.dispose();
-      edge.dispose();
-    },
-    [body, top, edge],
-  );
-  const vol = useRef<THREE.Mesh>(null);
-  const surf = useRef<THREE.Mesh>(null);
-  const line = useRef<THREE.Mesh>(null);
+  const body = useMemo(() => liquidMaterial(hex), [hex]);
+  const glass = useMemo(() => glassMaterial('#e8f2f8'), []);
+  useDisposed(body, glass);
+  // the beaker's first size; the group scales it as the width changes
+  const b0 = useMemo(() => liquidBeaker(fin(f.l(first)), fin(f.x(first)), fin(f.w(first))), [f, first]);
+  const beaker = useRef<THREE.Group>(null);
+  const col = useRef<THREE.Mesh>(null);
 
   useFrame((state) => {
     const s = scope(state);
-    if (!vol.current || !surf.current || !line.current) return;
-    const level = clamp(fin(f.l(s)), 0, 1);
-    const w = Math.max(0.2, Math.abs(fin(f.w(s))));
-    const cx = fin(f.x(s)) + w / 2;
-    const h = level * SCENE_H;
-    const d = Math.min(w * 0.5, 16) * K;
-    const visible = h > 0.05;
-    vol.current.visible = surf.current.visible = line.current.visible = visible;
-    vol.current.position.set(wx(cx), (h / 2) * K, 0);
-    vol.current.scale.set(w * K, h * K, d);
-    surf.current.position.set(wx(cx), h * K + 0.0005, 0);
-    surf.current.scale.set(w * K, d, 1);
-    line.current.position.set(wx(cx), h * K, d / 2);
-    line.current.scale.set(w * K, 0.0025, 0.0025);
+    if (!beaker.current || !col.current) return;
+    const b = liquidBeaker(fin(f.l(s)), fin(f.x(s)), fin(f.w(s)));
+    const cx = wx((b.left + b.right) / 2);
+    beaker.current.position.set(cx, wy((b.floor + b.top) / 2), 0);
+    beaker.current.scale.set(b.width / b0.width, 1, b.width / b0.width);
+    // the liquid fills the beaker inside its walls and base, up to the surface
+    const wall = b.width * 0.04;
+    const bottom = b.floor - (b.floor - b.top) * 0.02;
+    const h = Math.max(0, bottom - b.surface);
+    col.current.visible = h > 0.05;
+    col.current.position.set(cx, wy((bottom + b.surface) / 2), 0);
+    col.current.scale.set((b.width - 2 * wall) * K, h * K, (b.width - 2 * wall) * K);
   });
 
   return (
     <>
-      <mesh ref={vol} geometry={geo().box} material={body} />
-      <mesh ref={surf} geometry={geo().plane} material={top} rotation-x={-Math.PI / 2} />
-      <mesh ref={line} geometry={geo().box} material={edge} />
+      <mesh ref={col} geometry={geo().column} material={body} renderOrder={1} />
+      <group ref={beaker}>
+        <Suspense fallback={null}>
+          <FittedModel name="beaker" material={glass} w={b0.width * K} h={(b0.floor - b0.top) * K} d={b0.width * K} renderOrder={2} />
+        </Suspense>
+      </group>
     </>
   );
 }
@@ -815,47 +885,73 @@ function Trail({ o }: { o: TrailObject }) {
 
 /* ------------------------------------------------------------------------------------------------ gauge */
 
-const gaugeFrag = /* glsl */ `
-  uniform vec3 uColor; uniform float uFrac; uniform float uTime;
-  varying vec2 vUv;
-  void main() {
-    vec2 p = vUv - 0.5;
-    float d = length(p) * 2.0;
-    float ang = atan(p.x, -p.y); // 0 at the bottom, clockwise positive
-    float sweep = (ang + 3.14159265) / 6.2831853; // 0..1 starting at the bottom
-    float u = (sweep - 0.125) / 0.75; // the dial covers 270 degrees
-    float inDial = step(0.0, u) * step(u, 1.0);
-    float track = exp(-pow((d - 0.78) / 0.03, 2.0)) * inDial;
-    float lit = exp(-pow((d - 0.78) / 0.045, 2.0)) * inDial * step(u, uFrac);
-    float ticks = step(0.92, fract(u * 10.0 + 0.04)) * smoothstep(0.62, 0.66, d) * smoothstep(0.72, 0.68, d) * inDial;
-    float halo = exp(-pow((d - 0.78) / 0.2, 2.0)) * 0.12;
-    float a = track * 0.28 + lit * 1.5 + ticks * 0.35 + halo;
-    gl_FragColor = vec4(uColor * a, 1.0);
-  }`;
+/** The dial's radius in scene units, as the 2D's (R = 8 u in drawGauge). */
+const DIAL_R = 8;
+const ARC_SEGMENTS = 72;
 
+/** A physical dial gauge like the 2D's: a metal bezel, a dark face with ticks, a blue arc up to the value, a needle. */
 function Gauge({ o }: { o: GaugeObject }) {
   const { expr, scope } = useLab();
   const f = useMemo(() => ({ v: expr(o.value), x: expr(o.x), y: expr(o.y) }), [o, expr]);
-  const mat = useMemo(() => additive(uvVert, gaugeFrag, { uColor: { value: new THREE.Color('#5ea8ff') }, uFrac: { value: 0 }, uTime: { value: 0 } }), []);
-  useEffect(() => () => mat.dispose(), [mat]);
+  const mats = useMemo(
+    () => ({
+      bezel: new THREE.MeshPhysicalMaterial({ color: '#c0c6cf', metalness: 1, roughness: 0.28, envMapIntensity: 1.4 }),
+      case: new THREE.MeshStandardMaterial({ color: '#2a2c31', roughness: 0.5, metalness: 0.2 }),
+      face: new THREE.MeshStandardMaterial({ color: '#15171b', roughness: 0.8, metalness: 0 }),
+      ink: new THREE.MeshStandardMaterial({ color: '#e8ecf2', roughness: 0.7, metalness: 0 }),
+      arc: new THREE.MeshStandardMaterial({ color: '#5aa9ff', roughness: 0.5, metalness: 0 }),
+      needle: new THREE.MeshStandardMaterial({ color: '#e5484d', roughness: 0.45, metalness: 0 }),
+    }),
+    [],
+  );
+  useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
+  const ticks = useMemo(() => dialTicks(o.min, o.max), [o.min, o.max]);
   const digits = o.digits ?? (Math.abs(o.max - o.min) >= 100 ? 0 : Math.abs(o.max - o.min) >= 10 ? 1 : 2);
-  const mesh = useRef<THREE.Mesh>(null);
-  const label = useRef<THREE.Group>(null);
+  const group = useRef<THREE.Group>(null);
+  const tickMesh = useRef<THREE.InstancedMesh>(null);
+  const arcMesh = useRef<THREE.InstancedMesh>(null);
+  const needle = useRef<THREE.Group>(null);
   const text = useRef<HTMLSpanElement>(null);
   const shown = useRef('');
+  const R = DIAL_R * K;
+
+  // ticks and arc segments sit still on the face: placed once
+  useEffect(() => {
+    const t = tickMesh.current;
+    const a = arcMesh.current;
+    if (!t || !a) return;
+    ticks.forEach((tk, i) => {
+      const ang = dialAngle(tk.k);
+      const len = tk.major ? 0.12 * R : 0.06 * R;
+      const r = 0.92 * R - len / 2;
+      tmpQ.setFromAxisAngle(tmpDir.set(0, 0, 1), ang - Math.PI / 2);
+      tmpA.set(Math.cos(ang) * r, Math.sin(ang) * r, 0.012 * R);
+      tmpS.set(tk.major ? 0.024 * R : 0.012 * R, len, 0.01 * R);
+      tmpM.compose(tmpA, tmpQ, tmpS);
+      t.setMatrixAt(i, tmpM);
+    });
+    t.instanceMatrix.needsUpdate = true;
+    const seg = (DIAL_SWEEP / ARC_SEGMENTS) * 0.8 * R * 1.02;
+    for (let i = 0; i < ARC_SEGMENTS; i++) {
+      const ang = dialAngle((i + 0.5) / ARC_SEGMENTS);
+      tmpQ.setFromAxisAngle(tmpDir.set(0, 0, 1), ang);
+      tmpA.set(Math.cos(ang) * 0.8 * R, Math.sin(ang) * 0.8 * R, 0.012 * R);
+      tmpS.set(0.06 * R, seg, 0.01 * R);
+      tmpM.compose(tmpA, tmpQ, tmpS);
+      a.setMatrixAt(i, tmpM);
+    }
+    a.instanceMatrix.needsUpdate = true;
+  }, [ticks, R]);
 
   useFrame((state) => {
     const s = scope(state);
-    if (!mesh.current) return;
+    if (!group.current) return;
     const v = fin(f.v(s));
     const span = o.max - o.min || 1;
-    mat.uniforms.uFrac!.value = clamp((v - o.min) / span, 0, 1);
-    const x = wx(fin(f.x(s))),
-      y = wy(fin(f.y(s)));
-    mesh.current.position.set(x, y, 0);
-    const sz = 13 * K;
-    mesh.current.scale.set(sz, sz, 1);
-    if (label.current) label.current.position.set(x, y, 0.001);
+    const k = clamp((v - o.min) / span, 0, 1);
+    group.current.position.set(wx(fin(f.x(s))), wy(fin(f.y(s))), 0);
+    if (arcMesh.current) arcMesh.current.count = Math.round(k * ARC_SEGMENTS);
+    if (needle.current) needle.current.rotation.z = dialAngle(k) - Math.PI / 2;
     const str = v.toFixed(digits);
     if (text.current && str !== shown.current) {
       shown.current = str;
@@ -864,17 +960,30 @@ function Gauge({ o }: { o: GaugeObject }) {
   });
 
   return (
-    <>
-      <mesh ref={mesh} geometry={geo().plane} material={mat} renderOrder={3} />
-      <group ref={label}>
+    <group ref={group}>
+      {/* case and face: discs facing the viewer */}
+      <mesh geometry={geo().disc} material={mats.case} rotation-x={Math.PI / 2} scale={[1.1 * R, 0.08 * R, 1.1 * R]} position-z={-0.04 * R} />
+      <mesh geometry={geo().disc} material={mats.face} rotation-x={Math.PI / 2} scale={[0.975 * R, 0.02 * R, 0.975 * R]} />
+      <mesh geometry={geo().ring} material={mats.bezel} scale={[1.04 * R, 1.04 * R, 1.04 * R]} />
+      <instancedMesh ref={tickMesh} args={[geo().box, mats.ink, ticks.length]} frustumCulled={false} />
+      <instancedMesh ref={arcMesh} args={[geo().box, mats.arc, ARC_SEGMENTS]} frustumCulled={false} />
+      <group ref={needle} position-z={0.04 * R}>
+        <mesh geometry={geo().box} material={mats.needle} scale={[0.035 * R, 0.85 * R, 0.015 * R]} position-y={0.85 * R * 0.5 - 0.12 * R} />
+      </group>
+      <mesh geometry={geo().disc} material={mats.bezel} rotation-x={Math.PI / 2} scale={[0.095 * R, 0.06 * R, 0.095 * R]} position-z={0.05 * R} />
+      <group position={[0, -0.5 * R, 0.03 * R]}>
         <Html center zIndexRange={[20, 0]}>
-          <div style={{ pointerEvents: 'none', textAlign: 'center', whiteSpace: 'nowrap', color: '#dbe6ff', font: '600 13px/1.1 Inter, system-ui, sans-serif', textShadow: '0 0 8px rgba(80,140,255,0.7)' }}>
+          <div style={{ pointerEvents: 'none', textAlign: 'center', whiteSpace: 'nowrap', color: '#ecf0f6', font: '650 13px/1.1 Inter, system-ui, sans-serif', background: '#0b0c0e', borderRadius: 4, padding: '1px 6px' }}>
             <span ref={text} />
-            <div style={{ font: '500 9px/1.3 Inter, system-ui, sans-serif', color: '#8fa8d8', letterSpacing: '0.04em', marginTop: 2 }}>{o.label}</div>
           </div>
         </Html>
       </group>
-    </>
+      <group position={[0, -1.25 * R, 0]}>
+        <Html center zIndexRange={[20, 0]}>
+          <div style={{ pointerEvents: 'none', whiteSpace: 'nowrap', font: '500 10px/1.3 Inter, system-ui, sans-serif', color: '#c9d4e8', letterSpacing: '0.02em' }}>{o.label}</div>
+        </Html>
+      </group>
+    </group>
   );
 }
 
@@ -900,13 +1009,24 @@ function Objects() {
       }),
     [spec, first, expr],
   );
+  // a body of liquid standing inside a glass vessel takes the vessel's round shape
+  const inVessel = useMemo(() => {
+    const boxes = spec.scene.objects.map((o) => {
+      if (o.type !== 'body') return null;
+      const f = { x: expr(o.x), y: expr(o.y), w: expr(o.w), h: expr(o.h) };
+      const b = bodyBox(o, f, first, { x: 0, y: 0, w: 0, h: 0 });
+      return { b, model: bodyModel(o, Math.max(b.w, 0.5), Math.max(b.h, 0.5)).model };
+    });
+    const inside = (a: Box2, v: Box2) => a.x - a.w / 2 >= v.x - v.w / 2 && a.x + a.w / 2 <= v.x + v.w / 2 && a.y - a.h / 2 >= v.y - v.h / 2 && a.y + a.h / 2 <= v.y + v.h / 2;
+    return boxes.map((x) => !!x && x.model === 'liquid' && boxes.some((v) => !!v && v.model === 'vessel' && inside(x.b, v.b)));
+  }, [spec, first, expr]);
   return (
     <>
       {spec.scene.objects.map((o, i) => {
         const key = o.id ?? `${o.type}-${i}`;
         switch (o.type) {
           case 'body':
-            return <Body key={key} o={o} />;
+            return <Body key={key} o={o} inVessel={inVessel[i]!} />;
           case 'line':
             return <Line key={key} o={o} />;
           case 'field':
