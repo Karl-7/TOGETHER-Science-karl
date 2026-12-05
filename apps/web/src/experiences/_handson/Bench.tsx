@@ -564,7 +564,7 @@ function LinkPill({ state }: { state: LinkState }) {
           Connect board
         </button>
       )}
-      {kit.canUsb && <FirmwareInstall className="ho-small" />}
+      {kit.canUsb && <FirmwareInstall className="ho-small ho-fw" />}
       {kit.error && <span className="ho-muted">{kit.error}</span>}
     </span>
   );
