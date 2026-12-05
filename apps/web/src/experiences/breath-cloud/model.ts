@@ -55,12 +55,6 @@ export function stepPpm(ppm: number, s: RoomStep): number {
   return Math.max(OUTDOOR_PPM - 20, next);
 }
 
-/** Ease toward a live sensor reading (the kit measures the real room). */
-export function followSensor(ppm: number, reading: number, dt: number): number {
-  if (!Number.isFinite(reading) || reading <= 0) return ppm;
-  return reading + (ppm - reading) * Math.exp(-2.5 * Math.max(0, dt));
-}
-
 export type BandId = 'good' | 'fair' | 'poor' | 'bad';
 export interface Band {
   id: BandId;
