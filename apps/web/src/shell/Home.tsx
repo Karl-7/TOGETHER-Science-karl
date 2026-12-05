@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Play } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { COURSES, EXPERIENCES } from '../experiences/registry';
 import { CourseArt } from '../course/CourseArt';
 import { Safe, useOnScreen } from '../course/Safe';
@@ -15,7 +15,7 @@ export default function Home() {
     <main className="home">
       <Hero />
       <section aria-labelledby="home-courses" className="home__courses">
-        <h2 id="home-courses" className="sr-only">{t('home.courses')}</h2>
+        <h2 id="home-courses" className="home__label">{t('home.starter')}</h2>
         <ul className="tiles">
           {COURSES.map((c) => {
             const n = courseCount(c.id);
@@ -60,10 +60,10 @@ function Hero() {
       <div className="hero__copy">
         <h1 id="home-title" className="hero__title">{t('home.headline')}</h1>
         <p className="hero__sub">{t('home.sub')}</p>
-        <Link to={target} className="bigbtn bigbtn--hero">
-          <Play size={26} aria-hidden="true" fill="currentColor" />
-          {t('play.start')}
-        </Link>
+        <div className="hero__ctas">
+          <Link to="/community" className="bigbtn bigbtn--hero">{t('home.explore')}</Link>
+          <Link to="/create" className="bigbtn bigbtn--ghost">{t('home.createLink')}</Link>
+        </div>
       </div>
       <Link to={target} className="hero__stage" ref={ref} aria-label={featured ? featured.title : t('home.courses')} tabIndex={-1}>
         {Card ? (

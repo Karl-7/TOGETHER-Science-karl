@@ -57,9 +57,8 @@
 }
 .srcbtn[aria-pressed='true'] { border-color: var(--ac); background: var(--surface); color: var(--ac-ink); box-shadow: var(--shadow-soft); }
 .srcbtn:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
-.bigbtn--go { background: var(--ac); color: #fff; min-height: 72px; padding: 0 var(--space-7); font-size: 1.75rem;
-  box-shadow: 0 14px 30px color-mix(in srgb, var(--ac) 40%, transparent); }
-.bigbtn--soft { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-soft); }
+.bigbtn--go { background: var(--action-bg); color: var(--action-ink); min-height: 56px; min-width: 200px; padding: 0 var(--space-7); }
+.bigbtn--soft { background: var(--surface); color: var(--ink); border: var(--border-width) solid var(--line); }
 
 /* Action pictogram */
 .pic { position: relative; display: grid; place-items: center; width: 240px; height: 200px; color: var(--ac); }

@@ -163,7 +163,6 @@ function Player({ entryId }: { entryId: string }) {
                 )}
               </div>
               <button ref={startRef} type="button" className="bigbtn bigbtn--go" onClick={start}>
-                <Play size={30} aria-hidden="true" fill="currentColor" />
                 {t('play.start')}
               </button>
             </div>
