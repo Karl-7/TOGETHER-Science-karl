@@ -1,6 +1,7 @@
-// Repeatability against a ruler: per trial the median and spread (MAD) of valid readings, per reference
-// distance the bias (median reading minus ruler distance) and the repeatability, and plain statements of
-// what the data cannot yet support. Readings are never filled or smoothed.
+// Repeatability against a ruler, as the protocol defines it: per trial the mean and standard deviation of
+// valid readings, per reference distance the bias (mean reading minus ruler distance) and the repeatability
+// (mean of the trial standard deviations). Median and MAD are kept as a robust cross-check. Plain statements
+// say what the data cannot yet support. Readings are never filled or smoothed.
 import type { Sample } from '@together/protocol';
 
 export const MIN_READINGS = 5;
@@ -21,8 +22,12 @@ export interface RepeatTrial {
   reference: number | undefined;
   n: number;
   invalid: number;
+  mean: number | null;
+  /** Standard deviation of the valid readings (needs MIN_READINGS or more). */
+  sd: number | null;
   median: number | null;
   mad: number | null;
+  /** Mean reading minus ruler distance. */
   bias: number | null;
   /** Observed sample rate in this trial (Hz), from the sample timestamps. */
   rateHz: number | null;
@@ -32,13 +37,17 @@ export interface RepeatTrial {
 export interface DistanceGroup {
   reference: number;
   trials: RepeatTrial[];
-  /** Mean of the usable trial medians. */
+  /** Mean of the usable trial means. */
   reading: number | null;
+  /** Mean reading minus ruler distance. */
   bias: number | null;
-  /** Median of the within-trial MADs: how much repeated readings scatter. */
+  /** Mean of the within-trial standard deviations: how much repeated readings scatter. */
   repeatability: number | null;
-  /** Standard deviation of trial medians (needs two or more trials). */
+  /** Standard deviation of trial means (needs two or more trials). */
   betweenTrials: number | null;
+  /** Robust cross-check: mean of the trial medians, and the median of the within-trial MADs. */
+  medianReading: number | null;
+  mad: number | null;
   readings: number;
   invalid: number;
 }
@@ -64,7 +73,9 @@ export function mad(xs: number[]): number | null {
   return median(xs.map((x) => Math.abs(x - m)));
 }
 
-function sd(xs: number[]): number | null {
+const avg = (xs: number[]): number | null => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+export function sd(xs: number[]): number | null {
   if (xs.length < 2) return null;
   const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
   return Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / (xs.length - 1));
@@ -84,12 +95,13 @@ export function summariseTrial(t: RepeatTrialInput, toRef: (v: number, unit: str
   const rateHz = span > 0 ? (t.samples.length - 1) / span : null;
   const base = { id: t.id, index: t.index, reference: t.reference, n: values.length, invalid, rateHz };
   if (!values.length) {
-    return { ...base, median: null, mad: null, bias: null, issue: t.samples.length ? 'No valid readings. The card may be out of range or outside the view.' : 'No readings arrived.' };
+    return { ...base, mean: null, sd: null, median: null, mad: null, bias: null, issue: t.samples.length ? 'No valid readings. The card may be out of range or outside the view.' : 'No readings arrived.' };
   }
-  const m = median(values)!;
-  const spread = values.length >= MIN_READINGS ? mad(values) : null;
+  const mean = avg(values)!;
+  const enough = values.length >= MIN_READINGS;
   return {
-    ...base, median: m, mad: spread, bias: t.reference !== undefined ? m - t.reference : null,
+    ...base, mean, sd: enough ? sd(values) : null, median: median(values), mad: enough ? mad(values) : null,
+    bias: t.reference !== undefined ? mean - t.reference : null,
     issue: values.length < MIN_READINGS ? `Only ${values.length} valid reading${values.length === 1 ? '' : 's'}; ${MIN_READINGS} or more are needed for a spread.` : undefined,
   };
 }
@@ -110,24 +122,26 @@ export function summariseRepeatability(inputs: RepeatTrialInput[], unit = 'mm', 
   const byRef = new Map<number, RepeatTrial[]>();
   for (const t of trials) if (t.reference !== undefined) byRef.set(t.reference, [...(byRef.get(t.reference) ?? []), t]);
   const groups: DistanceGroup[] = [...byRef.entries()].sort((a, b) => a[0] - b[0]).map(([reference, ts]) => {
-    const usable = ts.filter((t) => t.median !== null);
-    const medians = usable.map((t) => t.median!);
-    const reading = medians.length ? medians.reduce((a, b) => a + b, 0) / medians.length : null;
+    const usable = ts.filter((t) => t.mean !== null);
+    const means = usable.map((t) => t.mean!);
+    const reading = avg(means);
+    const sds = ts.flatMap((t) => (t.sd !== null ? [t.sd] : []));
     const mads = ts.flatMap((t) => (t.mad !== null ? [t.mad] : []));
     return {
       reference, trials: ts, reading, bias: reading !== null ? reading - reference : null,
-      repeatability: median(mads), betweenTrials: sd(medians),
+      repeatability: avg(sds), betweenTrials: sd(means),
+      medianReading: avg(usable.map((t) => t.median!)), mad: median(mads),
       readings: ts.reduce((a, t) => a + t.n, 0), invalid: ts.reduce((a, t) => a + t.invalid, 0),
     };
   });
 
   const gaps: string[] = [];
   const noRef = trials.filter((t) => t.reference === undefined).length;
-  if (noRef) gaps.push(`${noRef} trial${noRef > 1 ? 's have' : ' has'} no ruler distance, so ${noRef > 1 ? 'their' : 'its'} error cannot be found.`);
+  if (noRef) gaps.push(`${noRef} trial${noRef > 1 ? 's have' : ' has'} no ruler distance, so ${noRef > 1 ? 'their' : 'its'} bias cannot be found.`);
   const usableGroups = groups.filter((g) => g.reading !== null);
   if (!trials.length) gaps.push('Record a trial with the card still at a measured distance.');
-  else if (usableGroups.length < 2) gaps.push('Record at least two different distances to see whether error changes with distance.');
-  const single = usableGroups.filter((g) => g.trials.filter((t) => t.median !== null).length < 2).map((g) => g.reference);
+  else if (usableGroups.length < 2) gaps.push('Record at least two different distances to see whether bias changes with distance.');
+  const single = usableGroups.filter((g) => g.trials.filter((t) => t.mean !== null).length < 2).map((g) => g.reference);
   if (single.length && usableGroups.length) gaps.push(`Repeat ${single.map((r) => `${fmt(r)} ${unit}`).join(', ')} to see how much the result changes between trials.`);
   if (usableGroups.length >= 2 && usableGroups.length < MIN_DISTANCES_FOR_FIT) gaps.push(`A straight-line check of offset and scale needs ${MIN_DISTANCES_FOR_FIT} or more distances.`);
   const fit = usableGroups.length >= MIN_DISTANCES_FOR_FIT ? fitLine(usableGroups.map((g) => g.reference), usableGroups.map((g) => g.reading!)) : null;

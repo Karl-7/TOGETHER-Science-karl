@@ -21,7 +21,7 @@ export interface SceneInputs {
   t?: number;
 }
 
-export function SceneStage({ manifest, inputs, extras, source, latest, unit, reducedMotion, chrome = true, freshness, highlight, label, summary }: {
+export function SceneStage({ manifest, inputs, extras, source, latest, unit, reducedMotion, chrome = true, freshness, highlight, label, summary, empty = false }: {
   manifest: ExperimentManifest; inputs: SceneInputs; extras: SceneExtras; source: SourceKind; latest: number | undefined; unit: string; reducedMotion: boolean;
   /** The scene's own HUD (legend, layers, tools). */
   chrome?: boolean;
@@ -31,6 +31,8 @@ export function SceneStage({ manifest, inputs, extras, source, latest, unit, red
   highlight?: string | null;
   label?: string;
   summary?: string;
+  /** No samples yet: the scene says "No data yet" rather than naming a source. */
+  empty?: boolean;
 }) {
   const templateId = manifest.visualization.scene;
   const template = useMemo(() => sceneTemplate(templateId), [templateId]);
@@ -59,7 +61,7 @@ export function SceneStage({ manifest, inputs, extras, source, latest, unit, red
       <SceneBoundary fallback={fallback}>
         <Suspense fallback={fallback}>
           <LazySceneView template={templateId as TemplateId} state={state as never} source={source} extras={extras} reducedMotion={reducedMotion} chrome={chrome}
-            freshness={freshness} highlight={highlight ?? undefined} markTime={inputs.t ?? undefined} label={label} summary={summary} />
+            freshness={freshness} highlight={highlight ?? undefined} markTime={inputs.t ?? undefined} label={label} summary={summary} empty={empty} />
         </Suspense>
       </SceneBoundary>
     </div>

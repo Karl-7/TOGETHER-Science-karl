@@ -7,7 +7,7 @@ import {
 } from 'react';
 import { Canvas } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { Info, Layers, Maximize2, Move3d, RotateCcw, Scan, X } from 'lucide-react';
+import { Info, Layers, Maximize2, MoreHorizontal, Move3d, RotateCcw, Scan, X } from 'lucide-react';
 import { SOURCE_LABEL, type SourceKind } from '@together/protocol';
 import { SCENE_TEMPLATES } from '@together/scene';
 import { Segmented } from '../design';
@@ -56,6 +56,8 @@ export interface SceneViewProps {
   reducedMotion?: boolean;
   /** Hide the HUD (thumbnails, hero). The canvas is then presentation only. */
   chrome?: boolean;
+  /** No samples yet: the source chip says "No data yet" instead of naming a source for a bare drawing. */
+  empty?: boolean;
   className?: string;
   style?: CSSProperties;
 }
@@ -111,7 +113,7 @@ function freshnessText(f: SceneFreshness | undefined): string | null {
 export function SceneView({
   template, state, source, extras = EMPTY_EXTRAS, freshness, layers, onLayersChange, selection: selectionProp, onSelect,
   highlight = null, markTime = null, view: viewProp, onViewChange, label, summary, quality = 'auto', apparatus, reducedMotion,
-  chrome = true, className, style,
+  chrome = true, empty = false, className, style,
 }: SceneViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<THREE.Group>(null);
@@ -225,6 +227,22 @@ export function SceneView({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [layersOpen]);
+  // Phones: the tools fold into one corner button so the phenomenon stays visible.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const folded = compact && !expanded;
+  useEffect(() => { if (!folded) setMenuOpen(false); }, [folded]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setMenuOpen(false);
+      exploreRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
+  const fromMenu = (fn: () => void) => () => { setMenuOpen(false); fn(); };
+  const toggleInfo = () => select(selection?.kind === 'apparatus' ? null : { kind: 'apparatus', id: info.id });
 
   const info = apparatus ?? (typeof renderer.apparatus === 'function' ? renderer.apparatus(state) : renderer.apparatus);
   const Scene = renderer.Scene;
@@ -343,10 +361,14 @@ export function SceneView({
         <div className="tg-scene__hud">
           <div className="tg-scene__row">
             <div className="tg-scene__cluster">
-              <span className="tg-scene__chip" data-kind={source}>
-                <span className="tg-scene__chip-dot" aria-hidden="true" />
-                {SOURCE_LABEL[source]}
-              </span>
+              {empty ? (
+                <span className="tg-scene__chip tg-scene__chip--muted" data-kind="none">No data yet</span>
+              ) : (
+                <span className="tg-scene__chip" data-kind={source}>
+                  <span className="tg-scene__chip-dot" aria-hidden="true" />
+                  {SOURCE_LABEL[source]}
+                </span>
+              )}
               {fresh ? <span className={`tg-scene__chip tg-scene__chip--muted${freshness?.state === 'disconnected' ? ' tg-scene__chip--warn' : ''}`} role="status">{fresh}</span> : null}
               {Readout ? <Readout {...overlayProps} /> : null}
             </div>
@@ -371,6 +393,12 @@ export function SceneView({
                 </span>
               ))}
             </div>
+            {folded ? (
+              <button ref={exploreRef} type="button" className="tg-scene__tool tg-scene__more" aria-label="Scene tools" title="Scene tools"
+                aria-expanded={menuOpen} aria-controls={`${summaryId}-menu`} onClick={() => setMenuOpen((o) => !o)}>
+                <MoreHorizontal aria-hidden="true" />
+              </button>
+            ) : (
             <div className="tg-scene__cluster" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
               {coarse && !expanded ? (
                 <button ref={exploreRef} type="button" className="tg-scene__btn" onClick={openExplore}>
@@ -382,7 +410,7 @@ export function SceneView({
                   <Layers aria-hidden="true" />
                 </button>
                 <button type="button" className="tg-scene__tool" aria-label="Sensor details" title="Sensor details" aria-pressed={selection?.kind === 'apparatus'}
-                  onClick={() => select(selection?.kind === 'apparatus' ? null : { kind: 'apparatus', id: info.id })}>
+                  onClick={toggleInfo}>
                   <Info aria-hidden="true" />
                 </button>
                 <button type="button" className="tg-scene__tool" aria-label="Fit apparatus" title="Fit apparatus" onClick={() => rigRef.current?.fit()}>
@@ -402,7 +430,19 @@ export function SceneView({
                 ) : null}
               </div>
             </div>
+            )}
           </div>
+        </div>
+      ) : null}
+
+      {chrome && folded && menuOpen && !lost && !failed ? (
+        <div id={`${summaryId}-menu`} className="tg-scene__panel tg-scene__menu" role="group" aria-label="Scene tools">
+          {coarse ? <button type="button" className="tg-scene__menuitem" onClick={fromMenu(openExplore)}><Move3d aria-hidden="true" />Explore</button> : null}
+          <button type="button" className="tg-scene__menuitem" aria-expanded={layersOpen} onClick={fromMenu(() => setLayersOpen((o) => !o))}><Layers aria-hidden="true" />Layers</button>
+          <button type="button" className="tg-scene__menuitem" aria-pressed={selection?.kind === 'apparatus'} onClick={fromMenu(toggleInfo)}><Info aria-hidden="true" />Sensor details</button>
+          <button type="button" className="tg-scene__menuitem" onClick={fromMenu(() => rigRef.current?.fit())}><Scan aria-hidden="true" />Fit apparatus</button>
+          <button type="button" className="tg-scene__menuitem" onClick={fromMenu(() => rigRef.current?.goTo(current))}><RotateCcw aria-hidden="true" />Reset view</button>
+          {!coarse ? <button type="button" className="tg-scene__menuitem" onClick={fromMenu(openExplore)}><Maximize2 aria-hidden="true" />Expand</button> : null}
         </div>
       ) : null}
 

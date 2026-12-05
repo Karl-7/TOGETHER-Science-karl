@@ -7,6 +7,9 @@ describe('stationMode (top-bar honesty)', () => {
   it('never says live when a socket is open but no samples arrive', () => {
     expect(stationMode({ link: 'bridge', streaming: false }, null)).toBe('waiting');
     expect(stationMode({ link: 'feed', streaming: false }, null)).toBe('waiting');
+    // A page that chose the live source does not make a silent bridge live.
+    expect(stationMode({ link: 'bridge', streaming: false }, 'physical-live')).toBe('waiting');
+    expect(stationMode({ link: 'offline', streaming: false }, 'physical-live')).toBe('none');
   });
 
   it('says live only while samples stream', () => {

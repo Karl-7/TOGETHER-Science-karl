@@ -9,9 +9,6 @@
   color: var(--ink);
 }
 :root[data-theme='dark'] .sbx { --sbx-on-strong: #000000; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']):not([data-theme='contrast']) .sbx { --sbx-on-strong: #000000; }
-}
 
 .sbx-side {
   display: flex;

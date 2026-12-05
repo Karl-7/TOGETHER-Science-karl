@@ -1,6 +1,8 @@
-// Repeatability lesson: error (bias) and spread (repeatability) at each ruler distance, side by side so
-// the difference between "consistently off" and "scattered" is visible. Honest gaps are stated in words.
+// Repeatability lesson: bias (mean reading minus ruler distance) and repeatability (standard deviation) at
+// each ruler distance, side by side so the difference between "consistently off" and "scattered" is visible.
+// Median and MAD stay available as a robust cross-check. Honest gaps are stated in words.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Disclosure } from '../design';
 import { useLocale } from '../i18n';
 import { useLabT } from './parts';
 import type { RepeatSummary } from './repeatability';
@@ -48,6 +50,32 @@ export function RepeatabilityPanel({ summary, unit }: { summary: RepeatSummary; 
             </tbody>
           </table>
         </div>
+      )}
+      {groups.length > 0 && (
+        <Disclosure summary={t('rep.robust')} className="lab-rep-robust">
+          <div className="lab-table-wrap" tabIndex={0} role="region" aria-label={t('rep.robust')}>
+            <table className="lab-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t('rep.ref')} ({unit})</th>
+                  <th scope="col">{t('rep.median')} ({unit})</th>
+                  <th scope="col">{t('rep.medianBias')} ({unit})</th>
+                  <th scope="col">{t('rep.mad')} ({unit})</th>
+                </tr>
+              </thead>
+              <tbody>
+                {groups.map((g) => (
+                  <tr key={g.reference}>
+                    <th scope="row">{f(g.reference, 0)}</th>
+                    <td>{f(g.medianReading)}</td>
+                    <td>{signed(g.medianReading === null ? null : g.medianReading - g.reference)}</td>
+                    <td>{f(g.mad)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Disclosure>
       )}
       {summary.fit && (
         <p className="lab-fit">
@@ -100,8 +128,8 @@ function BiasChart({ summary, unit }: { summary: RepeatSummary; unit: string }) 
     <figure className="lab-repchart">
       <figcaption className="sr-only">{t('rep.chart')}</figcaption>
       <ul className="lab-legend" aria-label={t('legend')}>
-        <li><svg width="22" height="12" aria-hidden="true"><circle cx="11" cy="6" r="4.5" className="lab-rep-dot" /></svg><span>{t('rep.legendBias')}</span> <span className="lab-legend-class">derived, points</span></li>
-        <li><svg width="22" height="12" aria-hidden="true"><path d="M11 1 V11 M7 1 H15 M7 11 H15" className="lab-rep-bar" /></svg><span>{t('rep.legendSpread')}</span> <span className="lab-legend-class">derived, bars (±MAD)</span></li>
+        <li><svg width="22" height="12" aria-hidden="true"><circle cx="11" cy="6" r="4.5" className="lab-rep-dot" /></svg><span>{t('rep.legendBias')}</span> <span className="lab-legend-class">{t('rep.legendPointsClass')}</span></li>
+        <li><svg width="22" height="12" aria-hidden="true"><path d="M11 1 V11 M7 1 H15 M7 11 H15" className="lab-rep-bar" /></svg><span>{t('rep.legendSpread')}</span> <span className="lab-legend-class">{t('rep.legendBarsClass')}</span></li>
         <li><svg width="22" height="12" aria-hidden="true"><line x1="1" y1="6" x2="21" y2="6" className="lab-rep-zero" /></svg><span>{t('rep.zero')}</span></li>
       </ul>
       <div ref={host} className="lab-repchart-host">

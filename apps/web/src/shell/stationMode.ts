@@ -5,22 +5,21 @@ import type { StationLink } from '../state/station';
 
 export interface StationSnapshot {
   link: StationLink;
-  /** True only while real samples keep arriving. */
+  /** True only while real samples keep arriving (useSourceStatus().live). */
   streaming: boolean;
 }
 
 /**
  * Decide what the top bar may claim.
- * - A page's own report wins for recorded, theory and live (that page holds the data).
- * - "Live" from the station needs samples arriving; an open socket alone is "Waiting for data".
+ * - A page's own report wins for recorded and theory (that page holds the data).
+ * - "Live" needs samples arriving, even when a page reports a live source; an open socket alone is "Waiting for data".
  * - Without an instrument: "Rehearsal" where the page shows rehearsal data, otherwise "No instrument".
  */
 export function stationMode(station: StationSnapshot, reported: SourceKind | null): StatusMode {
   if (reported === 'physical-recorded') return 'recorded';
   if (reported === 'theoretical') return 'theory';
-  if (reported === 'physical-live') return 'live';
   const found = station.link === 'bridge' || station.link === 'feed';
-  if (found && station.streaming) return 'live';
+  if (station.streaming && (found || reported === 'physical-live')) return 'live';
   if (reported === 'synthetic-fixture') return 'rehearsal';
   if (found) return 'waiting';
   if (station.link === 'probing') return 'checking';

@@ -4,7 +4,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { BookOpen, ChevronDown, Contrast, FlaskConical, Moon, PenLine, Presentation, Settings2, Sun } from 'lucide-react';
 import { Button, IconButton, Kbd, Segmented, Sheet, StatusLine, useCompact, useReportedSource, type StatusMode } from '../design';
 import { LOCALE_NAME, LOCALES, LocaleSwitch, useLocale, useT, type Locale, type MessageKey } from '../i18n';
-import { THEMES, usePresentation, useStation, useTheme, type Theme } from '../state';
+import { THEMES, usePresentation, useSourceStatus, useStation, useTheme, type Theme } from '../state';
 import { shellMessages } from './messages';
 import { stationMode } from './stationMode';
 
@@ -298,7 +298,8 @@ export function StationStatus() {
   const t = useT(shellMessages);
   const { formatQuantity } = useLocale();
   const link = useStation((s) => s.link);
-  const streaming = useStation((s) => s.streaming);
+  // Live only while readings arrive: a bare bridge socket with no samples reads "Waiting for data".
+  const streaming = useSourceStatus({ probe: false }).live;
   const latest = useStation((s) => s.latest);
   const refresh = useStation((s) => s.refresh);
   const reported = useReportedSource();

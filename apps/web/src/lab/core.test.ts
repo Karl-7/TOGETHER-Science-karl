@@ -50,20 +50,23 @@ const s = (t: number, value: number, quality: Sample['quality'] = ['ok'], source
 });
 
 describe('repeatability', () => {
-  it('uses median and MAD and keeps invalid readings out', () => {
+  it('uses mean and standard deviation as the protocol defines, keeps median and MAD, and keeps invalid readings out', () => {
     expect(median([3, 1, 2])).toBe(2);
     expect(mad([1, 2, 3, 4, 100])).toBe(1);
     const tr = summariseTrial({ id: 'a', index: 1, reference: 300, state: 'completed', samples: [s(0, 305), s(0.5, 306), s(1, 307), s(1.5, 32767, ['out-of-range']), s(2, 305), s(2.5, 304)] });
     expect(tr.n).toBe(5);
     expect(tr.invalid).toBe(1);
+    expect(tr.mean).toBeCloseTo(305.4);
+    expect(tr.sd).toBeCloseTo(Math.sqrt(5.2 / 4));
     expect(tr.median).toBe(305);
-    expect(tr.bias).toBe(5);
+    expect(tr.bias).toBeCloseTo(5.4);
     expect(tr.rateHz).toBeCloseTo(2);
   });
 
   it('states honestly what the data cannot show yet', () => {
     const one = summariseRepeatability([{ id: 'a', index: 1, reference: 300, state: 'completed', samples: [s(0, 301), s(1, 302)] }]);
     expect(one.trials[0]!.mad).toBeNull();
+    expect(one.trials[0]!.sd).toBeNull();
     expect(one.trials[0]!.issue).toMatch(/Only 2 valid readings/);
     expect(one.gaps.join(' ')).toMatch(/at least two different distances/);
     expect(one.fit).toBeNull();
@@ -77,7 +80,8 @@ describe('repeatability', () => {
     const r = summariseRepeatability([trial('a', 100, 5), trial('b', 100, 5), trial('c', 300, 5), trial('d', 700, 5)]);
     expect(r.groups.map((g) => g.reference)).toEqual([100, 300, 700]);
     expect(r.groups[0]!.bias).toBe(5);
-    expect(r.groups[0]!.repeatability).toBe(1);
+    expect(r.groups[0]!.repeatability).toBeCloseTo(Math.sqrt(6 / 5));
+    expect(r.groups[0]!.mad).toBe(1);
     expect(r.groups[0]!.betweenTrials).toBe(0);
     expect(r.fit!.slope).toBeCloseTo(1);
     expect(r.fit!.intercept).toBeCloseTo(5);

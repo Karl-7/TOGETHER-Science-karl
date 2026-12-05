@@ -363,8 +363,9 @@ function Lab({ manifest, manifestHash, draft, demo, rehearsalOnly }: { manifest:
           : { state: 'idle' as const };
   const latest = latestNumeric(showing.samples);
   const remaining = Math.max(0, manifest.acquisition.durationS - elapsed);
-  // Before any sample arrives the scene is a drawing of the apparatus, not data: label it as the model.
+  // Before any sample arrives the scene is a drawing of the apparatus, not data: it says so.
   const sceneSource = reviewing ? selected!.source : station.source ?? 'theoretical';
+  const sceneEmpty = !reviewing && showing.samples.length === 0;
 
   const addNote = () => {
     if (!selected || !noteText.trim()) return;
@@ -502,7 +503,7 @@ function Lab({ manifest, manifestHash, draft, demo, rehearsalOnly }: { manifest:
     <SceneBlock compact={compact}
       dock={!compact ? recordButton : undefined}>
       <SceneStage manifest={manifest} inputs={sceneInputs} extras={sceneExtrasAll} source={sceneSource} latest={latest} unit={unit} reducedMotion={reducedMotion} chrome
-        freshness={freshness} highlight={highlight} label={t('scene.label', { title: manifest.title })} summary={sceneSummary} />
+        freshness={freshness} highlight={highlight} label={t('scene.label', { title: manifest.title })} summary={sceneSummary} empty={sceneEmpty} />
     </SceneBlock>
   );
 

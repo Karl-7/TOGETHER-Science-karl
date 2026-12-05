@@ -1,9 +1,11 @@
 // sensor-bench, the repeatability bench: the board, a target card on a ruler, the independent ruler distance
 // and the sensor's readings on one axis. Millimetre spread is invisible at bench scale, so a detail strip
 // anchored at the card shows each reading's offset from the ruler, with earlier conditions kept below it.
-import { useLayoutEffect, useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
+import { declutter, labelWidth, type ScreenBox } from '../declutter';
 import { BENCH_GEOMETRY, sampleStats, type NodeState, type SampleStats } from '@together/scene';
 import { GapMarker, SensorRig, gapText } from '../apparatus/SensorRig';
 import { EvidenceLine, Label } from '../primitives';
@@ -44,7 +46,14 @@ export function readBench(state: SceneState): BenchView {
   };
 }
 
-function Ruler({ theme, compact }: { theme: RendererProps['theme']; compact: boolean }) {
+const rulerText = (mm: number, first: boolean) => (first ? `${mm} mm` : String(mm));
+const refText = (mm: number, compact: boolean) => (compact ? `${Math.round(mm)}` : `Ruler ${Math.round(mm)} mm`);
+
+/**
+ * Ruler with millimetre ticks. Tick numbers are thinned on screen as the ruler recedes or the camera zooms
+ * out, nearest first, and never sit under the ruler-distance tag. The unit rides on the nearest number.
+ */
+function Ruler({ theme, compact, refMm }: { theme: RendererProps['theme']; compact: boolean; refMm: number | null }) {
   const { rulerLengthM: len, rulerX: x, rulerWidthM: w } = BENCH_GEOMETRY;
   const ticks = useMemo(() => {
     const g = new THREE.BufferGeometry();
@@ -59,8 +68,36 @@ function Ruler({ theme, compact }: { theme: RendererProps['theme']; compact: boo
   }, [len, x, w]);
   useLayoutEffect(() => () => ticks.dispose(), [ticks]);
   const step = compact ? 200 : 100;
-  const labels: number[] = [];
-  for (let mm = step; mm <= len * 1000; mm += step) labels.push(mm);
+  const labels = useMemo(() => {
+    const out: number[] = [];
+    for (let mm = step; mm <= len * 1000; mm += step) out.push(mm);
+    return out;
+  }, [step, len]);
+  const [show, setShow] = useState<boolean[]>(() => labels.map(() => true));
+  const shown = useRef(show);
+  const v = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ camera, size }) => {
+    const at = (px: number, pz: number) => {
+      v.set(px, 0.004, pz).project(camera);
+      return v.z > 1 ? null : { x: ((v.x + 1) / 2) * size.width, y: ((1 - v.y) / 2) * size.height };
+    };
+    // Plain labels hang centred 4 px below their point; 16 px tall at the 12 px label size.
+    const boxes = labels.map((mm, i): ScreenBox | null => {
+      const c = at(x + w * 0.1, mm / 1000);
+      return c && { x: c.x, y: c.y + 12, w: labelWidth(rulerText(mm, i === 0)), h: 16 };
+    });
+    const reserved: ScreenBox[] = [];
+    if (refMm !== null) {
+      const c = at(x + 0.024, refMm / 1000);
+      const tw = labelWidth(refText(refMm, compact), compact ? 0 : 16);
+      if (c) reserved.push(compact ? { x: c.x, y: c.y + 12, w: tw, h: 16 } : { x: c.x + 8 + tw / 2, y: c.y, w: tw, h: 22 });
+    }
+    const next = declutter(boxes, reserved, 3);
+    if (next.some((on, i) => on !== shown.current[i])) {
+      shown.current = next;
+      setShow(next);
+    }
+  });
   return (
     <group>
       <mesh position={[x, 0.0015, len / 2]} receiveShadow castShadow>
@@ -70,9 +107,9 @@ function Ruler({ theme, compact }: { theme: RendererProps['theme']; compact: boo
       <lineSegments geometry={ticks}>
         <lineBasicMaterial color={theme.ink} transparent opacity={0.75} />
       </lineSegments>
-      {labels.map((mm) => (
-        <Label key={mm} position={[x + w * 0.1, 0.004, mm / 1000]} variant="plain">{mm === labels[labels.length - 1] ? `${mm} mm` : String(mm)}</Label>
-      ))}
+      {labels.map((mm, i) => (show[i] ?? true) ? (
+        <Label key={mm} position={[x + w * 0.1, 0.004, mm / 1000]} variant="plain">{rulerText(mm, i === 0)}</Label>
+      ) : null)}
     </group>
   );
 }
@@ -175,7 +212,7 @@ function BenchScene({ state, template, extras, theme, visible, selection, select
       {visible.apparatus !== false ? (
         <>
           <SensorRig state={state} theme={theme} selected={selection?.kind === 'apparatus' || hl === 'sensor'} onSelect={() => select({ kind: 'apparatus', id: 'distance_sensor' })} />
-          <Ruler theme={theme} compact={compact} />
+          <Ruler theme={theme} compact={compact} refMm={visible.reference !== false ? b.refMm : null} />
         </>
       ) : null}
       {visible.previous !== false ? comparison.map((c) => (c.referenceMm !== null ? <Card key={c.id} z={c.referenceMm / 1000} theme={theme} ghost label={compact ? undefined : `${c.label} ${Math.round(c.referenceMm)} mm`} /> : null)) : null}
@@ -184,7 +221,7 @@ function BenchScene({ state, template, extras, theme, visible, selection, select
         <group>
           <EvidenceLine points={[[x - 0.022, 0.004, b.refMm / 1000], [x + 0.022, 0.004, b.refMm / 1000]]} evidence="measured" color={theme.ink} width={hl.includes('ref') || hl.includes('true') ? 3.6 : 2.6} />
           <Label position={[x + 0.024, 0.004, b.refMm / 1000]} variant={compact ? 'plain' : undefined}>
-            {compact ? `${Math.round(b.refMm)}` : <>Ruler <b>{`${Math.round(b.refMm)} mm`}</b></>}
+            {compact ? refText(b.refMm, true) : <>Ruler <b>{`${Math.round(b.refMm)} mm`}</b></>}
           </Label>
         </group>
       ) : null}

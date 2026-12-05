@@ -139,6 +139,18 @@
 }
 .tg-scene__btn svg { width: 16px; height: 16px; }
 
+/* Phones: one corner button opens the tools as a short labelled list. */
+.tg-scene__more { margin-left: auto; background: var(--scene-panel); border: 1px solid var(--scene-panel-line); box-shadow: var(--scene-shadow); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.tg-scene__more svg { width: 20px; height: 20px; }
+.tg-scene__menu { position: absolute; right: 10px; bottom: calc(var(--scene-control) + 18px); z-index: 5; min-width: 216px; padding: 6px; display: grid; gap: 2px; }
+.tg-scene__menuitem {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--radius-sm, 8px);
+  background: transparent; color: var(--scene-ink); font: inherit; font-size: var(--text-md, 1rem); text-align: left; cursor: pointer;
+}
+.tg-scene__menuitem svg { width: 18px; height: 18px; flex: none; }
+.tg-scene__menuitem:hover, .tg-scene__menuitem[aria-pressed='true'], .tg-scene__menuitem[aria-expanded='true'] { background: var(--bg-subtle, rgb(0 0 0 / 0.05)); }
+.tg-scene__menuitem:focus-visible { outline: var(--focus-width, 2px) solid var(--scene-focus); outline-offset: -2px; }
+
 /* Legend: evidence class by line style and word, never colour alone. */
 .tg-scene__legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 10px; border-radius: var(--radius-md, 10px); background: var(--scene-panel); border: 1px solid var(--scene-panel-line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); max-width: min(520px, 100%); }
 .tg-scene__legend-item { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xs, 0.75rem); color: var(--scene-ink); white-space: nowrap; }

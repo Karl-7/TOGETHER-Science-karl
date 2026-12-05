@@ -119,50 +119,50 @@ acquisition:
 analysis:
   - id: quality
     op: quality_classify
-    label: Flag "no target" (32767), gaps and stuck values; values are never changed
+    label: Flag "no target", gaps and stuck values
     inputs: { signal: var:range }
     params: { sentinels: [32767], range: [0, 4000] }
   - id: error
     op: residual
-    label: Each reading minus the ruler distance
+    label: Error of each reading
     inputs: { measured: node:quality, predicted: var:true_distance }
   - id: error_summary
     op: robust_summary
-    label: Mean, standard deviation, median, MAD and count of the errors in each trial
+    label: Error per trial
     inputs: { signal: node:error }
   - id: trial_bias
     op: summary_stat
-    label: Bias of the trial (mean error, with its standard error)
+    label: Trial bias (mean error)
     inputs: { summary: node:error_summary }
     params: { stat: mean }
   - id: trial_sd
     op: summary_stat
-    label: Repeatability of the trial (standard deviation of the readings)
+    label: Trial repeatability (SD)
     inputs: { summary: node:error_summary }
     params: { stat: sd }
   - id: trial_n
     op: summary_stat
-    label: Valid readings in the trial
+    label: Valid readings per trial
     inputs: { summary: node:error_summary }
     params: { stat: n }
   - id: bias_by_distance
     op: trial_aggregate
-    label: Bias at each ruler distance (mean of the trial biases, spread between trials, n trials)
+    label: Bias by distance
     inputs: { trials: node:trial_bias }
     params: { by: [true_distance] }
   - id: repeatability_by_distance
     op: trial_aggregate
-    label: Repeatability at each ruler distance (mean of the trial standard deviations)
+    label: Repeatability by distance
     inputs: { trials: node:trial_sd }
     params: { by: [true_distance] }
   - id: readings_by_distance
     op: trial_aggregate
-    label: Valid readings per trial at each ruler distance
+    label: Readings by distance
     inputs: { trials: node:trial_n }
     params: { by: [true_distance] }
   - id: bias_trend
     op: linear_fit
-    label: Bias against ruler distance (intercept = constant offset, slope = scale error)
+    label: Bias trend (offset and scale)
     inputs: { y: node:bias_by_distance }
 visualization:
   scene: sensor-bench
