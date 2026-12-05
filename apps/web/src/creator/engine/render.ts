@@ -538,7 +538,14 @@ function drawBody(e: Env, co: CompiledObject, st: ObjState, appear: number) {
     ctx.font = `600 ${size}px ${e.look.font}`;
     const fits = ctx.measureText(o.label).width < W * 0.86 && H > size * 1.6;
     if (fits) label(e, o.label, cx, cy, size, luminance(c) > 0.6 ? 'rgba(10,14,20,0.85)' : 'rgba(255,255,255,0.95)');
-    else label(e, o.label, cx, cy + H / 2 + size * 0.95, size, e.dark ? 'rgba(235,240,250,0.88)' : 'rgba(20,24,32,0.78)');
+    else {
+      // Keep outside labels inside the stage.
+      const tw = ctx.measureText(o.label).width;
+      const lx = clamp(cx, e.ox + tw / 2 + 4, e.ox + SCENE_W * u - tw / 2 - 4);
+      let ly = cy + H / 2 + size * 0.95;
+      if (ly > e.oy + SCENE_H * u - size * 0.6) ly = cy - H / 2 - size * 0.8;
+      label(e, o.label, lx, ly, size, e.dark ? 'rgba(235,240,250,0.88)' : 'rgba(20,24,32,0.78)');
+    }
   }
 }
 
@@ -1061,7 +1068,7 @@ function drawGauge(e: Env, co: CompiledObject, st: ObjState, appear: number) {
   ctx.restore();
 
   // Ticks and numbers.
-  const stepV = niceStep(max - min, 5);
+  const stepV = niceStep(max - min, 4);
   const minor = stepV / 5;
   ctx.strokeStyle = ink;
   const first = Math.ceil(min / minor - 1e-9) * minor;
@@ -1077,14 +1084,20 @@ function drawGauge(e: Env, co: CompiledObject, st: ObjState, appear: number) {
     ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
     ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
     ctx.stroke();
-    if (major) label(e, tickText(Math.round(v / stepV) * stepV), cx + Math.cos(a) * R * 0.53, cy + Math.sin(a) * R * 0.53, R * 0.11, ink, 500);
+    if (major) label(e, tickText(Math.round(v / stepV) * stepV), cx + Math.cos(a) * R * 0.52, cy + Math.sin(a) * R * 0.52, Math.max(10, R * 0.1), ink, 500);
   }
   ctx.globalAlpha = appear;
 
-  // Label and digital value.
-  label(e, o.label ?? '', cx, cy + R * 0.3, R * 0.11, e.dark ? 'rgba(220,228,240,0.7)' : 'rgba(40,48,60,0.7)', 600);
-  ctx.font = `600 ${Math.max(11, R * 0.16)}px ${e.look.font}`;
-  label(e, Number.isFinite(value) ? tickText(value) : '-', cx, cy + R * 0.55, R * 0.16, ink, 650);
+  // Value centred in the lower face; the label sits below the dial.
+  label(e, Number.isFinite(value) ? tickText(value) : '-', cx, cy + R * 0.45, Math.max(12, R * 0.2), ink, 650);
+  if (o.label) {
+    const ls = clamp(R * 0.15, 11, 18);
+    ctx.font = `600 ${ls}px ${e.look.font}`;
+    const tw = ctx.measureText(o.label).width;
+    const lx = clamp(cx, e.ox + tw / 2 + 4, e.ox + SCENE_W * u - tw / 2 - 4);
+    const ly = Math.min(cy + R * 1.08 + ls, e.oy + SCENE_H * u - ls * 0.7);
+    label(e, o.label, lx, ly, ls, e.dark ? 'rgba(225,232,244,0.82)' : 'rgba(30,38,50,0.78)', 600);
+  }
 
   // Needle.
   const na = ang(f);

@@ -14,8 +14,8 @@ export default function CommunityPage() {
     <main className="cm">
       <header className="cm-head">
         <div>
-          <h1 className="cm-title">Community labs</h1>
-          <p className="cm-lead">Hands-on labs anyone can play with the kit, a phone or touch.</p>
+          <h1 className="cm-title">Labs</h1>
+          <p className="cm-lead">Explore science hands-on with the kit, a phone or touch.</p>
         </div>
         {role === 'creator' ? (
           <Link to="/create" className="cr-btn cr-btn--primary">

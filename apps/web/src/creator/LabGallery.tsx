@@ -1,7 +1,8 @@
 // The lab gallery: search, filter by topic and sensor, star labs and sort. Used by Community and Home.
 import { useMemo, useState, type ComponentType } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Copy, Search, Star } from 'lucide-react';
+import { Copy, Search, SlidersHorizontal, Star } from 'lucide-react';
+import { Sheet } from '../design';
 import { COURSES, EXPERIENCES, type CourseId } from '../experiences/registry';
 import { Safe, useOnScreen } from '../course/Safe';
 import { LabPreview } from './engine/LabCanvas';
@@ -45,90 +46,143 @@ const STARTER_CARD: Record<string, ComponentType<{ playing: boolean }>> = Object
 export interface LabGalleryProps {
   /** Include the starter course pack labs. */
   starters?: boolean;
-  /** Show at most this many (Home). */
+  /** Show at most this many, with no sidebar (Home teaser). */
   limit?: number;
-  /** Hide search and filters (Home teaser). */
+  /** Hide the sidebar (Home teaser). */
   compact?: boolean;
 }
+
+type Collection = 'all' | 'featured' | 'community' | 'starter';
+const COLLECTIONS: [Collection, string][] = [['all', 'All'], ['featured', 'Featured'], ['community', 'Community'], ['starter', 'Starter pack']];
+const inCollection = (i: CommunityItem, c: Collection) =>
+  c === 'all' || (c === 'starter' ? i.kind === 'starter' : i.kind === 'lab' && (c === 'community' ? i.mine : !i.mine));
+const toggle = <T,>(set: Set<T>, v: T) => {
+  const n = new Set(set);
+  if (n.has(v)) n.delete(v);
+  else n.add(v);
+  return n;
+};
 
 export function LabGallery({ starters = true, limit, compact }: LabGalleryProps) {
   const role = useCreatorStore((s) => s.role);
   const published = useCreatorStore((s) => s.published);
   const votes = useCreatorStore((s) => s.votes);
   const [query, setQuery] = useState('');
-  const [topic, setTopic] = useState<LabTopic | 'all'>('all');
-  const [sensor, setSensor] = useState<InputKind | 'all'>('all');
+  const [collection, setCollection] = useState<Collection>('all');
+  const [topics, setTopics] = useState<Set<LabTopic>>(new Set());
+  const [sensors, setSensors] = useState<Set<InputKind>>(new Set());
   const [sort, setSort] = useState<CommunitySort>('votes');
+  const [sheet, setSheet] = useState(false);
 
   const all = useMemo(() => communityItems({ published, votes }, starters ? STARTERS : []), [published, votes, starters]);
-  const topics = useMemo(() => TOPICS.filter((t) => all.some((i) => i.topic === t)), [all]);
-  const sensors = useMemo(() => (Object.keys(SENSOR_LABEL) as InputKind[]).filter((k) => all.some((i) => i.sensor === k)), [all]);
-  const items = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = all.filter(
-      (i) =>
-        (topic === 'all' || i.topic === topic) &&
-        (sensor === 'all' || i.sensor === sensor) &&
-        (!q || `${i.title} ${i.summary} ${TOPIC_LABEL[i.topic]}`.toLowerCase().includes(q)),
+  const q = query.trim().toLowerCase();
+  const matchQ = (i: CommunityItem) => !q || `${i.title} ${i.summary} ${TOPIC_LABEL[i.topic]}`.toLowerCase().includes(q);
+  const base = all.filter((i) => inCollection(i, collection) && matchQ(i));
+  const items = sortItems(
+    base.filter((i) => (topics.size === 0 || topics.has(i.topic)) && (sensors.size === 0 || (i.sensor !== undefined && sensors.has(i.sensor)))),
+    sort,
+  );
+  const shown = limit ? items.slice(0, limit) : items;
+  const filtered = collection !== 'all' || topics.size > 0 || sensors.size > 0 || !!q;
+
+  const filters = (
+    <div className="gal-filters">
+      <label className="gal-search">
+        <Search size={16} aria-hidden="true" />
+        <span className="visually-hidden">Search labs</span>
+        <input type="search" placeholder="Search labs" value={query} onChange={(e) => setQuery(e.target.value)} />
+      </label>
+      <fieldset className="gal-sec">
+        <legend>Collection</legend>
+        {COLLECTIONS.filter(([c]) => starters || c !== 'starter').map(([c, label]) => (
+          <label key={c} className="gal-opt">
+            <input type="radio" name="gal-collection" checked={collection === c} onChange={() => setCollection(c)} />
+            <span>{label}</span>
+            <span className="gal-count tnum">{all.filter((i) => inCollection(i, c) && matchQ(i)).length}</span>
+          </label>
+        ))}
+      </fieldset>
+      <fieldset className="gal-sec">
+        <legend>Topic</legend>
+        {TOPICS.filter((t) => all.some((i) => i.topic === t)).map((t) => (
+          <label key={t} className="gal-opt">
+            <input type="checkbox" checked={topics.has(t)} onChange={() => setTopics((s) => toggle(s, t))} />
+            <span>{TOPIC_LABEL[t]}</span>
+            <span className="gal-count tnum">{base.filter((i) => i.topic === t).length}</span>
+          </label>
+        ))}
+      </fieldset>
+      <fieldset className="gal-sec">
+        <legend>Sensor</legend>
+        {(Object.keys(SENSOR_LABEL) as InputKind[]).map((k) => (
+          <label key={k} className="gal-opt">
+            <input type="checkbox" checked={sensors.has(k)} onChange={() => setSensors((s) => toggle(s, k))} />
+            <span>{SENSOR_LABEL[k]}</span>
+            <span className="gal-count tnum">{base.filter((i) => i.sensor === k).length}</span>
+          </label>
+        ))}
+      </fieldset>
+      <fieldset className="gal-sec">
+        <legend>Sort</legend>
+        {([['votes', 'Most starred'], ['newest', 'Newest']] as [CommunitySort, string][]).map(([v, label]) => (
+          <label key={v} className="gal-opt">
+            <input type="radio" name="gal-sort" checked={sort === v} onChange={() => setSort(v)} />
+            <span>{label}</span>
+          </label>
+        ))}
+      </fieldset>
+      {filtered && (
+        <button
+          type="button"
+          className="cr-btn cr-btn--quiet gal-clear"
+          onClick={() => {
+            setQuery('');
+            setCollection('all');
+            setTopics(new Set());
+            setSensors(new Set());
+          }}
+        >
+          Clear filters
+        </button>
+      )}
+    </div>
+  );
+
+  const grid =
+    shown.length === 0 ? (
+      <p className="gal-empty">No labs match these filters.</p>
+    ) : (
+      <ul className="gal-grid">
+        {shown.map((it) => (
+          <li key={it.id}>
+            <ItemCard item={it} creator={role === 'creator'} />
+          </li>
+        ))}
+      </ul>
     );
-    const sorted = sortItems(list, sort);
-    return limit ? sorted.slice(0, limit) : sorted;
-  }, [all, query, topic, sensor, sort, limit]);
+
+  if (compact || limit) return <div className="gal gal--compact">{grid}</div>;
 
   return (
     <div className="gal">
-      {!compact && (
-        <div className="gal-controls">
-          <label className="gal-search">
-            <Search size={18} aria-hidden="true" />
-            <span className="visually-hidden">Search labs</span>
-            <input type="search" placeholder="Search labs" value={query} onChange={(e) => setQuery(e.target.value)} />
-          </label>
-          <div className="gal-row">
-            <div className="cm-topics" role="group" aria-label="Topic">
-              <button type="button" className="cm-topic" aria-pressed={topic === 'all'} onClick={() => setTopic('all')}>
-                All
-              </button>
-              {topics.map((t) => (
-                <button key={t} type="button" className="cm-topic" aria-pressed={topic === t} onClick={() => setTopic(t)}>
-                  {TOPIC_LABEL[t]}
-                </button>
-              ))}
-            </div>
-            <div className="gal-selects">
-              <label className="cm-sort">
-                <span className="visually-hidden">Sensor</span>
-                <select value={sensor} onChange={(e) => setSensor(e.target.value as InputKind | 'all')}>
-                  <option value="all">Any sensor</option>
-                  {sensors.map((k) => (
-                    <option key={k} value={k}>
-                      {SENSOR_LABEL[k]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="cm-sort">
-                <span className="visually-hidden">Sort by</span>
-                <select value={sort} onChange={(e) => setSort(e.target.value as CommunitySort)}>
-                  <option value="votes">Most starred</option>
-                  <option value="newest">Newest</option>
-                </select>
-              </label>
-            </div>
-          </div>
+      <aside className="gal-side" aria-label="Filters">
+        {filters}
+      </aside>
+      <div className="gal-main">
+        <div className="gal-head">
+          <p className="gal-total" aria-live="polite">
+            {items.length} {items.length === 1 ? 'lab' : 'labs'}
+          </p>
+          <button type="button" className="cr-btn cr-btn--secondary gal-filterbtn" onClick={() => setSheet(true)}>
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            Filters
+          </button>
         </div>
-      )}
-      {items.length === 0 ? (
-        <p className="gal-empty">No labs match. Try another search or filter.</p>
-      ) : (
-        <ul className="cm-grid">
-          {items.map((it) => (
-            <li key={it.id}>
-              <ItemCard item={it} creator={role === 'creator'} />
-            </li>
-          ))}
-        </ul>
-      )}
+        {grid}
+      </div>
+      <Sheet open={sheet} onClose={() => setSheet(false)} title="Filters">
+        {filters}
+      </Sheet>
     </div>
   );
 }
@@ -140,12 +194,11 @@ function ItemCard({ item, creator }: { item: CommunityItem; creator: boolean }) 
   const [ref, seen] = useOnScreen<HTMLDivElement>();
   const href = item.kind === 'lab' ? `/lab/${encodeURIComponent(item.id)}` : item.href;
   const Poster = item.kind === 'starter' ? STARTER_CARD[item.id] : undefined;
-  const tag = item.kind === 'starter' ? 'Starter pack' : item.mine ? 'Yours' : 'Featured';
 
   return (
-    <article className="cm-card">
-      <Link to={href} className="cm-card__link" aria-label={`Open ${item.title}`}>
-        <div className="cm-card__art" ref={ref}>
+    <article className="gc">
+      <Link to={href} className="gc-link" aria-label={`Open ${item.title}`}>
+        <div className={`gc-art ${item.kind === 'starter' ? 'gc-art--starter' : ''}`} ref={ref}>
           {item.kind === 'lab' ? (
             <LabPreview spec={item.spec} playing={seen} />
           ) : Poster ? (
@@ -154,33 +207,39 @@ function ItemCard({ item, creator }: { item: CommunityItem; creator: boolean }) 
             </Safe>
           ) : null}
         </div>
-        <div className="cm-card__body">
-          <span className="cm-card__meta">
-            {TOPIC_LABEL[item.topic]}
-            {item.sensor && ` · ${SENSOR_LABEL[item.sensor]}`} · {tag}
-          </span>
-          <h3 className="cm-card__title">{item.title}</h3>
-          {item.summary && <p className="cm-card__summary">{item.summary}</p>}
-        </div>
       </Link>
-      <div className="cm-card__actions">
-        <button type="button" className="cm-vote" aria-pressed={item.voted} aria-label={item.voted ? 'Unstar' : 'Star'} onClick={() => toggleVote(item.id)}>
-          <Star size={16} aria-hidden="true" fill={item.voted ? 'currentColor' : 'none'} />
-          <span className="tnum">{item.votes}</span>
-        </button>
-        {creator && item.kind === 'lab' && (
-          <button
-            type="button"
-            className="cm-remix"
-            onClick={() => {
-              const id = remix(item.spec);
-              navigate(`/lab/${encodeURIComponent(id)}`);
-            }}
-          >
-            <Copy size={16} aria-hidden="true" />
-            Remix
+      <div className="gc-body">
+        <div className="gc-text">
+          <h3 className="gc-title">
+            <Link to={href}>{item.title}</Link>
+          </h3>
+          {item.summary && <p className="gc-summary">{item.summary}</p>}
+          <p className="gc-meta">
+            {TOPIC_LABEL[item.topic]}
+            {item.sensor && ` · ${SENSOR_LABEL[item.sensor]}`}
+            {item.kind === 'starter' ? ' · Starter pack' : item.mine ? ' · Yours' : ''}
+          </p>
+        </div>
+        <div className="gc-actions">
+          <button type="button" className="gc-star" aria-pressed={item.voted} aria-label={`${item.voted ? 'Unstar' : 'Star'} ${item.title}`} onClick={() => toggleVote(item.id)}>
+            <Star size={15} aria-hidden="true" fill={item.voted ? 'currentColor' : 'none'} />
+            <span className="tnum">{item.votes}</span>
           </button>
-        )}
+          {creator && item.kind === 'lab' && (
+            <button
+              type="button"
+              className="gc-star"
+              aria-label={`Remix ${item.title}`}
+              title="Remix"
+              onClick={() => {
+                const id = remix(item.spec);
+                navigate(`/lab/${encodeURIComponent(id)}`);
+              }}
+            >
+              <Copy size={15} aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
     </article>
   );
