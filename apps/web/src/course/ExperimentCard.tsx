@@ -21,7 +21,7 @@ export function NeedsRow({ needs, labels = true }: { needs: string[]; labels?: b
   );
 }
 
-/** A big card: looping mini picture on top, then name, goal and what you need. */
+/** A big card: looping mini picture on top, then name, prompt and what you need. */
 export function ExperimentCard({ item }: { item: CatalogItem }) {
   const t = useT(shellMessages);
   const [ref, seen] = useOnScreen<HTMLDivElement>();
@@ -42,7 +42,7 @@ export function ExperimentCard({ item }: { item: CatalogItem }) {
       </div>
       <div className="xcard__body">
         <h3 className="xcard__title">{item.title}</h3>
-        <p className="xcard__goal">{item.goal}</p>
+        {item.prompt && <p className="xcard__goal">{item.prompt}</p>}
         <NeedsRow needs={item.needs} />
       </div>
       {Card && (

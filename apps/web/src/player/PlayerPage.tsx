@@ -1,22 +1,21 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Hand, Pause, Play, Plug, RotateCcw, Sparkles, Target } from 'lucide-react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, Hand, Info, Pause, Play, Plug, RotateCcw, X } from 'lucide-react';
 import { useT } from '../i18n';
 import { shellMessages } from '../shell/messages';
 import { Safe } from '../course/Safe';
-import { courseById, findPlanned, findPlayable, nextPlayable } from '../course/catalog';
+import { courseById, findPlanned, findPlayable } from '../course/catalog';
 import { SourcePill, useKitStatus } from '../props';
 import { usePhoneTap } from '../props/phoneNeeds';
 import { KIND_CONFIG } from '../props/config';
 import { usePropsStore } from '../props/store';
 import type { PropSource } from '../props';
-import { Confetti } from './Confetti';
 import { ActionPictogram } from './ActionPictogram';
 import { phoneLikely } from './phoneLikely';
 import '../course/course.css';
 import './player.css';
 
-type Phase = 'intro' | 'running' | 'paused' | 'won';
+type Phase = 'intro' | 'running' | 'paused';
 
 export default function PlayerPage() {
   const t = useT(shellMessages);
@@ -42,18 +41,15 @@ export default function PlayerPage() {
 
 function Player({ entryId }: { entryId: string }) {
   const t = useT(shellMessages);
-  const navigate = useNavigate();
   const entry = findPlayable(entryId)!;
   const course = courseById(entry.course);
-  const next = nextPlayable(entry.id);
   const back = `/course/${entry.course}`;
   const [phase, setPhase] = useState<Phase>('intro');
   const [round, setRound] = useState(0);
   const [why, setWhy] = useState(false);
   const [choice, setChoice] = useState<PropSource>('touch');
-  const goalOnce = useRef(false);
   const startRef = useRef<HTMLButtonElement>(null);
-  const firstWinAction = useRef<HTMLButtonElement>(null);
+  const whyClose = useRef<HTMLButtonElement>(null);
   const kit = useKitStatus();
   const Experience = entry.Experience;
   const WhyPicture = entry.why?.Picture;
@@ -62,20 +58,11 @@ function Player({ entryId }: { entryId: string }) {
     if (phase === 'intro' && window.matchMedia('(pointer: fine)').matches) startRef.current?.focus();
   }, [phase]);
 
-  // The celebration dialog takes focus on its first action, so keyboard and screen reader users hear it at once.
   useEffect(() => {
-    if (phase === 'won') firstWinAction.current?.focus();
-  }, [phase, why]);
-
-  const reachedGoal = useCallback(() => {
-    if (goalOnce.current) return;
-    goalOnce.current = true;
-    setPhase('won');
-    setWhy(false);
-  }, []);
+    if (why) whyClose.current?.focus();
+  }, [why]);
 
   const restart = () => {
-    goalOnce.current = false;
     setWhy(false);
     setRound((r) => r + 1);
     setPhase('running');
@@ -84,7 +71,10 @@ function Player({ entryId }: { entryId: string }) {
   // Escape pauses.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPhase((p) => (p === 'running' ? 'paused' : p));
+      if (e.key === 'Escape') {
+        setWhy(false);
+        setPhase((p) => (p === 'running' ? 'paused' : p));
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -113,17 +103,15 @@ function Player({ entryId }: { entryId: string }) {
         <Link to={back} className="roundback player__back" aria-label={`${t('play.back')}: ${course ? t(`course.${course.id}` as 'course.forces-fields') : ''}`}>
           <ArrowLeft size={30} aria-hidden="true" />
         </Link>
-        {/* The intro card shows the goal, so it appears here only once the run has started. */}
-        {phase !== 'intro' && (
-          <div className="player__goal" title={entry.goal}>
-            <Target size={20} aria-hidden="true" />
-            <span className="visually-hidden">{t('play.goal')}: </span>
-            <span>{entry.goal}</span>
-          </div>
-        )}
         <div className="player__tools">
           <PhoneTap />
           <SourcePill className="player__pill" />
+          {entry.why && (
+            <button type="button" className="srcbtn player__why" aria-expanded={why} onClick={() => setWhy((w) => !w)}>
+              <Info size={20} aria-hidden="true" />
+              {t('play.why')}
+            </button>
+          )}
           {(phase === 'running' || phase === 'paused') && (
             <>
               <button type="button" className="roundbtn" aria-label={running ? t('play.pause') : t('play.resume')} onClick={() => setPhase(running ? 'paused' : 'running')}>
@@ -141,7 +129,7 @@ function Player({ entryId }: { entryId: string }) {
         <div className="player__canvas" key={round}>
           <Safe fallback={<div className="player__broken">{entry.title}</div>}>
             <Suspense fallback={<div className="player__loading" aria-busy="true" />}>
-              <Experience running={running} onGoal={reachedGoal} />
+              <Experience running={running} />
             </Suspense>
           </Safe>
         </div>
@@ -160,11 +148,7 @@ function Player({ entryId }: { entryId: string }) {
             <div className="intro">
               <ActionPictogram needs={entry.needs} />
               <h1 id="intro-title" className="intro__title">{entry.title}</h1>
-              <p className="intro__goal">
-                <Target size={24} aria-hidden="true" />
-                <span className="visually-hidden">{t('play.goal')}: </span>
-                {entry.goal}
-              </p>
+              {entry.prompt && <p className="intro__goal">{entry.prompt}</p>}
               <div className="intro__sources" role="group" aria-label={t('play.driveBy')}>
                 {sourceCount >= 2 && kit.connected && (
                   <SourceChoice active={choice === 'kit'} onClick={() => pick('kit')} label={t('play.useKit')} />
@@ -186,34 +170,15 @@ function Player({ entryId }: { entryId: string }) {
           </div>
         )}
 
-        {phase === 'won' && (
-          <div className="player__veil player__veil--win" role="dialog" aria-modal="false" aria-labelledby="win-title">
-            <Confetti />
-            <div className="win">
-              <span className="win__glow" aria-hidden="true" />
-              <Sparkles size={44} aria-hidden="true" className="win__star" />
-              <h2 id="win-title" className="win__title">{t('play.done')}</h2>
-              {why && entry.why && (
-                <div className="why">
-                  {WhyPicture && <div className="why__pic"><WhyPicture /></div>}
-                  <p className="why__text">{entry.why.sentence}</p>
-                </div>
-              )}
-              <div className="win__actions">
-                {entry.why && !why && (
-                  <button ref={firstWinAction} type="button" className="bigbtn bigbtn--soft" onClick={() => setWhy(true)}>
-                    {t('play.why')}
-                  </button>
-                )}
-                <button ref={entry.why && !why ? undefined : firstWinAction} type="button" className="bigbtn bigbtn--soft" onClick={restart}>
-                  <RotateCcw size={24} aria-hidden="true" />
-                  {t('play.again')}
-                </button>
-                <button type="button" className="bigbtn bigbtn--go" onClick={() => navigate(next ? `/play/${next.id}` : back)}>
-                  {next ? t('play.next') : t('play.lastOne')}
-                  <ArrowRight size={26} aria-hidden="true" />
-                </button>
-              </div>
+        {why && entry.why && (
+          <div className="player__veil player__veil--light" role="dialog" aria-modal="false" aria-label={t('play.why')}>
+            <div className="why">
+              {WhyPicture && <div className="why__pic"><WhyPicture /></div>}
+              <p className="why__text">{entry.why.sentence}</p>
+              <button ref={whyClose} type="button" className="bigbtn bigbtn--soft" onClick={() => setWhy(false)}>
+                <X size={24} aria-hidden="true" />
+                {t('play.close')}
+              </button>
             </div>
           </div>
         )}
