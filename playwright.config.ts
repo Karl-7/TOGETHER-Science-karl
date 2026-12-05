@@ -73,7 +73,9 @@ const phone = (width: number, height: number) => ({
 const AUDIT = /audit\/.*\.spec\.ts$/;
 const MOBILE = /mobile\/.*\.spec\.ts$/;
 const OFFLINE = /offline\/.*\.spec\.ts$/;
-const DESKTOP_IGNORE = [AUDIT, MOBILE, OFFLINE];
+// The course bundle plays every experiment; it runs on desktop-wide (1440 x 900) and mobile (390 x 844) only.
+const COURSE = /20-course-bundle\.spec\.ts$/;
+const DESKTOP_IGNORE = [AUDIT, MOBILE, OFFLINE, COURSE];
 
 const projects: PlaywrightTestConfig['projects'] = [
   { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: DESKTOP_IGNORE },
@@ -82,12 +84,16 @@ const projects: PlaywrightTestConfig['projects'] = [
 if (named) {
   const wk = webkitExecutable();
   projects.push(
-    { name: 'mobile', use: phone(390, 844), testMatch: MOBILE },
+    { name: 'mobile', use: phone(390, 844), testMatch: [MOBILE, COURSE] },
     { name: 'mobile-360', use: phone(360, 780), testMatch: MOBILE },
     { name: 'mobile-320', use: phone(320, 640), testMatch: MOBILE },
     { name: 'mobile-700', use: phone(700, 1000), testMatch: MOBILE },
     { name: 'mobile-landscape', use: phone(844, 390), testMatch: MOBILE },
-    { name: 'desktop-wide', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, testIgnore: DESKTOP_IGNORE },
+    {
+      name: 'desktop-wide',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+      testIgnore: [AUDIT, MOBILE, OFFLINE],
+    },
     { name: 'audit', use: { ...devices['Desktop Chrome'] }, testMatch: AUDIT, timeout: 30 * 60_000 },
     { name: 'offline', use: { ...devices['Desktop Chrome'], baseURL: PREVIEW_URL }, testMatch: OFFLINE },
     {

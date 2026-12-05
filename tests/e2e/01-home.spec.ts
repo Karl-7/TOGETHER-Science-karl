@@ -1,21 +1,52 @@
-// Journey 1: a visitor lands on Home with no instrument plugged in.
-import { expect, HERO_PATH, heroLink, test } from './support/fixtures';
+// Journey 1: a visitor lands on Home, sees the course bundle, and opens a course or an experiment.
+import { expect, test } from './support/fixtures';
+
+const COURSES = [
+  { id: 'forces-fields', name: 'Forces & Fields' },
+  { id: 'mixing-matter', name: 'Mixing & Matter' },
+  { id: 'sound-waves', name: 'Sound & Waves' },
+  { id: 'air-life', name: 'Air & Life' },
+  { id: 'earth-space', name: 'Earth & Motion' },
+];
 
 test.describe('Home', () => {
-  test('loads, says Rehearsal without an instrument, and the primary action opens the pendulum Lab', async ({ page }) => {
+  test('shows the headline, one tile per course and no lab jargon', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Feel science. See it.' })).toBeVisible();
 
-    // The station indicator must settle on Rehearsal (never "Connected") when nothing answers.
-    const indicator = page.getByRole('banner').getByRole('button', { name: /rehearsal/i });
-    await expect(indicator).toBeVisible({ timeout: 15_000 });
-    await expect(indicator).toContainText('Rehearsal');
+    const tiles = page.getByRole('main').locator('a.tile');
+    await expect(tiles).toHaveCount(COURSES.length);
+    for (const c of COURSES) {
+      const tile = page.locator(`a.tile[data-course="${c.id}"]`);
+      await expect(tile).toHaveAttribute('href', `/course/${c.id}`);
+      await expect(tile.locator('.tile__name')).toHaveText(c.name);
+    }
+
+    // The default screen carries no instrument status, no rehearsal label and no lab wording.
+    await expect(page.getByRole('main').getByText(/rehearsal/i)).toHaveCount(0);
     await expect(page.getByRole('banner').getByRole('button', { name: /instrument connected/i })).toHaveCount(0);
+  });
 
-    const primary = heroLink(page);
-    await expect(primary).toBeVisible();
-    await primary.click();
-    await expect(page).toHaveURL(new RegExp(`${HERO_PATH.replace(/\./g, '\\.')}$`));
-    await expect(page.getByRole('heading', { level: 1, name: /pendulum/i })).toBeVisible({ timeout: 20_000 });
+  test('the top navigation offers Courses and the teacher tools stay out of it', async ({ page }) => {
+    await page.goto('/');
+    const nav = page.getByRole('banner').getByRole('navigation', { name: 'Main' });
+    await expect(nav.getByRole('link')).toHaveCount(1);
+    await expect(nav.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/');
+  });
+
+  test('a course tile opens that course', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('a.tile[data-course="forces-fields"]').click();
+    await expect(page).toHaveURL(/\/course\/forces-fields$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Forces & Fields' })).toBeVisible();
+  });
+
+  test('the hero Start opens the first experiment player', async ({ page }) => {
+    await page.goto('/');
+    const start = page.getByRole('main').getByRole('link', { name: 'Start' });
+    await expect(start).toHaveAttribute('href', '/play/magnets');
+    await start.click();
+    await expect(page).toHaveURL(/\/play\/magnets$/);
+    await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
   });
 });
