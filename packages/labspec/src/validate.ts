@@ -101,7 +101,7 @@ function toHttpUrl(v: unknown): string | undefined {
 class Ctx {
   readonly errors: string[] = [];
   err(path: string, msg: string): void {
-    if (this.errors.length < 40) this.errors.push(`${path}: ${msg}`);
+    this.errors.push(`${path}: ${msg}`);
   }
   /** An expression field: numbers are accepted and turned into text; invalid expressions are errors. */
   expr(v: unknown, path: string, names: ReadonlySet<string>, fallback?: string): string {
@@ -296,8 +296,33 @@ function parseFact(v: unknown): LabFact | null {
 
 /** Validate and sanitize an untrusted LabSpec. */
 export function validateLabSpec(x: unknown): ValidationResult {
+  return check(x, false);
+}
+
+/**
+ * Best-effort clean LabSpec from an incomplete or partly invalid value, for live previews while a spec is still
+ * being written. Items with problems are dropped instead of failing the whole spec, and missing parts get
+ * neutral defaults. Returns null only when `x` is not an object. Use validateLabSpec for anything you keep.
+ */
+export function sanitizePartialLabSpec(x: unknown): LabSpec | null {
+  const r = check(x, true);
+  return r.ok ? r.spec : null;
+}
+
+function check(x: unknown, lenient: boolean): ValidationResult {
   if (!isObj(x)) return { ok: false, errors: ['spec: must be a JSON object'] };
   const c = new Ctx();
+  /** Parse one list item; in lenient mode an item that raised errors is dropped. */
+  const item = <T>(parse: () => T | null, undo?: (v: T) => void): T | null => {
+    const before = c.errors.length;
+    const v = parse();
+    if (lenient && c.errors.length > before) {
+      c.errors.length = before;
+      if (v && undo) undo(v);
+      return null;
+    }
+    return v;
+  };
   if (x.version !== undefined && x.version !== 1 && x.version !== '1') c.err('version', 'must be 1');
 
   const title = cleanText(x.title, LIMITS.titleChars);
@@ -315,7 +340,7 @@ export function validateLabSpec(x: unknown): ValidationResult {
 
   const controls: LabControl[] = [];
   list(x.controls, LIMITS.controls).forEach((v, i) => {
-    const ctl = parseControl(v, i, c, taken);
+    const ctl = item(() => parseControl(v, i, c, taken), (k) => taken.delete(k.id));
     if (ctl) {
       controls.push(ctl);
       names.add(ctl.id);
@@ -324,7 +349,13 @@ export function validateLabSpec(x: unknown): ValidationResult {
 
   const variables: LabVariable[] = [];
   list(x.variables, LIMITS.variables).forEach((v, i) => {
-    const vr = parseVariable(v, i, c, taken, names);
+    const vr = item(
+      () => parseVariable(v, i, c, taken, names),
+      (k) => {
+        taken.delete(k.id);
+        names.delete(k.id);
+      },
+    );
     if (vr) variables.push(vr);
   });
 
@@ -332,14 +363,14 @@ export function validateLabSpec(x: unknown): ValidationResult {
   if (!isObj(x.scene)) c.err('scene', 'missing');
   const objects: SceneObject[] = [];
   list(sceneIn.objects, LIMITS.objects).forEach((v, i) => {
-    const o = parseObject(v, i, c, names);
+    const o = item(() => parseObject(v, i, c, names));
     if (o) objects.push(o);
   });
   if (objects.length === 0) c.err('scene.objects', 'add at least one object');
 
   const readouts: LabReadout[] = [];
   list(x.readouts, LIMITS.readouts).forEach((v, i) => {
-    const r = parseReadout(v, i, c, names);
+    const r = item(() => parseReadout(v, i, c, names));
     if (r) readouts.push(r);
   });
 
@@ -347,7 +378,7 @@ export function validateLabSpec(x: unknown): ValidationResult {
     .map(parseFact)
     .filter((f): f is LabFact => f !== null);
 
-  if (c.errors.length) return { ok: false, errors: c.errors };
+  if (c.errors.length && !lenient) return { ok: false, errors: c.errors.slice(0, 40) };
   return {
     ok: true,
     spec: {

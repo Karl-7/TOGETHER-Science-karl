@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXAMPLE_LABS, compileExpr, compileLab, exprError, validateLabSpec, type LabSpec } from './index';
+import { EXAMPLE_LABS, compileExpr, compileLab, exprError, sanitizePartialLabSpec, validateLabSpec, type LabSpec } from './index';
 
 const ev = (src: string, scope: Record<string, number> = {}) => compileExpr(src, Object.keys(scope))(scope);
 
@@ -177,5 +177,27 @@ describe('validateLabSpec', () => {
     (x.scene as { objects: unknown[] }).objects.push({ type: 'script', src: 'x' });
     const r = validateLabSpec(x);
     expect(r.ok).toBe(false);
+  });
+});
+
+describe('sanitizePartialLabSpec', () => {
+  it('returns a usable spec from a half-written one, dropping broken items', () => {
+    const x = base();
+    delete x.why;
+    delete x.readouts;
+    const scene = x.scene as { objects: Record<string, unknown>[] };
+    scene.objects = [scene.objects[0]!, { type: 'body', shape: 'circle', x: 'bobX' }];
+    (x.variables as { expr: string }[])[2]!.expr = 'amplitude * pi / 180 * cos(2 * pi * t / per';
+    const s = sanitizePartialLabSpec(x)!;
+    expect(s.title).toBe('Pendulum length and period');
+    expect(s.why).toBe('');
+    expect(s.readouts).toEqual([]);
+    expect(s.scene.objects).toHaveLength(1);
+    expect(s.variables.map((v) => v.id)).toEqual(['L', 'period', 'rodPx']);
+  });
+
+  it('fills defaults for an almost empty object and rejects non-objects', () => {
+    expect(sanitizePartialLabSpec({ title: 'Hi' })).toMatchObject({ title: 'Hi', input: { kind: 'touch' }, scene: { objects: [] } });
+    expect(sanitizePartialLabSpec('nope')).toBeNull();
   });
 });
