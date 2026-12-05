@@ -28,7 +28,9 @@ var LIMITS = {
   particles: 400,
   numberAbs: 1e6,
   /** The board screen's title line holds 20 characters. */
-  boardTitleChars: 20
+  boardTitleChars: 20,
+  /** A text line under the board's picture holds 26 characters. */
+  boardTextChars: 26
 };
 var PALETTE = {
   white: "#f5f7fa",
@@ -616,6 +618,13 @@ function parseBoard(v, c, names, readouts) {
     if (v.lights.color !== void 0) lights.color = toColor(v.lights.color);
     out.lights = lights;
   }
+  if (isObj(v.vessel) && v.vessel.level !== void 0) {
+    const vessel = { level: c.expr(v.vessel.level, "board.vessel.level", names) };
+    if (v.vessel.color !== void 0) vessel.color = toColor(v.vessel.color, "water");
+    const label = cleanText(v.vessel.label, LIMITS.boardTextChars);
+    if (label) vessel.label = label;
+    out.vessel = vessel;
+  }
   if (v.tone !== void 0) out.tone = c.expr(v.tone, "board.tone", names);
   if (v.beepWhen !== void 0) out.beepWhen = c.expr(v.beepWhen, "board.beepWhen", names);
   if (isObj(v.screen)) {
@@ -939,7 +948,7 @@ function publicText(spec, author) {
   for (const v of spec.variables) parts.push(v.label ?? "", v.unit ?? "");
   for (const r of spec.readouts) parts.push(r.label, r.unit ?? "");
   for (const f of spec.facts) parts.push(f.text);
-  parts.push(spec.board?.screen?.title ?? "");
+  parts.push(spec.board?.screen?.title ?? "", spec.board?.vessel?.label ?? "");
   for (const o of spec.scene.objects) {
     const label = o.label;
     const text = o.text;

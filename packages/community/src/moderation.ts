@@ -57,7 +57,7 @@ export function publicText(spec: LabSpec, author: string): string {
   for (const v of spec.variables) parts.push(v.label ?? '', v.unit ?? '');
   for (const r of spec.readouts) parts.push(r.label, r.unit ?? '');
   for (const f of spec.facts) parts.push(f.text);
-  parts.push(spec.board?.screen?.title ?? '');
+  parts.push(spec.board?.screen?.title ?? '', spec.board?.vessel?.label ?? '');
   for (const o of spec.scene.objects) {
     const label = (o as { label?: unknown }).label;
     const text = (o as { text?: unknown }).text;

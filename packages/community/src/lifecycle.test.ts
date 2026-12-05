@@ -228,6 +228,7 @@ describe('moderation', () => {
     expect(r).toMatchObject({ status: 422, body: { error: 'rejected-content' } });
     expect((await handlePublish({ spec, author: 'Badword' }, 'ip', e, store)).status).toBe(422);
     expect((await handlePublish({ spec: { ...spec, board: { screen: { title: 'badword' } } } }, 'ip', e, store)).status).toBe(422);
+    expect((await handlePublish({ spec: { ...spec, board: { vessel: { level: '0.5', label: 'badword' } } } }, 'ip', e, store)).status).toBe(422);
     expect(await store.count()).toBe(0);
 
     const ok = (await handlePublish({ spec }, 'ip', e, store)).body as { id: string; token: string };
