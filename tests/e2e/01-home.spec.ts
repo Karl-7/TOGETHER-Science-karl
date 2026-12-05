@@ -45,12 +45,12 @@ test.describe('Home', () => {
 
   test('a starter row opens its area, and a lab there opens the player', async ({ page }) => {
     await page.goto('/');
-    await areaRow(page, 'Forces & Fields').click();
-    await expect(page).toHaveURL(/\/course\/forces-fields$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Forces & Fields' })).toBeVisible();
+    await areaRow(page, 'Earth & Motion').click();
+    await expect(page).toHaveURL(/\/course\/earth-space$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Earth & Motion' })).toBeVisible();
 
-    await page.getByRole('main').getByRole('link', { name: 'Play Magnet pull' }).click();
-    await expect(page).toHaveURL(/\/play\/magnets$/);
+    await page.getByRole('main').getByRole('link', { name: 'Play Earthquake tower' }).click();
+    await expect(page).toHaveURL(/\/play\/earthquake$/);
     await expect(page.getByRole('button', { name: 'Start' })).toBeVisible({ timeout: 20_000 });
   });
 

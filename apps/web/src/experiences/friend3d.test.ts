@@ -4,7 +4,6 @@ import { COURSES, experienceById } from './registry';
 
 const NEW = [
   { id: 'pour-3d', course: 'mixing-matter', old: 'careful-pour' },
-  { id: 'magnets-3d', course: 'forces-fields', old: 'magnets' },
   { id: 'titration-3d', course: 'mixing-matter', old: 'titration' },
 ] as const;
 

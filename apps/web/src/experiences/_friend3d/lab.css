@@ -1,5 +1,5 @@
 /*
- * The picture around the two live 3D experiments (pour-3d, magnets-3d): numbers, a plot and a hint laid over the
+ * The picture around the live 3D experiment (pour-3d): numbers, a plot and a hint laid over the
  * canvas. Taken from the TOGETHER-Science teammates' styles (branch `pitch-video`, commit 6edd4a8), scoped to
  * `.f3d`, and without the page's own top bar and board-connection panel: the player and the kit supply those.
  */
