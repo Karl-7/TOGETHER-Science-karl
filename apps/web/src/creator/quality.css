@@ -1,0 +1,82 @@
+/* Lab Standard: one line, the checks behind it. Glass over a lab stage, plain on a page. */
+.qp { --qp-bg: rgb(255 255 255 / 0.74); --qp-line: rgb(20 30 50 / 0.1); --qp-ink: #15171c; --qp-ink-2: #5a606b; --qp-ok: #1f8a4c; --qp-bad: #c2410c;
+  position: relative; display: grid; justify-items: start; gap: 6px; min-width: 0; color: var(--qp-ink); font-size: 13px; line-height: 1.25; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .qp { --qp-bg: rgb(22 26 34 / 0.7); --qp-line: rgb(255 255 255 / 0.1); --qp-ink: #f2f4f8; --qp-ink-2: #a4acb9; --qp-ok: #4ade80; --qp-bad: #fb923c; }
+}
+:root[data-theme='dark'] .qp { --qp-bg: rgb(22 26 34 / 0.7); --qp-line: rgb(255 255 255 / 0.1); --qp-ink: #f2f4f8; --qp-ink-2: #a4acb9; --qp-ok: #4ade80; --qp-bad: #fb923c; }
+
+.qp__line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.qp__head { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 6px 10px 6px 9px; border-radius: 999px; border: 1px solid var(--qp-line);
+  background: var(--qp-bg); color: inherit; font: inherit; font-weight: 500; cursor: pointer; -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
+  transition: border-color 160ms ease; }
+.qp__head:hover { border-color: color-mix(in srgb, var(--qp-ink) 24%, transparent); }
+.qp__head:focus-visible { outline: 2px solid var(--focus, #3b82f6); outline-offset: 2px; }
+.qp__icon { flex: none; color: var(--qp-ink-2); transition: color 200ms ease; }
+.qp__icon[data-pass] { color: var(--qp-ok); }
+.qp__count { font-variant-numeric: tabular-nums; color: var(--qp-ink-2); }
+.qp__chev { flex: none; color: var(--qp-ink-2); transition: transform 180ms ease; }
+.qp[data-open] .qp__chev { transform: rotate(180deg); }
+.qp__fixed { padding: 4px 9px; border-radius: 999px; background: color-mix(in srgb, var(--qp-ok) 14%, var(--qp-bg)); color: var(--qp-ink); font-size: 12px; font-weight: 500;
+  border: 1px solid color-mix(in srgb, var(--qp-ok) 30%, transparent); animation: qp-in 260ms ease both; }
+
+.qp__list { display: grid; gap: 2px; width: max-content; max-width: min(320px, calc(100vw - 32px)); max-height: min(46vh, 360px); margin: 0; padding: 8px 10px; list-style: none; overflow-y: auto;
+  border-radius: 12px; border: 1px solid var(--qp-line); background: var(--qp-bg); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
+  animation: qp-in 200ms ease both; }
+.qp__row { display: flex; align-items: center; gap: 8px; min-height: 24px; color: var(--qp-ink-2); transition: color 200ms ease; }
+.qp__row[data-state='pass'] { color: var(--qp-ink); }
+.qp__mark { display: grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; color: var(--qp-ink-2); }
+.qp__row[data-state='pass'] .qp__mark { background: color-mix(in srgb, var(--qp-ok) 16%, transparent); color: var(--qp-ok); animation: qp-tick 260ms cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+.qp__row[data-state='fail'] .qp__mark { background: color-mix(in srgb, var(--qp-bad) 16%, transparent); color: var(--qp-bad); }
+.qp__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* On the lab page the list drops over the stage below the title. */
+.qp--bar, .qp--dock { --qp-bg: var(--surface); --qp-line: var(--hairline, var(--line)); --qp-ink: var(--ink); --qp-ink-2: var(--ink-3); }
+.qp--bar { font-size: 12px; }
+.qp--bar .qp__head { gap: 5px; min-height: 0; padding: 1px 0; border: 0; border-radius: 4px; background: none; color: var(--ink-3, var(--qp-ink-2)); font-weight: 400;
+  -webkit-backdrop-filter: none; backdrop-filter: none; }
+.qp--bar .qp__head:hover { color: var(--ink, var(--qp-ink)); }
+.qp--bar .qp__icon, .qp--bar .qp__chev { width: 13px; height: 13px; }
+.qp--bar .qp__list { position: absolute; z-index: 20; top: calc(100% + 12px); left: -8px; box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.3); }
+/* Phones: the top bar has no room, so the line sits above the composer and the list opens upward. */
+.qp--dock { display: none; }
+.qp--dock .qp__head { min-height: 28px; padding: 3px 9px 3px 8px; font-size: 12px; font-weight: 400; color: var(--ink-3); }
+.qp--dock .qp__list { position: absolute; z-index: 20; bottom: calc(100% + 6px); left: 0; box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.3); }
+@media (max-width: 720px) {
+  .qp--bar { display: none; }
+  .qp--dock { display: grid; justify-self: start; }
+}
+
+@keyframes qp-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes qp-tick { from { transform: scale(0.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .qp__list, .qp__fixed, .qp__row[data-state='pass'] .qp__mark { animation: none; }
+  .qp__chev, .qp__icon, .qp__row, .qp__head { transition: none; }
+}
+
+/* The build stage: the lab appears full width, one caption and the standard under it. */
+.cr-build { position: relative; display: grid; grid-template-rows: minmax(0, 1fr); width: 100%; height: 100%; min-height: 0; overflow: hidden; border-radius: inherit;
+  animation: cr-build-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.cr-build__lab { position: relative; min-height: 0; height: 100%; }
+.cr-build__lab > .lc, .cr-build__lab > .cr-skeleton { position: absolute; inset: 0; }
+.cr-build__foot { position: absolute; z-index: 9; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px;
+  pointer-events: none; }
+.cr-build__foot > * { pointer-events: auto; }
+.cr-build__foot .qp { order: -1; }
+.cr-build__foot .qp__list { order: -1; }
+.cr-build__caption { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; min-width: 0; margin: 0; padding: 8px 14px 8px 12px; border-radius: 999px;
+  background: rgb(22 24 30 / 0.66); color: #f3f4f7; border: 1px solid rgb(255 255 255 / 0.1); font-size: 13px; font-weight: 500; line-height: 1.2;
+  -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); }
+.cr-build__caption .cr-spinner { background: #8db7ff; }
+.cr-build[data-ready] .cr-build__caption .cr-spinner { background: #4ade80; }
+.cr-build[data-ready] .cr-build__caption .cr-spinner::after { animation: none; }
+/* Over the stage the checks open upward from the line. */
+.cr-build .qp { display: flex; flex-direction: column-reverse; align-items: flex-start; }
+@keyframes cr-build-in { from { opacity: 0; transform: scale(0.985); } }
+@media (max-width: 520px) {
+  .cr-build__foot { left: 8px; right: 8px; bottom: 8px; flex-direction: column-reverse; align-items: stretch; }
+  .cr-build__caption { align-self: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cr-build { animation: none; }
+}

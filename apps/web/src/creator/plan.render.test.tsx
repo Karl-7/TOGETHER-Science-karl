@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Plan } from '@together/labgen/plan';
 import { PlanChat, type PlanChatProps } from './PlanChat';
+import { QualityPanel } from './QualityPanel';
 
 const noop = () => {};
 const kit: Plan = {
@@ -105,5 +106,29 @@ describe('planning conversation (render)', () => {
     expect(html).toContain('The lab assistant is thinking');
     expect(html).not.toContain('Ports of the');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Open the lab/);
+  });
+});
+
+describe('Lab Standard line', () => {
+  const report = {
+    score: 0.5,
+    checks: [
+      { id: 'moves', label: 'Something moves', passed: true },
+      { id: 'labels', label: 'Labels fit', passed: false },
+    ],
+    issues: [],
+  };
+
+  it('shows the count of checks passed, the list on request, and what a repair fixed', () => {
+    const closed = renderToStaticMarkup(<QualityPanel report={report} />);
+    expect(closed).toContain('Lab Standard');
+    expect(closed).toContain('1/2');
+    expect(closed).toContain('aria-expanded="false"');
+    expect(closed).not.toContain('Labels fit');
+    const first = { ...report, issues: [{ code: 'a', severity: 'error', path: 'x', message: 'a' }, { code: 'b', severity: 'error', path: 'y', message: 'b' }] };
+    const open = renderToStaticMarkup(<QualityPanel report={report} first={first} defaultOpen />);
+    expect(open).toContain('Labels fit');
+    expect(open).toContain('Not passed');
+    expect(open).toContain('Fixed 2 issues');
   });
 });

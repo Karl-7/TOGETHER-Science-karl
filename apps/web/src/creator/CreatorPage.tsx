@@ -2,10 +2,11 @@
 // A new lab starts as a conversation with the lab assistant (replies read aloud) that settles which modules go in
 // which port; "Open the lab" builds it, saves it and opens it in the lab player.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { useStore } from 'zustand';
 import { ArrowUpRight, Check, ExternalLink, Info, Link2, MoreHorizontal, PencilLine, Redo2, Undo2 } from 'lucide-react';
-import { Button, IconButton, Sheet, useCompact } from '../design';
+import { Button, IconButton, Sheet, prefersReducedMotion, useCompact } from '../design';
 import { LabCanvas, LabPreview } from './engine/LabCanvas';
 import { AskBar } from './AskBar';
 import { CreatorPitch } from './CreatorPitch';
@@ -13,7 +14,7 @@ import { FailureNote } from './FailureNote';
 import { Safe } from '../course/Safe';
 import { WhyPanel } from './WhyPanel';
 import { validateLabSpec, type LabControl, type LabReadout, type LabSpec } from './spec';
-import { useCreatorStore, type LabSource } from './store';
+import { findLab, useCreatorStore, type LabSource } from './store';
 import { FEATURED_LABS } from './featured';
 import { useConversation, type Turn } from './useConversation';
 import { createLab, requestPlan } from './api';
@@ -23,9 +24,12 @@ import { useSpeak } from './useSpeak';
 import { shareUrl } from './share';
 import { cachedLab, canEditLab, CommunityError, publishLab, updateLab } from './community';
 import { StageFx, TypedText } from './StageFx';
+import { QualityPanel } from './QualityPanel';
+import type { QualityReport } from './api';
 import { useT } from '../i18n';
 import { creatorMessages, useRuntimeText } from './messages';
 import './creator.css';
+import './hero3d.css';
 
 export const EXAMPLE_PROMPTS = [
   'The magnetic field between two magnets',
@@ -33,6 +37,37 @@ export const EXAMPLE_PROMPTS = [
   'Planets orbit faster closer to the sun',
   'A longer pendulum swings more slowly',
 ];
+
+/** Labs with a photoreal 3D view, shown where Create starts. */
+const HERO_3D = ['pendulum-length-and-period', 'magnetic-field-of-a-bar-magnet', 'pouring-liquids-of-different-density'];
+
+function Hero3D() {
+  const t = useT(creatorMessages);
+  const labs = HERO_3D.map((id) => findLab(id)?.spec).filter((s): s is LabSpec => !!s);
+  if (!labs.length) return null;
+  return (
+    <section className="cr-3d" aria-labelledby="cr-3d-title">
+      <h2 id="cr-3d-title" className="cr-3d__title">
+        {t('hero3d.title')}
+      </h2>
+      <ul className="cr-3d__list">
+        {labs.map((l) => (
+          <li key={l.id}>
+            <Link
+              to={`/lab/${encodeURIComponent(l.id)}`}
+              className="cr-3d__card"
+            >
+              <span className="cr-3d__thumb" aria-hidden="true">
+                <LabPreview spec={l} />
+              </span>
+              <span className="cr-3d__name">{l.title}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 const PITCH_LAB = FEATURED_LABS.find((l) => l.id === 'standing-wave-on-a-string') ?? FEATURED_LABS[0];
 
@@ -47,10 +82,40 @@ export default function CreatorPage() {
             <LabPreview spec={PITCH_LAB} />
           </div>
         )}
+        <Hero3D />
       </main>
     );
   }
   return <Studio />;
+}
+
+type DocWithTransition = Document & { startViewTransition?: (cb: () => Promise<void> | void) => unknown };
+
+/** The lab being built: it appears on the stage as it streams in, with one caption and the Lab Standard. */
+function BuildStage({ draft, status, quality, first, ready }: { draft: LabSpec | null; status: string; quality: QualityReport | null; first: QualityReport | null; ready: boolean }) {
+  const t = useT(creatorMessages);
+  const caption = ready ? t('build.ready') : status || t('plan.building');
+  return (
+    <section className="cr-build" data-ready={ready || undefined} aria-label={t('build.stage')}>
+      <div className="cr-build__lab">
+        {draft ? (
+          // A half-written draft that cannot be drawn must not take the page down; the next one redraws.
+          <Safe key="build" fallback={<div className="cr-skeleton" aria-hidden="true" />}>
+            <LabCanvas spec={draft} animateNewObjects bare />
+          </Safe>
+        ) : (
+          <div className="cr-skeleton" aria-hidden="true" />
+        )}
+      </div>
+      <div className="cr-build__foot">
+        <p className="cr-build__caption" role="status">
+          <span className="cr-spinner" aria-hidden="true" />
+          {ready ? caption : <TypedText text={caption} />}
+        </p>
+        <QualityPanel report={quality} first={first} live />
+      </div>
+    </section>
+  );
 }
 
 /** Fit the studio between the app's top bar and the phone tab bar, whatever height they end up. */
@@ -92,6 +157,9 @@ export function Studio() {
       // The lab is saved on this device, so the lab player can open it by id.
       build: async (req, h) => {
         const r = await createLab(req, h);
+        // The stage settles on the finished lab and its final standard result.
+        h.onPartial?.(r.spec);
+        if (r.quality) h.onQuality?.(r.quality, 1);
         return useCreatorStore.getState().saveLab(r.spec, r.sources);
       },
     }),
@@ -107,8 +175,10 @@ export function Studio() {
   const [origin, setOrigin] = useState<string>();
   const detailsGroup = useRef('');
   const shown = conv.shown;
+  // Building from the plan, until the finished lab opens.
+  const building = pf.building || !!pf.built;
   // Planning: no lab on screen and the conversation about a new one has started.
-  const planning = !conv.spec && !conv.busy && pf.turns.length > 0;
+  const planning = !conv.spec && !conv.busy && (pf.turns.length > 0 || building);
   const empty = !conv.spec && !conv.busy && !shown && !planning;
   // Work that the stage shows progress for: building or changing a lab.
   const busy = conv.busy || pf.building;
@@ -124,8 +194,23 @@ export function Studio() {
   const open = async () => {
     voice.stop();
     const id = await pf.build();
-    if (id) navigate(`/lab/${encodeURIComponent(id)}`);
+    if (!id) return;
+    const go = () => navigate(`/lab/${encodeURIComponent(id)}`);
+    // A short hold on the finished lab while the last checks tick off, then the stage grows into the lab player.
+    const checks = flow.getState().quality?.checks.length ?? 0;
+    await new Promise((r) => window.setTimeout(r, prefersReducedMotion() ? 600 : Math.max(700, checks * 70 + 400)));
+    const doc = document as DocWithTransition;
+    if (prefersReducedMotion() || !doc.startViewTransition) {
+      go();
+      return;
+    }
+    doc.startViewTransition(async () => {
+      flushSync(go);
+      // The player loads lazily: hold the old frame until its stage is in the page.
+      for (let i = 0; i < 40 && !document.querySelector('.lv-stage, .lv-skeleton'); i++) await new Promise((r) => window.setTimeout(r, 15));
+    });
   };
+  const retry = pf.failure && pf.plan && !conv.spec && !conv.failure;
 
   // Each new reply from the assistant is read aloud (unless muted).
   const spoken = useRef(0);
@@ -198,7 +283,7 @@ export function Studio() {
       <div
         ref={stage}
         className="cr-stage"
-        data-building={busy || undefined}
+        data-building={(busy && !building) || undefined}
         data-drawing={(conv.busy && !!shown) || undefined}
         data-settle={settle ? settle % 2 : undefined}
         data-idle={empty || undefined}
@@ -208,8 +293,10 @@ export function Studio() {
           <Safe key={conv.busy ? 'draft' : `lab:${conv.spec?.id ?? ''}`} fallback={<div className="cr-skeleton" aria-hidden="true" />}>
             <LabCanvas spec={shown} animateNewObjects />
           </Safe>
+        ) : building ? (
+          <BuildStage draft={pf.draft} status={pf.status ? say(pf.status) : ''} quality={pf.quality} first={pf.firstQuality} ready={!!pf.built} />
         ) : planning ? (
-          <div className="cr-plan" data-busy={pf.building || undefined}>
+          <div className="cr-plan">
             <PlanChat
               turns={pf.turns}
               plan={pf.plan}
@@ -245,10 +332,11 @@ export function Studio() {
                   </li>
                 ))}
               </ul>
+              <Hero3D />
             </div>
           </div>
         )}
-        {busy && (
+        {busy && !building && (
           <>
             {conv.busy && <StageFx objects={conv.draft?.scene?.objects} host={stage} />}
             <span className="cr-stage__sweep" aria-hidden="true" />
@@ -270,6 +358,11 @@ export function Studio() {
       <div className="cr-dock">
         {failure && (
           <FailureNote failure={failure} onDismiss={dismiss}>
+            {retry && (
+              <Button size="sm" variant="secondary" onClick={() => void open()}>
+                {t('build.retry')}
+              </Button>
+            )}
             {failure.kind === 'unavailable' && !conv.spec && <ExamplePicker onPick={pick} />}
           </FailureNote>
         )}
@@ -278,7 +371,7 @@ export function Studio() {
           size={empty ? 'hero' : 'dock'}
           onAsk={ask}
           onListen={voice.stop}
-          busy={conv.busy || pf.busy || pf.building}
+          busy={conv.busy || pf.busy || building}
           showStatus={false}
           onCancel={conv.busy ? conv.cancel : pf.cancel}
           refill={refill}

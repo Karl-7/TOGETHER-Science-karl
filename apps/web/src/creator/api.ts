@@ -8,8 +8,53 @@ import type { LabSource } from './store';
 export type CreateEvent =
   | { type: 'status'; text: string }
   | { type: 'partial'; spec: unknown }
-  | { type: 'done'; spec?: unknown; sources?: LabSource[]; plan?: unknown; reply?: unknown }
+  | { type: 'quality'; report: unknown; round?: unknown }
+  | { type: 'done'; spec?: unknown; sources?: LabSource[]; plan?: unknown; reply?: unknown; quality?: unknown }
   | { type: 'error'; error: string; message?: string };
+
+/** One check of the Lab Standard. */
+export interface QualityCheck {
+  id: string;
+  label: string;
+  passed: boolean;
+}
+
+export interface QualityIssue {
+  code: string;
+  severity: string;
+  path: string;
+  message: string;
+  fix?: string;
+}
+
+/** How a lab measures up to the Lab Standard. */
+export interface QualityReport {
+  score: number;
+  checks: QualityCheck[];
+  issues: QualityIssue[];
+  samples?: unknown;
+}
+
+/** A quality report from the stream, or null when it is not one. */
+export function parseQualityReport(x: unknown): QualityReport | null {
+  if (!x || typeof x !== 'object') return null;
+  const r = x as { score?: unknown; checks?: unknown; issues?: unknown; samples?: unknown };
+  if (!Array.isArray(r.checks)) return null;
+  const checks = r.checks
+    .filter((c): c is QualityCheck => !!c && typeof c === 'object' && typeof (c as QualityCheck).id === 'string')
+    .map((c) => ({ id: c.id, label: typeof c.label === 'string' && c.label ? c.label : c.id, passed: c.passed === true }));
+  const issues = (Array.isArray(r.issues) ? r.issues : [])
+    .filter((i): i is QualityIssue => !!i && typeof i === 'object' && typeof (i as QualityIssue).code === 'string')
+    .map((i) => ({
+      code: i.code,
+      severity: typeof i.severity === 'string' ? i.severity : 'error',
+      path: typeof i.path === 'string' ? i.path : '',
+      message: typeof i.message === 'string' ? i.message : '',
+      ...(typeof i.fix === 'string' ? { fix: i.fix } : {}),
+    }));
+  const score = typeof r.score === 'number' && Number.isFinite(r.score) ? r.score : checks.length ? checks.filter((c) => c.passed).length / checks.length : 0;
+  return { score, checks, issues, samples: r.samples };
+}
 
 export type FailureKind = 'unavailable' | 'error' | 'invalid';
 
@@ -50,12 +95,16 @@ export interface CreateHandlers {
   signal?: AbortSignal;
   onStatus?: (text: string) => void;
   onPartial?: (spec: LabSpec) => void;
+  /** A Lab Standard report: round 0 for the first draft, round 1 after a repair. */
+  onQuality?: (report: QualityReport, round: number) => void;
   fetchImpl?: typeof fetch;
 }
 
 export interface CreateResult {
   spec: LabSpec;
   sources: LabSource[];
+  /** The final Lab Standard report, when the server sent one. */
+  quality?: QualityReport;
 }
 
 /** Parse one line of the stream into an event, or null for blank lines, comments and non-JSON. */
@@ -81,10 +130,11 @@ const cleanSources = (x: unknown): LabSource[] =>
         .slice(0, 8)
     : [];
 
-function finish(spec: unknown, sources: unknown): CreateResult {
+function finish(spec: unknown, sources: unknown, quality?: unknown): CreateResult {
   const r = validateLabSpec(spec);
   if (!r.ok) throw new CreateLabError('invalid', 'The lab that came back did not pass the checks.', r.errors.slice(0, 6));
-  return { spec: r.spec, sources: cleanSources(sources) };
+  const q = parseQualityReport(quality);
+  return { spec: r.spec, sources: cleanSources(sources), ...(q ? { quality: q } : {}) };
 }
 
 /** A server message, else its error code. */
@@ -136,6 +186,9 @@ async function post<T>(body: object, h: CreateHandlers, finish: (done: Extract<C
     else if (ev.type === 'partial') {
       const p = sanitizePartialLabSpec(ev.spec);
       if (p) h.onPartial?.(p);
+    } else if (ev.type === 'quality') {
+      const q = parseQualityReport(ev.report);
+      if (q) h.onQuality?.(q, ev.round === 1 ? 1 : 0);
     } else if (ev.type === 'done') result = { value: finish(ev) };
     else if (ev.type === 'error') throw new CreateLabError('error', errorText(ev) || 'Something went wrong.');
   };
@@ -164,7 +217,7 @@ async function post<T>(body: object, h: CreateHandlers, finish: (done: Extract<C
 /** Ask for a new lab (following an approved `plan`, if given), or for a change to `refine`. Resolves with a validated spec. */
 export function createLab(req: CreateRequest, h: CreateHandlers = {}): Promise<CreateResult> {
   const body = req.refine ? { prompt: req.prompt, refine: req.refine } : req.plan ? { prompt: req.prompt, plan: req.plan } : { prompt: req.prompt };
-  return post(body, h, (ev) => finish(ev.spec, ev.sources));
+  return post(body, h, (ev) => finish(ev.spec, ev.sources, ev.quality));
 }
 
 /** One turn of the planning conversation. Resolves with a checked reply and plan. */
