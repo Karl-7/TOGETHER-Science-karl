@@ -6,7 +6,7 @@ export const meta: ExperienceMeta = {
   course: 'mixing-matter',
   order: 1,
   title: 'Careful pour',
-  prompt: 'Try: pour slowly, then pour fast',
-  needs: ['icm40608'],
+  prompt: 'Try: tilt gently to pour, then tilt hard; turn the knob for another liquid',
+  needs: ['icm40608', 'rotary_encoder', 'button', 'neopixel', 'speaker', 'st7735_tft'],
   why: { sentence: 'Denser liquids sink. A gentle pour keeps the layers apart; a fast one mixes them.', Picture },
 };

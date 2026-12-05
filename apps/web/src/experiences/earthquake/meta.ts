@@ -6,8 +6,8 @@ export const meta: ExperienceMeta = {
   course: 'earth-space',
   order: 1,
   title: 'Earthquake tower',
-  prompt: 'Try: shake hard, then turn on the base',
-  needs: ['icm40608'],
+  prompt: 'Try: shake the board, turn the knob to the building rhythm, press the button',
+  needs: ['icm40608', 'rotary_encoder', 'button', 'distance_sensor', 'neopixel', 'speaker', 'st7735_tft'],
   seeAlso: ['quake'],
   why: {
     sentence:

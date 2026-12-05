@@ -6,8 +6,8 @@ export const meta: ExperienceMeta = {
   course: 'forces-fields',
   order: 1,
   title: 'Magnet pull',
-  prompt: 'Bring the magnets together, then flip one',
-  needs: ['distance_sensor', 'button'],
+  prompt: 'Try: close the gap with your hand, then press the button',
+  needs: ['distance_sensor', 'button', 'neopixel', 'speaker', 'st7735_tft'],
   seeAlso: ['magnet'],
   why: { sentence: 'Magnets push and pull through invisible field lines.', Picture },
 };

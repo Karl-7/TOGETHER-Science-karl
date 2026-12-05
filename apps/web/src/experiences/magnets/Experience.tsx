@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ExperienceProps } from '../registry';
 import { useCanvas2D, usePointerDrag, type CanvasFrame } from '../../sims/kit/useCanvas2D';
 import { ease } from '../../sims/kit/draw';
 import { useProp } from '../_forces/input';
+import { useBoard } from '../_handson/board/useBoard';
+import { magnetsFeedback } from './feedback';
 import '../_forces/forces.css';
 import { drawDragCue } from '../_forces/cue';
 import { Readouts, writeReadout } from '../_forces/readout';
@@ -53,6 +55,7 @@ interface Sim {
   dragN: number | null;
   dragUntil: number;
   btnWas: boolean;
+  flipEv: boolean;
   seeded: boolean;
   touched: boolean;
   lines: FieldLine[];
@@ -74,6 +77,7 @@ const makeSim = (): Sim => ({
   dragN: null,
   dragUntil: 0,
   btnWas: false,
+  flipEv: false,
   seeded: false,
   touched: false,
   lines: [],
@@ -88,6 +92,9 @@ export default function Experience({ running }: ExperienceProps) {
   const dist = useProp('distance', { min: DIST_MIN, max: DIST_MAX, initial: 0.6 });
   const button = useProp('button');
   const sim = useRef<Sim>(makeSim()).current;
+  const board = useBoard();
+  const boardRef = useRef(board);
+  boardRef.current = board;
   const [flipped, setFlipped] = useState(false);
   const panel = useRef<HTMLDListElement>(null);
   const distRef = useRef(dist);
@@ -97,11 +104,16 @@ export default function Experience({ running }: ExperienceProps) {
   const lay = useRef({ portrait: false, s: 100, w: 0, h: 0 });
 
   const toggleFlip = () => {
+    sim.flipEv = true;
     sim.flipTarget = sim.flipTarget === 0 ? 1 : 0;
     setFlipped(sim.flipTarget === 1);
   };
   const toggleRef = useRef(toggleFlip);
   toggleRef.current = toggleFlip;
+
+  useEffect(() => {
+    if (!running) board.off();
+  }, [running, board]);
 
   const { ref, invalidate } = useCanvas2D(
     (f: CanvasFrame) => {
@@ -242,6 +254,12 @@ export default function Experience({ running }: ExperienceProps) {
       }
 
       const force = relativeForce(sim.gap, flip);
+      if (running && d > 0) {
+        boardRef.current.show(
+          magnetsFeedback({ gap: sim.gap, flip, attract, snapped: sim.snapped, clicked: sim.snapped && !was, flipped: sim.flipEv }),
+        );
+      }
+      sim.flipEv = false;
       writeReadout(
         panel.current,
         {
