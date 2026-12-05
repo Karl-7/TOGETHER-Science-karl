@@ -1,4 +1,4 @@
-// The breath cloud: a pool of soft particles that fill the room, drift, and leave by the window or the plant.
+// The haze: a pool of soft particles that fill the room, drift, and leave by the window or the plant.
 import { clamp } from '../_air/util';
 import { pickExit, targetParticles } from './model';
 import type { RoomLayout } from './room';
@@ -29,9 +29,12 @@ export interface CloudInput {
   time: number;
   level: number;
   breath: number;
-  windowOpen: boolean;
-  plant: number;
+  /** 0 shut .. 1 open. */
+  windowOpen: number;
+  plant: boolean;
   layout: RoomLayout;
+  /** Where people breathe out (stage px). The first is you. */
+  mouths: { x: number; y: number }[];
   /** Leaf positions on the plant to be absorbed into. */
   leaves: { x: number; y: number }[];
 }
@@ -55,17 +58,17 @@ export class Cloud {
     p.ty = r.y + r.h * (0.1 + this.rand() * 0.66);
   }
 
-  private spawn(L: RoomLayout, burst: number) {
+  private spawn(L: RoomLayout, burst: number, from: { x: number; y: number }) {
     if (this.ps.length >= this.max + 80) return;
     const s = L.u / 100;
     const ang = -Math.PI / 2 + (this.rand() - 0.5) * 2.2;
     const sp = (30 + this.rand() * 90) * s * (0.6 + burst);
     const p: Particle = {
-      x: L.mouth.x + (this.rand() - 0.5) * L.u * 0.2,
-      y: L.mouth.y + (this.rand() - 0.2) * L.u * 0.12,
+      x: from.x + (this.rand() - 0.5) * L.u * 0.2,
+      y: from.y + (this.rand() - 0.2) * L.u * 0.12,
       vx: Math.cos(ang) * sp,
       vy: Math.sin(ang) * sp,
-      r: L.u * (0.1 + this.rand() * 0.2),
+      r: L.u * (0.35 + this.rand() * 0.3),
       a: 0,
       mode: 0,
       age: 0,
@@ -92,7 +95,13 @@ export class Cloud {
       this.spawnDebt += rate * dt;
       const n = Math.min(40, Math.floor(this.spawnDebt));
       this.spawnDebt -= n;
-      for (let i = 0; i < n && this.free() < this.max; i++) this.spawn(L, o.breath);
+      const mouths = o.mouths.length ? o.mouths : [L.mouth];
+      for (let i = 0; i < n && this.free() < this.max; i++) {
+        // Hard breathing comes from you; the steady build-up comes from everyone in the room.
+        const yours = o.breath > 0.05 && this.rand() < 0.75;
+        const from = yours ? mouths[0]! : mouths[Math.floor(this.rand() * mouths.length)]!;
+        this.spawn(L, yours ? o.breath : 0, from);
+      }
     } else {
       this.spawnDebt = 0;
     }
@@ -148,7 +157,7 @@ export class Cloud {
           p.age = 1.2;
         }
       } else if (p.mode === 1) {
-        if (!o.windowOpen) {
+        if (o.windowOpen < 0.05) {
           p.mode = 0;
           p.age = 1;
           this.roam(p, L);

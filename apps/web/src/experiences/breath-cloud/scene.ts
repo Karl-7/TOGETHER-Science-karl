@@ -1,55 +1,36 @@
-// Drawing for Breath cloud: a cosy flat-illustration classroom cutaway. All geometry comes from RoomLayout.
-import { roundRect } from '../../sims/kit/draw';
-import { clamp, lerp, mixColor, smooth } from '../_air/util';
-import { FILL_LINE, FRESH_LINE, type Phase } from './model';
+// Drawing for Breath cloud: a daylit meeting room in one-point perspective, people as clean silhouettes,
+// and the CO2 they breathe out as a soft haze. All geometry comes from RoomLayout (metres, projected).
+import { clamp, rng, smooth } from '../_air/util';
+import { bandOf } from './model';
 import type { Particle } from './particles';
-import type { RoomLayout, StudentSpot } from './room';
+import { ROOM_D, ROOM_H, depthScale, mouthOf, project, type Pt, type RoomLayout, type Seat } from './room';
 
 type Ctx = CanvasRenderingContext2D;
 
 export interface SceneState {
+  ppm: number;
+  /** 0..1 haze level. */
   level: number;
-  /** 0 closed .. 1 open, animated. */
+  /** 0 shut .. 1 open, animated. */
   windowOpen: number;
-  phase: Phase;
-  plantGlow: number;
-  /** Seconds since the room turned fresh, or -1. */
-  celebrate: number;
-  /** Smoothed yawn strengths, one per student. */
-  yawn: number[];
-  /** 0..1 how hard the child is breathing out. */
-  blow: number;
-  /** True when the window should invite a tap. */
-  invite: boolean;
+  people: number;
+  plant: boolean;
+  /** 0..1 how hard you are breathing out. */
+  breath: number;
+  /** 0..1 drowsiness from stale air. */
+  drowsy: number;
   font: string;
+  /** Minutes of room time since the start, for the wall clock. */
+  minutes: number;
+  /** Calm the incidental motion (curtains, sky, breathing). */
+  reduced?: boolean;
 }
 
-const COL = {
-  page1: '#e7f5f1',
-  page2: '#fdf3e2',
-  frame: '#efc796',
-  frameDark: '#e2b27c',
-  wall: '#fff3de',
-  wallLow: '#fbe3bd',
-  floor: '#eebf8f',
-  floor2: '#e2aa76',
-  trim: '#ffffff',
-  board: '#3d7a68',
-  boardFrame: '#cf9560',
-  desk: '#ffc857',
-  deskDark: '#e9a935',
-  ink: '#4a3b36',
-  curtain: '#7cc6b6',
-  curtain2: '#5fb2a1',
-  leaf: '#4caf6a',
-  leafDark: '#2f8f55',
-  pot: '#e2784b',
-  potDark: '#c85e36',
+const poly = (ctx: Ctx, pts: Pt[]) => {
+  ctx.beginPath();
+  pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.closePath();
 };
-
-const SKIN = ['#f6c9a3', '#d99a6c', '#fbd9bd', '#a86f4a'];
-const HAIR = ['#4a3226', '#1f1b24', '#c0762b', '#2c2330'];
-const SHIRT = ['#ff8a7a', '#6c9bf0', '#9b7be0', '#46b8a0'];
 
 export function makeSprite(): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
@@ -58,630 +39,792 @@ export function makeSprite(): HTMLCanvasElement | null {
   const g = c.getContext('2d');
   if (!g) return null;
   const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gr.addColorStop(0, 'rgba(142,124,214,0.95)');
-  gr.addColorStop(0.45, 'rgba(150,134,218,0.45)');
-  gr.addColorStop(1, 'rgba(160,146,224,0)');
+  gr.addColorStop(0, 'rgba(96,106,126,1)');
+  gr.addColorStop(0.4, 'rgba(100,110,130,0.6)');
+  gr.addColorStop(1, 'rgba(104,114,134,0)');
   g.fillStyle = gr;
   g.fillRect(0, 0, 64, 64);
   return c;
 }
 
-/** Plant leaves (fan of 9) in room coordinates, used for drawing and as absorb targets. */
+/* ---------------------------------------------------------------- plant */
+
 export interface PlantLeaf {
+  /** Leaf base and tip (stage px), and half-width in px. */
   bx: number;
   by: number;
-  ang: number;
-  len: number;
+  tx: number;
+  ty: number;
   wid: number;
-  tint: number;
+  shade: number;
 }
+
+/** A fiddle-leaf fig: three stems with broad leaves. Deterministic for a layout. */
 export function plantLeaves(L: RoomLayout): PlantLeaf[] {
-  const { x, baseY, r } = L.plant;
+  const r = rng(21);
+  const { x, z } = L.plant;
+  const s = depthScale(L, z);
+  const m = L.ppm * s;
   const out: PlantLeaf[] = [];
-  const n = 9;
-  for (let i = 0; i < n; i++) {
-    const f = i / (n - 1);
-    const ang = -Math.PI / 2 + (f - 0.5) * 2.5;
-    const len = r * (0.95 + 0.35 * Math.sin(f * Math.PI)) * (i % 2 ? 0.85 : 1);
-    out.push({ bx: x + (f - 0.5) * r * 0.25, by: baseY - r * 0.75, ang, len, wid: r * 0.3, tint: (i % 3) / 3 });
+  const stems = [
+    { dx: -0.06, top: 1.55, lean: -0.1 },
+    { dx: 0.04, top: 1.82, lean: 0.06 },
+    { dx: 0.1, top: 1.3, lean: 0.16 },
+  ];
+  for (const st of stems) {
+    const n = Math.round(st.top * 5);
+    for (let i = 0; i < n; i++) {
+      const f = i / (n - 1);
+      const y = 0.62 + (st.top - 0.62) * (0.15 + 0.85 * f);
+      const sx = x + st.dx + st.lean * f;
+      const side = i % 2 ? 1 : -1;
+      const len = (0.26 + r() * 0.08) * (1 - 0.35 * f);
+      const ang = -Math.PI / 2 + side * (0.75 + r() * 0.5) - side * f * 0.3;
+      const b = project(L, sx, y, z);
+      out.push({
+        bx: b.x,
+        by: b.y,
+        tx: b.x + Math.cos(ang) * len * m,
+        ty: b.y + Math.sin(ang) * len * m * 0.9,
+        wid: len * m * (0.34 + r() * 0.06),
+        shade: r(),
+      });
+    }
   }
   return out;
 }
-export function leafMid(l: PlantLeaf, sway = 0) {
-  const a = l.ang + sway;
-  return { x: l.bx + Math.cos(a) * l.len * 0.62, y: l.by + Math.sin(a) * l.len * 0.62 };
-}
 
-function blob(ctx: Ctx, x: number, y: number, r: number) {
+export const leafMid = (l: PlantLeaf) => ({ x: (l.bx + l.tx) / 2, y: (l.by + l.ty) / 2 });
+
+function drawLeaf(ctx: Ctx, l: PlantLeaf) {
+  const dx = l.tx - l.bx;
+  const dy = l.ty - l.by;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const w = l.wid;
+  const p = (u: number, v: number) => ({ x: l.bx + dx * u + nx * v, y: l.by + dy * u + ny * v });
+  // Fiddle leaf: narrow at the base, broad and rounded near the tip.
+  const a1 = p(0.3, w * 0.75);
+  const a2 = p(0.85, w * 1.15);
+  const b1 = p(0.3, -w * 0.75);
+  const b2 = p(0.85, -w * 1.15);
+  const tip = p(1, 0);
   ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.arc(x + r * 1.1, y + r * 0.2, r * 0.82, 0, Math.PI * 2);
-  ctx.arc(x - r * 1.0, y + r * 0.28, r * 0.7, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-export function drawPage(ctx: Ctx, w: number, h: number) {
-  const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, COL.page1);
-  g.addColorStop(1, COL.page2);
+  ctx.moveTo(l.bx, l.by);
+  ctx.bezierCurveTo(a1.x, a1.y, a2.x, a2.y, tip.x, tip.y);
+  ctx.bezierCurveTo(b2.x, b2.y, b1.x, b1.y, l.bx, l.by);
+  const g = ctx.createLinearGradient(l.bx + nx * w, l.by + ny * w, l.bx - nx * w + dx * 0.5, l.by - ny * w + dy * 0.5);
+  const k = l.shade;
+  g.addColorStop(0, `rgb(${46 + k * 18},${86 + k * 22},${48 + k * 10})`);
+  g.addColorStop(1, `rgb(${74 + k * 20},${122 + k * 20},${66 + k * 10})`);
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, w, h);
-}
-
-function drawWindow(ctx: Ctx, L: RoomLayout, S: SceneState, time: number) {
-  const { win } = L;
-  const f = Math.max(5, win.w * 0.035);
-  const open = smooth(S.windowOpen);
-  // Frame and sill.
-  ctx.fillStyle = 'rgba(120,80,40,0.10)';
-  roundRect(ctx, win.x - f + 2, win.y - f + 5, win.w + 2 * f, win.h + 2 * f + f * 0.6, f * 1.2);
   ctx.fill();
-  ctx.fillStyle = COL.trim;
-  roundRect(ctx, win.x - f, win.y - f, win.w + 2 * f, win.h + 2 * f, f * 1.1);
-  ctx.fill();
-  ctx.fillStyle = '#f3e9da';
-  roundRect(ctx, win.x - f * 1.5, win.y + win.h + f * 0.4, win.w + 3 * f, f * 1.1, f * 0.5);
-  ctx.fill();
-
-  // The view outside.
-  ctx.save();
-  roundRect(ctx, win.x, win.y, win.w, win.h, f * 0.5);
-  ctx.clip();
-  const sky = ctx.createLinearGradient(0, win.y, 0, win.y + win.h);
-  sky.addColorStop(0, '#8fd0f5');
-  sky.addColorStop(1, '#e3f5ff');
-  ctx.fillStyle = sky;
-  ctx.fillRect(win.x, win.y, win.w, win.h);
-  ctx.fillStyle = '#ffe9a6';
+  // Midrib and side veins.
+  ctx.strokeStyle = 'rgba(200,220,170,0.45)';
+  ctx.lineWidth = Math.max(0.6, w * 0.06);
   ctx.beginPath();
-  ctx.arc(win.x + win.w * 0.8, win.y + win.h * 0.24, win.h * 0.11, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.95)';
-  const drift = (time * 6) % (win.w * 1.4);
-  blob(ctx, win.x - win.w * 0.2 + drift, win.y + win.h * 0.3, win.h * 0.08);
-  blob(ctx, win.x - win.w * 0.7 + ((time * 4 + win.w * 0.5) % (win.w * 1.4)), win.y + win.h * 0.5, win.h * 0.06);
-  ctx.fillStyle = '#9fd49a';
-  ctx.beginPath();
-  ctx.moveTo(win.x, win.y + win.h);
-  ctx.quadraticCurveTo(win.x + win.w * 0.25, win.y + win.h * 0.58, win.x + win.w * 0.55, win.y + win.h * 0.78);
-  ctx.quadraticCurveTo(win.x + win.w * 0.8, win.y + win.h * 0.62, win.x + win.w, win.y + win.h * 0.74);
-  ctx.lineTo(win.x + win.w, win.y + win.h);
-  ctx.fill();
-  ctx.fillStyle = '#6fbf73';
-  ctx.beginPath();
-  ctx.moveTo(win.x, win.y + win.h);
-  ctx.quadraticCurveTo(win.x + win.w * 0.4, win.y + win.h * 0.82, win.x + win.w, win.y + win.h * 0.92);
-  ctx.lineTo(win.x + win.w, win.y + win.h);
-  ctx.fill();
-  // Tree.
-  ctx.fillStyle = '#8a6a4a';
-  ctx.fillRect(win.x + win.w * 0.16, win.y + win.h * 0.66, win.w * 0.018, win.h * 0.2);
-  ctx.fillStyle = '#4caf6a';
-  ctx.beginPath();
-  ctx.arc(win.x + win.w * 0.17, win.y + win.h * 0.6, win.h * 0.11, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  // Lower sash slides up as the window opens, leaving a clear gap.
-  const mid = win.y + win.h * 0.5;
-  const slide = open * win.h * 0.36;
-  ctx.save();
-  roundRect(ctx, win.x, win.y, win.w, win.h, f * 0.5);
-  ctx.clip();
-  ctx.fillStyle = 'rgba(214,240,255,0.30)';
-  ctx.fillRect(win.x, mid - slide, win.w, win.h * 0.5 + slide);
-  ctx.strokeStyle = COL.trim;
-  ctx.lineWidth = f * 0.9;
-  ctx.strokeRect(win.x + f * 0.45, mid - slide + f * 0.45, win.w - f * 0.9, win.h * 0.5 + slide - f * 0.9);
-  // Glass glint.
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-  ctx.lineWidth = f * 0.5;
-  ctx.beginPath();
-  ctx.moveTo(win.x + win.w * 0.16, mid - slide + win.h * 0.4);
-  ctx.lineTo(win.x + win.w * 0.3, mid - slide + win.h * 0.12);
+  ctx.moveTo(l.bx, l.by);
+  ctx.lineTo(tip.x, tip.y);
   ctx.stroke();
-  ctx.restore();
-  // Upper sash bars.
-  ctx.strokeStyle = COL.trim;
-  ctx.lineWidth = f * 0.8;
+  ctx.lineWidth = Math.max(0.4, w * 0.03);
+  ctx.strokeStyle = 'rgba(200,220,170,0.25)';
   ctx.beginPath();
-  ctx.moveTo(win.x + win.w / 2, win.y);
-  ctx.lineTo(win.x + win.w / 2, mid - slide);
-  ctx.moveTo(win.x, mid - slide);
-  ctx.lineTo(win.x + win.w, mid - slide);
-  ctx.stroke();
-
-  // Curtains breathe in the breeze.
-  const sway = Math.sin(time * 1.7) * open * win.w * 0.03 + Math.sin(time * 0.9) * open * win.w * 0.015;
-  for (const side of [-1, 1]) {
-    const edge = side < 0 ? win.x - f * 0.6 : win.x + win.w + f * 0.6;
-    const cw = win.w * 0.15;
-    ctx.fillStyle = side < 0 ? COL.curtain : COL.curtain2;
-    ctx.beginPath();
-    ctx.moveTo(edge, win.y - f * 1.4);
-    ctx.lineTo(edge - side * cw, win.y - f * 1.4);
-    ctx.bezierCurveTo(
-      edge - side * cw * 1.2 + sway * side,
-      win.y + win.h * 0.35,
-      edge - side * cw * 0.5 - sway * side,
-      win.y + win.h * 0.7,
-      edge - side * cw * 0.9 + sway * 1.6 * side,
-      win.y + win.h * 1.03,
-    );
-    ctx.lineTo(edge + side * cw * 0.1, win.y + win.h * 1.03);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.fillStyle = '#b57e4d';
-  roundRect(ctx, win.x - win.w * 0.1, win.y - f * 2.3, win.w * 1.2, f * 0.9, f * 0.45);
-  ctx.fill();
-
-  // Invite: a soft ring around the window.
-  if (S.invite && open < 0.5) {
-    const pulse = (time * 1.1) % 1;
-    ctx.strokeStyle = `rgba(66,165,245,${0.55 * (1 - pulse)})`;
-    ctx.lineWidth = 4;
-    roundRect(ctx, win.x - f - pulse * 14, win.y - f - pulse * 14, win.w + 2 * f + pulse * 28, win.h + 2 * f + pulse * 28, f * 2 + pulse * 10);
-    ctx.stroke();
-  }
-}
-
-function drawBoard(ctx: Ctx, L: RoomLayout) {
-  const b = L.board;
-  const f = Math.max(4, b.w * 0.025);
-  ctx.fillStyle = 'rgba(120,80,40,0.1)';
-  roundRect(ctx, b.x - f + 2, b.y - f + 5, b.w + 2 * f, b.h + 2 * f, f);
-  ctx.fill();
-  ctx.fillStyle = COL.boardFrame;
-  roundRect(ctx, b.x - f, b.y - f, b.w + 2 * f, b.h + 2 * f, f);
-  ctx.fill();
-  ctx.fillStyle = COL.board;
-  roundRect(ctx, b.x, b.y, b.w, b.h, f * 0.4);
-  ctx.fill();
-  // Chalk doodles: a sun, a sprout, a cloud.
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = Math.max(2, b.h * 0.03);
-  const s = b.h;
-  ctx.beginPath();
-  ctx.arc(b.x + b.w * 0.2, b.y + s * 0.32, s * 0.12, 0, Math.PI * 2);
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    ctx.moveTo(b.x + b.w * 0.2 + Math.cos(a) * s * 0.17, b.y + s * 0.32 + Math.sin(a) * s * 0.17);
-    ctx.lineTo(b.x + b.w * 0.2 + Math.cos(a) * s * 0.23, b.y + s * 0.32 + Math.sin(a) * s * 0.23);
-  }
-  ctx.stroke();
-  ctx.beginPath();
-  const sx = b.x + b.w * 0.62;
-  const sy = b.y + s * 0.82;
-  ctx.moveTo(sx, sy);
-  ctx.lineTo(sx, sy - s * 0.35);
-  ctx.moveTo(sx, sy - s * 0.2);
-  ctx.quadraticCurveTo(sx - s * 0.2, sy - s * 0.3, sx - s * 0.2, sy - s * 0.1);
-  ctx.quadraticCurveTo(sx - s * 0.05, sy - s * 0.08, sx, sy - s * 0.2);
-  ctx.moveTo(sx, sy - s * 0.32);
-  ctx.quadraticCurveTo(sx + s * 0.22, sy - s * 0.4, sx + s * 0.22, sy - s * 0.2);
-  ctx.quadraticCurveTo(sx + s * 0.05, sy - s * 0.18, sx, sy - s * 0.32);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(b.x + b.w * 0.8, b.y + s * 0.4);
-  ctx.arc(b.x + b.w * 0.82, b.y + s * 0.34, s * 0.08, Math.PI, Math.PI * 1.9);
-  ctx.arc(b.x + b.w * 0.9, b.y + s * 0.4, s * 0.06, Math.PI * 1.1, Math.PI * 2.1);
-  ctx.stroke();
-  // Chalk tray.
-  ctx.fillStyle = COL.boardFrame;
-  roundRect(ctx, b.x + b.w * 0.1, b.y + b.h + f * 0.5, b.w * 0.8, f * 1.1, f * 0.5);
-  ctx.fill();
-}
-
-function drawStudent(ctx: Ctx, L: RoomLayout, st: StudentSpot, i: number, yawn: number, blow: number, time: number, font: string) {
-  const u = L.u;
-  const x = st.x;
-  const skin = SKIN[i % 4]!;
-  const hair = HAIR[(i + 1) % 4]!;
-  const shirt = SHIRT[i % 4]!;
-  const bob = Math.sin(time * 1.4 + i * 1.7) * u * 0.012 * (1 - yawn * 0.5) + yawn * u * 0.03;
-  const hy = st.headY + bob;
-  const dy = st.deskY;
-
-  // Body.
-  ctx.fillStyle = shirt;
-  roundRect(ctx, x - u * 0.5, dy - u * 0.98 + bob, u * 1.0, u * 1.2, u * 0.32);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.22)';
-  roundRect(ctx, x - u * 0.12, dy - u * 0.98 + bob, u * 0.24, u * 0.22, u * 0.1);
-  ctx.fill();
-  // Hair back (behind head).
-  ctx.fillStyle = hair;
-  if (i % 4 === 2) {
-    for (let k = 0; k < 7; k++) {
-      const a = Math.PI + (k / 6) * Math.PI;
-      ctx.beginPath();
-      ctx.arc(x + Math.cos(a) * u * 0.46, hy + Math.sin(a) * u * 0.42, u * 0.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else if (i % 4 === 1) {
-    ctx.beginPath();
-    ctx.arc(x, hy - u * 0.62, u * 0.2, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (i % 4 === 3) {
-    roundRect(ctx, x - u * 0.55, hy - u * 0.2, u * 1.1, u * 0.85, u * 0.4);
-    ctx.fill();
-  }
-  // Head.
-  ctx.fillStyle = skin;
-  ctx.beginPath();
-  ctx.arc(x, hy, u * 0.5, 0, Math.PI * 2);
-  ctx.fill();
-  // Fringe.
-  ctx.fillStyle = hair;
-  ctx.beginPath();
-  if (i % 4 === 0) {
-    ctx.arc(x, hy, u * 0.52, Math.PI * 1.02, Math.PI * 1.98);
-    ctx.quadraticCurveTo(x + u * 0.1, hy - u * 0.2, x - u * 0.52, hy - u * 0.02);
-  } else if (i % 4 === 3) {
-    ctx.arc(x, hy, u * 0.52, Math.PI * 1.0, Math.PI * 2.0);
-    ctx.lineTo(x + u * 0.5, hy - u * 0.12);
-    ctx.quadraticCurveTo(x, hy - u * 0.34, x - u * 0.5, hy - u * 0.12);
-  } else {
-    ctx.arc(x, hy, u * 0.52, Math.PI * 1.05, Math.PI * 1.95);
-    ctx.quadraticCurveTo(x, hy - u * 0.3, x - u * 0.52, hy - u * 0.05);
-  }
-  ctx.fill();
-  // Cheeks.
-  ctx.fillStyle = 'rgba(255,120,120,0.28)';
-  ctx.beginPath();
-  ctx.arc(x - u * 0.3, hy + u * 0.16, u * 0.09, 0, Math.PI * 2);
-  ctx.arc(x + u * 0.3, hy + u * 0.16, u * 0.09, 0, Math.PI * 2);
-  ctx.fill();
-  // Eyes: open, blinking, or squeezed shut in a yawn.
-  const blink = Math.sin(time * 0.8 + i * 2.3) > 0.985 ? 0.1 : 1;
-  const open = clamp(1 - yawn * 1.1) * blink;
-  ctx.strokeStyle = COL.ink;
-  ctx.fillStyle = COL.ink;
-  ctx.lineWidth = Math.max(1.5, u * 0.04);
-  ctx.lineCap = 'round';
-  for (const side of [-1, 1]) {
-    const ex = x + side * u * 0.19;
-    const ey = hy - u * 0.02;
-    if (open > 0.35) {
-      ctx.beginPath();
-      ctx.ellipse(ex, ey, u * 0.055, u * 0.075 * open, 0, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.arc(ex, ey + u * 0.03, u * 0.07, Math.PI * 1.15, Math.PI * 1.85);
-      ctx.stroke();
+  for (let i = 1; i <= 4; i++) {
+    const u = 0.2 + i * 0.16;
+    const c = p(u, 0);
+    for (const sgn of [1, -1]) {
+      const e = p(u + 0.12, sgn * w * 0.8);
+      ctx.moveTo(c.x, c.y);
+      ctx.lineTo(e.x, e.y);
     }
   }
-  // Mouth.
-  const my = hy + u * 0.22;
-  if (st.you && blow > 0.15 && yawn < 0.5) {
-    ctx.fillStyle = '#8c3b3b';
-    ctx.beginPath();
-    ctx.ellipse(x, my, u * 0.075 * (0.8 + 0.4 * blow), u * 0.075 * (0.8 + 0.4 * blow), 0, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (yawn < 0.12) {
-    ctx.beginPath();
-    ctx.arc(x, my - u * 0.04, u * 0.09, 0.15 * Math.PI, 0.85 * Math.PI);
-    ctx.stroke();
-  } else {
-    ctx.fillStyle = '#8c3b3b';
-    ctx.beginPath();
-    ctx.ellipse(x, my + yawn * u * 0.03, u * (0.07 + 0.07 * yawn), u * (0.04 + 0.15 * yawn), 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ef8a8a';
-    ctx.beginPath();
-    ctx.ellipse(x, my + yawn * u * 0.07, u * (0.045 + 0.04 * yawn), u * (0.025 + 0.06 * yawn), 0, 0, Math.PI);
-    ctx.fill();
-  }
-  // Hand covering the yawn.
-  if (yawn > 0.5) {
-    const k = smooth((yawn - 0.5) / 0.4);
-    const hx = x + lerp(u * 0.6, u * 0.28, k);
-    const hyy = lerp(dy - u * 0.2, hy + u * 0.3, k);
-    ctx.strokeStyle = shirt;
-    ctx.lineWidth = u * 0.2;
-    ctx.beginPath();
-    ctx.moveTo(x + u * 0.42, dy - u * 0.75 + bob);
-    ctx.lineTo(hx, hyy + u * 0.1);
-    ctx.stroke();
-    ctx.fillStyle = skin;
-    ctx.beginPath();
-    ctx.arc(hx, hyy, u * 0.14, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // Zzz.
-  if (yawn > 0.55) {
-    ctx.font = `700 ${Math.round(u * 0.3)}px ${font}`;
-    ctx.fillStyle = '#7b6bd6';
-    for (let k = 0; k < 2; k++) {
-      const p = ((time * 0.45 + k * 0.5) % 1);
-      ctx.globalAlpha = Math.sin(p * Math.PI) * clamp((yawn - 0.5) / 0.3) * 0.9;
-      ctx.fillText('z', x + u * (0.5 + p * 0.35 + k * 0.1), hy - u * (0.45 + p * 0.55));
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  // Desk.
-  ctx.fillStyle = COL.deskDark;
-  const legBottom = dy + (L.bottomY - dy) * 0.86;
-  ctx.fillRect(x - u * 0.7, dy + u * 0.1, u * 0.1, legBottom - dy - u * 0.1);
-  ctx.fillRect(x + u * 0.6, dy + u * 0.1, u * 0.1, legBottom - dy - u * 0.1);
-  ctx.fillStyle = COL.desk;
-  roundRect(ctx, x - u * 0.84, dy, u * 1.68, u * 0.17, u * 0.08);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.35)';
-  roundRect(ctx, x - u * 0.8, dy + u * 0.01, u * 1.6, u * 0.04, u * 0.02);
-  ctx.fill();
-  // Notebook and pencil.
-  const nb = SHIRT[(i + 2) % 4]!;
-  ctx.fillStyle = nb;
-  roundRect(ctx, x - u * 0.55, dy - u * 0.06, u * 0.5, u * 0.08, u * 0.02);
-  ctx.fill();
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(x - u * 0.5, dy - u * 0.045, u * 0.4, u * 0.03);
+  ctx.stroke();
 }
 
-function drawSensor(ctx: Ctx, L: RoomLayout, level: number, time: number) {
-  const { x, y } = L.sensor;
-  const u = L.u;
-  ctx.fillStyle = 'rgba(80,50,20,0.15)';
-  roundRect(ctx, x - u * 0.2, y + u * 0.02, u * 0.4, u * 0.22, u * 0.06);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  roundRect(ctx, x - u * 0.2, y - u * 0.04, u * 0.4, u * 0.22, u * 0.06);
-  ctx.fill();
-  ctx.fillStyle = '#d9e6f2';
-  ctx.fillRect(x - u * 0.12, y + u * 0.03, u * 0.16, u * 0.045);
-  ctx.fillRect(x - u * 0.12, y + u * 0.1, u * 0.16, u * 0.045);
-  const led = level < 0.35 ? [76, 175, 106] : level < 0.65 ? [255, 183, 77] : [239, 108, 90];
-  const pulse = 0.65 + 0.35 * Math.sin(time * 4);
-  ctx.fillStyle = `rgba(${led[0]},${led[1]},${led[2]},${pulse})`;
+function drawPlant(ctx: Ctx, L: RoomLayout) {
+  const { x, z } = L.plant;
+  const m = L.ppm * depthScale(L, z);
+  // Floor shadow.
+  const b = project(L, x, 0, z);
+  const sg = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, m * 0.4);
+  sg.addColorStop(0, 'rgba(40,30,20,0.28)');
+  sg.addColorStop(1, 'rgba(40,30,20,0)');
+  ctx.fillStyle = sg;
   ctx.beginPath();
-  ctx.arc(x + u * 0.12, y + u * 0.07, u * 0.05, 0, Math.PI * 2);
+  ctx.ellipse(b.x + m * 0.05, b.y, m * 0.42, m * 0.1, 0, 0, Math.PI * 2);
   ctx.fill();
-}
-
-function drawPlant(ctx: Ctx, L: RoomLayout, S: SceneState, time: number) {
-  const { x, baseY, r } = L.plant;
-  const leaves = plantLeaves(L);
-  // Pot.
-  const pw = r * 0.62;
-  const ph = r * 0.75;
-  ctx.fillStyle = 'rgba(80,50,20,0.14)';
+  // Concrete planter.
+  const top = project(L, x, 0.5, z);
+  const rt = 0.21 * m;
+  const rb = 0.16 * m;
+  const pg = ctx.createLinearGradient(top.x - rt, 0, top.x + rt, 0);
+  pg.addColorStop(0, '#8d8c87');
+  pg.addColorStop(0.35, '#b9b7b0');
+  pg.addColorStop(1, '#7c7b76');
+  ctx.fillStyle = pg;
   ctx.beginPath();
-  ctx.ellipse(x, baseY + 2, pw * 1.05, r * 0.1, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Leaves (behind rim).
-  const glow = S.plantGlow;
-  leaves.forEach((l, i) => {
-    const sway = Math.sin(time * 1.1 + i * 0.9) * 0.035 + glow * Math.sin(time * 7 + i) * 0.03;
-    const a = l.ang + sway;
-    const tx = l.bx + Math.cos(a) * l.len;
-    const ty = l.by + Math.sin(a) * l.len;
-    const nx = -Math.sin(a);
-    const ny = Math.cos(a);
-    ctx.fillStyle = mixColor([62, 150, 92], [110, 205, 120], glow * 0.9 + l.tint * 0.25);
-    ctx.beginPath();
-    ctx.moveTo(l.bx, l.by);
-    ctx.quadraticCurveTo(l.bx + Math.cos(a) * l.len * 0.5 + nx * l.wid, l.by + Math.sin(a) * l.len * 0.5 + ny * l.wid, tx, ty);
-    ctx.quadraticCurveTo(l.bx + Math.cos(a) * l.len * 0.5 - nx * l.wid, l.by + Math.sin(a) * l.len * 0.5 - ny * l.wid, l.bx, l.by);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-    ctx.lineWidth = Math.max(1, r * 0.03);
-    ctx.beginPath();
-    ctx.moveTo(l.bx, l.by);
-    ctx.lineTo(l.bx + Math.cos(a) * l.len * 0.9, l.by + Math.sin(a) * l.len * 0.9);
-    ctx.stroke();
-  });
-  // Soft glow when it is soaking up the cloud.
-  if (glow > 0.02) {
-    const g = ctx.createRadialGradient(x, baseY - r * 1.2, 0, x, baseY - r * 1.2, r * 1.6);
-    g.addColorStop(0, `rgba(160,235,170,${0.32 * glow})`);
-    g.addColorStop(1, 'rgba(160,235,170,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(x - r * 1.7, baseY - r * 2.9, r * 3.4, r * 3.4);
-  }
-  // Pot body.
-  ctx.fillStyle = COL.pot;
-  ctx.beginPath();
-  ctx.moveTo(x - pw, baseY - ph);
-  ctx.lineTo(x + pw, baseY - ph);
-  ctx.lineTo(x + pw * 0.78, baseY);
-  ctx.lineTo(x - pw * 0.78, baseY);
+  ctx.moveTo(top.x - rt, top.y);
+  ctx.lineTo(top.x + rt, top.y);
+  ctx.lineTo(b.x + rb, b.y - m * 0.02);
+  ctx.quadraticCurveTo(b.x, b.y + m * 0.03, b.x - rb, b.y - m * 0.02);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = COL.potDark;
-  ctx.fillRect(x - pw * 0.78, baseY - ph * 0.12, pw * 1.56, ph * 0.12);
-  ctx.fillStyle = '#ee8a60';
-  roundRect(ctx, x - pw * 1.1, baseY - ph - r * 0.14, pw * 2.2, r * 0.26, r * 0.1);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.22)';
-  roundRect(ctx, x - pw * 0.8, baseY - ph * 0.82, pw * 0.22, ph * 0.6, r * 0.06);
-  ctx.fill();
-}
-
-function drawRibbons(ctx: Ctx, L: RoomLayout, open: number, time: number) {
-  if (open < 0.05) return;
-  const { win, room } = L;
-  const sx = win.x + win.w * 0.5;
-  const sy = win.y + win.h * 0.72;
-  const ex = room.x + room.w * 0.06;
-  const ey = L.floorY - L.u * 0.3;
-  ctx.lineCap = 'butt';
-  for (let i = 0; i < 7; i++) {
-    const phase = (time * 0.32 + i / 7) % 1;
-    const len = 0.32;
-    const lane = (i - 3) / 3;
-    const steps = 18;
-    for (let k = 0; k < steps; k++) {
-      const s0 = phase + (k / steps) * len;
-      const s1 = phase + ((k + 1) / steps) * len;
-      if (s1 > 1) break;
-      const pt = (s: number) => {
-        const wob = Math.sin(s * 9 + time * 2.4 + i) * L.u * 0.18;
-        return [lerp(sx, ex, s) + lane * L.u * 0.5 * s, lerp(sy, ey, Math.pow(s, 0.8)) + wob + lane * L.u * 0.55 * Math.sin(s * Math.PI)] as const;
-      };
-      const [x0, y0] = pt(s0);
-      const [x1, y1] = pt(s1);
-      const a = Math.sin(((k + 0.5) / steps) * Math.PI) * Math.sin(phase * Math.PI) * open * 0.55;
-      ctx.strokeStyle = `rgba(120,200,250,${a})`;
-      ctx.lineWidth = L.u * 0.11 * (0.6 + 0.4 * Math.sin(((k + 0.5) / steps) * Math.PI));
-      ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      ctx.lineTo(x1, y1);
-      ctx.stroke();
-    }
-  }
-}
-
-export function drawMeter(ctx: Ctx, L: RoomLayout, S: SceneState) {
-  const m = L.meter;
-  ctx.font = `700 16px ${S.font}`;
-  ctx.fillStyle = '#2f6f55';
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'right';
-  ctx.fillText('Fresh', m.x - 8, m.y + m.h / 2);
-  ctx.fillStyle = '#b4532f';
-  ctx.textAlign = 'left';
-  ctx.fillText('Stuffy', m.x + m.w + 8, m.y + m.h / 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.9)';
-  ctx.shadowColor = 'rgba(80,60,30,0.18)';
-  ctx.shadowBlur = 8;
-  ctx.shadowOffsetY = 2;
-  roundRect(ctx, m.x, m.y, m.w, m.h, m.h / 2);
-  ctx.fill();
-  ctx.shadowColor = 'transparent';
-  ctx.shadowBlur = 0;
-  ctx.shadowOffsetY = 0;
-  const inner = 3;
-  const fw = Math.max(m.h - inner * 2, (m.w - inner * 2) * S.level);
-  const g = ctx.createLinearGradient(m.x, 0, m.x + m.w, 0);
-  g.addColorStop(0, '#6cc7a1');
-  g.addColorStop(0.45, '#ffc861');
-  g.addColorStop(1, '#ee6f5f');
-  ctx.save();
-  roundRect(ctx, m.x + inner, m.y + inner, m.w - inner * 2, m.h - inner * 2, (m.h - inner * 2) / 2);
-  ctx.clip();
-  ctx.fillStyle = g;
-  ctx.fillRect(m.x + inner, m.y + inner, fw, m.h);
-  ctx.restore();
-  const tick = (v: number, col: string, big: boolean) => {
-    const tx = m.x + inner + (m.w - inner * 2) * v;
-    ctx.fillStyle = col;
-    roundRect(ctx, tx - 1.5, m.y - (big ? 6 : 3), 3, m.h + (big ? 12 : 6), 1.5);
-    ctx.fill();
-  };
-  if (S.phase === 'fill') tick(FILL_LINE, '#e08a1e', false);
-  tick(FRESH_LINE, '#2f9e5b', true);
-  // A little leaf on the fresh line.
-  const lx = m.x + inner + (m.w - inner * 2) * FRESH_LINE;
-  ctx.fillStyle = '#2f9e5b';
+  ctx.fillStyle = '#3e3328';
   ctx.beginPath();
-  ctx.moveTo(lx, m.y - 6);
-  ctx.quadraticCurveTo(lx + 11, m.y - 8, lx + 12, m.y - 18);
-  ctx.quadraticCurveTo(lx + 1, m.y - 18, lx, m.y - 6);
+  ctx.ellipse(top.x, top.y, rt * 0.94, m * 0.035, 0, 0, Math.PI * 2);
   ctx.fill();
-}
-
-function drawConfetti(ctx: Ctx, w: number, h: number, t: number) {
-  if (t < 0 || t > 4.5) return;
-  const fade = clamp(1 - (t - 3.2) / 1.3);
-  const cols = ['#4caf6a', '#ffc857', '#6cc7f5', '#ff8a7a', '#b39df0'];
-  for (let i = 0; i < 46; i++) {
-    const hx = (Math.sin(i * 12.9898) * 43758.5453) % 1;
-    const hy = (Math.sin(i * 78.233) * 12345.678) % 1;
-    const x = (Math.abs(hx) * w + Math.sin(t * 2 + i) * 20) % w;
-    const y = -20 + ((t * (90 + Math.abs(hy) * 120) + Math.abs(hy) * h) % (h + 40));
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(t * 3 + i);
-    ctx.globalAlpha = fade;
-    ctx.fillStyle = cols[i % cols.length]!;
+  // Stems.
+  ctx.strokeStyle = '#5b4a36';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = Math.max(1, m * 0.018);
+  for (const st of [
+    [-0.06, 1.55, -0.1],
+    [0.04, 1.82, 0.06],
+    [0.1, 1.3, 0.16],
+  ] as const) {
+    const a = project(L, x + st[0] * 0.5, 0.5, z);
+    const c = project(L, x + st[0] + st[2], st[1], z);
     ctx.beginPath();
-    ctx.ellipse(0, 0, 9, 4.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    ctx.moveTo(a.x, a.y);
+    ctx.quadraticCurveTo(a.x + (c.x - a.x) * 0.2, (a.y + c.y) / 2, c.x, c.y);
+    ctx.stroke();
   }
+  for (const l of plantLeaves(L)) drawLeaf(ctx, l);
 }
 
-let staticLayer: { c: HTMLCanvasElement; key: string } | null = null;
+/* ---------------------------------------------------------------- room shell (cached) */
 
-function drawStatic(ctx: Ctx, w: number, h: number, L: RoomLayout) {
-  drawPage(ctx, w, h);
-  const { room, frame } = L;
+function drawShell(ctx: Ctx, L: RoomLayout, withPlant: boolean) {
+  const { W } = L;
+  const P = (x: number, y: number, z: number) => project(L, x, y, z);
+  const H = ROOM_H;
+  const D = ROOM_D;
+  const bk = L.back;
 
-  // Cutaway frame (wall thickness) with a soft shadow.
+  // Ceiling.
+  const cg = ctx.createLinearGradient(0, P(0, H, 0).y, 0, bk.y);
+  cg.addColorStop(0, '#d9d5ce');
+  cg.addColorStop(1, '#efece6');
+  ctx.fillStyle = cg;
+  poly(ctx, [P(0, H, 0), P(W, H, 0), P(W, H, D), P(0, H, D)]);
+  ctx.fill();
+  // Side walls.
+  const lg = ctx.createLinearGradient(P(0, 0, 0).x, 0, bk.x, 0);
+  lg.addColorStop(0, '#cfc8bd');
+  lg.addColorStop(1, '#e2ddd4');
+  ctx.fillStyle = lg;
+  poly(ctx, [P(0, 0, 0), P(0, H, 0), P(0, H, D), P(0, 0, D)]);
+  ctx.fill();
+  const rg = ctx.createLinearGradient(P(W, 0, 0).x, 0, bk.x + bk.w, 0);
+  rg.addColorStop(0, '#cbc4b9');
+  rg.addColorStop(1, '#ded8ce');
+  ctx.fillStyle = rg;
+  poly(ctx, [P(W, 0, 0), P(W, H, 0), P(W, H, D), P(W, 0, D)]);
+  ctx.fill();
+  // Back wall, brighter around the window.
+  ctx.fillStyle = '#e8e3da';
+  ctx.fillRect(bk.x, bk.y, bk.w, bk.h);
+  const wc = { x: L.win.x + L.win.w / 2, y: L.win.y + L.win.h / 2 };
+  const glow = ctx.createRadialGradient(wc.x, wc.y, L.win.w * 0.3, wc.x, wc.y, Math.max(bk.w, bk.h) * 0.75);
+  glow.addColorStop(0, 'rgba(255,252,244,0.75)');
+  glow.addColorStop(1, 'rgba(255,252,244,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(bk.x, bk.y, bk.w, bk.h);
+
+  // Floor: oak boards running into the room.
+  const fy0 = bk.y + bk.h;
+  const fg = ctx.createLinearGradient(0, fy0, 0, L.h);
+  fg.addColorStop(0, '#b8916a');
+  fg.addColorStop(1, '#8a6748');
+  ctx.fillStyle = fg;
+  poly(ctx, [P(0, 0, 0), P(W, 0, 0), P(W, 0, D), P(0, 0, D)]);
+  ctx.fill();
   ctx.save();
-  ctx.shadowColor = 'rgba(100,70,30,0.22)';
-  ctx.shadowBlur = 24;
-  ctx.shadowOffsetY = 10;
-  ctx.fillStyle = COL.frame;
-  roundRect(ctx, room.x - frame, room.y - frame, room.w + 2 * frame, room.h + frame * 2.2, frame * 1.6);
+  poly(ctx, [P(0, 0, 0), P(W, 0, 0), P(W, 0, D), P(0, 0, D)]);
+  ctx.clip();
+  const r = rng(4);
+  const board = 0.19;
+  ctx.lineWidth = 1;
+  for (let x = 0, i = 0; x < W; x += board, i++) {
+    const tone = r();
+    ctx.fillStyle = `rgba(${tone > 0.5 ? '255,235,205' : '60,38,20'},${0.03 + r() * 0.05})`;
+    poly(ctx, [P(x, 0, 0), P(x + board, 0, 0), P(x + board, 0, D), P(x, 0, D)]);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(60,40,22,0.18)';
+    const a = P(x, 0, 0);
+    const b = P(x, 0, D);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    // Staggered end joints.
+    for (let zz = (i * 0.73) % 1.4; zz < D; zz += 1.4) {
+      const j0 = P(x, 0, zz);
+      const j1 = P(x + board, 0, zz);
+      ctx.moveTo(j0.x, j0.y);
+      ctx.lineTo(j1.x, j1.y);
+    }
+    ctx.stroke();
+  }
+  // Sunlight through the window, falling across the boards.
+  const { x0, x1, y0, y1 } = L.winM;
+  const sun = (x: number, y: number) => P(x - 0.28 * y, 0, D - 1.0 * y);
+  const patch = [sun(x0, y0), sun(x1, y0), sun(x1, y1), sun(x0, y1)];
+  ctx.save();
+  if ('filter' in ctx) ctx.filter = `blur(${Math.max(2, L.ppm * 0.02)}px)`;
+  ctx.fillStyle = 'rgba(255,238,200,0.5)';
+  poly(ctx, patch);
   ctx.fill();
   ctx.restore();
-  ctx.fillStyle = COL.frameDark;
-  roundRect(ctx, room.x - frame, room.y + room.h - frame * 0.2, room.w + 2 * frame, frame * 1.4, frame * 0.7);
+  ctx.restore();
+
+  // Skirting boards.
+  ctx.fillStyle = '#f3f0ea';
+  const sk = 0.09;
+  poly(ctx, [P(0, 0, D), P(W, 0, D), P(W, sk, D), P(0, sk, D)]);
+  ctx.fill();
+  ctx.fillStyle = '#e4e0d8';
+  poly(ctx, [P(0, 0, 0), P(0, 0, D), P(0, sk, D), P(0, sk, 0)]);
+  ctx.fill();
+  poly(ctx, [P(W, 0, 0), P(W, 0, D), P(W, sk, D), P(W, sk, 0)]);
   ctx.fill();
 
-  ctx.save();
-  roundRect(ctx, room.x, room.y, room.w, room.h, frame * 0.6);
-  ctx.clip();
-  // Wall with a lower panel.
-  ctx.fillStyle = COL.wall;
-  ctx.fillRect(room.x, room.y, room.w, room.h);
-  const panelTop = L.floorY - L.u * 0.95;
-  ctx.fillStyle = COL.wallLow;
-  ctx.fillRect(room.x, panelTop, room.w, L.floorY - panelTop);
-  ctx.fillStyle = COL.trim;
-  ctx.fillRect(room.x, panelTop - 3, room.w, 5);
-  // Floor.
-  const fg = ctx.createLinearGradient(0, L.floorY, 0, room.y + room.h);
-  fg.addColorStop(0, COL.floor);
-  fg.addColorStop(1, COL.floor2);
-  ctx.fillStyle = fg;
-  ctx.fillRect(room.x, L.floorY, room.w, room.y + room.h - L.floorY);
-  ctx.fillStyle = COL.trim;
-  ctx.fillRect(room.x, L.floorY - 2, room.w, L.u * 0.1);
-  ctx.strokeStyle = 'rgba(160,100,50,0.16)';
-  ctx.lineWidth = 2;
+  // Soft shading in the corners.
+  const edge = (ax: number, ay: number, bx: number, by: number, a: number) => {
+    const g = ctx.createLinearGradient(ax, ay, bx, by);
+    g.addColorStop(0, `rgba(70,60,45,${a})`);
+    g.addColorStop(1, 'rgba(70,60,45,0)');
+    return g;
+  };
+  const ao = Math.max(8, bk.w * 0.03);
+  ctx.fillStyle = edge(bk.x, 0, bk.x + ao, 0, 0.1);
+  ctx.fillRect(bk.x, bk.y, ao, bk.h);
+  ctx.fillStyle = edge(bk.x + bk.w, 0, bk.x + bk.w - ao, 0, 0.1);
+  ctx.fillRect(bk.x + bk.w - ao, bk.y, ao, bk.h);
+  ctx.fillStyle = edge(0, bk.y, 0, bk.y + ao, 0.08);
+  ctx.fillRect(bk.x, bk.y, bk.w, ao);
+
+  // Ceiling light panel.
+  const lp = [P(W / 2 - 0.45, H, 1.9), P(W / 2 + 0.45, H, 1.9), P(W / 2 + 0.45, H, 2.9), P(W / 2 - 0.45, H, 2.9)];
+  ctx.fillStyle = '#f7f6f2';
+  poly(ctx, lp);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(120,110,95,0.25)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Framed print on the back wall, left of the window.
+  const ax0 = 0.45;
+  const ax1 = Math.min(1.45, x0 - 0.35);
+  if (ax1 - ax0 > 0.4) {
+    const fa = P(ax0, 2.05, D);
+    const fb = P(ax1, 1.35, D);
+    ctx.fillStyle = 'rgba(60,50,40,0.14)';
+    ctx.fillRect(fa.x + 2, fa.y + 3, fb.x - fa.x, fb.y - fa.y);
+    ctx.fillStyle = '#2d2a27';
+    ctx.fillRect(fa.x, fa.y, fb.x - fa.x, fb.y - fa.y);
+    const inset = (fb.x - fa.x) * 0.05;
+    ctx.fillStyle = '#f4f1ea';
+    ctx.fillRect(fa.x + inset, fa.y + inset, fb.x - fa.x - inset * 2, fb.y - fa.y - inset * 2);
+    const ix = fa.x + inset * 3;
+    const iy = fa.y + inset * 3;
+    const iw = fb.x - fa.x - inset * 6;
+    const ih = fb.y - fa.y - inset * 6;
+    ctx.fillStyle = '#c9b89a';
+    ctx.fillRect(ix, iy + ih * 0.55, iw, ih * 0.45);
+    ctx.fillStyle = '#7d8f93';
+    ctx.beginPath();
+    ctx.arc(ix + iw * 0.62, iy + ih * 0.42, Math.min(iw, ih) * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Radiator under the window.
+  const ra = P(x0 + 0.1, 0.68, D);
+  const rb = P(x1 - 0.1, 0.2, D);
+  ctx.fillStyle = 'rgba(70,60,45,0.12)';
+  ctx.fillRect(ra.x + 1, ra.y + 3, rb.x - ra.x, rb.y - ra.y);
+  ctx.fillStyle = '#f5f4f0';
+  ctx.fillRect(ra.x, ra.y, rb.x - ra.x, rb.y - ra.y);
+  ctx.strokeStyle = 'rgba(110,105,95,0.22)';
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  const band = room.y + room.h - L.floorY;
-  for (let k = 1; k < 4; k++) {
-    const yy = L.floorY + (band * k) / 4;
-    ctx.moveTo(room.x, yy);
-    ctx.lineTo(room.x + room.w, yy);
+  const fins = Math.round((rb.x - ra.x) / Math.max(4, L.ppm * 0.035));
+  for (let i = 1; i < fins; i++) {
+    const xx = ra.x + ((rb.x - ra.x) * i) / fins;
+    ctx.moveTo(xx, ra.y + 2);
+    ctx.lineTo(xx, rb.y - 2);
   }
   ctx.stroke();
 
-  // Lamps.
-  for (const lf of [0.27, 0.535]) {
-    const lx = room.x + room.w * lf;
-    const ly = room.y + room.h * 0.045;
-    ctx.strokeStyle = '#c9a77d';
-    ctx.lineWidth = 2;
+  // A door on the right wall.
+  const d0 = 0.7;
+  const d1 = 1.6;
+  ctx.fillStyle = '#f1eee8';
+  poly(ctx, [P(W, 0, d0 - 0.07), P(W, 2.12, d0 - 0.07), P(W, 2.12, d1 + 0.07), P(W, 0, d1 + 0.07)]);
+  ctx.fill();
+  ctx.fillStyle = '#d3ccc0';
+  poly(ctx, [P(W, 0, d0), P(W, 2.05, d0), P(W, 2.05, d1), P(W, 0, d1)]);
+  ctx.fill();
+  const hd = P(W, 1.02, d1 - 0.1);
+  ctx.fillStyle = '#8a8378';
+  ctx.beginPath();
+  ctx.arc(hd.x, hd.y, Math.max(1.5, L.ppm * depthScale(L, d1) * 0.025), 0, Math.PI * 2);
+  ctx.fill();
+
+  // Clock face on the left wall (hands are drawn each frame).
+  const ck = clockGeom(L);
+  ctx.fillStyle = 'rgba(60,50,40,0.12)';
+  ctx.beginPath();
+  ctx.ellipse(ck.c.x + 2, ck.c.y + 3, ck.rx, ck.ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fbfaf7';
+  ctx.strokeStyle = '#2d2a27';
+  ctx.lineWidth = Math.max(1, ck.ry * 0.08);
+  ctx.beginPath();
+  ctx.ellipse(ck.c.x, ck.c.y, ck.rx, ck.ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = '#6b655d';
+  ctx.lineWidth = Math.max(0.8, ck.ry * 0.04);
+  ctx.beginPath();
+  for (let i = 0; i < 12; i++) {
+    const a = clockPt(L, i / 12, 0.78);
+    const b = clockPt(L, i / 12, 0.9);
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+  }
+  ctx.stroke();
+
+  drawWindowStatic(ctx, L);
+  if (withPlant) drawPlant(ctx, L);
+}
+
+const CLOCK = { y: 2.0, z: 2.4, r: 0.16 };
+function clockPt(L: RoomLayout, turn: number, len: number): Pt {
+  const a = turn * Math.PI * 2;
+  return project(L, 0.02, CLOCK.y + Math.cos(a) * CLOCK.r * len, CLOCK.z + Math.sin(a) * CLOCK.r * len);
+}
+function clockGeom(L: RoomLayout) {
+  const c = project(L, 0.02, CLOCK.y, CLOCK.z);
+  const a = project(L, 0.02, CLOCK.y, CLOCK.z - CLOCK.r);
+  const b = project(L, 0.02, CLOCK.y, CLOCK.z + CLOCK.r);
+  return { c, rx: Math.abs(b.x - a.x) / 2, ry: CLOCK.r * L.ppm * depthScale(L, CLOCK.z) };
+}
+/** Clock hands: room time runs fast, so the minute hand visibly sweeps. */
+function drawClockHands(ctx: Ctx, L: RoomLayout, minutes: number) {
+  const ck = clockGeom(L);
+  if (ck.c.x < -ck.rx) return;
+  const total = 9 * 60 + minutes;
+  const hand = (turn: number, len: number, wd: number) => {
+    const p = clockPt(L, turn, len);
+    ctx.lineWidth = Math.max(1, ck.ry * wd);
     ctx.beginPath();
-    ctx.moveTo(lx, room.y);
-    ctx.lineTo(lx, ly);
+    ctx.moveTo(ck.c.x, ck.c.y);
+    ctx.lineTo(p.x, p.y);
     ctx.stroke();
-    const g = ctx.createRadialGradient(lx, ly + 8, 0, lx, ly + 8, L.u * 1.7);
-    g.addColorStop(0, 'rgba(255,236,170,0.55)');
-    g.addColorStop(1, 'rgba(255,236,170,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(lx - L.u * 1.8, ly - L.u * 0.5, L.u * 3.6, L.u * 2.6);
-    ctx.fillStyle = '#ffb74d';
+  };
+  ctx.strokeStyle = '#2d2a27';
+  ctx.lineCap = 'round';
+  hand((total / 720) % 1, 0.5, 0.1);
+  hand((total / 60) % 1, 0.75, 0.06);
+}
+
+function drawWindowStatic(ctx: Ctx, L: RoomLayout) {
+  const { x0, x1, y0, y1 } = L.winM;
+  const D = ROOM_D;
+  const P = (x: number, y: number, z: number) => project(L, x, y, z);
+  const deep = D + 0.18;
+  // Reveal: the wall's thickness around the opening.
+  const o = [P(x0, y1, D), P(x1, y1, D), P(x1, y0, D), P(x0, y0, D)];
+  const g = [P(x0, y1, deep), P(x1, y1, deep), P(x1, y0, deep), P(x0, y0, deep)];
+  ctx.fillStyle = '#d8d2c7';
+  poly(ctx, [o[0]!, o[1]!, g[1]!, g[0]!]);
+  ctx.fill();
+  ctx.fillStyle = '#ece8e0';
+  poly(ctx, [o[0]!, g[0]!, g[3]!, o[3]!]);
+  ctx.fill();
+  ctx.fillStyle = '#d2ccc1';
+  poly(ctx, [o[1]!, o[2]!, g[2]!, g[1]!]);
+  ctx.fill();
+  // The view outside.
+  const gx = g[0]!.x;
+  const gy = g[0]!.y;
+  const gw = g[1]!.x - gx;
+  const gh = g[3]!.y - gy;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(gx, gy, gw, gh);
+  ctx.clip();
+  const sky = ctx.createLinearGradient(0, gy, 0, gy + gh);
+  sky.addColorStop(0, '#8fb7dc');
+  sky.addColorStop(0.65, '#d4e3ee');
+  sky.addColorStop(1, '#e9eef0');
+  ctx.fillStyle = sky;
+  ctx.fillRect(gx, gy, gw, gh);
+  const r = rng(9);
+  // Soft clouds.
+  for (let i = 0; i < 4; i++) {
+    const cx = gx + gw * r();
+    const cy = gy + gh * (0.1 + r() * 0.3);
+    const cr = gw * (0.12 + r() * 0.12);
+    const cgr = ctx.createRadialGradient(cx, cy, 0, cx, cy, cr);
+    cgr.addColorStop(0, 'rgba(255,255,255,0.75)');
+    cgr.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = cgr;
     ctx.beginPath();
-    ctx.arc(lx, ly + 2, L.u * 0.2, Math.PI, 0);
-    ctx.fill();
-    ctx.fillStyle = '#fff3c4';
-    ctx.beginPath();
-    ctx.ellipse(lx, ly + 3, L.u * 0.12, L.u * 0.04, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, cr, cr * 0.4, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-
+  // Distant buildings, then a tree line.
+  const hz = gy + gh * 0.72;
+  ctx.fillStyle = '#b4c0cb';
+  let bx = gx - gw * 0.05;
+  while (bx < gx + gw) {
+    const bw = gw * (0.08 + r() * 0.12);
+    const bh = gh * (0.08 + r() * 0.2);
+    ctx.fillRect(bx, hz - bh, bw, bh + gh);
+    bx += bw + gw * 0.01;
+  }
+  ctx.fillStyle = '#9fb0a4';
+  ctx.beginPath();
+  ctx.moveTo(gx, gy + gh);
+  for (let i = 0; i <= 24; i++) {
+    const xx = gx + (gw * i) / 24;
+    ctx.lineTo(xx, hz + gh * 0.02 - Math.abs(Math.sin(i * 1.7 + 0.4)) * gh * 0.09);
+  }
+  ctx.lineTo(gx + gw, gy + gh);
+  ctx.fill();
+  ctx.fillStyle = '#7f9583';
+  ctx.beginPath();
+  ctx.moveTo(gx, gy + gh);
+  for (let i = 0; i <= 14; i++) {
+    const xx = gx + (gw * i) / 14;
+    ctx.lineTo(xx, gy + gh * 0.88 - Math.abs(Math.sin(i * 2.3)) * gh * 0.07);
+  }
+  ctx.lineTo(gx + gw, gy + gh);
+  ctx.fill();
+  ctx.restore();
+  // Outer frame and sill.
+  const f = Math.max(2, L.ppm * depthScale(L, deep) * 0.05);
+  ctx.strokeStyle = '#f7f6f2';
+  ctx.lineWidth = f;
+  ctx.strokeRect(gx + f / 2, gy + f / 2, gw - f, gh - f);
+  const s0 = P(x0 - 0.08, y0, D - 0.06);
+  const s1 = P(x1 + 0.08, y0, D - 0.06);
+  const s2 = P(x1 + 0.08, y0, deep);
+  const s3 = P(x0 - 0.08, y0, deep);
+  ctx.fillStyle = '#f2efe9';
+  poly(ctx, [s3, s2, s1, s0]);
+  ctx.fill();
+  ctx.fillStyle = '#d9d4ca';
+  ctx.fillRect(s0.x, s0.y, s1.x - s0.x, Math.max(2, L.ppm * depthScale(L, D) * 0.03));
 }
+
+/* ---------------------------------------------------------------- moving parts */
+
+function drawSash(ctx: Ctx, L: RoomLayout, open: number) {
+  const { x0, x1, y0, y1 } = L.winM;
+  const deep = ROOM_D + 0.16;
+  const P = (x: number, y: number) => project(L, x, y, deep);
+  const mid = (y0 + y1) / 2;
+  const lift = open * (mid - y0) * 0.9;
+  const f = Math.max(2, L.ppm * depthScale(L, deep) * 0.045);
+  const pane = (ya: number, yb: number) => {
+    const a = P(x0, yb);
+    const b = P(x1, ya);
+    const x = a.x;
+    const y = a.y;
+    const w = b.x - a.x;
+    const h = b.y - a.y;
+    ctx.fillStyle = 'rgba(205,222,235,0.16)';
+    ctx.fillRect(x, y, w, h);
+    const gl = ctx.createLinearGradient(x, y, x + w, y + h);
+    gl.addColorStop(0.2, 'rgba(255,255,255,0)');
+    gl.addColorStop(0.32, 'rgba(255,255,255,0.22)');
+    gl.addColorStop(0.42, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gl;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = '#f7f6f2';
+    ctx.lineWidth = f;
+    ctx.strokeRect(x + f / 2, y + f / 2, w - f, h - f);
+  };
+  pane(mid, y1);
+  pane(y0 + lift, mid + lift);
+  // Meeting rail shadow.
+  const m = P(x0, mid + lift);
+  ctx.fillStyle = 'rgba(80,70,55,0.12)';
+  ctx.fillRect(m.x, m.y, P(x1, 0).x - m.x, f * 0.6);
+}
+
+function drawCurtains(ctx: Ctx, L: RoomLayout, open: number, time: number) {
+  const { x0, x1, y0, y1 } = L.winM;
+  const z = ROOM_D - 0.1;
+  const P = (x: number, y: number) => project(L, x, y, z);
+  const rod = P(x0 - 0.42, y1 + 0.16);
+  const rodEnd = P(x1 + 0.42, y1 + 0.16);
+  ctx.strokeStyle = '#4a4540';
+  ctx.lineWidth = Math.max(1.5, L.ppm * depthScale(L, z) * 0.018);
+  ctx.beginPath();
+  ctx.moveTo(rod.x, rod.y);
+  ctx.lineTo(rodEnd.x, rodEnd.y);
+  ctx.stroke();
+  for (const side of [-1, 1]) {
+    const xa = side < 0 ? x0 - 0.38 : x1 - 0.06;
+    const xb = side < 0 ? x0 + 0.06 : x1 + 0.38;
+    const top0 = P(xa, y1 + 0.14);
+    const top1 = P(xb, y1 + 0.14);
+    const bottom = y0 - 0.32;
+    const sway = open * (Math.sin(time * 1.3 + side) * 0.05 + 0.06) * -side;
+    const b0 = P(xa + sway, bottom);
+    const b1 = P(xb + sway * 1.4, bottom);
+    const g = ctx.createLinearGradient(top0.x, 0, top1.x, 0);
+    for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, i % 2 ? 'rgba(255,255,255,0.5)' : 'rgba(236,232,224,0.72)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(top0.x, top0.y);
+    ctx.lineTo(top1.x, top1.y);
+    ctx.quadraticCurveTo(top1.x + (b1.x - top1.x) * 0.3, (top1.y + b1.y) / 2, b1.x, b1.y);
+    ctx.lineTo(b0.x, b0.y);
+    ctx.quadraticCurveTo(top0.x + (b0.x - top0.x) * 0.3, (top0.y + b0.y) / 2, top0.x, top0.y);
+    ctx.fill();
+  }
+}
+
+const TONES: [string, string][] = [
+  ['#3b4352', '#566074'],
+  ['#454049', '#625b66'],
+  ['#38474a', '#53676a'],
+  ['#4a4540', '#68625a'],
+  ['#3a3f4a', '#59606e'],
+  ['#463f3d', '#655b57'],
+];
+
+/** A seated person as a clean silhouette, lit from the window behind. */
+function drawPerson(ctx: Ctx, L: RoomLayout, seat: Seat, i: number, S: SceneState, time: number) {
+  const s = depthScale(L, seat.z);
+  const m = L.ppm * s;
+  const base = project(L, seat.x, 0, seat.z);
+  const X = base.x;
+  const Y = (y: number) => base.y - y * m;
+  const calm = S.reduced ? 0 : 1;
+  const you = i === 0;
+  const rate = you && S.breath > 0.05 ? 1.6 : 1;
+  const br = Math.sin(time * 1.5 * rate + i * 1.9) * 0.006 * calm * (you ? 1 + S.breath : 1);
+  const slump = S.drowsy * (0.5 + ((i * 37) % 10) / 20);
+  const [dark, light] = TONES[i % TONES.length]!;
+  const sh = 0.22 * m; // half shoulder width
+  const shY = Y(1.0 + br - slump * 0.03);
+  const waist = Y(seat.facing ? 0.62 : 0.47);
+  const lean = (seat.facing ? 1 : -1) * slump * 0.02 * m;
+
+  const g = ctx.createLinearGradient(X - sh, 0, X + sh * 1.2, 0);
+  g.addColorStop(0, dark);
+  g.addColorStop(1, light);
+  ctx.fillStyle = g;
+  // Torso and shoulders.
+  ctx.beginPath();
+  ctx.moveTo(X - sh * 0.82, waist);
+  ctx.lineTo(X - sh * 0.95, shY + 0.07 * m);
+  ctx.quadraticCurveTo(X - sh, shY, X - sh * 0.55, shY - 0.02 * m);
+  ctx.lineTo(X + sh * 0.55, shY - 0.02 * m);
+  ctx.quadraticCurveTo(X + sh, shY, X + sh * 0.95, shY + 0.07 * m);
+  ctx.lineTo(X + sh * 0.82, waist);
+  ctx.closePath();
+  ctx.fill();
+  if (seat.facing) {
+    // Upper arms reaching down to the table.
+    const arm = 0.085 * m;
+    for (const sd of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(X + sd * sh * 0.7, shY + 0.02 * m);
+      ctx.quadraticCurveTo(X + sd * (sh + arm * 0.6), shY + 0.01 * m, X + sd * (sh + arm * 0.5), shY + 0.12 * m);
+      ctx.lineTo(X + sd * (sh + arm * 0.9), Y(0.7));
+      ctx.lineTo(X + sd * (sh - arm * 0.4), Y(0.7));
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  // Neck and head.
+  const hx = X + lean;
+  const hy = Y(1.2 + br - slump * 0.06);
+  ctx.fillRect(hx - 0.045 * m, hy, 0.09 * m, shY - hy + 0.01 * m);
+  ctx.beginPath();
+  ctx.ellipse(hx, hy, 0.085 * m, 0.11 * m, lean * 0.02, 0, Math.PI * 2);
+  ctx.fill();
+  // Hair shapes give each person a distinct outline.
+  const style = i % 4;
+  ctx.fillStyle = dark;
+  ctx.beginPath();
+  if (style === 1) ctx.arc(hx, hy - 0.12 * m, 0.045 * m, 0, Math.PI * 2);
+  else if (style === 2) ctx.ellipse(hx, hy + 0.02 * m, 0.1 * m, 0.13 * m, 0, Math.PI, Math.PI * 2);
+  else if (style === 3) {
+    ctx.ellipse(hx, hy + 0.04 * m, 0.095 * m, 0.12 * m, 0, 0, Math.PI * 2);
+    ctx.rect(hx - 0.095 * m, hy + 0.04 * m, 0.19 * m, 0.1 * m);
+  } else ctx.ellipse(hx, hy - 0.035 * m, 0.088 * m, 0.08 * m, 0, Math.PI, Math.PI * 2);
+  ctx.fill();
+  // Rim light from the window side.
+  ctx.strokeStyle = 'rgba(255,244,222,0.35)';
+  ctx.lineWidth = Math.max(1, 0.012 * m);
+  ctx.beginPath();
+  ctx.ellipse(hx, hy, 0.085 * m, 0.11 * m, 0, -Math.PI * 0.45, Math.PI * 0.15);
+  ctx.moveTo(X + sh * 0.55, shY - 0.02 * m);
+  ctx.quadraticCurveTo(X + sh, shY, X + sh * 0.95, shY + 0.07 * m);
+  ctx.stroke();
+
+  // Chair back in front of people with their backs to us.
+  if (!seat.facing) {
+    const cw = 0.21 * m;
+    const cg = ctx.createLinearGradient(X - cw, 0, X + cw, 0);
+    cg.addColorStop(0, '#24211f');
+    cg.addColorStop(1, '#3a3632');
+    ctx.fillStyle = cg;
+    const cy = Y(0.92);
+    const ch = 0.36 * m;
+    ctx.beginPath();
+    ctx.moveTo(X - cw, cy + ch);
+    ctx.lineTo(X - cw, cy + 0.04 * m);
+    ctx.quadraticCurveTo(X, cy - 0.03 * m, X + cw, cy + 0.04 * m);
+    ctx.lineTo(X + cw, cy + ch);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#1f1d1b';
+    ctx.fillRect(X - cw * 0.9, cy + ch, 0.025 * m, Y(0) - cy - ch);
+    ctx.fillRect(X + cw * 0.9 - 0.025 * m, cy + ch, 0.025 * m, Y(0) - cy - ch);
+  }
+}
+
+function drawTable(ctx: Ctx, L: RoomLayout, S: SceneState) {
+  const t = L.table;
+  const P = (x: number, y: number, z: number) => project(L, x, y, z);
+  // Shadow on the floor.
+  ctx.fillStyle = 'rgba(50,35,20,0.16)';
+  poly(ctx, [P(t.x0 + 0.05, 0, t.z0 + 0.05), P(t.x1 - 0.05, 0, t.z0 + 0.05), P(t.x1 - 0.05, 0, t.z1 - 0.05), P(t.x0 + 0.05, 0, t.z1 - 0.05)]);
+  ctx.fill();
+  // Legs.
+  ctx.strokeStyle = '#2c2a28';
+  ctx.lineWidth = Math.max(2, L.ppm * depthScale(L, t.z0) * 0.035);
+  ctx.beginPath();
+  for (const [x, z] of [
+    [t.x0 + 0.08, t.z1 - 0.08],
+    [t.x1 - 0.08, t.z1 - 0.08],
+    [t.x0 + 0.08, t.z0 + 0.08],
+    [t.x1 - 0.08, t.z0 + 0.08],
+  ] as const) {
+    const a = P(x, t.top, z);
+    const b = P(x, 0, z);
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+  }
+  ctx.stroke();
+  // Top and edge.
+  const top = [P(t.x0, t.top, t.z0), P(t.x1, t.top, t.z0), P(t.x1, t.top, t.z1), P(t.x0, t.top, t.z1)];
+  const tg = ctx.createLinearGradient(0, top[2]!.y, 0, top[0]!.y);
+  tg.addColorStop(0, '#d9c3a3');
+  tg.addColorStop(1, '#c4a780');
+  ctx.fillStyle = tg;
+  poly(ctx, top);
+  ctx.fill();
+  ctx.fillStyle = '#9c7f5c';
+  poly(ctx, [top[0]!, top[1]!, P(t.x1, t.top - 0.035, t.z0), P(t.x0, t.top - 0.035, t.z0)]);
+  ctx.fill();
+  // Papers and mugs.
+  const r = rng(13);
+  for (let k = 0; k < Math.min(S.people, 4); k++) {
+    const seat = L.seats[k]!;
+    const z = seat.facing ? t.z1 - 0.25 : t.z0 + 0.22;
+    const x = seat.x + (r() - 0.5) * 0.1;
+    ctx.fillStyle = 'rgba(250,249,246,0.95)';
+    poly(ctx, [P(x - 0.11, t.top, z - 0.14), P(x + 0.11, t.top, z - 0.14), P(x + 0.11, t.top, z + 0.14), P(x - 0.11, t.top, z + 0.14)]);
+    ctx.fill();
+    const mz = z + (seat.facing ? -0.06 : 0.06);
+    const mx = x + 0.22;
+    const mm = L.ppm * depthScale(L, mz);
+    const mb = P(mx, t.top, mz);
+    ctx.fillStyle = k % 2 ? '#e9e6e0' : '#2f3a40';
+    ctx.fillRect(mb.x - 0.04 * mm, mb.y - 0.1 * mm, 0.08 * mm, 0.1 * mm);
+  }
+  drawMonitor(ctx, L, S);
+}
+
+/** A small CO2 monitor on the table showing the same reading. */
+function drawMonitor(ctx: Ctx, L: RoomLayout, S: SceneState) {
+  const t = L.table;
+  const z = t.z0 + 0.14;
+  const x = t.x1 - 0.22;
+  const m = L.ppm * depthScale(L, z);
+  const b = project(L, x, t.top, z);
+  const w = 0.16 * m;
+  const h = 0.1 * m;
+  ctx.fillStyle = 'rgba(40,30,20,0.18)';
+  ctx.fillRect(b.x - w / 2 + 1, b.y - 2, w, 3);
+  ctx.fillStyle = '#f4f3ef';
+  ctx.fillRect(b.x - w / 2, b.y - h, w, h);
+  ctx.fillStyle = '#1d2226';
+  ctx.fillRect(b.x - w * 0.42, b.y - h * 0.86, w * 0.84, h * 0.62);
+  const band = bandOf(S.ppm);
+  ctx.fillStyle = band.color;
+  ctx.beginPath();
+  ctx.arc(b.x + w * 0.36, b.y - h * 0.13, Math.max(1, h * 0.07), 0, Math.PI * 2);
+  ctx.fill();
+  const fs = h * 0.4;
+  if (fs >= 6) {
+    ctx.fillStyle = '#e8f0ea';
+    ctx.font = `600 ${fs}px ${S.font}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(Math.round(S.ppm)), b.x, b.y - h * 0.55);
+  }
+}
+
+/* ---------------------------------------------------------------- haze */
+
+let hazeCanvas: HTMLCanvasElement | null = null;
+/** Haze is drawn at a quarter of the stage size; soft by nature, so nothing is lost and it stays cheap. */
+export const HAZE_SCALE = 0.25;
+
+/**
+ * Draws the haze into `target` (a low-resolution canvas stretched over the stage by CSS, so the browser's
+ * compositor does the upscaling) or, without one, composites it onto `ctx`.
+ */
+function drawHaze(
+  target: HTMLCanvasElement | null,
+  ctx: Ctx,
+  w: number,
+  h: number,
+  parts: Particle[],
+  sprite: HTMLCanvasElement | null,
+  level: number,
+) {
+  if (!sprite || typeof document === 'undefined') return;
+  const q = HAZE_SCALE;
+  const hw = Math.max(1, Math.ceil(w * q));
+  const hh = Math.max(1, Math.ceil(h * q));
+  const c = target ?? (hazeCanvas ??= document.createElement('canvas'));
+  if (c.width !== hw || c.height !== hh) {
+    c.width = hw;
+    c.height = hh;
+  }
+  const g = c.getContext('2d');
+  if (!g) return;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, hw, hh);
+  // An even veil that thickens with the level, then the slow wisps on top.
+  g.fillStyle = `rgba(104,112,130,${0.2 * smooth(level)})`;
+  g.fillRect(0, 0, hw, hh);
+  for (const p of parts) {
+    const a = p.a * p.k * 0.075;
+    if (a <= 0.003) continue;
+    g.globalAlpha = a;
+    const d = p.r * 3.2 * (0.6 + 0.4 * p.k) * q;
+    g.drawImage(sprite, p.x * q - d / 2, p.y * q - d / 2, d, d);
+  }
+  g.globalAlpha = 1;
+  if (!target) ctx.drawImage(c, 0, 0, hw / q, hh / q);
+}
+
+/* ---------------------------------------------------------------- frame */
+
+let shell: { c: HTMLCanvasElement; key: string } | null = null;
 
 export function drawBreathScene(
   ctx: Ctx,
@@ -692,88 +835,46 @@ export function drawBreathScene(
   parts: Particle[],
   sprite: HTMLCanvasElement | null,
   time: number,
+  target?: HTMLCanvasElement | null,
 ) {
-  const { room } = L;
-  const band = room.y + room.h - L.floorY;
-  const open = smooth(S.windowOpen);
   const m = ctx.getTransform();
   const cw = ctx.canvas.width;
   const ch = ctx.canvas.height;
-  const key = `${cw}x${ch}|${m.a}|${room.x},${room.y},${room.w},${room.h}|${L.floorY}|${L.u}`;
-  if (!staticLayer || staticLayer.key !== key) {
-    const c = staticLayer?.c ?? document.createElement('canvas');
+  const key = `${cw}x${ch}|${m.a}|${w}x${h}|${S.plant}`;
+  if (typeof document !== 'undefined' && (!shell || shell.key !== key)) {
+    const c = shell?.c ?? document.createElement('canvas');
     c.width = cw;
     c.height = ch;
     const sc = c.getContext('2d');
     if (sc) {
       sc.setTransform(m);
-      drawStatic(sc, w, h, L);
-      sc.restore();
+      drawShell(sc, L, S.plant);
       sc.setTransform(1, 0, 0, 1, 0, 0);
     }
-    staticLayer = { c, key };
+    shell = { c, key };
   }
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(staticLayer.c, 0, 0);
-  ctx.restore();
-  ctx.save();
-  roundRect(ctx, room.x, room.y, room.w, room.h, L.frame * 0.6);
-  ctx.clip();
-
-  drawBoard(ctx, L);
-  drawWindow(ctx, L, S, time);
-
-  // Sunbeam from the open window across the floor.
-  if (open > 0.02) {
-    const { win } = L;
-    ctx.fillStyle = `rgba(255,236,160,${0.2 * open})`;
-    ctx.beginPath();
-    ctx.moveTo(win.x + win.w * 0.1, win.y + win.h);
-    ctx.lineTo(win.x + win.w * 0.9, win.y + win.h);
-    ctx.lineTo(win.x + win.w * 0.6, L.floorY + band * 0.7);
-    ctx.lineTo(win.x - win.w * 0.2, L.floorY + band * 0.7);
-    ctx.closePath();
-    ctx.fill();
+  if (shell) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(shell.c, 0, 0);
+    ctx.restore();
   }
+  const open = smooth(S.windowOpen);
+  const calmTime = S.reduced ? 0 : time;
+  drawClockHands(ctx, L, S.minutes);
+  drawSash(ctx, L, open);
+  drawCurtains(ctx, L, open, calmTime);
 
-  drawPlant(ctx, L, S, time);
-  L.students.forEach((st, i) => drawStudent(ctx, L, st, i, S.yawn[i] ?? 0, S.blow, time, S.font));
-  drawSensor(ctx, L, S.level, time);
-  drawRibbons(ctx, L, open, time);
+  const n = clamp(Math.round(S.people), 0, L.seats.length);
+  const order = Array.from({ length: n }, (_, i) => i);
+  for (const i of order.filter((i) => L.seats[i]!.facing).sort((a, b) => L.seats[b]!.z - L.seats[a]!.z)) drawPerson(ctx, L, L.seats[i]!, i, S, calmTime);
+  drawTable(ctx, L, S);
+  for (const i of order.filter((i) => !L.seats[i]!.facing)) drawPerson(ctx, L, L.seats[i]!, i, S, calmTime);
 
-  // The cloud.
-  if (sprite) {
-    for (const p of parts) {
-      const a = p.a * p.k * 0.2;
-      if (a <= 0.004) continue;
-      ctx.globalAlpha = a;
-      const d = p.r * 2.6 * (0.55 + 0.45 * p.k);
-      ctx.drawImage(sprite, p.x - d / 2, p.y - d / 2, d, d);
-    }
-    ctx.globalAlpha = 1;
-  }
-  // Tiny crisp specks inside the haze.
-  if (sprite) {
-    ctx.fillStyle = 'rgba(104,88,196,0.6)';
-    ctx.beginPath();
-    for (const p of parts) {
-      if (p.a < 0.6 || p.k < 0.4) continue;
-      const rr = Math.max(1.1, p.r * 0.09) * (0.6 + 0.4 * p.k);
-      const ox = Math.sin(time * 1.3 + p.seed * 40) * p.r * 0.7;
-      const oy = Math.cos(time * 1.1 + p.seed * 55) * p.r * 0.7;
-      ctx.moveTo(p.x + ox + rr, p.y + oy);
-      ctx.arc(p.x + ox, p.y + oy, rr, 0, Math.PI * 2);
-    }
-    ctx.fill();
-  }
-  // A faint stuffy tint over everything.
-  if (S.level > 0.02) {
-    ctx.fillStyle = `rgba(214,176,206,${0.1 * S.level})`;
-    ctx.fillRect(room.x, room.y, room.w, room.h);
-  }
-  ctx.restore();
+  drawHaze(target ?? null, ctx, w, h, parts, sprite, S.level);
+}
 
-  drawMeter(ctx, L, S);
-  drawConfetti(ctx, w, h, S.celebrate);
+/** Mouths of everyone in the room, you first. */
+export function mouths(L: RoomLayout, people: number) {
+  return Array.from({ length: clamp(Math.round(people), 1, L.seats.length) }, (_, i) => mouthOf(L, i));
 }

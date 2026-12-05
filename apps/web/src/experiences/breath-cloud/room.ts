@@ -1,4 +1,5 @@
-// Where everything sits in the classroom cutaway. Pure geometry, shared by the stage and the card.
+// Where everything sits in the room. A one-point perspective box in metres, projected to stage pixels.
+// Pure geometry, shared by the stage and the card.
 
 export interface Rect {
   x: number;
@@ -6,95 +7,148 @@ export interface Rect {
   w: number;
   h: number;
 }
-
-export interface StudentSpot {
-  /** Desk centre x. */
+export interface Pt {
   x: number;
-  deskY: number;
-  headY: number;
-  /** Which student is "you" (the one breathing). */
-  you: boolean;
-  /** 0..1, later yawners near 1. */
-  personality: number;
+  y: number;
+}
+
+/** Room size in metres. Width follows the screen shape; height and depth are fixed. */
+export const ROOM_H = 2.7;
+export const ROOM_D = 4.6;
+const EYE = 1.22;
+
+export interface Seat {
+  /** Metres from the left wall. */
+  x: number;
+  /** Metres into the room from the front. */
+  z: number;
+  /** True: faces us from behind the table. False: back to us, in front of it. */
+  facing: boolean;
 }
 
 export interface RoomLayout {
-  /** Inner room (wall and floor). The cut-edge frame is drawn just outside. */
-  room: Rect;
-  frame: number;
-  u: number;
-  floorY: number;
-  bottomY: number;
+  w: number;
+  h: number;
+  /** Width of the room in metres. */
+  W: number;
+  /** Pixels per metre on the front plane. */
+  ppm: number;
+  /** Camera distance from the front plane, metres. */
+  D: number;
+  vp: Pt;
+  /** Projected back wall. */
+  back: Rect;
+  /** Window glass on the back wall, in metres (x0..x1, sill y0 .. head y1) and in pixels. */
+  winM: { x0: number; x1: number; y0: number; y1: number };
   win: Rect;
-  board: Rect;
-  students: StudentSpot[];
-  plant: { x: number; baseY: number; r: number };
-  mouth: { x: number; y: number };
-  sensor: { x: number; y: number };
-  meter: Rect;
+  table: { x0: number; x1: number; z0: number; z1: number; top: number };
+  seats: Seat[];
+  plant: { x: number; z: number; base: Pt; r: number };
+  /** Region the haze roams in (stage px) and its floor line. */
+  room: Rect;
+  bottomY: number;
+  /** A length unit in px for particle sizes (about 0.3 m at mid depth). */
+  u: number;
+  /** Where "you" breathe out. */
+  mouth: Pt;
   wide: boolean;
 }
 
-export function layoutRoom(w: number, h: number, reserveBottom = 128, reserveTop = 54): RoomLayout {
+/** Perspective scale at depth z metres. */
+export const depthScale = (L: Pick<RoomLayout, 'D'>, z: number) => L.D / (L.D + z);
+
+/** Project a point in room metres (x from the left wall, y up from the floor, z into the room). */
+export function project(L: Pick<RoomLayout, 'D' | 'vp' | 'ppm' | 'W'>, x: number, y: number, z: number): Pt {
+  const s = L.D / (L.D + z);
+  return { x: L.vp.x + (x - L.W / 2) * L.ppm * s, y: L.vp.y - (y - EYE) * L.ppm * s };
+}
+
+/** Seat order as people join: you first, at the far side of the table facing out. */
+export function seatsFor(W: number, table: RoomLayout['table']): Seat[] {
+  const cx = (table.x0 + table.x1) / 2;
+  const tw = table.x1 - table.x0;
+  const far = table.z1 + 0.42;
+  const near = table.z0 - 0.42;
+  return [
+    { x: cx, z: far, facing: true },
+    { x: cx - tw * 0.32, z: far, facing: true },
+    { x: cx + tw * 0.32, z: far, facing: true },
+    { x: cx - tw * 0.24, z: near, facing: false },
+    { x: cx + tw * 0.24, z: near, facing: false },
+    { x: Math.max(0.35, table.x0 - 0.38), z: (table.z0 + table.z1) / 2 + 0.25, facing: true },
+  ].map((s) => ({ ...s, x: Math.min(W - 0.3, s.x) }));
+}
+
+export function layoutRoom(w: number, h: number): RoomLayout {
   const wide = w / Math.max(1, h) > 1.1;
-  const pad = Math.max(10, Math.min(36, w * 0.035));
-  const frame = Math.max(6, Math.min(14, w * 0.011));
-  const availW = Math.max(120, w - 2 * pad - 2 * frame);
-  const availH = Math.max(120, h - reserveTop - reserveBottom - 2 * frame);
-  const rw = Math.min(availW, availH * 2);
-  const rh = Math.min(availH, rw * (wide ? 1.3 : 1.3));
-  const rx = (w - rw) / 2;
-  const ry = reserveTop + frame + Math.max(0, (availH - rh) * 0.5);
-  const room: Rect = { x: rx, y: ry, w: rw, h: rh };
-  const u = wide ? Math.min(rw * 0.1, rh * 0.22) : Math.min(rw * 0.185, rh * 0.22);
-  const floorY = ry + rh * (wide ? 0.68 : 0.72);
-  const band = ry + rh - floorY;
-  const deskTop = floorY + band * 0.34;
+  // The front plane fills the stage; on tall screens it is wider than the stage and the side walls are cropped.
+  const frontH = Math.max(120, h);
+  const frontW = Math.max(w, frontH * 1.02);
+  const ppm = frontH / ROOM_H;
+  const W = frontW / ppm;
+  const k = Math.min(0.62, (w * 0.9) / frontW);
+  const D = (ROOM_D * k) / (1 - k);
+  const vp = { x: w / 2, y: (h - frontH) / 2 + (ROOM_H - EYE) * ppm };
+  const base = { D, vp, ppm, W };
+  const tl = project(base, 0, ROOM_H, ROOM_D);
+  const br = project(base, W, 0, ROOM_D);
+  const back: Rect = { x: tl.x, y: tl.y, w: br.x - tl.x, h: br.y - tl.y };
 
-  const count = wide ? 4 : 3;
-  const x0 = wide ? 0.3 : 0.38;
-  const x1 = wide ? 0.83 : 0.85;
-  const personalities = [0.35, 0.05, 0.8, 0.55];
-  const students: StudentSpot[] = [];
-  for (let i = 0; i < count; i++) {
-    const f = x0 + ((x1 - x0) * i) / (count - 1);
-    students.push({
-      x: rx + rw * f,
-      deskY: deskTop,
-      headY: deskTop - u * 1.48,
-      you: i === 1,
-      personality: personalities[i % personalities.length] ?? 0.5,
-    });
-  }
-  const you = students[1]!;
+  const winW = Math.min(1.9, W * 0.42);
+  const wx0 = W * (wide ? 0.6 : 0.56) - winW / 2 + (wide ? 0 : 0.1);
+  const winM = { x0: wx0, x1: wx0 + winW, y0: 0.88, y1: 2.32 };
+  const w0 = project(base, winM.x0, winM.y1, ROOM_D);
+  const w1 = project(base, winM.x1, winM.y0, ROOM_D);
+  const win: Rect = { x: w0.x, y: w0.y, w: w1.x - w0.x, h: w1.y - w0.y };
 
-  const winW = rw * (wide ? 0.37 : 0.42);
-  const winH = Math.min(rh * 0.4, winW * (wide ? 0.72 : 1.0));
-  const win: Rect = { x: rx + rw * (wide ? 0.58 : 0.53), y: ry + rh * 0.07, w: winW, h: winH };
-  const boardW = rw * (wide ? 0.4 : 0.42);
-  const board: Rect = { x: rx + rw * (wide ? 0.07 : 0.05), y: ry + rh * 0.09, w: boardW, h: Math.min(rh * 0.3, boardW * (wide ? 0.6 : 0.95)) };
+  const tw = Math.min(2.0, W * 0.5);
+  const tcx = W * 0.5;
+  const table = { x0: tcx - tw / 2, x1: tcx + tw / 2, z0: 1.1, z1: 1.95, top: 0.74 };
+  // Keep every seat on screen: on narrow screens the side walls are cropped.
+  const seats = seatsFor(W, table).map((st) => {
+    const sc = depthScale(base, st.z);
+    const lo = W / 2 - (w / 2 - 30) / (ppm * sc);
+    const hi = W / 2 + (w / 2 - 30) / (ppm * sc);
+    return { ...st, x: Math.min(hi, Math.max(lo, st.x)) };
+  });
 
-  const plantR = u * (wide ? 1.15 : 1.05);
-  const plant = { x: rx + Math.max(plantR * 0.95, rw * (wide ? 0.09 : 0.15)), baseY: floorY + band * 0.62, r: plantR };
+  const pz = ROOM_D - 0.45;
+  const px = Math.min(0.55, W * 0.14);
+  const plantBase = project(base, px, 0, pz);
+  const plant = { x: px, z: pz, base: plantBase, r: 0.9 * ppm * depthScale(base, pz) };
 
-  const meterW = Math.min(280, Math.max(150, rw * 0.5));
-  const meter: Rect = { x: (w - meterW) / 2, y: Math.max(12, ry - frame - 34), w: meterW, h: 16 };
+  const mid = 2.4;
+  const a = project(base, 0.05, ROOM_H - 0.05, mid);
+  const b = project(base, W - 0.05, 0.25, mid);
+  const room: Rect = { x: Math.max(0, a.x), y: a.y, w: Math.min(w, b.x) - Math.max(0, a.x), h: b.y - a.y };
+  const you = seats[0]!;
+  const mouth = project(base, you.x, 1.12, you.z - 0.12);
 
   return {
-    room,
-    frame,
-    u,
-    floorY,
-    bottomY: ry + rh,
+    w,
+    h,
+    W,
+    ppm,
+    D,
+    vp,
+    back,
+    winM,
     win,
-    board,
-    students,
+    table,
+    seats,
     plant,
-    mouth: { x: you.x, y: you.headY + u * 0.16 },
-    sensor: { x: you.x + u * 0.58, y: you.deskY - u * 0.17 },
-    meter,
+    room,
+    bottomY: b.y,
+    u: 0.3 * ppm * depthScale(base, mid),
+    mouth,
     wide,
   };
+}
+
+/** Mouth position of the person in seat i. */
+export function mouthOf(L: RoomLayout, i: number): Pt {
+  const s = L.seats[i] ?? L.seats[0]!;
+  return project(L, s.x, 1.12, s.z + (s.facing ? -0.12 : 0.12));
 }
 
 export const insideRect = (r: Rect, x: number, y: number) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;

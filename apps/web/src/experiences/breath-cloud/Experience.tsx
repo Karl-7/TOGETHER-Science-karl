@@ -3,139 +3,121 @@ import type { ExperienceProps } from '../registry';
 import { useCanvas2D } from '../../sims/kit/useCanvas2D';
 import { usePalette } from '../../sims/kit/palette';
 import { useProp } from '../../props';
-import { clamp, rng } from '../_air/util';
+import { rng } from '../_air/util';
 import '../_air/air.css';
-import { breathEnvelope, micBreath, ppmToLevel, sensorRise, stepLevel, stepPhase, yawnAmount, type Phase } from './model';
+import { MAX_PEOPLE, TIME_SCALE, bandOf, breathEnvelope, drowsiness, followSensor, micBreath, ppmToLevel, stepPpm } from './model';
 import { Cloud } from './particles';
 import { insideRect, layoutRoom, type RoomLayout } from './room';
-import { drawBreathScene, leafMid, makeSprite, plantLeaves, type SceneState } from './scene';
+import { drawBreathScene, leafMid, makeSprite, mouths, plantLeaves, type SceneState } from './scene';
+import { Readout } from './Readout';
 
 interface Sim {
-  level: number;
-  phase: Phase;
+  ppm: number;
+  minutes: number;
   breath: number;
-  prevSensor: number | null;
-  windowOpen: boolean;
   windowT: number;
-  glow: number;
-  celebrate: number;
-  yawn: number[];
   cloud: Cloud;
-  goalFired: boolean;
 }
 
+const START_PPM = 620;
+
 const newSim = (): Sim => ({
-  level: 0,
-  phase: 'fill',
+  ppm: START_PPM,
+  minutes: 0,
   breath: 0,
-  prevSensor: null,
-  windowOpen: false,
   windowT: 0,
-  glow: 0,
-  celebrate: -1,
-  yawn: [0, 0, 0, 0],
-  cloud: new Cloud(rng(7), typeof window !== 'undefined' && window.innerWidth < 700 ? 420 : 640),
-  goalFired: false,
+  cloud: new Cloud(rng(7), typeof window !== 'undefined' && window.innerWidth < 700 ? 240 : 320),
 });
 
-export default function Experience({ running, onGoal }: ExperienceProps) {
+export default function Experience({ running }: ExperienceProps) {
   const co2 = useProp('co2');
   const micRef = useRef(0);
   const [micOn, setMicOn] = useState(false);
   const pal = usePalette();
   const sim = useRef<Sim>(newSim());
+  const hazeRef = useRef<HTMLCanvasElement>(null);
   const sprite = useMemo(() => makeSprite(), []);
-  const layout = useRef<{ key: string; L: RoomLayout } | null>(null);
+  const layout = useRef<{ key: string; L: RoomLayout; leaves: { x: number; y: number }[] } | null>(null);
   const hold = useRef(false);
   const [down, setDown] = useState(false);
   const [tried, setTried] = useState(false);
-  const [hint, setHint] = useState('');
-  const [win, setWin] = useState(false);
-  const live = useRef({ co2, running, onGoal });
-  live.current = { co2, running, onGoal };
+  const [people, setPeople] = useState(2);
+  const [windowOpen, setWindowOpen] = useState(false);
+  const [plant, setPlant] = useState(true);
+  const [plantNote, setPlantNote] = useState(false);
+  const [ppm, setPpm] = useState(START_PPM);
+  const lastShown = useRef(0);
+  const live = useRef({ co2, running, people, windowOpen, plant });
+  live.current = { co2, running, people, windowOpen, plant };
 
   const kit = co2.source === 'kit' && co2.ready;
 
   const getLayout = (w: number, h: number) => {
     const key = `${Math.round(w)}x${Math.round(h)}`;
-    if (!layout.current || layout.current.key !== key) layout.current = { key, L: layoutRoom(w, h, kit ? 80 : 134) };
-    return layout.current.L;
+    if (!layout.current || layout.current.key !== key) {
+      const L = layoutRoom(w, h);
+      layout.current = { key, L, leaves: plantLeaves(L).map(leafMid) };
+    }
+    return layout.current;
   };
 
   const { ref } = useCanvas2D(
     (f) => {
       const S = sim.current;
-      const { co2: c, running: run, onGoal: goal } = live.current;
-      const L = getLayout(f.width, f.height);
+      const { co2: c, running: run, people: n, windowOpen: open, plant: hasPlant } = live.current;
+      const { L, leaves } = getLayout(f.width, f.height);
       const dt = run ? f.dt : 0;
       const sensorKit = c.source === 'kit' && c.ready;
 
-      // Input: the kit sensor adds to the room when its reading rises; touch and mic add while you breathe out.
-      let sensorAdd = 0;
-      if (sensorKit) {
-        const lvl = ppmToLevel(c.value);
-        if (S.prevSensor !== null) sensorAdd = sensorRise(S.prevSensor, lvl);
-        S.prevSensor = lvl;
-      } else {
-        S.prevSensor = null;
-      }
+      // Touch and mic add hard breathing from you; the kit measures the real room instead.
       const micAmount = micBreath(micRef.current);
       S.breath = breathEnvelope(S.breath, hold.current || micAmount > 0.05, dt);
       const breath = sensorKit ? 0 : S.breath * (hold.current ? 1 : micAmount);
 
       if (dt > 0) {
-        S.level = stepLevel(S.level, { dt, breath, sensorAdd, windowOpen: S.windowOpen, plant: 1 });
-        const next = stepPhase(S.phase, S.level);
-        if (next !== S.phase) {
-          S.phase = next;
-          if (next === 'fresh') {
-            S.celebrate = 0;
-          }
-        }
-        if (S.celebrate >= 0) {
-          S.celebrate += dt;
-          if (S.celebrate > 1.4 && !S.goalFired) {
-            S.goalFired = true;
-            goal?.();
-          }
-        }
-        S.windowT += ((S.windowOpen ? 1 : 0) - S.windowT) * (f.reduced ? 1 : 1 - Math.exp(-3.2 * dt));
-        const leaves = plantLeaves(L).map((l) => leafMid(l));
-        S.cloud.step({ dt, time: f.time, level: S.level, breath, windowOpen: S.windowOpen, plant: 1, layout: L, leaves });
-        S.glow = clamp(S.glow + S.cloud.absorbed * 0.07);
-        S.cloud.absorbed = 0;
-        S.glow *= Math.exp(-0.7 * dt);
-        L.students.forEach((st, i) => {
-          const t = yawnAmount(S.level, st.personality);
-          const cur = S.yawn[i] ?? 0;
-          S.yawn[i] = cur + (t - cur) * (1 - Math.exp(-2.4 * dt));
+        S.minutes += (dt * TIME_SCALE) / 60;
+        S.windowT += ((open ? 1 : 0) - S.windowT) * (f.reduced ? 1 : 1 - Math.exp(-3.2 * dt));
+        S.ppm = sensorKit ? followSensor(S.ppm, c.value, dt) : stepPpm(S.ppm, { dt, people: n, breath, windowOpen: S.windowT, plant: hasPlant });
+        S.cloud.step({
+          dt,
+          time: f.time,
+          level: ppmToLevel(S.ppm),
+          breath,
+          windowOpen: S.windowT,
+          plant: hasPlant,
+          layout: L,
+          leaves: hasPlant ? leaves : [],
+          mouths: mouths(L, sensorKit ? 1 : n),
         });
       }
 
       const scene: SceneState = {
-        level: S.level,
+        ppm: S.ppm,
+        level: ppmToLevel(S.ppm),
         windowOpen: S.windowT,
-        phase: S.phase,
-        plantGlow: S.glow,
-        celebrate: S.celebrate,
-        yawn: S.yawn,
-        blow: breath,
-        invite: S.phase === 'clear' && !S.windowOpen,
+        people: sensorKit ? 1 : n,
+        plant: hasPlant,
+        breath,
+        drowsy: drowsiness(S.ppm),
         font: pal.font,
+        minutes: S.minutes,
+        reduced: f.reduced,
       };
-      drawBreathScene(f.ctx, f.width, f.height, L, scene, S.cloud.ps, sprite, f.time);
+      drawBreathScene(f.ctx, f.width, f.height, L, scene, S.cloud.ps, sprite, f.time, hazeRef.current);
 
-      const h = S.phase === 'fresh' && S.level < 0.4 ? 'Room is fresh!' : S.phase === 'fill' ? (sensorKit ? 'Breathe on the sensor' : '') : S.windowOpen ? 'Fresh air coming in' : 'Tap the window';
-      setHint((prev) => (prev === h ? prev : h));
-      const w = S.phase === 'fresh' && S.level < 0.4;
-      setWin((prev) => (prev === w ? prev : w));
+      // The readout ticks a few times a second, which is as fast as a real monitor and cheap for React.
+      if (f.time - lastShown.current > 0.25 || f.dt === 0) {
+        lastShown.current = f.time;
+        const shown = Math.round(S.ppm / 5) * 5;
+        setPpm((p) => (p === shown ? p : shown));
+      }
     },
-    { running },
+    { running, maxDpr: typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 600 ? 1.5 : 2 },
   );
 
   const toggleWindow = useCallback(() => {
     if (!live.current.running) return;
-    sim.current.windowOpen = !sim.current.windowOpen;
+    setWindowOpen((v) => !v);
   }, []);
 
   const onCanvasDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -161,30 +143,43 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
     if (!running) endHold();
   }, [running]);
 
-  // Once the fill phase is over the hint says "Tap the window"; the breathing controls step aside until a refill.
-  const showHold = !kit && hint !== 'Tap the window';
-  const showHint = hint !== '' && !(showHold && sim.current.phase === 'fill');
+  const showHold = !kit;
   // The button can leave the screen mid-press, taking its pointer-up with it: stop breathing when it goes.
   useEffect(() => {
     if (!showHold) endHold();
   }, [showHold]);
 
+  useEffect(() => {
+    if (!plantNote) return;
+    const id = setTimeout(() => setPlantNote(false), 6000);
+    return () => clearTimeout(id);
+  }, [plantNote]);
+
+  const hint = windowOpen
+    ? ppm > 680
+      ? 'Outdoor air is diluting the CO₂'
+      : 'Close to outdoor air'
+    : plantNote
+      ? 'One plant takes up far less CO₂ than one person breathes out'
+      : ppm >= 1200
+        ? kit
+          ? 'Open a real window and watch the reading'
+          : 'Open the window to air the room'
+        : kit
+          ? 'Breathe near the sensor'
+          : !tried
+            ? 'Hold to breathe, or add people'
+            : '';
+
   return (
-    <div className="air-stage">
-      <canvas ref={ref} onPointerDown={onCanvasDown} aria-label="Classroom filling with breath" role="img" />
-      <button
-        type="button"
-        className="sr-only"
-        aria-pressed={sim.current.windowOpen}
-        onClick={toggleWindow}
-        style={{ position: 'absolute', left: 0, top: 0 }}
-      >
-        Open window
-      </button>
+    <div className="air-stage air-stage--room">
+      <canvas ref={ref} onPointerDown={onCanvasDown} aria-label="A room with people at a table and a window" role="img" />
+      <canvas ref={hazeRef} className="air-haze" aria-hidden="true" />
+      <Readout ppm={ppm} band={bandOf(ppm)} />
       {micOn && <MicListener level={micRef} />}
       <div className="air-bar">
-        {showHint && (
-          <div className="air-hint" key={hint} data-tone={win ? 'win' : undefined} aria-live="polite">
+        {hint && (
+          <div className="air-hint" key={hint} aria-live="polite">
             {hint}
           </div>
         )}
@@ -219,19 +214,50 @@ export default function Experience({ running, onGoal }: ExperienceProps) {
               aria-pressed={micOn}
               onClick={() => setMicOn((v) => !v)}
             >
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <rect x="9" y="3" width="6" height="12" rx="3" />
                 <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
               </svg>
             </button>
           </div>
         )}
+        <div className="air-row">
+          {!kit && (
+            <div className="air-step" role="group" aria-label="People in the room">
+              <button type="button" aria-label="Remove a person" disabled={people <= 1} onClick={() => setPeople((p) => Math.max(1, p - 1))}>
+                −
+              </button>
+              <span aria-live="polite">
+                {people} {people === 1 ? 'person' : 'people'}
+              </span>
+              <button type="button" aria-label="Add a person" disabled={people >= MAX_PEOPLE} onClick={() => setPeople((p) => Math.min(MAX_PEOPLE, p + 1))}>
+                +
+              </button>
+            </div>
+          )}
+          <button type="button" className="air-chip" aria-pressed={windowOpen} onClick={toggleWindow}>
+            Open window
+          </button>
+          {!kit && (
+            <button
+              type="button"
+              className="air-chip"
+              aria-pressed={plant}
+              onClick={() => {
+                setPlant(!plant);
+                setPlantNote(!plant);
+              }}
+            >
+              Plant
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
-/** Mounted only while the child chooses to blow into the phone mic, so no permission is asked before then. */
+/** Mounted only while the player chooses to blow into the phone mic, so no permission is asked before then. */
 function MicListener({ level }: { level: React.MutableRefObject<number> }) {
   const sound = useProp('sound');
   useEffect(() => {
