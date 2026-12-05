@@ -121,3 +121,33 @@ describe('demo autopilot', () => {
     expect(scored).toBe(true);
   });
 });
+
+/** Waypoints for each level, read from its walls and holes: the route runs through the gaps, keeps at least
+ * one ball radius from every wall corner and at least 0.8 from every hole's centre, then brakes into the cup. */
+const ROUTES: Array<Array<[number, number]>> = [
+  // Level 1: right side down, across under the first wall, down the left gap to the cup.
+  [[6.9, 2.6], [6.9, 5.0], [4.2, 5.4], [1.3, 6.4], [1.3, 9.6], [1.6, 10.4]],
+  // Level 2: left along the top, down the gap by the first wall's end, across to the right gap, down to the cup.
+  [[2.1, 2.2], [2.1, 4.6], [6.8, 4.9], [6.8, 7.0], [6.9, 9.0], [6.3, 10.6]],
+  // Level 3: under the first wall, through the right gap, back left above the lower hole, through the left gap,
+  // round the right of the last hole and into the cup.
+  [[1.3, 3.2], [5.0, 3.4], [6.0, 4.1], [6.0, 5.6], [5.0, 5.9], [2.0, 5.9], [2.0, 7.0], [5.6, 7.2], [7.6, 7.2], [7.6, 9.0], [6.5, 10.7]],
+];
+
+describe('every level can be won by tilt alone', () => {
+  it.each(LEVELS.map((_, i) => i))('level %i: the autopilot route reaches the cup in time without a fall', (i) => {
+    const l = LEVELS[i]!;
+    const route = ROUTES[i]!;
+    const m = spawn(l);
+    let wp = 0;
+    let secs = 0;
+    while (m.phase === 'roll' && secs < 60) {
+      const tgt = route[wp]!;
+      if (Math.hypot(tgt[0] - m.x, tgt[1] - m.y) < 0.4 && wp < route.length - 1) wp++;
+      stepMarble(m, l, autopilot(m, route[wp]!), 1 / 120);
+      secs += 1 / 120;
+    }
+    expect(m.phase).toBe('cup');
+    expect(secs).toBeLessThan(60);
+  });
+});

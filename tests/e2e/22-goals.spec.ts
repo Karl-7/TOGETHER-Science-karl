@@ -205,8 +205,9 @@ test.describe('Goals: every experiment won by touch', () => {
     await expectWin(page, 'earthquake');
   });
 
-  // Marble run needs a tilt tuned to each of its levels (the marble must reach the cup on every level). A
-  // scripted run is not feasible in the time box for this pass, so it stays marked until someone tunes it.
+  // Marble run is proven winnable on the pure model (model.test.ts, "every level can be won by tilt alone").
+  // A browser run stays fixme: the board is canvas-only and the page exposes no marble position, so a drag
+  // controller cannot close its feedback loop, and the in-browser tilt is smoothed. Needs a debug hook for state.
   test.fixme('marble-run: tilt the board so the marble reaches the cup on every level', async ({ page }) => {
     test.setTimeout(90_000);
     await open(page, 'marble-run');
