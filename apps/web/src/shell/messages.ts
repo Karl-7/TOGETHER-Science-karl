@@ -31,13 +31,14 @@ export const shellMessages = defineDictionary(
 
     'tools.present': 'Presentation mode (P)',
     'tools.presentShort': 'Present',
+    'tools.presentMode': 'Presentation mode',
     'tools.settings': 'Settings',
     'tools.language': 'Language',
     'tools.theme': 'Theme',
     'tools.instrument': 'Sensor',
     'theme.light': 'Light',
     'theme.dark': 'Dark',
-    'theme.contrast': 'High contrast',
+    'theme.contrast': 'Contrast',
     'theme.label': 'Theme: {current}. Switch to {next}',
 
     'station.title': 'Instrument',
@@ -162,13 +163,14 @@ export const shellMessages = defineDictionary(
 
     'tools.present': 'Presentationsläge (P)',
     'tools.presentShort': 'Presentera',
+    'tools.presentMode': 'Presentationsläge',
     'tools.settings': 'Inställningar',
     'tools.language': 'Språk',
     'tools.theme': 'Tema',
     'tools.instrument': 'Sensor',
     'theme.light': 'Ljust',
     'theme.dark': 'Mörkt',
-    'theme.contrast': 'Hög kontrast',
+    'theme.contrast': 'Kontrast',
     'theme.label': 'Tema: {current}. Byt till {next}',
 
     'station.title': 'Instrument',

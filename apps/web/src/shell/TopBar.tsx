@@ -93,13 +93,13 @@ function SettingsButton() {
           <div className="shell-settings__row">
             <button
               type="button"
-              className="footer__link footer__btn"
+              className="ts-btn ts-btn--secondary ts-btn--md shell-settings__present"
               onClick={() => {
                 setOpen(false);
                 usePresentation.getState().setPresent(true);
               }}
             >
-              {t('tools.presentShort')}
+              {t('tools.presentMode')}
             </button>
           </div>
         </div>
