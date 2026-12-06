@@ -46,7 +46,8 @@ var LIMITS = {
   boardTitleChars: 20,
   /** A text line under the board's picture holds 26 characters. */
   boardTextChars: 26,
-  boardSounds: 3
+  boardSounds: 3,
+  textbookSteps: 24
 };
 var PALETTE = {
   white: "#f5f7fa",
@@ -626,6 +627,19 @@ function parseFact(v) {
   const source = toHttpUrl(o.source);
   return source ? { text, source } : { text };
 }
+function parseTextbook(v) {
+  if (!isObj(v)) return void 0;
+  const id = cleanText(v.id, LIMITS.idChars);
+  if (!id) return void 0;
+  const name = (n) => typeof n === "string" && IDENT.test(n.trim()) && n.trim().length <= LIMITS.identChars ? n.trim() : "";
+  const steps = list(v.steps, LIMITS.textbookSteps).flatMap((s) => {
+    const o = isObj(s) ? s : {};
+    const text = cleanText(o.text, LIMITS.factChars);
+    const n = typeof o.step === "number" && Number.isInteger(o.step) && o.step >= 0 ? o.step : 0;
+    return text ? [{ text, step: n }] : [];
+  });
+  return { id, steps, independent: name(v.independent), dependent: name(v.dependent), adapted: cleanText(v.adapted, LIMITS.factChars) };
+}
 function parseBoard(v, c, names, readouts) {
   if (!isObj(v)) return void 0;
   const out = {};
@@ -740,6 +754,7 @@ function check(x, lenient) {
   });
   const facts = list(x.facts, LIMITS.facts).map(parseFact).filter((f) => f !== null);
   const board = item(() => parseBoard(x.board, c, names, readouts.length) ?? null) ?? void 0;
+  const textbook = parseTextbook(x.textbook);
   if (c.errors.length && !lenient) return { ok: false, errors: c.errors.slice(0, 40) };
   return {
     ok: true,
@@ -756,7 +771,8 @@ function check(x, lenient) {
       readouts,
       why,
       facts,
-      ...board ? { board } : {}
+      ...board ? { board } : {},
+      ...textbook ? { textbook } : {}
     }
   };
 }
@@ -1270,6 +1286,34 @@ function storeFromEnv(env, fetchFn) {
   return new MemoryStore();
 }
 
+// packages/labgen/src/request.ts
+var flag = (v) => ["1", "true", "yes", "on"].includes((v ?? "").trim().toLowerCase());
+var first = (v) => (Array.isArray(v) ? v[0] : v)?.trim() || void 0;
+function clientIp(headers, socketAddress) {
+  const hop = (v) => first(v)?.split(",")[0]?.trim() || void 0;
+  return hop(headers["x-vercel-forwarded-for"]) ?? hop(headers["x-forwarded-for"]) ?? first(headers["x-real-ip"]) ?? socketAddress ?? "unknown";
+}
+function isLoopback(hostname) {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]" || hostname === "::1";
+}
+function originAllowed(headers, allowlist) {
+  const site = first(headers["sec-fetch-site"]);
+  const origin = first(headers.origin);
+  const host = first(headers["x-forwarded-host"]) ?? first(headers.host);
+  if (origin && origin !== "null") {
+    try {
+      const o = new URL(origin);
+      if (allowlist.includes(o.origin)) return true;
+      if (host && o.host === host) return site === void 0 || site === "same-origin";
+      if (host && isLoopback(o.hostname) && isLoopback(host.replace(/:\d+$/, ""))) return true;
+    } catch {
+      return false;
+    }
+    return false;
+  }
+  return site === void 0 || site === "same-origin";
+}
+
 // packages/community/src/handler.ts
 var MAX_BODY_BYTES = 60 * 1024;
 var PAGE_SIZE = 24;
@@ -1279,7 +1323,6 @@ var num = (v, fallback) => {
   const n = v === void 0 || v.trim() === "" ? NaN : Number(v);
   return Number.isFinite(n) ? n : fallback;
 };
-var flag = (v) => ["1", "true", "yes", "on"].includes((v ?? "").trim().toLowerCase());
 function communityConfig(env) {
   return {
     off: flag(env.COMMUNITY_OFF),
@@ -1524,33 +1567,6 @@ async function handleReport(body, device, ip, env, store = defaultStore(env), no
   } catch {
     return STORE_DOWN();
   }
-}
-
-// packages/labgen/src/request.ts
-var first = (v) => (Array.isArray(v) ? v[0] : v)?.trim() || void 0;
-function clientIp(headers, socketAddress) {
-  const hop = (v) => first(v)?.split(",")[0]?.trim() || void 0;
-  return hop(headers["x-vercel-forwarded-for"]) ?? hop(headers["x-forwarded-for"]) ?? first(headers["x-real-ip"]) ?? socketAddress ?? "unknown";
-}
-function isLoopback(hostname) {
-  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]" || hostname === "::1";
-}
-function originAllowed(headers, allowlist) {
-  const site = first(headers["sec-fetch-site"]);
-  const origin = first(headers.origin);
-  const host = first(headers["x-forwarded-host"]) ?? first(headers.host);
-  if (origin && origin !== "null") {
-    try {
-      const o = new URL(origin);
-      if (allowlist.includes(o.origin)) return true;
-      if (host && o.host === host) return site === void 0 || site === "same-origin";
-      if (host && isLoopback(o.hostname) && isLoopback(host.replace(/:\d+$/, ""))) return true;
-    } catch {
-      return false;
-    }
-    return false;
-  }
-  return site === void 0 || site === "same-origin";
 }
 
 // packages/community/src/http.ts

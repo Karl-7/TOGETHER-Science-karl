@@ -785,10 +785,14 @@ function Details({ spec, sources, onChange }: { spec: LabSpec; sources: { title:
           <h3>{t('details.sources')}</h3>
           <ul>
             {sources.map((s) => (
-              <li key={s.url}>
-                <a href={s.url} target="_blank" rel="noopener noreferrer">
-                  {s.title}
-                </a>
+              <li key={s.url || s.title}>
+                {s.url ? (
+                  <a href={s.url} target="_blank" rel="noopener noreferrer">
+                    {s.title}
+                  </a>
+                ) : (
+                  s.title
+                )}
               </li>
             ))}
           </ul>

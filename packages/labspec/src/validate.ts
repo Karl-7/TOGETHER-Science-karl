@@ -26,6 +26,7 @@ import {
   type LabSound,
   type LabSoundEffect,
   type LabSpec,
+  type LabTextbook,
   type LabVariable,
   type SceneObject,
 } from './types';
@@ -334,6 +335,25 @@ function parseFact(v: unknown): LabFact | null {
 }
 
 /**
+ * The optional textbook section, cleaned quietly: without an id it is dropped, steps without text go, a step number
+ * that is not a whole number from 0 becomes 0, a name that is not an identifier becomes "". Whether the names exist
+ * in the lab and the steps cover the textbook is the generator's quality check, not validity.
+ */
+function parseTextbook(v: unknown): LabTextbook | undefined {
+  if (!isObj(v)) return undefined;
+  const id = cleanText(v.id, LIMITS.idChars);
+  if (!id) return undefined;
+  const name = (n: unknown) => (typeof n === 'string' && IDENT.test(n.trim()) && n.trim().length <= LIMITS.identChars ? n.trim() : '');
+  const steps = list(v.steps, LIMITS.textbookSteps).flatMap((s) => {
+    const o: Obj = isObj(s) ? s : {};
+    const text = cleanText(o.text, LIMITS.factChars);
+    const n = typeof o.step === 'number' && Number.isInteger(o.step) && o.step >= 0 ? o.step : 0;
+    return text ? [{ text, step: n }] : [];
+  });
+  return { id, steps, independent: name(v.independent), dependent: name(v.dependent), adapted: cleanText(v.adapted, LIMITS.factChars) };
+}
+
+/**
  * The optional board section. Wrong shapes and unknown keys are dropped quietly (the player then uses its default
  * for that part); an expression that does not parse is an error like any other. Returns undefined when nothing is
  * left, so a lab without board feedback of its own stays without the key.
@@ -481,6 +501,7 @@ function check(x: unknown, lenient: boolean): ValidationResult {
     .filter((f): f is LabFact => f !== null);
 
   const board = item(() => parseBoard(x.board, c, names, readouts.length) ?? null) ?? undefined;
+  const textbook = parseTextbook(x.textbook);
 
   if (c.errors.length && !lenient) return { ok: false, errors: c.errors.slice(0, 40) };
   return {
@@ -499,6 +520,7 @@ function check(x: unknown, lenient: boolean): ValidationResult {
       why,
       facts,
       ...(board ? { board } : {}),
+      ...(textbook ? { textbook } : {}),
     },
   };
 }

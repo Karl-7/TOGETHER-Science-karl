@@ -288,6 +288,27 @@ export interface LabSpec {
   facts: LabFact[];
   /** Optional board feedback; left out, the player derives one from the lab (see LabBoard). */
   board?: LabBoard;
+  /** Optional: the textbook experiment the lab follows, and how it maps onto the lab (see LabTextbook). */
+  textbook?: LabTextbook;
+}
+
+/** One step of a lab's procedure. `step` is the number (from 1) of the textbook step it carries out, 0 for one of the lab's own. */
+export interface LabTextbookStep {
+  text: string;
+  step: number;
+}
+
+/**
+ * A lab built from a textbook experiment: which one, its procedure in order, and which of the lab's names stand for the
+ * experiment's variables. independent is "input", "t" or a control id; dependent is "input" or a variable id; either is
+ * "" when the experiment has no such variable. adapted says which board sensor stands in for which textbook instrument.
+ */
+export interface LabTextbook {
+  id: string;
+  steps: LabTextbookStep[];
+  independent: string;
+  dependent: string;
+  adapted: string;
 }
 
 /** Size limits the validator enforces (arrays are truncated, strings shortened). */
@@ -314,6 +335,7 @@ export const LIMITS = {
   /** A text line under the board's picture holds 26 characters. */
   boardTextChars: 26,
   boardSounds: 3,
+  textbookSteps: 24,
 } as const;
 
 /** Named colors accepted in specs, mapped to the hex a renderer should use. */

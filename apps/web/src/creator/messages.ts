@@ -207,6 +207,7 @@ export const creatorMessages = defineDictionary(
     'details.digits': 'Digits',
     'details.fix': 'Fix before saving',
     'details.sources': 'Sources',
+    'details.steps': 'Steps',
     'details.open': 'Open saved lab',
 
     'ask.listening': 'Listening',
@@ -439,6 +440,7 @@ export const creatorMessages = defineDictionary(
     'details.digits': 'Decimaler',
     'details.fix': 'Rätta innan du sparar',
     'details.sources': 'Källor',
+    'details.steps': 'Steg',
     'details.open': 'Öppna sparat labb',
 
     'ask.listening': 'Lyssnar',

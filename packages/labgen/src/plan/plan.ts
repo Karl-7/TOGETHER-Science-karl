@@ -24,6 +24,8 @@ const PlanFields = z.object({
   parts: z.array(PlanPart).max(MAX_PARTS),
   /** A stage whose board is "" is absent: the model writes every field. */
   stage: z.preprocess((v) => (v && typeof v === 'object' && (v as { board?: unknown }).board === '' ? undefined : v), optional(StageSchema)),
+  /** The id of the textbook experiment the lab follows; the server checks it against its library. */
+  textbook: optional(text.max(LIMITS.idChars)),
 });
 
 /** The stage is about a module the plan uses. */
@@ -97,7 +99,7 @@ const num: Schema = { type: 'number' };
 const oneOf = (values: readonly string[]): Schema => ({ type: 'string', enum: [...values] });
 
 /** JSON schema of one turn for structured output. Every field is required; "" stands for an absent board, module or stage. */
-export const PLAN_OUTPUT_SCHEMA: Schema = obj({
+const PLAN_FIELDS: Record<string, Schema> = {
   reply: str,
   title: str,
   goal: str,
@@ -110,4 +112,10 @@ export const PLAN_OUTPUT_SCHEMA: Schema = obj({
     amount: num,
     props: { type: 'array', items: obj({ prop: oneOf(PROP_IDS), size: num, distance: num }) },
   }),
-});
+};
+export const PLAN_OUTPUT_SCHEMA: Schema = obj(PLAN_FIELDS);
+
+/** The schema when there are textbook experiments to choose from: textbook is one of their ids or "". */
+export function planOutputSchema(textbookIds: readonly string[]): Schema {
+  return textbookIds.length ? obj({ ...PLAN_FIELDS, textbook: oneOf(['', ...textbookIds]) }) : PLAN_OUTPUT_SCHEMA;
+}
